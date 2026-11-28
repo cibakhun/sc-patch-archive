@@ -15594,8 +15594,41 @@ void main() {
   // das Schiff Teile hat. Erst mit dem Composer: Ohne ihn zeichnet das Bild
   // direkt auf den Schirm, mit anderen Programmen. Am Telefon nicht, dort
   // zählt jeder Zeichenaufruf, und unter der hohen Stufe auch nicht.
-  const MIRROR = !SMALL, MIRROR_SCALE = 0.5;
-  let mirrorRT = null;
+  // Kleinteile (28.11.2026, Paket P2 der zweiten Leistungsrunde): Ein Teil
+  // des Schiffs, das im Spiegelbild schmaler als MIRROR_MIN_PX ausfiele
+  // (Durchmesser seiner Hüllkugel über den Abstand zur Kamera, in Pixeln des
+  // halb so großen Bildes), zeichnet dort nicht. Die Polaris hat 716
+  // undurchsichtige Teile, die Hälfte unter 1 m; das Spiegelbild zeichnete
+  // sie alle (rund 700 der 1.959 Aufrufe je Bild in XL), auch wo sie nur
+  // ein, zwei Pixel decken. Gemessen wird je Bild: Kommt die Kamera näher,
+  // kehren die Teile zurück, sobald man sie sehen könnte.
+  const MIRROR = !SMALL, MIRROR_SCALE = 0.5, MIRROR_MIN_PX = 6;
+  let mirrorRT = null, mirrorShip = null;
+  const mirrorSmall = [], mS = new THREE.Vector3();
+  // Kleinteile des Schiffs für ein Spiegelbild der Höhe h (Pixel); nur, was
+  // gerade sichtbar ist (die durchsichtigen Teile sind schon aus)
+  function mirrorSmallParts(h) {
+    mirrorSmall.length = 0;
+    // Brennweite in Pixeln des Spiegelbilds (samt Zoom und Shift-Optik)
+    const lim = MIRROR_MIN_PX / (camera.projectionMatrix.elements[5] * h / 2);
+    let n = 0;
+    current.group.traverseVisible((o) => {
+      if (!o.isMesh || o.isInstancedMesh || o.isBatchedMesh) return;
+      const g = o.geometry;
+      if (!g?.attributes?.position) return;
+      n++;
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      const s = g.boundingSphere;
+      // Abstand zum Spiegelbild der Kamera = Abstand zur Kamera
+      mS.copy(s.center).applyMatrix4(o.matrixWorld);
+      if (2 * s.radius * o.matrixWorld.getMaxScaleOnAxis() < lim * mS.distanceTo(mC)) mirrorSmall.push(o);
+    });
+    if (mirrorShip !== current) {
+      mirrorShip = current;
+      console.info(`[hangar] Spiegelbild: ${mirrorSmall.length} von ${n} Teilen des Schiffs als Kleinteile ausgelassen (unter ${MIRROR_MIN_PX} px im Spiegelbild)`);
+    }
+    return mirrorSmall;
+  }
   const mirrorCam = new THREE.PerspectiveCamera();
   const mN = new THREE.Vector3(0, 1, 0), mO = new THREE.Vector3(), mC = new THREE.Vector3(), mT = new THREE.Vector3();
   const mR = new THREE.Matrix4(), mK = new THREE.Matrix4(), mPlane = new THREE.Plane(), mClip = new THREE.Vector4(), mQ = new THREE.Vector4();
@@ -15640,6 +15673,8 @@ void main() {
     renderer.getClearColor(mClear);
     model.visible = false; crew.visible = false; scene.background = null;
     for (const n of clear) n.visible = false;
+    const small = mirrorSmallParts(h);
+    for (const n of small) n.visible = false;
     // Schattenkarten bleiben die des letzten Bilds (gleich darauf neu)
     renderer.shadowMap.needsUpdate = false;
     renderer.setClearColor(0x000000, 0);
@@ -15652,6 +15687,7 @@ void main() {
     renderer.setClearColor(mClear, alpha);
     model.visible = true; crew.visible = crewOn; scene.background = bg;
     for (const n of clear) n.visible = true;
+    for (const n of small) n.visible = true;
     hallRefl.tex.value = mirrorRT.texture;
     hallRefl.on.value = 1;
   }

@@ -437,6 +437,11 @@
      g36 dort const GERAET = TELEFON && !!kanal; durch !!kanal
         ersetzen (am PC hielte ein zweites Hangar-Fenster eines,
         das gerade laedt, fuer abgebrochen)                         -> [12]
+     g37 in dist/assets/hangar-viewer.js in renderMirror() die
+        Zeile for (const n of small) n.visible = false; streichen
+        (das Spiegelbild zeichnete wieder jedes Teil des Schiffs),
+        und getrennt MIRROR_MIN_PX = 40 (ihm fehlten sichtbare
+        Teile)                                                      -> [12]
      h  dist/hangar/weapons/ndb-30-repeater.glb loeschen             -> [13]
      i  in dist/hangar-layouts.json models leeren                    -> [13]
      i2 dist/hangar/components/POWR_AEGS_S04_Idris_SCItem.glb
@@ -1476,6 +1481,22 @@ const LEVELS = ['niedrig', 'mittel', 'hoch'];
   const kugelOhne = kugelSeiten
     && /function envSeite\(cam, i\) \{[\s\S]{0,3000}?stLayer\?\.mirror\(true\);[\s\S]{0,400}?renderer\.setRenderTarget\(envCubeRT, i\);\s*renderer\.render\(scene, cam\);\s*\} finally \{[\s\S]{0,200}?stLayer\?\.mirror\(false\);/.test(viewer)
     && /mirror\(on\) \{ root\.visible = !on && alpha > 0\.001; \}/.test(holoQ);
+  // Spiegelbild des Bodens ohne Kleinteile des Schiffs (28.11.2026, Paket P2
+  // der zweiten Leistungsrunde). Der Spiegelpass zeichnete jedes Teil des
+  // Schiffs ein zweites Mal, mit der Polaris 715 Aufrufe je Bild (Zaehler am
+  // Zeichenkontext, Cloud), fast so viele wie das Schiff im Bild selbst.
+  // Jetzt bleibt draussen, was im halb so grossen Spiegelbild schmaler als
+  // MIRROR_MIN_PX ausfiele: 134 Aufrufe, im Spiegelbild 0,12 bis 0,16 % der
+  // Pixel anders. Faellt die Stelle weg, sieht kein Bild anders aus, die XL-Halle
+  // braucht nur wieder rund 580 Aufrufe je Bild mehr. Die Grenze bleibt in
+  // einem Band: darunter spart sie nichts, darueber fehlen sichtbare Teile.
+  const spiegelPx = Number(/const MIRROR = !SMALL, MIRROR_SCALE = 0\.5, MIRROR_MIN_PX = (\d+(?:\.\d+)?);/.exec(viewer)?.[1] ?? NaN);
+  const spiegelOhne = /const small = mirrorSmallParts\(h\);\s*for \(const n of small\) n\.visible = false;[\s\S]{0,600}?renderer\.render\(scene, mirrorCam\);[\s\S]{0,400}?for \(const n of small\) n\.visible = true;/.test(viewer)
+    && /function mirrorSmallParts\(h\) \{[\s\S]{0,400}?const lim = MIRROR_MIN_PX \/ \(camera\.projectionMatrix\.elements\[5\] \* h \/ 2\);[\s\S]{0,700}?if \(2 \* s\.radius \* o\.matrixWorld\.getMaxScaleOnAxis\(\) < lim \* mS\.distanceTo\(mC\)\) mirrorSmall\.push\(o\);/.test(viewer);
+  const SPIEGEL_PX = [3, 10];
+  sollIst(`Spiegelbild ohne Kleinteile des Schiffs, Grenze ${SPIEGEL_PX[0]} bis ${SPIEGEL_PX[1]} px`, spiegelOhne ? `ja, ${spiegelPx} px` : 'nein');
+  if (!spiegelOhne) fail('[12] dist/assets/hangar-viewer.js: renderMirror() laesst die Kleinteile des Schiffs nicht mehr aus (mirrorSmallParts(h) vor dem Zeichnen ausblenden und danach wieder einblenden, gemessen an Huellkugel und Abstand zur Kamera): das Spiegelbild zeichnet jedes Teil ein zweites Mal, mit der Polaris rund 580 Aufrufe je Bild mehr (28.11.2026)');
+  else if (!(spiegelPx >= SPIEGEL_PX[0] && spiegelPx <= SPIEGEL_PX[1])) fail(`[12] dist/assets/hangar-viewer.js: MIRROR_MIN_PX ist ${spiegelPx}, erlaubt ${SPIEGEL_PX[0]} bis ${SPIEGEL_PX[1]} px: darunter spart das Spiegelbild kaum etwas, darueber fehlen ihm Teile, die man sieht (28.11.2026)`);
   sollIst('Umgebungskugel der Halle ohne Hologramme aufgenommen', kugelOhne ? 'ja' : 'nein');
   if (!kugelOhne) fail('[12] dist/assets/hangar-viewer.js: captureHallEnv() nimmt die Umgebungskugel nicht mehr ohne die Hologramme der Stationen auf (stLayer?.mirror um jede Seite in envSeite, captureHallEnv nicht mehr aus den sechs Seiten, oder mirror() in hangar-holo3d.js blendet die Tafeln nicht mehr aus): Tafeln und Lichtlinien stuenden im Licht, das die Halle zurueckwirft (13.11.2026)');
   // Die Halle steht mit und ohne Hologramme gleich hell (Krisz 18.11.2026:
