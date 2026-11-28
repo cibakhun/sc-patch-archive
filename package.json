@@ -37,6 +37,7 @@
     "verify:shipconsole": "node scripts/verify-shipconsole.mjs",
     "verify:hangar-schalter": "node scripts/verify-hangar-schalter.mjs",
     "verify:vorschau-patches": "node scripts/verify-vorschau-patches.mjs",
+    "verify:menuetest": "node scripts/verify-menuetest.mjs",
     "verify:sprachweiche": "node scripts/verify-sprachweiche.mjs",
     "verify:item3d": "node scripts/verify-item3d.mjs",
     "verify:item3d-befunde": "node scripts/verify-item3d-befunde.mjs",

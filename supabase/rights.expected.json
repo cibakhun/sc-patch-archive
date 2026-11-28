@@ -64,6 +64,7 @@
       "authenticated": ["EXECUTE"],
       "warum": "FriendsDock: Nachrichten als gelesen markieren (security definer, nur eigene)"
     },
+    "function public.menuetest_laeufe_guard()": { "warum": "Triggerfunktion auf menuetest_laeufe (Form der Aufgaben, hoechstens 500 Laeufe); EXECUTE wird beim Feuern nicht geprueft (20261128210000)" },
     "function public.mining_sig_presets_guard()": { "warum": "Triggerfunktion auf mining_sig_presets (Obergrenze je Konto); EXECUTE wird beim Feuern nicht geprueft (20261128100000)" },
     "function public.notification_settings_stamp()": { "warum": "Triggerfunktion auf notification_settings (Zeitstempel, refinery_discord_since)" },
     "function public.refinery_discord_due(p_limit integer)": { "warum": "nur Edge Function bot-role-sync (service_role), 20261030180000" },
@@ -162,6 +163,13 @@
       "authenticated": ["DELETE", "INSERT", "SELECT", "UPDATE"],
       "warum": "hangar-layouts: lesen, upsert (merge-duplicates); DELETE laut Policy delete_own; RLS: eigene Zeilen"
     },
+    "table public.menuetest_laeufe": { "warum": "Menuetest der Testpiloten (staging): kein Lesen, Aendern, Loeschen von der Seite aus; anlegen nur ueber die Spaltenrechte darunter, RLS verlangt eine Anmeldung (20261128210000)" },
+    "column public.menuetest_laeufe.stand": { "authenticated": ["INSERT"], "warum": "Menuetest-Lauf anlegen; Stand von Menue und Aufgaben; 8 Hexzeichen per check" },
+    "column public.menuetest_laeufe.sprache": { "authenticated": ["INSERT"], "warum": "Menuetest-Lauf anlegen; de oder en per check" },
+    "column public.menuetest_laeufe.aufgaben": { "authenticated": ["INSERT"], "warum": "Menuetest-Lauf anlegen; sechs Aufgaben, Form prueft menuetest_laeufe_guard" },
+    "column public.menuetest_laeufe.anmerkung": { "authenticated": ["INSERT"], "warum": "Menuetest-Lauf anlegen; freiwillige Schlussfrage; hoechstens 1000 Zeichen per check" },
+    "column public.menuetest_laeufe.wiederholt": { "authenticated": ["INSERT"], "warum": "Menuetest-Lauf anlegen; zweiter Lauf auf demselben Geraet" },
+    "column public.menuetest_laeufe.probe": { "authenticated": ["INSERT"], "warum": "Menuetest-Lauf anlegen; Probelauf (?probe in der Adresse)" },
     "table public.mining_sig_presets": {
       "authenticated": ["DELETE", "INSERT", "SELECT", "UPDATE"],
       "warum": "mining-workbench: lesen, upsert, umbenennen, loeschen; RLS: eigene Zeilen"
