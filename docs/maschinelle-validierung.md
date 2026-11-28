@@ -434,7 +434,7 @@ maschinenlesbar in der Registry (B3) und wird von `verify:wiring` erzwungen —
 ```
 SCHIENE A — Auslieferung (jeder Push staging/main; auch lokal: npm run gate)
   Sitzung ──► npm run gate ──► push ──► CI-Docker-Build
-                                          ├─ RUN npm run gate        rot ⇒ kein Image
+                                          ├─ Tor-Stufe: run-gate.mjs rot ⇒ kein Image
                                           ├─ Rauchtest gegen Image   rot ⇒ kein Push   (B6)
                                           └─ push ghcr ──► Coolify
 SCHIENE B — Datenlauf (lokal, wo p4k/Client/UEX existieren)

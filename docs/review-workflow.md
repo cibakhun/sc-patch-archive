@@ -165,10 +165,20 @@ Marke beginnt und keine Antwort-Marke trägt. cubic-Läufe zählen nur ab Eröff
 bzw. dem letzten Wechsel des Zielzweigs, nur aus einer Check-Suite dieses
 Zweigs und nicht aus der Lebenszeit eines anderen PRs, der den Commit
 enthält (gleich von welchem Zweig). Geschlossene, nicht gemergte PRs nennt
-GitHub dafür nicht; sie findet der Lauf über ihren Head (alle PRs des
-Repos, einmal je Lauf).
+GitHub dafür nicht; sie findet der Lauf über ihren Head (alle offenen PRs
+und die geschlossenen, die seit dem frühesten cubic-Lauf des PRs noch
+aktualisiert wurden; ein früher geschlossener PR kann keinen Lauf
+umschließen). Und ein cubic-Lauf zählt nur, wenn er nach der letzten
+Änderung von `cubic.yaml` auf `main` startete: cubic las den Filter, der
+bei seinem Start galt, bewertet wird mit dem heutigen. Maßgeblich ist der
+Push auf `main` (Aktivitätsliste des Zweigs), nicht das Commit-Datum: ein
+Release bringt einen Commit von `staging` mit früherem Datum. Ohne
+bekannten Push zählt kein cubic-Lauf.
 Weicht `.coderabbit.yaml` an einem von CodeRabbit geprüften Zwischenstand
-von der Basis ab, ist der PR kritisch.
+von der Basis ab, ist der PR kritisch. Und der Filter dieses Stands gilt
+für die Runde, die dort endet: was er ausnahm, hat CodeRabbit in dieser
+Runde nicht gelesen (siehe „Abdeckung“), auch wenn der Head es wieder
+liest.
 
 **Pfadfilter:** Ein Prüfer belegt den Stand nur, wenn er jede geänderte
 Datei liest. CodeRabbit nimmt aus, was `reviews.path_filters` in
@@ -212,13 +222,27 @@ Der Nachweis ist deshalb erst grün, wenn die Runden zusammen **jede
   **jüngsten** Lauf am Ziel: der muss fertig sein und darf nicht nach der
   letzten Änderung der Zusammenfassung begonnen haben. Sonst schlösse ein
   abgebrochener `full review` mit einem früheren fertigen Lauf eine Lücke.
+- CodeRabbit **lässt in einer Runde Dateien aus** und sagt es im selben
+  Review: „Files skipped from review as they are similar to previous
+  changes: N“ (gemessen #440 bis #491: 14 von 78 Reviews, darunter neue
+  Zeilen im Workflow dieses Gates). Jede solche Liste (alles außer „Files
+  selected for processing“, auch „Files with no reviewable changes“) gilt
+  als ungelesen, dazu was der Pfadfilter am Ziel der Runde ausnahm. Steht
+  eine dieser Dateien im PR und nicht in `PRUEFFREI`, ist die Runde kein
+  Glied der Kette; der Bericht nennt sie, und es braucht `@coderabbitai
+  full review`. Ob sich die Datei gerade in dieser Runde änderte, prüft der
+  Nachweis nicht (im Zweifel ungelesen). Passt die Zahl im Kopf nicht zur
+  Liste oder hat der Kopf eine unbekannte Form, zählt die Runde gar nicht.
 - CodeRabbit überschreibt seine Zusammenfassung bei jeder Runde. Damit eine
   Runde ohne Kommentare ihren Bereich nicht verliert, hält der
   Bericht-Kommentar jeden belegten Bereich fest (verborgenes Ledger); ein
-  unbelegter (Runde läuft noch oder brach ab) kommt nicht hinein. Gelesen
-  wird nur diese Fassung (`review-nachweis:bereiche2`): die erste schrieb
-  jeden gesehenen Bereich, auch den einer abgebrochenen Runde; ihre
-  Bereiche zählen nur mit eigenem Beleg.
+  unbelegter (Runde läuft noch oder brach ab) kommt nicht hinein. Jeder
+  Bereich trägt die Liste der Dateien, die CodeRabbit darin ausließ: eine
+  Datei, die heute nicht im PR steht, kann es später wieder sein. Gelesen
+  wird nur diese Fassung (`review-nachweis:bereiche3`): die erste schrieb
+  jeden gesehenen Bereich, auch den einer abgebrochenen Runde, die zweite
+  kannte die ausgelassenen Dateien nicht; ihre Bereiche zählen nur mit
+  eigenem Beleg.
 - **cubic**: Ein voller Review setzt die Abdeckung, inkrementelle Reviews
   und Merge-Commits („not needed for merge commit“) setzen sie fort, alles
   andere (Limit, Rewrite, nicht gestartet) bricht sie. Der Head selbst
@@ -267,11 +291,25 @@ maßgebliche Liste steht in `KRITISCHE_PFADE` und `KRITISCHE_SIGNALE`.
   (jede `.json` außer `package.json`), bekannten Binärendungen (Bilder,
   Modelle, Schriften, Medien; nicht `wasm`) und reinen Umbenennungen.
 - **Code, der vor einem Prüfer läuft** (Bau-Skripte, `verify:metrics`,
-  `test:e2e` und jede Testdatei), könnte dessen Datei ersetzen. Dagegen
-  kopiert das Dockerfile `scripts/` und `package.json` nach dem Bau neu,
-  und `run-gate` bricht ab, sobald ein Schritt den Fingerabdruck von
-  `scripts/` oder `package.json` ändert. Grenze: Änderungen an
-  `node_modules/` oder `dist/` sieht das nicht, die muss der Review sehen.
+  `test:e2e` und jede Testdatei), könnte dessen Datei ersetzen oder die
+  Umgebung so ändern, dass er nicht läuft (`.npmrc` mit `script-shell`, ein
+  falsches `node` weiter vorn in `PATH`). Dagegen läuft das Tor im
+  Dockerfile in einer eigenen Stufe: auf den Abhängigkeiten aus `npm ci`
+  und frischem Quelltext, vom Bau kommen nur `dist/` und seine übrigen
+  Ausgaben (Spiegel `public/assets/`, Downloads, geschnittene
+  Hallen-Modelle, kleine KTX-Fassungen; dieselbe Liste wie in
+  `.gitignore`). Gestartet wird es
+  ohne npm (`node scripts/run-gate.mjs`), jeder Schritt ohne Shell mit
+  demselben `node` (nur die Form `node [--max-old-space-size=N] <Datei>
+  [Argumente]`), und als Konto `node`, das außerhalb von `/tmp` und seinem
+  Heim nur in Zwischenspeicher schreiben darf (`.cache/` für Tests,
+  `.astro/`, `node_modules/.astro/` und `node_modules/.vite/` für astro
+  check, den nur `verify:typen` liest). Dazu bricht `run-gate` ab, sobald ein
+  Schritt den Fingerabdruck von `scripts/` oder `package.json` ändert
+  (lokal, wo das Tor mit den eigenen Rechten läuft). Grenze: was der Bau in
+  `dist/` schreibt und was `npm ci` aus dem Lockfile installiert
+  (`node_modules/`), prüft das nicht; das muss der Review sehen. Lokal
+  schützt nur der Fingerabdruck.
 - **300 oder mehr geänderte Dateien:** Dann liefert der feste Vergleich
   nicht alle Dateien, und gelöschte Dateien der PR-Liste lassen sich nicht
   an den geprüften Stand binden (siehe „Warten“). Im Zweifel kritisch.

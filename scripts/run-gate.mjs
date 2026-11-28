@@ -1,7 +1,8 @@
 /* ============================================================
    run-gate.mjs — fuehrt aus, was scripts/lib/gate-registry.mjs sagt.
 
-   `npm run gate`       Schiene A (Auslieferung) — auch die Zeile im Dockerfile
+   `npm run gate`       Schiene A (Auslieferung); im Dockerfile ohne npm als
+                        `node scripts/run-gate.mjs` (eigene Stufe, Konto node)
    `npm run gate:data`  Schiene B (Datenlauf, lokal nach jedem Datamine- oder
                         Sync-Lauf)
 
@@ -31,7 +32,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { resolve, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CHECKS, plan, disabled } from './lib/gate-registry.mjs';
+import { CHECKS, plan, disabled, ruftSkript } from './lib/gate-registry.mjs';
 import { hangarImArtefakt } from './lib/hangar-switch.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -86,6 +87,20 @@ for (const c of strecken) {
   if (pre) schritte.push({ label: `pre${c.npm}`, cmd: pre, hook: true });
   schritte.push({ label: c.id, cmd });
 }
+/* Jeder Schritt startet ohne Shell mit genau diesem node (process.execPath):
+   ein \`node\` weiter vorn in PATH, den ein frueherer Schritt dort ablegt,
+   oder eine Shell aus der Umgebung liefe sonst an Stelle des Pruefers
+   (Opus-Review #477, Runde 16). Deshalb nur die Form, die verify:wiring
+   ohnehin verlangt: \`node [--max-old-space-size=N] <Datei> [Argumente]\`. */
+for (const s of schritte) {
+  const teile = s.cmd.trim().split(/\s+/);
+  const datei = teile.find((x, i) => i > 0 && !/^--max-old-space-size=\d+$/.test(x));
+  if (/[*?~]/.test(s.cmd) || !datei || !/^scripts\/[\w./-]+\.m?js$/.test(datei) || !ruftSkript(s.cmd, datei)) {
+    console.error(`Schritt "${s.label}": Befehl nicht in der Form "node [--max-old-space-size=N] <Datei> [Argumente]" (steht: "${s.cmd}").`);
+    process.exit(2);
+  }
+  s.argv = teile.slice(1);
+}
 
 // NICHTS GEPRUEFT IST NICHT GRUEN. Ohne diese Sperre meldete eine leere
 // Schiene (heute: C, oder eine versehentlich leergeraeumte Registry) am Ende
@@ -125,9 +140,12 @@ if (LIST) {
    'process.exit(0)')`), und der liefe dann gruen, ohne dass die Aenderung
    als kritisch galt (Opus-Review #477, Runde 15). Deshalb: Fingerabdruck
    von scripts/ und package.json vor dem ersten Schritt, Vergleich nach
-   jedem. Die Bau-Skripte davor deckt das Dockerfile ab: es kopiert
-   scripts/ und package.json vor dem Tor neu. Grenze: node_modules/ und
-   dist/ prueft das nicht; was dort geaendert wird, muss der Review sehen. */
+   jedem. Im Dockerfile laeuft das Tor in einer eigenen Stufe auf frischem
+   Quelltext, ohne die Rechte, ausserhalb von /tmp und dem eigenen Heim
+   etwas zu schreiben (Opus-Review #477, Runde 16). Grenze: was ein Schritt
+   lokal mit den Rechten des Aufrufers aendert (node_modules/, dist/, die
+   Umgebung), prueft das nicht; was dort geaendert wird, muss der Review
+   sehen. */
 function fingerabdruck() {
   const h = createHash('sha256');
   const geh = (dir) => {
@@ -152,7 +170,7 @@ for (const [i, s] of schritte.entries()) {
   const nr = `${String(i + 1).padStart(2)}/${schritte.length}`;
   console.log(`\n──────── ${nr}  ${s.label} ────────`);
   const t = Date.now();
-  const r = spawnSync(s.cmd, { cwd: ROOT, shell: true, stdio: 'inherit' });
+  const r = spawnSync(process.execPath, s.argv, { cwd: ROOT, shell: false, stdio: 'inherit' });
   const sek = (Date.now() - t) / 1000;
   let code = r.status ?? (r.error ? 1 : 0);
   if (r.error) console.error(`  Start fehlgeschlagen: ${r.error.message}`);

@@ -8,6 +8,7 @@
 // ohne Seite vor (Listen, die bei jedem Erheben gleich aussehen sollen).
 // Ebenso "GET pfad?state=open": nur fuer diese Abfrage (ohne per_page/page).
 // Die Antworten einer Route kommen der Reihe nach, die letzte wiederholt sich.
+// Eine Antwort { "__status": N } antwortet mit diesem HTTP-Fehler.
 // Ohne Route: GET liefert [], alles andere {}. Jede Anfrage landet als
 // JSON-Zeile in FAKE_GITHUB_LOG (Schluessel und voller Pfad samt Query), damit
 // der Test sieht, was gelesen und geschrieben wurde.
@@ -33,6 +34,10 @@ globalThis.fetch = async (url, { method = 'GET', body } = {}) => {
     const i = zaehler.get(route) || 0;
     zaehler.set(route, i + 1);
     antwort = reihe[Math.min(i, reihe.length - 1)];
+  }
+  // { "__status": 500 } als Antwort: GitHub antwortet mit diesem Fehler.
+  if (antwort && typeof antwort === 'object' && !Array.isArray(antwort) && antwort.__status) {
+    return new Response(JSON.stringify({ message: 'fake-github Fehler' }), { status: antwort.__status, headers: { 'Content-Type': 'application/json' } });
   }
   return new Response(JSON.stringify(antwort), { status: 200, headers: { 'Content-Type': 'application/json' } });
 };

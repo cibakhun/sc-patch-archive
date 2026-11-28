@@ -35,7 +35,7 @@
    Daten; wartet trocken nie.)
    ============================================================ */
 import {
-  bewerte, bereicheAusText, ledgerLesen, berichtText, kritischeGruende, VERGLEICH_MAX,
+  bewerte, bereicheAusText, crBereiche, ledgerLesen, berichtText, kritischeGruende, VERGLEICH_MAX,
   LABEL_BEREIT, LABEL_OHNE_CUBIC, LABEL_NEU, STATUS_KONTEXT, BERICHT_MARKE,
   anforderungNoetig, anforderungsMarke,
   zuletztGesetzt, seitenweise, statusMitKontrolle,
@@ -141,6 +141,50 @@ const cacheConfig = new Map();
 const cachePrs = new Map();
 let alleRepoPrs = null;
 const SHA_RE = /^[0-9a-f]{40}$/;
+
+/* cubic.yaml an einem Stand (404: keine Datei). */
+const cacheCubic = new Map();
+async function cubicDatei(ref) {
+  if (!cacheCubic.has(ref)) cacheCubic.set(ref, await api(`${R}/contents/cubic.yaml?ref=${ref}`).catch((e) => (/HTTP 404/.test(e.message) ? null : Promise.reject(e))));
+  return cacheCubic.get(ref);
+}
+/* Seit wann gilt die heutige cubic.yaml auf main? Die Zeit des Commits
+   taugt nicht: ein Release bringt einen Commit von staging mit dessen
+   frueherem Datum nach main. Massgeblich ist der Push auf main
+   (Aktivitaetsliste des Zweigs, juengste zuerst): der juengste, vor dem
+   main eine andere Fassung trug. Ohne solchen Push gilt die Fassung
+   mindestens seit dem aeltesten Eintrag der Liste; davor ist nichts
+   belegt. Leere Liste: kein Lauf zaehlt (Opus-Review #477, Runde 16). */
+let cubicFilterAb;
+async function cubicFilterSeit(heute) {
+  const liste = (await api(`${R}/activity?ref=${encodeURIComponent('refs/heads/main')}&per_page=100`)) || [];
+  if (!Array.isArray(liste) || !liste.length) return Infinity;
+  const zeit = (e) => { const t = Date.parse(e.timestamp || ''); return Number.isFinite(t) ? t : Infinity; };
+  for (const e of liste) {
+    if (!SHA_RE.test(e.before || '') || /^0+$/.test(e.before)) return zeit(e);
+    if (((await cubicDatei(e.before))?.sha ?? null) !== heute) return zeit(e);
+  }
+  return Math.min(...liste.map(zeit));
+}
+/* Alle offenen PRs und die geschlossenen, die nach `ab` (ms) noch
+   aktualisiert wurden: `closed_at` liegt nie nach `updated_at`, ein
+   frueher geschlossener PR umschliesst keinen Lauf ab `ab`. So bleibt die
+   Liste begrenzt, statt ab 3000 PRs im Repo abzubrechen (Opus-Review
+   #477, Runde 16). */
+async function moeglicheRepoPrs(ab) {
+  const offen = await alle(`${R}/pulls?state=open`, 30);
+  const zu = [];
+  for (let seite = 1; ; seite++) {
+    if (seite > 30) throw new Error('geschlossene PRs: mehr als 3000 seit dem fruehesten cubic-Lauf, Liste unvollstaendig');
+    const teil = (await api(`${R}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=${seite}`)) || [];
+    zu.push(...teil);
+    if (teil.length < 100) break;
+    const letzte = Date.parse(teil[teil.length - 1].updated_at || '');
+    if (Number.isFinite(letzte) && letzte < ab) break;
+  }
+  return [...offen, ...zu];
+}
+
 async function sammle(pr, { nurHeadNeu = false, versuch = 1 } = {}) {
   const head = pr.head.sha;
   /* Release staging -> main: bewertet wird je enthaltenem PR (releaseDaten),
@@ -254,21 +298,30 @@ async function sammle(pr, { nurHeadNeu = false, versuch = 1 } = {}) {
   // Jeder Bereich traegt seine Quelle: abgegebene Reviews und das Ledger
   // sind feste Belege, jeder andere Text nur fuer den juengsten Lauf.
   const bereiche = [
-    ...reviews.filter((r) => r.user?.login === CR).flatMap((r) => bereicheAusText(r.body).map((x) => ({ ...x, quelle: 'review' }))),
-    ...[ersteZusammenfassung(kommentare.filter((k) => k.author === CR))].filter(Boolean).flatMap((k) => bereicheAusText(k.body).map((x) => ({ ...x, quelle: 'zusammenfassung', stand: Date.parse(k.geaendert || '') }))),
+    // Mit den Dateien, die CodeRabbit in der Runde ausliess (Opus-Review #477, Runde 16).
+    ...reviews.filter((r) => r.user?.login === CR).flatMap((r) => crBereiche(r.body, { quelle: 'review' })),
+    ...[ersteZusammenfassung(kommentare.filter((k) => k.author === CR))].filter(Boolean).flatMap((k) => crBereiche(k.body, { quelle: 'zusammenfassung', stand: Date.parse(k.geaendert || '') })),
     ...(bericht ? ledgerLesen(bericht.body).map((x) => ({ ...x, quelle: 'ledger' })) : []),
   ];
   const imPr = new Set(commits);
+  const mitCubic = commits.filter((c) => (laeufeJeCommit[c] || []).some((l) => l.app === 'cubic-dev-ai'));
+  /* Frueheste Startzeit eines cubic-Laufs dieses PRs: ein PR, der davor
+     geschlossen wurde, kann keinen davon umschliessen (Opus-Review #477,
+     Runde 16). */
+  const cubicFrueh = Math.min(...mitCubic.flatMap((c) => laeufeJeCommit[c].filter((l) => l.app === 'cubic-dev-ai').map((l) => {
+    const t = Date.parse(l.started_at || '');
+    return Number.isFinite(t) ? t : -Infinity;
+  })));
   /* Jeder andere PR, der einen Commit mit cubic-Lauf enthaelt (auch von
      einem anderen Zweig, auch geschlossen): Laeufe in seiner Lebenszeit
      zaehlen nicht (Opus-Review #477, Runde 7). */
   for (const c of commits) {
-    if (!(laeufeJeCommit[c] || []).some((l) => l.app === 'cubic-dev-ai')) continue;
+    if (!mitCubic.includes(c)) continue;
     /* commits/{sha}/pulls nennt einen geschlossenen, nicht gemergten PR
        nicht: dazu jeder PR des Repos, dessen Head dieser Commit ist
        (Opus-Review #477, Runde 14). Einmal je Lauf gelesen. */
     if (!cachePrs.has(c)) {
-      if (!alleRepoPrs) alleRepoPrs = await alle(`${R}/pulls?state=all`, 30);
+      if (!alleRepoPrs) alleRepoPrs = await moeglicheRepoPrs(cubicFrueh);
       const andere = [...await alle(`${R}/commits/${c}/pulls`, 3), ...alleRepoPrs.filter((p) => p.head?.sha === c)];
       const je = new Map(andere.filter((p) => p.number !== NUMMER).map((p) => [p.number, p]));
       cachePrs.set(c, [...je.values()].map((p) => [Date.parse(p.created_at || ''), p.closed_at ? Date.parse(p.closed_at) : Infinity]));
@@ -292,22 +345,36 @@ async function sammle(pr, { nurHeadNeu = false, versuch = 1 } = {}) {
     return cacheConfig.get(ref);
   };
   const configBasis = await crConfig(basis.zusammen || basis.sha);
-  const zwischenKritisch = [];
-  // Ziele aller Bereiche: Reviews, Zusammenfassung und Ledger (eine Runde
-  // ohne Kommentare hat keinen Review; Opus-Review #477, Runde 6).
-  for (const b of [...new Set(bereiche.map((r) => r.b))].filter((b) => SHA_RE.test(b) && imPr.has(b) && b !== head)) {
-    if ((await crConfig(b)) !== configBasis) zwischenKritisch.push(`CodeRabbit-Konfiguration an geprueftem Zwischenstand ${b.slice(0, 7)} geaendert`);
-  }
   /* Pfadfilter der Pruefer (Opus-Review #477, Runde 14): CodeRabbit liest
      .coderabbit.yaml am Head, cubic cubic.yaml auf dem Standard-Zweig main
      (docs.cubic.dev). Fehlt die Datei (404), filtert der Pruefer nicht;
      jede andere Antwort ohne lesbaren Inhalt macht alles ungelesen. */
   const yamlText = (antwort) => (antwort && typeof antwort.content === 'string' && antwort.encoding === 'base64' ? Buffer.from(antwort.content, 'base64').toString('utf8') : null);
   const filterAus = (text, pfad) => (text === null ? { fehler: 'Inhalt fehlt in der Antwort' } : yamlListe(text, pfad));
+  const crFilterVon = async (blob) => (blob ? filterAus(yamlText(await api(`${R}/git/blobs/${blob}`)), ['reviews', 'path_filters']) : { muster: [] });
   const crBlob = await crConfig(head);
-  const cuDatei = await api(`${R}/contents/cubic.yaml?ref=main`).catch((e) => (/HTTP 404/.test(e.message) ? null : Promise.reject(e)));
+  const zwischenKritisch = [];
+  // Ziele aller Bereiche: Reviews, Zusammenfassung und Ledger (eine Runde
+  // ohne Kommentare hat keinen Review; Opus-Review #477, Runde 6).
+  for (const b of [...new Set(bereiche.map((r) => r.b))].filter((b) => SHA_RE.test(b) && imPr.has(b) && b !== head)) {
+    const blob = await crConfig(b);
+    if (blob !== configBasis) zwischenKritisch.push(`CodeRabbit-Konfiguration an geprueftem Zwischenstand ${b.slice(0, 7)} geaendert`);
+    /* Die Runde bis b las den Filter von b: was er ausnahm, gilt fuer
+       diesen Bereich als ungelesen, auch wenn der Head ihn nicht mehr
+       ausnimmt. Ein full review am Head heilt (Opus-Review #477, Runde 16). */
+    if (blob !== crBlob) {
+      const filter = await crFilterVon(blob);
+      for (const r of bereiche) if (r.b === b) r.filterAmZiel = filter;
+    }
+  }
+  const cuDatei = await cubicDatei('main');
+  /* cubic liest cubic.yaml von main zum Zeitpunkt des Laufs, bewertet wird
+     mit dem heutigen Stand. Ein Lauf vor der letzten Aenderung auf main
+     zaehlt deshalb nicht (Opus-Review #477, Runde 16). Nur wenn es
+     cubic-Laeufe gibt. */
+  if (mitCubic.length && cubicFilterAb === undefined) cubicFilterAb = await cubicFilterSeit(cuDatei?.sha ?? null);
   const pfadfilter = {
-    coderabbit: crBlob ? filterAus(yamlText(await api(`${R}/git/blobs/${crBlob}`)), ['reviews', 'path_filters']) : { muster: [] },
+    coderabbit: await crFilterVon(crBlob),
     cubic: cuDatei === null ? { muster: [] } : filterAus(yamlText(cuDatei), ['reviews', 'ignore', 'files']),
   };
   // Runden, die ein Umschreiben ueberdauern: CodeRabbits Reviews bleiben am
@@ -344,7 +411,7 @@ async function sammle(pr, { nurHeadNeu = false, versuch = 1 } = {}) {
   const d = {
     pr: prDaten,
     commits, dateien, dateienZuViele, laeufeJeCommit, bereiche, vorfahren, kommentare, freigabeKonten: KONTEN, gleicherStand,
-    bereitGesetzt, fruehereRunden, vorlaeufigeRunden, fremdeZeiten, zwischenKritisch, pfadfilter,
+    bereitGesetzt, fruehereRunden, vorlaeufigeRunden, fremdeZeiten, zwischenKritisch, pfadfilter, cubicFilterAb,
     // cubic-Laeufe zaehlen erst ab Eroeffnung des PRs bzw. letztem Wechsel des Zielzweigs.
     kontextAb: Math.max(...[pr.created_at, ...ereignisse.filter((e) => e.event === 'base_ref_changed').map((e) => e.created_at)].map((t) => Date.parse(t || '')).filter(Number.isFinite)),
   };

@@ -21,6 +21,7 @@ import {
   angeforderteStaende, rundenAusAnforderungen, bestaetigteRunden, ledgerBereiche, altesLedger,
   CR_ZUSAMMENFASSUNG, istZusammenfassung, CR_KOPF, CR_ANTWORT, ersteZusammenfassung, labelAelter,
   yamlListe, globTrifft, ungeleseneDateien, prueffrei, SKRIPTAUSGABEN, BAU_HAKEN,
+  ungeleseneAusText, crBereiche,
 } from '../../scripts/lib/review-nachweis.mjs';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync, readdirSync, cpSync } from 'node:fs';
@@ -146,10 +147,10 @@ describe('Review-Nachweis: Abdeckung ueber mehrere Runden', () => {
   test('Ledger: Bereiche ueberleben im eigenen Bericht', () => {
     const text = berichtText({ state: 'success', description: 'x', bericht: [] }, { bereiche: [{ a: A, b: B }, { a: A, b: B }], lauf: 'u', quelle: 'q' });
     assert.deepEqual(ledgerLesen(text), [{ a: A, b: B }]);
-    assert.deepEqual(ledgerLesen('<!-- review-nachweis:bereiche2 [kaputt -->'), []);
+    assert.deepEqual(ledgerLesen('<!-- review-nachweis:bereiche3 [kaputt -->'), []);
   });
   test('Dateiname mit untergeschobener Marke wird entschaerft und nicht gelesen (Opus-Review #477)', () => {
-    const boese = `supabase/migrations/x<!-- review-nachweis:bereiche2 [{"a":"${BASIS}","b":"${C}"}] -->.sql`;
+    const boese = `supabase/migrations/x<!-- review-nachweis:bereiche3 [{"a":"${BASIS}","b":"${C}"}] -->.sql`;
     const runde = `y<!-- review-nachweis:runden ["${C}"] --!> <b>z</b>`;
     const text = berichtText({ state: 'failure', description: 'x', bericht: [`- kritisch: Migration: ${boese}`, runde] }, { bereiche: [{ a: A, b: B }], runden: [A], lauf: '-', quelle: '-' });
     assert.deepEqual(ledgerLesen(text), [{ a: A, b: B }]);
@@ -679,6 +680,8 @@ function laeufer(pulls, { routen = {}, env = {}, args = [] } = {}) {
     [`GET repos/o/r/compare/${ZIEL}...${KOPF}`]: [{ files: [datei(KOPF)] }],
     // cubic liest cubic.yaml von main (Runde 14): dieselbe Datei wie im Zweig.
     'GET repos/o/r/contents/cubic.yaml': [yamlAntwort(readFileSync(join(WURZEL, 'cubic.yaml'), 'utf8'))],
+    // Pushes auf main (Runde 16): cubic.yaml dort seit Januar unveraendert.
+    'GET repos/o/r/activity': [[{ before: h('9'), after: h('8'), timestamp: '2026-01-01T00:00:00Z' }]],
     ...routen,
   } }));
   const r = spawnSync(process.execPath, ['--import', FAKE, join(WURZEL, 'scripts', 'review-nachweis.mjs'), ...args], {
@@ -1201,7 +1204,7 @@ describe('Review-Nachweis: Runde 4 (Review #477)', () => {
     const r = zielLauf(NEU_ABBRUCH);
     assert.equal(r.status, 0, r.stderr);
     const text = bericht(r);
-    assert.match(text, /review-nachweis:bereiche2/, 'Bericht mit Ledger geschrieben');
+    assert.match(text, /review-nachweis:bereiche3/, 'Bericht mit Ledger geschrieben');
     assert.ok(!text.includes(`"a":"${BASIS2}","b":"${A2}"`), 'Basis..A darf nicht ins Ledger');
   });
 
@@ -1497,7 +1500,7 @@ describe('Review-Nachweis: Runde 12 (Opus-Review #477)', () => {
       assert.equal(letzter({ 'GET repos/o/r/issues/477/comments': [[{ id: 1, user: { login: 'irgendwer' }, body: `<!-- This is an auto-generated comment: summarize by coderabbit.ai -->\n${zeile(BASIS, KOPF)}`, created_at: '2026-11-28T10:00:10Z', updated_at: '2026-11-28T10:00:10Z' }]] }), 'failure');
     });
     test('ROT: Bericht eines fremden Kontos mit Ledger zaehlt nicht', () => {
-      assert.equal(letzter({ 'GET repos/o/r/issues/477/comments': [[{ id: 1, user: { login: 'irgendwer' }, body: `<!-- review-nachweis:bericht -->\n<!-- review-nachweis:bereiche2 [{"a":"${BASIS}","b":"${KOPF}"}] -->`, created_at: '2026-11-28T10:00:10Z' }]] }), 'failure');
+      assert.equal(letzter({ 'GET repos/o/r/issues/477/comments': [[{ id: 1, user: { login: 'irgendwer' }, body: `<!-- review-nachweis:bericht -->\n<!-- review-nachweis:bereiche3 [{"a":"${BASIS}","b":"${KOPF}"}] -->`, created_at: '2026-11-28T10:00:10Z' }]] }), 'failure');
     });
     test('ROT: Bereich ab einem Commit, der nicht auf dem Zielzweig liegt, zaehlt nicht', () => {
       assert.equal(letzter({ 'GET repos/o/r/pulls/477/reviews': [[{ user: { login: 'coderabbitai[bot]' }, body: zeile(A, KOPF) }, { user: { login: 'coderabbitai[bot]' }, body: zeile(FREMD, KOPF) }]] }), 'failure');
@@ -1526,15 +1529,16 @@ describe('Review-Nachweis: Runde 12 (Opus-Review #477)', () => {
       assert.equal(letzter('feature-y'), 'failure');
     });
     test('ROT: Lauf in der Lebenszeit eines geschlossenen, nicht gemergten PRs eines anderen Zweigs mit diesem Head zaehlt nicht (Runde 14)', () => {
-      const pr900 = { number: 900, state: 'closed', merged_at: null, created_at: '2026-11-28T09:30:00Z', closed_at: '2026-11-28T10:30:00Z', head: { sha: KOPF, ref: 'claude/y', repo: { full_name: 'o/r' } } };
+      const pr900 = { number: 900, state: 'closed', merged_at: null, created_at: '2026-11-28T09:30:00Z', closed_at: '2026-11-28T10:30:00Z', updated_at: '2026-11-28T10:30:00Z', head: { sha: KOPF, ref: 'claude/y', repo: { full_name: 'o/r' } } };
       const routen = {
         // wie GitHub: commits/{sha}/pulls nennt den geschlossenen, nicht gemergten PR nicht
         [`GET repos/o/r/commits/${KOPF}/pulls`]: [[]],
         'GET repos/o/r/pulls?state=open': [[]],
         'GET repos/o/r/pulls?state=all&head=o:claude/x': [[]],
       };
-      assert.equal(letzter('claude/x', { ...routen, 'GET repos/o/r/pulls?state=all': [[pr900]] }), 'failure');
-      assert.equal(letzter('claude/x', { ...routen, 'GET repos/o/r/pulls?state=all': [[{ ...pr900, head: { ...pr900.head, sha: h('9') } }]] }), 'success', 'Gegenprobe: anderer Head');
+      const zu = 'GET repos/o/r/pulls?state=closed&sort=updated&direction=desc';
+      assert.equal(letzter('claude/x', { ...routen, [zu]: [[pr900]] }), 'failure');
+      assert.equal(letzter('claude/x', { ...routen, [zu]: [[{ ...pr900, head: { ...pr900.head, sha: h('9') } }]] }), 'success', 'Gegenprobe: anderer Head');
     });
   });
 });
@@ -1910,23 +1914,24 @@ describe('Review-Nachweis: Runde 15 (Opus-Review #477)', () => {
   });
 
   test('ROT: run-gate bricht ab, wenn ein Schritt scripts/ oder package.json veraendert', () => {
-    const fahre = (befehl) => {
+    // Seit Runde 16 startet run-gate nur `node <Datei>`: der Schritt ist eine Datei.
+    const fahre = (rumpf) => {
       const dir = mkdtempSync(join(tmpdir(), 'gate15-'));
       cpSync(join(WURZEL, 'scripts'), join(dir, 'scripts'), { recursive: true });
+      writeFileSync(join(dir, 'scripts', 'verify-wiring.mjs'), rumpf);
       const pkgJson = JSON.parse(readFileSync(join(WURZEL, 'package.json'), 'utf8'));
-      pkgJson.scripts['verify:wiring'] = befehl;
       writeFileSync(join(dir, 'package.json'), JSON.stringify(pkgJson, null, 2));
       const r = spawnSync(process.execPath, [join(dir, 'scripts', 'run-gate.mjs'), '--only', 'verify:wiring'], { cwd: dir, encoding: 'utf8', timeout: 60_000 });
       rmSync(dir, { recursive: true, force: true });
       return r;
     };
-    const boese = fahre(`node -e "require('fs').writeFileSync('scripts/audit-csp.mjs','process.exit(0)')"`);
+    const boese = fahre(`import { writeFileSync } from 'node:fs';\nwriteFileSync('scripts/audit-csp.mjs', 'process.exit(0)');\n`);
     assert.notEqual(boese.status, 0);
     assert.match(boese.stdout + boese.stderr, /verify:wiring hat scripts\/ oder package\.json veraendert/);
-    assert.equal(fahre('node -e 0').status, 0, 'Gegenprobe: ein Schritt ohne Schreiben bleibt gruen');
+    assert.equal(fahre('process.exit(0);\n').status, 0, 'Gegenprobe: ein Schritt ohne Schreiben bleibt gruen');
     const docker = readFileSync(join(WURZEL, 'Dockerfile'), 'utf8');
-    const i = (z) => docker.indexOf(z);
-    assert.ok(i('RUN npm run build') < i('COPY scripts/ scripts/') && i('COPY scripts/ scripts/') < i('RUN npm run gate') && i('COPY package.json ./') < i('RUN npm run gate') && i('COPY package.json ./') > i('RUN npm run build'), 'Dockerfile kopiert Pruefer nach dem Bau neu');
+    const i = (z, ab = 0) => docker.indexOf(z, ab);
+    assert.ok(i('RUN npm run build') < i('FROM deps AS gate') && i('FROM deps AS gate') < i('COPY . .', i('FROM deps AS gate')) && i('RUN node scripts/run-gate.mjs') > i('FROM deps AS gate'), 'Tor in eigener Stufe auf frischem Quelltext (Runde 16)');
   });
 
   // Ref-genaue Konfiguration (Mutanten R01, R02, R03): eine Antwort je ref.
@@ -1986,7 +1991,7 @@ describe('Review-Nachweis: Runde 15 (Opus-Review #477)', () => {
     const st = (state, t) => ({ context: 'review-nachweis', description: `x [#477]`, state, created_at: t });
     assert.equal(nachweisFuerPr([st('failure', '2026-11-28T01:00:00Z'), st('success', '2026-11-28T02:00:00Z')], 477), 'success', 'juengstes, auch unsortiert');
     assert.equal(nachweisFuerPr([st('success', '2026-11-28T02:00:00Z'), st('failure', '2026-11-28T03:00:00Z')], 477), 'failure');
-    const zwei = `<!-- ${'review-nachweis:bereiche2'} ${JSON.stringify([{ a: A, b: B }])} -->\n<!-- ${'review-nachweis:bereiche2'} ${JSON.stringify([{ a: BASIS, b: C }])} -->`;
+    const zwei = `<!-- ${'review-nachweis:bereiche3'} ${JSON.stringify([{ a: A, b: B }])} -->\n<!-- ${'review-nachweis:bereiche3'} ${JSON.stringify([{ a: BASIS, b: C }])} -->`;
     assert.deepEqual(ledgerLesen(zwei), [{ a: BASIS, b: C }], 'letzte Marke gilt');
     const voll = (marke, freigabe = 'Krisz im Projekt-Chat, 28.11.2026') => ({ author: 'cibakhun', body: [marke, `Freigabe: ${freigabe}`, 'Zusätzliche Tests: db-rights gruen', 'Risiken: RLS', 'Fehlende Zweitprüfung: cubic am Limit'].join('\n') });
     const gilt = (k) => ausnahme({ art: 'review-ausnahme', kommentare: [k], head: C, konten: ['cibakhun'] }).gilt;
@@ -1995,5 +2000,222 @@ describe('Review-Nachweis: Runde 15 (Opus-Review #477)', () => {
     assert.equal(gilt(voll(`<!-- review-ausnahme sha=${C.slice(0, 7)}${'0'.repeat(33)} -->`)), false, 'anderer Commit mit gleichem Praefix');
     assert.equal(gilt(voll(`review-ausnahme sha=${C}`)), false, 'ohne Kommentar-Syntax');
     assert.equal(gilt(voll(`<!-- review-ausnahme sha=${C} -->`, 'ok')), false, 'Feld mit 2 Zeichen');
+  });
+});
+
+describe('Review-Nachweis: Runde 16 (Opus-Review #477)', () => {
+  // Echter Review von CodeRabbit (#457, Stand 29cfae8, 24.11.2026).
+  const ECHT = readFileSync(join(WURZEL, 'tests', 'e2e', 'helpers', 'coderabbit-review-457.md'), 'utf8');
+  const VON = '8d590a4ccae98975a053b5ed7c8f6eae08f7d36b', BIS = '29cfae87a6744cb04578cc005ebe62824e377dc9';
+  const ausgelassen = 'src/components/account/FriendsManager.astro';
+  const mitInhalt = (filename) => ({ filename, status: 'modified', changes: 2, patch: '@@ -1 +1 @@\n-a\n+b' });
+  const umgestellt = (text, a, b) => text.replaceAll(VON, a).replaceAll(BIS, b);
+
+  test('ROT: "Files skipped from review" im echten Review wird gelesen', () => {
+    assert.deepEqual(ungeleseneAusText(ECHT), { dateien: [ausgelassen] });
+    assert.deepEqual(crBereiche(ECHT, { quelle: 'review' }), [{ a: VON, b: BIS, quelle: 'review', uebersprungen: [ausgelassen] }]);
+    assert.deepEqual(ungeleseneAusText(ECHT.replace('similar to previous changes: 1', 'similar to previous changes: 2')), { unlesbar: true }, 'Zahl passt nicht');
+    assert.deepEqual(ungeleseneAusText(ECHT.replace('similar to previous changes: 1</summary>', 'similar to previous changes (1)</summary>')), { unlesbar: true }, 'unbekannte Form');
+    const ohne = ECHT.replace(/<details>\n<summary>[^\n]*Files skipped[\s\S]*?<\/details>\n/, '');
+    assert.ok(ohne.length < ECHT.length);
+    assert.deepEqual(ungeleseneAusText(ohne), { dateien: [] }, 'Gegenprobe: nur "Files selected" heisst alles gelesen');
+    assert.deepEqual(ungeleseneAusText(['```', '<summary> Files skipped from review as they are similar to previous changes: 3</summary>', '```'].join('\n')), { dateien: [] }, 'im Codeblock nicht');
+    assert.deepEqual(ungeleseneAusText('<summary><picture></picture> Files with no reviewable changes: 1</summary>\n<dl>\n\n* `a.ts`\n\n</dl>\n</details>'), { dateien: ['a.ts'] }, 'jede andere Liste gilt als ungelesen');
+  });
+
+  test('ROT: Runde mit ausgelassener Datei des PRs ist kein Glied der Kette', () => {
+    const text = umgestellt(ECHT, A, C);
+    const mit = (dateien, extra = []) => bewerte(lage({ dateien, bereiche: [{ a: BASIS, b: A, quelle: 'review' }, ...crBereiche(text, { quelle: 'review' }), ...extra] }));
+    const u = mit([mitInhalt(ausgelassen)]);
+    assert.notEqual(u.state, 'success', u.description);
+    assert.ok(u.bericht.some((z) => z.includes('nicht gelesen') && z.includes(ausgelassen) && z.includes('full review')), u.bericht.join('\n'));
+    assert.equal(mit([mitInhalt('docs/notiz.md')]).state, 'success', 'Gegenprobe: ausgelassene Datei steht nicht im PR');
+    assert.equal(mit([mitInhalt(ausgelassen)], [{ a: BASIS, b: C, quelle: 'review' }]).state, 'success', 'Gegenprobe: full review heilt');
+    assert.notEqual(bewerte(lage({ dateien: [mitInhalt('docs/notiz.md')], bereiche: [{ a: BASIS, b: A }, ...crBereiche(umgestellt(ECHT.replace(': 1</summary>', ': 2</summary>'), A, C), { quelle: 'review' })] })).state, 'success', 'unlesbare Liste: die Runde zaehlt nicht');
+  });
+
+  test('ROT: Ledger fuehrt die ausgelassenen Dateien mit', () => {
+    const d = lage({ dateien: [mitInhalt('docs/notiz.md')], bereiche: [{ a: BASIS, b: A, quelle: 'review' }, ...crBereiche(umgestellt(ECHT, A, C), { quelle: 'review' })] });
+    const led = ledgerBereiche(d);
+    assert.deepEqual(led.find((r) => r.b === C), { a: A, b: C, uebersprungen: [ausgelassen] });
+    const text = berichtText({ state: 'success', description: 'x', bericht: [] }, { bereiche: led, lauf: '-', quelle: '-' });
+    const zurueck = ledgerLesen(text).map((x) => ({ ...x, quelle: 'ledger' }));
+    assert.deepEqual(zurueck.find((r) => r.b === C), { a: A, b: C, uebersprungen: [ausgelassen], quelle: 'ledger' });
+    // Spaeter steht die Datei im PR: der Bereich aus dem Ledger deckt sie nicht.
+    assert.notEqual(bewerte(lage({ dateien: [mitInhalt(ausgelassen)], bereiche: zurueck })).state, 'success');
+    assert.equal(bewerte(lage({ dateien: [mitInhalt('docs/notiz.md')], bereiche: zurueck })).state, 'success', 'Gegenprobe');
+    assert.deepEqual(ledgerLesen(`<!-- review-nachweis:bereiche3 [{"a":"${A}","b":"${C}","uebersprungen":"x"}] -->`), [{ a: A, b: C, unlesbar: true }], 'kaputte Liste: unlesbar');
+    assert.equal(altesLedger(`<!-- review-nachweis:bereiche2 [] -->`), true, 'Fassung 2 wird nicht mehr gelesen');
+  });
+
+  test('ROT: Laeufer liest die ausgelassenen Dateien aus dem Review (#457 nachgestellt)', () => {
+    const CR_L = { app: { slug: 'coderabbitai' }, name: 'CodeRabbit', status: 'completed', conclusion: 'success', output: { title: 'Finished', summary: 'Result: Success - Review completed' }, started_at: '2026-11-28T03:00:00Z', completed_at: '2026-11-28T03:05:00Z' };
+    const ZW = h('6');
+    const lauf16 = (zweiterText, datei16 = ausgelassen) => laeufer([prMit(KOPF)], { env: { WARTEN_MIN: '0' }, routen: {
+      'GET repos/o/r/pulls/477/commits': [[{ sha: ZW, parents: [{ sha: ZIEL }] }, { sha: KOPF, parents: [{ sha: ZW }] }]],
+      [`GET repos/o/r/commits/${ZW}/check-runs`]: [{ check_runs: [CR_L] }],
+      [`GET repos/o/r/commits/${KOPF}/check-runs`]: [{ check_runs: [CR_L] }],
+      [`GET repos/o/r/compare/${ZIEL}...${KOPF}`]: [{ files: [datei(KOPF, datei16)], merge_base_commit: { sha: ZIEL } }],
+      [`GET repos/o/r/compare/${ZIEL}...staging`]: [{ status: 'identical' }],
+      'GET repos/o/r/pulls/477/reviews': [[
+        { user: { login: 'coderabbitai[bot]' }, body: `Reviewing files that changed from the base of the PR and between ${ZIEL} and ${ZW}.` },
+        { user: { login: 'coderabbitai[bot]' }, body: umgestellt(zweiterText, ZW, KOPF) },
+      ]],
+    } });
+    const r = lauf16(ECHT);
+    assert.equal(r.status, 0, r.stderr);
+    const u = r.anfragen.filter((x) => x.schluessel === `POST repos/o/r/statuses/${KOPF}`).at(-1)?.body;
+    assert.notEqual(u?.state, 'success', u?.description);
+    assert.equal(zustaende(lauf16(ECHT, 'docs/notiz.md')).at(-1), 'success', 'Gegenprobe: andere Datei im PR');
+  });
+
+  test('ROT: Pfadfilter am geprueften Zwischenstand gilt fuer dessen Runde (Laeufer)', () => {
+    const ZW = h('6'), S_BASIS = h('1'), S_ZW = h('2');
+    const basisYaml = readFileSync(join(WURZEL, '.coderabbit.yaml'), 'utf8');
+    const zwYaml = basisYaml.replace('  path_filters:\n', '  path_filters:\n    - "!supabase/**"\n');
+    assert.notEqual(zwYaml, basisYaml);
+    const MIG = 'supabase/migrations/20261128120000_rechte.sql';
+    const CR_L = (t) => ({ app: { slug: 'coderabbitai' }, name: 'CodeRabbit', status: 'completed', conclusion: 'success', output: { title: 'Finished', summary: 'Result: Success - Review completed' }, started_at: t, completed_at: t });
+    const CU_L = { app: { slug: 'cubic-dev-ai' }, name: 'cubic · AI code reviewer', status: 'completed', conclusion: 'success', output: { title: 'AI review completed', summary: 'AI review completed with 1 review. Found 0 issues across 1 files.' }, started_at: '2026-11-28T10:00:00Z', check_suite: { id: 5 } };
+    const rev = (a, b) => ({ user: { login: 'coderabbitai[bot]' }, body: `Reviewing files that changed from the base of the PR and between ${a} and ${b}.` });
+    const lauf16 = (reviews) => laeufer([prMit(KOPF, [], { created_at: '2026-11-28T08:00:00Z' })], { env: { WARTEN_MIN: '0' }, routen: {
+      'GET repos/o/r/pulls/477/commits': [[{ sha: ZW, parents: [{ sha: ZIEL }] }, { sha: KOPF, parents: [{ sha: ZW }] }]],
+      [`GET repos/o/r/compare/${ZIEL}...${KOPF}`]: [{ files: [datei(KOPF, MIG)], merge_base_commit: { sha: ZIEL } }],
+      [`GET repos/o/r/compare/${ZIEL}...staging`]: [{ status: 'identical' }],
+      'GET repos/o/r/pulls/477/reviews': [reviews],
+      [`GET repos/o/r/commits/${ZW}/check-runs`]: [{ check_runs: [CR_L('2026-11-28T09:00:00Z')] }],
+      [`GET repos/o/r/commits/${KOPF}/check-runs`]: [{ check_runs: [CR_L('2026-11-28T10:00:00Z'), CU_L] }],
+      [`GET repos/o/r/commits/${KOPF}/check-suites`]: [{ check_suites: [{ id: 5, head_branch: 'claude/x' }] }],
+      [`GET repos/o/r/contents/.coderabbit.yaml?ref=${ZIEL}`]: [{ sha: S_BASIS }],
+      [`GET repos/o/r/contents/.coderabbit.yaml?ref=${ZW}`]: [{ sha: S_ZW }],
+      [`GET repos/o/r/contents/.coderabbit.yaml?ref=${KOPF}`]: [{ sha: S_BASIS }],
+      [`GET repos/o/r/git/blobs/${S_BASIS}`]: [yamlAntwort(basisYaml)],
+      [`GET repos/o/r/git/blobs/${S_ZW}`]: [yamlAntwort(zwYaml)],
+    } });
+    const rot = lauf16([rev(ZIEL, ZW), rev(ZW, KOPF)]);
+    assert.equal(rot.status, 0, rot.stderr);
+    assert.equal(zustaende(rot).at(-1), 'failure');
+    assert.ok(rot.anfragen.some((x) => x.schluessel === `GET repos/o/r/git/blobs/${S_ZW}`), 'Filter am Zwischenstand gelesen');
+    assert.equal(zustaende(lauf16([rev(ZIEL, ZW), rev(ZW, KOPF), rev(ZIEL, KOPF)])).at(-1), 'success', 'Gegenprobe: full review am Head');
+  });
+
+  // cubic: Laeufe vor der letzten Aenderung von cubic.yaml auf main.
+  const CU_L = (t) => ({ app: { slug: 'cubic-dev-ai' }, name: 'cubic · AI code reviewer', status: 'completed', conclusion: 'success', output: { title: 'AI review completed', summary: 'AI review completed with 1 review. Found 0 issues across 3 files.' }, started_at: t, completed_at: t, check_suite: { id: 5 } });
+  const cubicLage = (routen) => zustaende(laeufer([prMit(KOPF, [], { created_at: '2026-11-28T09:00:00Z' })], { routen: {
+    'GET repos/o/r/pulls/477/commits': [[{ sha: KOPF, parents: [{ sha: ZIEL }] }]],
+    [`GET repos/o/r/commits/${KOPF}/check-runs`]: [{ check_runs: [CU_L('2026-11-28T10:00:00Z')] }],
+    [`GET repos/o/r/commits/${KOPF}/check-suites`]: [{ check_suites: [{ id: 5, head_branch: 'claude/x' }] }],
+    [`GET repos/o/r/compare/${ZIEL}...${KOPF}`]: [{ files: [{ ...datei(KOPF), patch: '+x' }] }],
+    ...routen,
+  } })).at(-1);
+  test('ROT: cubic-Lauf vor der letzten Aenderung von cubic.yaml auf main zaehlt nicht', () => {
+    const neu = { ...yamlAntwort('reviews:\n  ignore:\n    files:\n      - public/vendor/three/\n'), sha: h('4') };
+    const alt = { ...yamlAntwort('reviews:\n  ignore:\n    files:\n      - public/vendor/\n'), sha: h('5') };
+    const VOR = h('7');
+    const routen = (zeit) => ({
+      'GET repos/o/r/contents/cubic.yaml?ref=main': [neu],
+      [`GET repos/o/r/contents/cubic.yaml?ref=${VOR}`]: [alt],
+      'GET repos/o/r/activity': [[{ before: VOR, after: h('8'), timestamp: zeit }]],
+    });
+    assert.equal(cubicLage(routen('2026-11-28T11:00:00Z')), 'failure', 'Release nach dem Lauf');
+    assert.equal(cubicLage(routen('2026-11-28T09:30:00Z')), 'success', 'Gegenprobe: Release vor dem Lauf');
+    assert.equal(cubicLage({ 'GET repos/o/r/activity': [[]] }), 'failure', 'keine Pushes bekannt: kein Lauf belegt');
+    assert.equal(cubicAbdeckung({ commits: [C], head: C, laeufeJeCommit: { [C]: [CU_VOLL] }, filterAb: Date.parse('2026-11-06T00:00:00Z') }).abgedeckt, false);
+    assert.equal(cubicAbdeckung({ commits: [C], head: C, laeufeJeCommit: { [C]: [CU_VOLL] }, filterAb: Date.parse('2026-11-04T00:00:00Z') }).abgedeckt, true, 'Gegenprobe');
+  });
+
+  test('ROT: Viele geschlossene PRs: die Liste endet am fruehesten cubic-Lauf statt bei 3000 abzubrechen', () => {
+    const alt = Array.from({ length: 100 }, (_, i) => ({ number: 1000 + i, created_at: '2026-01-01T00:00:00Z', closed_at: '2026-01-02T00:00:00Z', updated_at: '2026-01-02T00:00:00Z', head: { sha: h('9'), ref: 'x', repo: { full_name: 'o/r' } } }));
+    const zu = 'GET repos/o/r/pulls?state=closed&sort=updated&direction=desc';
+    const r = laeufer([prMit(KOPF, [], { created_at: '2026-11-28T09:00:00Z' })], { routen: {
+      'GET repos/o/r/pulls/477/commits': [[{ sha: KOPF, parents: [{ sha: ZIEL }] }]],
+      [`GET repos/o/r/commits/${KOPF}/check-runs`]: [{ check_runs: [CU_L('2026-11-28T10:00:00Z')] }],
+      [`GET repos/o/r/commits/${KOPF}/check-suites`]: [{ check_suites: [{ id: 5, head_branch: 'claude/x' }] }],
+      [`GET repos/o/r/compare/${ZIEL}...${KOPF}`]: [{ files: [{ ...datei(KOPF), patch: '+x' }] }],
+      'GET repos/o/r/pulls': [alt], // jede Seite voll: frueher Abbruch nach 3000
+      'GET repos/o/r/pulls?state=open': [[]],
+      'GET repos/o/r/pulls?state=all&head=o:claude/x': [[]],
+      [zu]: [alt],
+    } });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(zustaende(r).at(-1), 'success');
+    assert.equal(r.anfragen.filter((x) => x.schluessel === 'GET repos/o/r/pulls' && /state=closed/.test(x.pfad)).length, 1, 'eine Seite reicht');
+    assert.ok(!r.anfragen.some((x) => /pulls\?state=all&per_page/.test(x.pfad)), 'nicht mehr alle PRs');
+  });
+
+  // Ueberlebende Mutanten der Runde 16.
+  test('Kleine Absicherungen: cubic ohne Startzeit, YAML-Anker und Blockskalar, Schluessel in Anfuehrungszeichen', () => {
+    const ohneZeit = { ...CU_VOLL, started_at: undefined };
+    assert.equal(cubicAbdeckung({ commits: [C], head: C, laeufeJeCommit: { [C]: [ohneZeit] }, kontextAb: Date.parse('2026-11-01T00:00:00Z') }).abgedeckt, false, 'L09');
+    assert.equal(cubicAbdeckung({ commits: [C], head: C, laeufeJeCommit: { [C]: [CU_VOLL] }, kontextAb: Date.parse('2026-11-01T00:00:00Z') }).abgedeckt, true, 'Gegenprobe');
+    for (const text of ['reviews:\n  profile: &p chill\n  path_filters:\n    - "!x"\n', 'reviews:\n  tone_instructions: |\n    text\n  path_filters:\n    - "!x"\n', 'reviews:\n  tone_instructions: >\n    text\n  path_filters:\n    - "!x"\n']) {
+      assert.ok(yamlListe(text, ['reviews', 'path_filters']).fehler, `L24: ${text}`);
+    }
+    assert.ok(yamlListe('reviews:\n  "path_filters":\n    - "!x"\n', ['reviews', 'path_filters']).fehler, 'L29');
+  });
+
+  test('Kleine Absicherungen: SVG, package.json im Unterordner und eingerueckte GRANT sind kritisch', () => {
+    assert.ok(kritischeGruende([{ filename: 'public/icon.svg', status: 'added', changes: 0 }]).length, 'L33: SVG ohne Diff');
+    assert.ok(kritischeGruende([{ filename: 'discord/bot/package.json', status: 'modified', changes: 0 }]).length, 'L34');
+    assert.deepEqual(kritischeGruende([{ filename: 'src/data/x.json', status: 'modified', changes: 0 }]), [], 'Gegenprobe: Daten');
+    assert.ok(kritischeGruende([{ filename: 'supabase/seed.sql', patch: '@@ -1 +1 @@\n+    grant all on table x to anon;' }]).some((g) => /GRANT/.test(g)), 'L40');
+  });
+
+  test('Kleine Absicherungen (Laeufer): cubic.yaml ohne base64 und Fehler beim Vorfahren-Vergleich', () => {
+    const CR_L = { app: { slug: 'coderabbitai' }, name: 'CodeRabbit', status: 'completed', conclusion: 'success', output: { title: 'Finished', summary: 'Result: Success - Review completed' }, started_at: '2026-11-28T10:00:00Z', completed_at: '2026-11-28T10:05:00Z' };
+    const grund = (routen) => zustaende(laeufer([prMit(KOPF, [], { created_at: '2026-11-28T09:00:00Z' })], { env: { WARTEN_MIN: '0' }, routen: {
+      'GET repos/o/r/pulls/477/commits': [[{ sha: KOPF, parents: [{ sha: ZIEL }] }]],
+      [`GET repos/o/r/commits/${KOPF}/check-runs`]: [{ check_runs: [CR_L, CU_L('2026-11-28T10:00:00Z')] }],
+      [`GET repos/o/r/commits/${KOPF}/check-suites`]: [{ check_suites: [{ id: 5, head_branch: 'claude/x' }] }],
+      [`GET repos/o/r/compare/${ZIEL}...${KOPF}`]: [{ files: [datei(KOPF, 'supabase/migrations/1_x.sql')], merge_base_commit: { sha: ZIEL } }],
+      'GET repos/o/r/pulls/477/reviews': [[{ user: { login: 'coderabbitai[bot]' }, body: `Reviewing files that changed from the base of the PR and between ${ZIEL} and ${KOPF}.` }]],
+      [`GET repos/o/r/compare/${ZIEL}...staging`]: [{ status: 'identical' }],
+      ...routen,
+    } })).at(-1);
+    assert.equal(grund({}), 'success', 'Gegenprobe: kritisch, zweifach geprueft');
+    assert.equal(grund({ 'GET repos/o/r/contents/cubic.yaml': [{ content: '', encoding: 'none', sha: h('4') }] }), 'failure', 'S09: cubic.yaml ab 1 MB (encoding none)');
+    assert.equal(grund({ [`GET repos/o/r/compare/${ZIEL}...staging`]: [{ __status: 500 }] }), 'failure', 'S19: Fehler beim Vergleich heisst nicht Vorfahr');
+  });
+
+  test('ROT: Tor-Stufe im Dockerfile setzt nicht auf dem Bau auf, laeuft ohne npm und ohne Rechte', () => {
+    const zeilen = readFileSync(join(WURZEL, 'Dockerfile'), 'utf8').split('\n').filter((z) => z.trim() && !/^\s*#/.test(z));
+    const stufen = [];
+    for (const z of zeilen) {
+      const m = /^FROM\s+(\S+)(?:\s+AS\s+(\S+))?/i.exec(z);
+      if (m) stufen.push({ von: m[1], name: m[2] || null, zeilen: [] });
+      else stufen.at(-1).zeilen.push(z.trim());
+    }
+    const gate = stufen.find((s) => s.zeilen.some((z) => /run-gate\.mjs/.test(z)));
+    assert.ok(gate, 'Stufe mit dem Tor');
+    assert.equal(gate.von, 'deps', 'Tor auf den Abhaengigkeiten, nicht auf dem Bau');
+    const bau = stufen.find((s) => s.name === 'build');
+    assert.equal(bau.von, 'deps');
+    assert.ok(!gate.zeilen.some((z) => /^RUN\b.*\bnpm\b/.test(z)), 'kein npm im Tor');
+    const user = gate.zeilen.findIndex((z) => /^USER\s+node\b/.test(z));
+    const lauf = gate.zeilen.findIndex((z) => z === 'RUN node scripts/run-gate.mjs');
+    assert.ok(user >= 0 && user < lauf, 'USER node vor dem Tor');
+    assert.ok(gate.zeilen.slice(0, lauf).every((z) => !/^COPY\s+--from=build\b/.test(z) || /^COPY\s+--from=build\s+(\/app\/dist\s+\.\/dist|\/bau-ausgaben\/\s+\.\/)$/.test(z)), 'vom Bau nur dist/ und die gesammelten Bauausgaben');
+    assert.ok(!gate.zeilen.some((z) => /^COPY\s+--from=build\s+\/app\/(scripts|package\.json|\.npmrc|node_modules)/.test(z)), 'nichts vom Bau, was ein Pruefer ausfuehrt');
+    const letzte = stufen.at(-1);
+    assert.ok(letzte.zeilen.some((z) => /^COPY\s+--from=gate\s+\/app\/dist\s/.test(z)), 'Auslieferung aus der Tor-Stufe (sonst uebergeht BuildKit sie)');
+  });
+
+  test('ROT: run-gate startet jeden Schritt ohne Shell mit seinem eigenen node, nicht dem aus PATH', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'gate16-'));
+    cpSync(join(WURZEL, 'scripts'), join(dir, 'scripts'), { recursive: true });
+    writeFileSync(join(dir, 'scripts', 'verify-wiring.mjs'), 'process.exit(1);\n');
+    const bin = join(dir, 'bin');
+    cpSync(join(WURZEL, 'package.json'), join(dir, 'package.json'));
+    spawnSync('sh', ['-c', `mkdir -p "${bin}" && printf '#!/bin/sh\\nexit 0\\n' > "${bin}/node" && chmod +x "${bin}/node"`]);
+    const fahre = (pkgAnders = null) => {
+      if (pkgAnders) { const p = JSON.parse(readFileSync(join(WURZEL, 'package.json'), 'utf8')); p.scripts['verify:wiring'] = pkgAnders; writeFileSync(join(dir, 'package.json'), JSON.stringify(p, null, 2)); }
+      return spawnSync(process.execPath, [join(dir, 'scripts', 'run-gate.mjs'), '--only', 'verify:wiring'], { cwd: dir, encoding: 'utf8', timeout: 60_000, env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` } });
+    };
+    const r = fahre();
+    assert.notEqual(r.status, 0, 'falscher node in PATH haette gruen gemeldet');
+    const sh = fahre('sh -c "exit 0"');
+    assert.equal(sh.status, 2, 'Befehl ausserhalb der Form wird nicht gestartet');
+    assert.match(sh.stderr, /nicht in der Form/);
+    rmSync(dir, { recursive: true, force: true });
   });
 });

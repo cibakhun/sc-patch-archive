@@ -678,11 +678,12 @@ export async function statusMitKontrolle(urteil, d, { schreibe, gleicheStaende }
    Die Zeile beginnt ohne Einrueckung und steht in keinem Codeblock
    (Opus-Review #477, Runde 2: Kontextzeile eines Diffs, Chat-Antwort im
    Codeblock). */
-export function bereicheAusText(text) {
+/* Zeilen eines Textes ausserhalb von Codebloecken. Zaun wie CommonMark:
+   schliesst nur derselbe Zeichentyp mit mindestens gleicher Laenge, ein
+   innerer kuerzerer Zaun bleibt Inhalt. Dazu <pre>-Bloecke (Opus-Review
+   #477, Runde 4). */
+function zeilenOhneCode(text) {
   const out = [];
-  /* Zaun wie CommonMark: schliesst nur derselbe Zeichentyp mit mindestens
-     gleicher Laenge, ein innerer kuerzerer Zaun bleibt Inhalt. Dazu
-     <pre>-Bloecke (Opus-Review #477, Runde 4). */
   let zaun = null;
   let pre = false;
   for (const zeile of String(text || '').split(/\r?\n/)) {
@@ -694,10 +695,63 @@ export function bereicheAusText(text) {
     if (zaun) continue;
     if (/<pre\b/i.test(zeile)) pre = true;
     if (pre) { if (/<\/pre>/i.test(zeile)) pre = false; continue; }
+    out.push(zeile);
+  }
+  return out;
+}
+
+export function bereicheAusText(text) {
+  const out = [];
+  for (const zeile of zeilenOhneCode(text)) {
     const m = /^Reviewing files that changed\b.*?\bbetween ([0-9a-f]{40}) and ([0-9a-f]{40})\b/.exec(zeile);
     if (m) out.push({ a: m[1], b: m[2] });
   }
   return out;
+}
+
+/** Dateien, die CodeRabbit in dem Review dieses Textes NICHT gelesen hat.
+    CodeRabbit schliesst eine Runde mit "Review completed" ab und nennt im
+    selben Text Bloecke wie "Files skipped from review as they are similar
+    to previous changes: N" mit den Dateien, die es ausliess; das sind
+    keine Duplikate (gemessen #440 bis #491: 14 von 78 Reviews, darunter
+    neue Zeilen im Workflow von #477; Opus-Review #477, Runde 16). Jeder
+    Block "Files ...: N" ausser "Files selected for processing" gilt als
+    ungelesen (auch "Files with no reviewable changes"); welche davon den
+    PR betreffen, entscheidet codeRabbitAbdeckung. Ergebnis { dateien }
+    oder { unlesbar } (Zahl passt nicht zur Liste, unbekannte Form): dann
+    zaehlt keiner der Bereiche des Textes. */
+export function ungeleseneAusText(text) {
+  const dateien = [];
+  let block = null;
+  const schliesse = () => {
+    if (block && block.zahl !== block.dateien.length) return false;
+    if (block) dateien.push(...block.dateien);
+    block = null;
+    return true;
+  };
+  for (const zeile of zeilenOhneCode(text)) {
+    const kopf = /(?:<\/picture>|<summary>)\s*(Files\b[^<]*?):\s*(\d+)\s*<\/summary>/.exec(zeile);
+    if (kopf) {
+      if (!schliesse()) return { unlesbar: true };
+      if (!/^Files selected for processing$/.test(kopf[1].trim())) block = { zahl: Number(kopf[2]), dateien: [] };
+      continue;
+    }
+    // Ein Kopf in anderer Form (ohne Zahl, ohne </summary>): nicht lesbar.
+    if (/\bFiles\b[^\n]*\b(skipped|ignored|excluded|not reviewed|no reviewable)\b/i.test(zeile) && !block) return { unlesbar: true };
+    if (!block) continue;
+    if (/<\/details>/i.test(zeile)) { if (!schliesse()) return { unlesbar: true }; continue; }
+    const e = /^\s*[*-]\s+`?([^`\s][^`]*?)`?\s*$/.exec(zeile);
+    if (e) block.dateien.push(e[1]);
+  }
+  if (block) return { unlesbar: true };
+  return { dateien: [...new Set(dateien)] };
+}
+
+/** Bereiche eines CodeRabbit-Textes samt den Dateien, die es dabei
+    ausliess (ungeleseneAusText). */
+export function crBereiche(text, extra = {}) {
+  const l = ungeleseneAusText(text);
+  return bereicheAusText(text).map((r) => ({ ...r, ...extra, ...(l.unlesbar ? { unlesbar: true } : l.dateien.length ? { uebersprungen: l.dateien } : {}) }));
 }
 
 /* Nur CodeRabbits Zusammenfassung traegt Bereiche, keine Chat-Antwort:
@@ -767,10 +821,38 @@ function zielGeprueft(r, laeufe, jetzt) {
 export const ZUSAMMENFASSUNG_FENSTER_MS = 120_000;
 export const ZUSAMMENFASSUNG_RUHE_MS = 180_000;
 
-export function codeRabbitAbdeckung({ bereiche, commits, head, vorfahren, laeufeJeCommit, jetzt = Date.now() }) {
+/* Luecken je Bereich a..b ueber alle Quellen (Review, Zusammenfassung,
+   Ledger, Pfadfilter am Ziel): was eine Quelle als ungelesen nennt, gilt
+   fuer den Bereich (Opus-Review #477, Runde 16). Relevant ist eine Datei,
+   wenn sie im PR geaendert ist (`dateien`; ohne Angabe jede) und nicht
+   prueffrei. Ob sie sich gerade in a..b aendert, prueft das nicht: im
+   Zweifel ungelesen, ein `full review` heilt. */
+function lueckenJeBereich(bereiche, dateien) {
+  const je = new Map();
+  for (const r of bereiche) {
+    const k = `${r.a}..${r.b}`;
+    const x = je.get(k) || { unlesbar: false, namen: new Set() };
+    if (r.unlesbar) x.unlesbar = true;
+    for (const n of r.uebersprungen || []) x.namen.add(n);
+    if (r.filterAmZiel) for (const n of ungeleseneDateien(dateien || [], r.filterAmZiel, 'coderabbit')) x.namen.add(n);
+    je.set(k, x);
+  }
+  const imPr = dateien ? new Set(dateien.flatMap((f) => [f.filename, f.previous_filename].filter(Boolean))) : null;
+  return (r) => {
+    const x = je.get(`${r.a}..${r.b}`);
+    if (!x) return [];
+    if (x.unlesbar) return ['(Liste der uebersprungenen Dateien nicht lesbar)'];
+    return [...x.namen].filter((n) => (!imPr || imPr.has(n)) && !prueffrei(n));
+  };
+}
+
+export function codeRabbitAbdeckung({ bereiche, commits, head, vorfahren, laeufeJeCommit, jetzt = Date.now(), dateien }) {
   const imPr = new Set(commits);
   const gueltig = [];
   const verworfen = [];
+  const belegt = [];
+  const luecken = [];
+  const ungelesen = lueckenJeBereich(bereiche, dateien);
   for (const r of bereiche) {
     if (!SHA.test(r.a) || !SHA.test(r.b)) continue;
     /* Ziel im heutigen Verlauf und dort ein fertiger Review, der zu diesem
@@ -779,7 +861,13 @@ export function codeRabbitAbdeckung({ bereiche, commits, head, vorfahren, laeufe
        (Ohne `laeufeJeCommit` nur die Verlaufspruefung, fuer Einzeltests.) */
     const zielOk = imPr.has(r.b) && (!laeufeJeCommit || zielGeprueft(r, laeufeJeCommit[r.b], jetzt));
     const quelleOk = imPr.has(r.a) || vorfahren[r.a] === true; // vorfahren: liegt auf dem Zielzweig
-    (zielOk && quelleOk ? gueltig : verworfen).push(r);
+    /* Belegt (fuers Ledger, mit der Liste der ausgelassenen Dateien): Ziel
+       und Quelle stimmen, die Liste ist lesbar. Gueltig fuer die Kette nur
+       ohne ungelesene Datei des PRs (Opus-Review #477, Runde 16). */
+    if (zielOk && quelleOk && !r.unlesbar) belegt.push(r);
+    const fehlt = zielOk && quelleOk ? ungelesen(r) : [];
+    if (fehlt.length && !luecken.some((x) => x.a === r.a && x.b === r.b)) luecken.push({ a: r.a, b: r.b, dateien: fehlt });
+    (zielOk && quelleOk && !fehlt.length ? gueltig : verworfen).push(r);
   }
   const starts = new Set(gueltig.filter((r) => !imPr.has(r.a)).map((r) => r.a));
   const erreicht = new Set(starts);
@@ -801,7 +889,7 @@ export function codeRabbitAbdeckung({ bereiche, commits, head, vorfahren, laeufe
       ziel = r.a;
     }
   }
-  return { abgedeckt: erreicht.has(head), kette, verworfen, gueltig: gueltig.length, gueltigeBereiche: gueltig };
+  return { abgedeckt: erreicht.has(head), kette, verworfen, gueltig: gueltig.length, gueltigeBereiche: gueltig, belegteBereiche: belegt, luecken };
 }
 
 /** Was ins Ledger geht: das bisherige Ledger (nur Fassung 2, siehe
@@ -809,13 +897,19 @@ export function codeRabbitAbdeckung({ bereiche, commits, head, vorfahren, laeufe
     wird nicht festgehalten, sonst wuerde er spaeter als fester Beleg
     gelesen (Review #477). */
 export function ledgerBereiche(d) {
-  const { gueltigeBereiche } = codeRabbitAbdeckung({
+  const { belegteBereiche } = codeRabbitAbdeckung({
     bereiche: d.bereiche || [], commits: d.commits || [], head: d.pr.head_sha,
-    vorfahren: d.vorfahren || {}, laeufeJeCommit: d.laeufeJeCommit || {},
+    vorfahren: d.vorfahren || {}, laeufeJeCommit: d.laeufeJeCommit || {}, dateien: d.dateien,
   });
+  /* Mit der Liste der ausgelassenen Dateien je Bereich, vereinigt ueber
+     alle Quellen: eine Datei, die heute nicht im PR steht, kann es spaeter
+     wieder sein (Opus-Review #477, Runde 16). */
+  const aus = new Map();
+  for (const r of d.bereiche || []) for (const n of r.uebersprungen || []) aus.set(`${r.a}..${r.b}`, [...new Set([...(aus.get(`${r.a}..${r.b}`) || []), n])]);
   const out = new Map();
-  for (const r of [...(d.bereiche || []).filter((x) => x.quelle === 'ledger'), ...gueltigeBereiche]) {
-    if (SHA.test(r.a) && SHA.test(r.b)) out.set(`${r.a}..${r.b}`, { a: r.a, b: r.b });
+  for (const r of [...(d.bereiche || []).filter((x) => x.quelle === 'ledger'), ...belegteBereiche]) {
+    const k = `${r.a}..${r.b}`;
+    if (SHA.test(r.a) && SHA.test(r.b)) out.set(k, { a: r.a, b: r.b, ...(aus.get(k)?.length ? { uebersprungen: aus.get(k) } : {}) });
   }
   return [...out.values()];
 }
@@ -826,7 +920,7 @@ export function ledgerBereiche(d) {
     am Commit, nicht am PR): ein gestapelter PR, der auf `staging`
     umgestellt wird, oder ein zweiter PR auf denselben Head. Er zaehlt
     nicht (Opus-Review #477, Runde 4). */
-export function cubicAbdeckung({ commits, head, laeufeJeCommit, kontextAb, headRef, fremdeZeiten = [] }) {
+export function cubicAbdeckung({ commits, head, laeufeJeCommit, kontextAb, headRef, fremdeZeiten = [], filterAb }) {
   let abgedeckt = false;
   let amHead = { art: 'fehlt' };
   const spur = [];
@@ -836,6 +930,9 @@ export function cubicAbdeckung({ commits, head, laeufeJeCommit, kontextAb, headR
   const imKontext = (l) => {
     const t = Date.parse(l.started_at || '');
     if (Number.isFinite(kontextAb) && !(t >= kontextAb)) return false;
+    /* Vor der letzten Aenderung von cubic.yaml auf main lief cubic mit
+       einem anderen Filter (Opus-Review #477, Runde 16). Infinity: keiner. */
+    if (filterAb !== undefined && !(t >= filterAb)) return false;
     if ('zweig' in l && headRef && l.zweig !== headRef) return false;
     return ![...fremdeZeiten, ...(l.fremdeZeiten || [])].some(([ab, bis]) => !(t < ab || t > bis));
   };
@@ -936,7 +1033,7 @@ export function bewerte(d) {
 
   // CodeRabbit
   const crHead = codeRabbitAmCommit(d.laeufeJeCommit?.[head] || []);
-  const crAbd = codeRabbitAbdeckung({ bereiche: d.bereiche || [], commits: d.commits || [], head, vorfahren: d.vorfahren || {}, laeufeJeCommit: d.laeufeJeCommit || {} });
+  const crAbd = codeRabbitAbdeckung({ bereiche: d.bereiche || [], commits: d.commits || [], head, vorfahren: d.vorfahren || {}, laeufeJeCommit: d.laeufeJeCommit || {}, dateien: d.dateien });
   /* Pfadfilter (Runde 14): ein Pruefer, der eine geaenderte, nicht
      prueffreie Datei ausnimmt, belegt den Stand nicht. Ohne Angabe (nur in
      Tests der Bewertung) filtert keiner; der Laeufer liest beide Dateien. */
@@ -945,10 +1042,10 @@ export function bewerte(d) {
   const crBeleg = crHead.art === 'geprueft' && crAbd.abgedeckt && !crUngelesen.length;
   /* Scheitert die Abdeckung nur an der Ruhezeit der Zusammenfassung, wird
      gewartet statt rot geurteilt (Opus-Review #477, Runde 8). */
-  const crRuhe = crHead.art === 'geprueft' && !crAbd.abgedeckt && !crUngelesen.length && codeRabbitAbdeckung({ bereiche: d.bereiche || [], commits: d.commits || [], head, vorfahren: d.vorfahren || {}, laeufeJeCommit: d.laeufeJeCommit || {}, jetzt: Infinity }).abgedeckt;
+  const crRuhe = crHead.art === 'geprueft' && !crAbd.abgedeckt && !crUngelesen.length && codeRabbitAbdeckung({ bereiche: d.bereiche || [], commits: d.commits || [], head, vorfahren: d.vorfahren || {}, laeufeJeCommit: d.laeufeJeCommit || {}, jetzt: Infinity, dateien: d.dateien }).abgedeckt;
 
   // cubic
-  const cuAbd = cubicAbdeckung({ commits: d.commits || [], head, laeufeJeCommit: d.laeufeJeCommit || {}, kontextAb: d.kontextAb, headRef: d.pr.head_ref, fremdeZeiten: d.fremdeZeiten || [] });
+  const cuAbd = cubicAbdeckung({ commits: d.commits || [], head, laeufeJeCommit: d.laeufeJeCommit || {}, kontextAb: d.kontextAb, headRef: d.pr.head_ref, fremdeZeiten: d.fremdeZeiten || [], filterAb: d.cubicFilterAb });
   const cuBeleg = cuAbd.abgedeckt && !cuUngelesen.length;
 
   const runden = rundenZahl(d);
@@ -958,6 +1055,7 @@ export function bewerte(d) {
   if (kritisch) for (const g of gruende.slice(0, 12)) bericht.push(`- kritisch: ${g}`);
   if (gruende.length > 12) bericht.push(`- … und ${gruende.length - 12} weitere Gruende`);
   bericht.push(`CodeRabbit am Head: ${crHead.art}${crHead.titel ? ` (${crHead.titel})` : ''}; Abdeckung: ${crAbd.abgedeckt ? 'lueckenlos' : 'NICHT belegt'}${crAbd.kette.length ? ' — ' + crAbd.kette.map((r) => `${kurz(r.a)}..${kurz(r.b)}`).join(' → ') : ''}`);
+  for (const l of crAbd.luecken.slice(0, 5)) bericht.push(`- CodeRabbit hat in der Runde ${kurz(l.a)}..${kurz(l.b)} ${l.dateien.length} geaenderte Datei(en) nicht gelesen (uebersprungen oder Pfadfilter dieses Stands): ${l.dateien.slice(0, 5).map((n) => `\`${n}\``).join(', ')}${l.dateien.length > 5 ? ' …' : ''}; diese Runde zaehlt nicht, \`@coderabbitai full review\` noetig`);
   if (crAbd.verworfen.length) bericht.push(`- verworfene Bereiche (Ziel nicht im heutigen Verlauf oder ohne fertigen Review, oder Quelle nicht auf dem Zielzweig): ${crAbd.verworfen.map((r) => `${kurz(r.a)}..${kurz(r.b)}`).join(', ')}`);
   bericht.push(`cubic am Head: ${cuAbd.amHead.art}${cuAbd.amHead.titel ? ` (${cuAbd.amHead.titel})` : ''}; Abdeckung: ${cuBeleg ? 'lueckenlos' : 'NICHT belegt'}${cuAbd.spur.length ? ' — ' + cuAbd.spur.join(', ') : ''}`);
   const ungelesenText = (wer, liste, filter) => `${wer} liest ${liste.length} geaenderte Datei(en) nicht (${filter?.fehler ? `Konfiguration nicht lesbar: ${filter.fehler}` : 'Pfadfilter'}): ${liste.slice(0, 5).map((n) => `\`${n}\``).join(', ')}${liste.length > 5 ? ' …' : ''}`;
@@ -1052,12 +1150,14 @@ export function rundenLesen(text) {
   try { return JSON.parse(m[1]).filter((x) => SHA.test(x)); } catch { return []; }
 }
 
-/* Nur die Fassung 2 (`bereiche2`): sie haelt ausschliesslich belegte
-   Bereiche fest (ledgerBereiche). Die erste Fassung schrieb jeden gesehenen
-   Bereich, auch den eines spaeter abgebrochenen Laufs; sie wird nicht mehr
-   gelesen, ihre Bereiche zaehlen nur mit eigenem Beleg (Review #477). */
-export const LEDGER_MARKE = 'review-nachweis:bereiche2';
-export const altesLedger = (text) => /<!-- review-nachweis:bereiche \[/.test(String(text || ''));
+/* Nur die Fassung 3 (`bereiche3`): sie haelt ausschliesslich belegte
+   Bereiche fest (ledgerBereiche), samt den Dateien, die CodeRabbit darin
+   ausliess. Die erste Fassung schrieb jeden gesehenen Bereich, auch den
+   eines spaeter abgebrochenen Laufs (Review #477); die zweite kannte die
+   ausgelassenen Dateien nicht (Opus-Review #477, Runde 16). Beide werden
+   nicht mehr gelesen, ihre Bereiche zaehlen nur mit eigenem Beleg. */
+export const LEDGER_MARKE = 'review-nachweis:bereiche3';
+export const altesLedger = (text) => /<!-- review-nachweis:bereiche2? \[/.test(String(text || ''));
 
 /* Marken stehen in eigenen Zeilen am Ende des Berichts (berichtText).
    Gelesen wird nur eine ganze Zeile, und von hinten: ein Dateiname oder
@@ -1075,7 +1175,12 @@ function letzteMarke(text, marke) {
 export function ledgerLesen(text) {
   const m = letzteMarke(text, LEDGER_MARKE);
   if (!m) return [];
-  try { return JSON.parse(m[1]).filter((r) => SHA.test(r.a) && SHA.test(r.b)); } catch { return []; }
+  try {
+    return JSON.parse(m[1]).filter((r) => SHA.test(r?.a) && SHA.test(r?.b))
+      .map((r) => (r.uebersprungen === undefined ? { a: r.a, b: r.b }
+        : Array.isArray(r.uebersprungen) && r.uebersprungen.every((n) => typeof n === 'string') ? { a: r.a, b: r.b, uebersprungen: r.uebersprungen }
+          : { a: r.a, b: r.b, unlesbar: true }));
+  } catch { return []; }
 }
 
 export const entschaerfe = (t) => String(t).replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -1084,7 +1189,11 @@ export const entschaerfe = (t) => String(t).replace(/</g, '&lt;').replace(/>/g, 
 export function berichtText(urteil, { bereiche, runden = [], lauf, quelle }) {
   const symbol = urteil.state === 'success' ? '✅' : urteil.state === 'pending' ? '⏳' : '❌';
   const eindeutig = [];
-  for (const r of bereiche) if (!eindeutig.some((x) => x.a === r.a && x.b === r.b)) eindeutig.push({ a: r.a, b: r.b });
+  for (const r of bereiche) {
+    const x = eindeutig.find((y) => y.a === r.a && y.b === r.b);
+    const aus = [...new Set([...(x?.uebersprungen || []), ...(r.uebersprungen || [])])];
+    if (x) { if (aus.length) x.uebersprungen = aus; } else eindeutig.push({ a: r.a, b: r.b, ...(aus.length ? { uebersprungen: aus } : {}) });
+  }
   return [
     BERICHT_MARKE,
     `### ${symbol} review-nachweis: ${urteil.description}`,

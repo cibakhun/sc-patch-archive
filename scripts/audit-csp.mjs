@@ -93,10 +93,12 @@ const wurzel = /^\s*root\s+(\S+);/m.exec(conf)?.[1]?.replace(/\/$/, '');
 // undefined: kein Dockerfile (lokaler Lauf ohne Image) — dann gibt es
 // nichts zu vergleichen. null: Dockerfile da, aber keine COPY-Zeile, die
 // dist/ aus der Bau-Stufe holt (auch mit --chown/--link davor oder danach
-// erkannt) — dann ist nicht belegt, dass die Hash-Dateien ankommen.
+// erkannt) — dann ist nicht belegt, dass die Hash-Dateien ankommen. Es
+// zaehlt die letzte solche Zeile: die Auslieferungs-Stufe steht am Ende,
+// davor reicht die Tor-Stufe dist/ in ihren eigenen Arbeitsordner.
 const dockerZiel = existsSync('Dockerfile')
   ? ([...readFileSync('Dockerfile', 'utf8').matchAll(/^COPY\s+((?:--\S+\s+)+)\S*\/dist\/?\s+(\S+)\s*$/gm)]
-      .find((z) => /(?:^|\s)--from=/.test(z[1]))?.[2]?.replace(/\/$/, '') ?? null)
+      .filter((z) => /(?:^|\s)--from=/.test(z[1])).at(-1)?.[2]?.replace(/\/$/, '') ?? null)
   : undefined;
 if (!wurzel) fehler.push(`${CONF}: keine root-Zeile gefunden — ohne sie lässt sich nicht sagen, wo nginx die Hash-Dateien sucht`);
 if (dockerZiel !== undefined && dockerZiel !== wurzel)

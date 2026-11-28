@@ -5,10 +5,12 @@
 # morgen auf ein anderes Image, und was dann gebaut wird, hat niemand
 # geprueft. Dependabot (.github/dependabot.yml) hebt den Digest woechentlich
 # als PR an, verify:supply-chain reisst bei einem FROM ohne Digest.
-FROM node:22-alpine@sha256:fe4f6d74e20370acb04ad889077d14d0f64a9c8ea6a42bc60cddf1e844699914 AS build
+FROM node:22-alpine@sha256:fe4f6d74e20370acb04ad889077d14d0f64a9c8ea6a42bc60cddf1e844699914 AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
+
+FROM deps AS build
 COPY . .
 # Vorschau-Build (deploy-staging.yml setzt STAGING=1): macht die ganze Seite
 # unindexierbar und blendet die "VORSCHAU"-Marke ein. Siehe src/lib/seo.ts.
@@ -24,6 +26,12 @@ ENV STAGING=$STAGING
 ARG GIT_SHA=""
 ENV GIT_SHA=$GIT_SHA
 RUN npm run build
+# Was der Bau ausser dist/ erzeugt und das Tor liest (Spiegel public/assets,
+# Downloads, geschnittene Hallen-Modelle, kleine KTX-Fassungen): fuer die
+# Tor-Stufe gesammelt, dieselbe Liste wie die Bauausgaben
+# in .gitignore. Fehlt dort etwas, reisst das Tor sichtbar.
+RUN mkdir /bau-ausgaben && \
+    tar -cf - $(for p in public/assets public/downloads public/hangar/ktx-klein public/hangar/hall/*.furniture.glb public/hangar/hall/*.patch.glb; do [ -e "$p" ] && echo "$p"; done) | tar -xf - -C /bau-ausgaben
 
 # Qualitaetstor VOR dem Auslieferungs-Image. Hier statt als eigener CI-Schritt,
 # weil dist/ an dieser Stelle schon existiert — ein Schritt in deploy-image.yml
@@ -53,13 +61,30 @@ RUN npm run build
 # Schlaegt eine Strecke fehl, entsteht kein Image und Coolify zieht weiter
 # den letzten guten Stand.
 #
-# Pruefer und Kette frisch aus dem Quelltext: der Bau davor laeuft mit vollen
-# Rechten und koennte die Datei eines Pruefers ersetzt haben. Im Tor selbst
-# vergleicht run-gate nach jedem Schritt den Fingerabdruck von scripts/ und
-# package.json (Opus-Review #477, Runde 15).
-COPY scripts/ scripts/
-COPY package.json ./
-RUN npm run gate
+# Eigene Stufe auf frischem Quelltext, nicht auf der Baustufe: der Bau
+# laeuft mit vollen Rechten und koennte Pruefer, npm-Konfiguration
+# (.npmrc mit script-shell) oder ein `node` weiter vorn in PATH hinterlassen
+# haben. Von dort kommt nur dist/ herueber (Opus-Review #477, Runden 15 und
+# 16). Das Tor startet ohne npm, jeden Schritt ohne Shell mit demselben node
+# (run-gate), und als Konto `node` ohne Schreibrecht ausserhalb von /tmp
+# und dem eigenen Heim: ein Test kann weder einen Pruefer noch das System
+# fuer die spaeteren Schritte aendern. Den Fingerabdruck von scripts/ und
+# package.json vergleicht run-gate trotzdem nach jedem Schritt.
+FROM deps AS gate
+COPY . .
+COPY --from=build /app/dist ./dist
+COPY --from=build /bau-ausgaben/ ./
+# Beschreibbar bleiben nur Zwischenspeicher: .cache/ (Tests), dazu .astro/,
+# node_modules/.astro/ und node_modules/.vite/ (astro check in verify:typen
+# schreibt dort Typen und Daten neu); gelesen wird daraus nur dort.
+RUN mkdir -p .cache .astro node_modules/.astro node_modules/.vite && \
+    chown node:node .cache .astro node_modules/.astro node_modules/.vite
+ARG STAGING=""
+ENV STAGING=$STAGING
+ARG GIT_SHA=""
+ENV GIT_SHA=$GIT_SHA
+USER node
+RUN node scripts/run-gate.mjs
 
 FROM nginx:alpine@sha256:785835ea65db4bba6f021acc0f3be91b0fef76a53fe41f8588c6698d2aed0606
 # Testpilot-Tuersteher (Phase 14 Plan 01, D-23): dasselbe Blech wie live, nur
@@ -84,7 +109,8 @@ FROM nginx:alpine@sha256:785835ea65db4bba6f021acc0f3be91b0fef76a53fe41f8588c6698
 # 32046388199): der Mock-Supabase-Weg (HTTP, Bahn B) war unbetroffen, der
 # ECHTE Supabase-Endpunkt (HTTPS, Bahn A) scheiterte.
 RUN apk add --no-cache nginx-module-njs ca-certificates
-COPY --from=build /app/dist /usr/share/nginx/html
+# Aus der Tor-Stufe: so baut BuildKit sie und damit das Tor immer mit.
+COPY --from=gate /app/dist /usr/share/nginx/html
 # Die Fehlerseite des Basis-Images nennt nginx und gehoert nicht zur Seite
 # (default.conf verweist nicht auf sie).
 RUN rm -f /usr/share/nginx/html/50x.html
