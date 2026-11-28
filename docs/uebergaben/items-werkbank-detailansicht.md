@@ -1,5 +1,12 @@
 # Übergabe: Detailansicht der Items-Werkbank klarer machen
 
+> Ablage: die Übergabe, mit der der Thread „Items-Werkbank übersichtlicher
+> machen“ am 28.11.2026 begann; darunter unverändert. Sie beschreibt den Stand
+> **vor** dem Umbau. Was daraus wurde (Wege als Knöpfe, Abschnitte
+> eingeklappt, Seite steht am Schreibtisch, Schadensart als Zeichen,
+> 3D-Raster für Pistolen), steht im Commit und in der PR dazu. Pfade auf
+> `G:\` und `/mnt/project-files/` sind Ablagen außerhalb des Repos.
+
 Stand 2026-11-28 20:45 UTC, aus dem Thread „Items und Item Finder zusammenlegen“.
 Dieser Thread endet hier (Krisz' Regel: schlanke Threads, eine Aufgabe je Thread).
 Bitte diese Datei mit dem ersten PR ins Repo übernehmen (z. B. `docs/uebergaben/`).

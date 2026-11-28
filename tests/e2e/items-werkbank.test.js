@@ -1242,6 +1242,28 @@ describe('Was sonst nur das Datenblatt wusste', () => {
     assert.strictEqual(z2.querySelector('b').textContent, '120 Energie · 35 Distortion · 10 Betäubung');
   });
 
+  test('96. Kommt die Wege-Datei nach, bleiben offener Weg und ganze Liste stehen', async () => {
+    // Review zu dieser Runde: das Nachladen zeichnet #wzb-wege neu. Was der
+    // Mensch bis dahin aufgeklappt hat, darf nicht zurueckfallen, auch wenn
+    // sich die Seite nichts merken kann (gesperrter Speicher).
+    const db = makeDb();
+    db.items.find((x) => x.id === 'beta-helmet').obtain = Array.from({ length: 11 }, (_, i) => ({ kind: 'shop', loc: `Armor Shop ${i + 1} - Lorville`, price: 500 + i * 10 }));
+    let loese;
+    const s = await seite({ db, wege: new Promise((r) => { loese = r; }) });
+    await s.klick(s.kachel('beta-helmet'));
+    await s.klick(s.blatt().querySelector('[data-wegknopf="kaufen"]'));
+    await s.klick(s.blatt().querySelector('[data-wegpanel="kaufen"] [data-alle-quellen]'));
+    s.p.window.localStorage.clear();
+    loese(JSON.stringify(makeWege(db)));
+    await s.p.settle(300);
+    const b = s.blatt();
+    assert.strictEqual(b.querySelector('[data-wegknopf="kaufen"]').getAttribute('aria-expanded'), 'true');
+    assert.strictEqual(b.querySelector('[data-wegpanel="kaufen"]').hidden, false);
+    assert.strictEqual(b.querySelectorAll('[data-wegpanel="kaufen"] li[data-z]').length, 11);
+    assert.strictEqual(b.querySelectorAll('[data-wegpanel="kaufen"] li[data-z][hidden]').length, 0);
+    assert.strictEqual(b.querySelector('[data-wegpanel="kaufen"] [data-alle-quellen]'), null);
+  });
+
   test('70. Ortsarten ohne bestaetigten Ort stehen in der Sprache der Seite', async () => {
     const neu = () => {
       const db = makeDb();

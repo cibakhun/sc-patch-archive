@@ -14,6 +14,10 @@
   var wz = document.getElementById('wz');
   if (!wz || wz.__wzi) return;
   wz.__wzi = true;
+  // Am Schreibtisch steht die Seite, nur Liste, Leiste und Blatt rollen
+  // (ItemsWerkbankPage.astro). Erst mit dem Skript: ohne es rollt sie.
+  var seite = wz.closest('.wz-seite');
+  if (seite) seite.classList.add('wz-seite--fest');
 
   function tr(k, f) { return T[k] != null ? T[k] : f; }
   function w(k) { return W[k] != null ? W[k] : k; }
@@ -183,7 +187,7 @@
     if (!s) return null;
     var ps = primaryStatOhneArt(s);
     // Waffen: die Schadensart als kleines Zeichen vor der Marke.
-    if (ps && s.damage && (s.dps || ps.n === dmgSumme(s.damage))) ps.d = dmgHaupt(s.damage);
+    if (ps && s.damage && (s.dps || ps.schaden)) ps.d = dmgHaupt(s.damage);
     return ps;
   }
   function primaryStatOhneArt(s) {
@@ -195,7 +199,7 @@
     if (s.jammerRange) return { l: tr('statJammer', 'Jammer'), v: fmt(s.jammerRange) + ' m', n: s.jammerRange };
     if (s.empRadius) return { l: tr('statEmpRadius', 'EMP'), v: fmt(s.empRadius) + ' m', n: s.empRadius };
     if (s.fuelCapacity) return { l: tr('statFuel', 'Treibstoff'), v: fmt(s.fuelCapacity), n: s.fuelCapacity };
-    if (s.damage) { var tot = dmgSumme(s.damage); return { l: tr('statDamage', 'Schaden'), v: fmt(tot), n: tot }; }
+    if (s.damage) { var tot = dmgSumme(s.damage); return { l: tr('statDamage', 'Schaden'), v: fmt(tot), n: tot, schaden: true }; }
     if (s.resist && typeof s.resist.physical === 'number') { var red = Math.round((1 - s.resist.physical) * 100); return { l: tr('statResist', 'Reduktion'), v: red + '%', n: red }; }
     if (s.ndr) return { l: tr('statNdr', 'NDR'), v: fmt(s.ndr) + ' NDR', n: s.ndr };
     if (s.sensitivity) return { l: tr('statSensitivity', 'Empfindlichkeit'), v: fmt(s.sensitivity), n: s.sensitivity };
@@ -1796,7 +1800,7 @@
       if (knoepfe.length < 2) { leiste.hidden = true; return; }
       leiste.setAttribute('aria-label', bw('sysFilter'));
       leiste.innerHTML = '<button type="button" class="wzb-sysb" aria-pressed="true" data-sys="">' + esc(bw('sysAll')) + '</button>' +
-        knoepfe.map(function (k) { return '<button type="button" class="wzb-sysb" aria-pressed="false" data-sys="' + k[0] + '">' + esc(k[1]) + '<em>' + fmt(k[2]) + '</em></button>'; }).join('');
+        knoepfe.map(function (k) { return '<button type="button" class="wzb-sysb" aria-pressed="false" data-sys="' + k[0] + '">' + esc(k[1]) + ' <em>' + fmt(k[2]) + '</em></button>'; }).join('');
       leiste.hidden = false;
     });
     var gemerkt = merkLies(SYS_SCHLUESSEL);
@@ -1821,13 +1825,46 @@
     });
   }
 
+  // Was schon bedient wurde, ueberlebt das Nachladen der Wege: der offene
+  // Weg, ganz gezeigte Listen und der Fokus (sonst fiele er auf <body>).
+  function wegZustand(oben) {
+    var knopf = oben.querySelector('[data-wegknopf]');
+    if (!knopf) return null;
+    var offen = oben.querySelector('[data-wegknopf][aria-expanded="true"]');
+    var a = document.activeElement, fokus = null;
+    if (a && a !== oben && oben.contains(a)) {
+      var p = a.hasAttribute('data-wegknopf') ? a : a.closest('[data-wegpanel]');
+      if (p) fokus = p.getAttribute('data-wegknopf') || p.getAttribute('data-wegpanel');
+    }
+    var ganz = [];
+    Array.prototype.forEach.call(oben.querySelectorAll('ul.wzb-q[data-liste]'), function (u) {
+      if (u.querySelector('li[data-n="' + GRENZE + '"]') && !u.querySelector('li[hidden]')) ganz.push(u.getAttribute('data-liste'));
+    });
+    return { weg: offen ? offen.getAttribute('data-wegknopf') : '', fokus: fokus, ganz: ganz };
+  }
+  function wegZustandZurueck(oben, z) {
+    if (!z) return;
+    zeigeWeg(oben, oben.querySelector('[data-wegpanel="' + cssEsc(z.weg) + '"]') ? z.weg : '');
+    z.ganz.forEach(function (art) {
+      var u = oben.querySelector('ul.wzb-q[data-liste="' + cssEsc(art) + '"]');
+      if (!u) return;
+      Array.prototype.forEach.call(u.querySelectorAll('li[hidden]'), function (li) { li.hidden = false; });
+      var b = u.parentNode.querySelector('[data-alle-quellen]');
+      if (b) b.remove();
+    });
+    var f = z.fokus && oben.querySelector('[data-wegknopf="' + cssEsc(z.fokus) + '"]');
+    if (f) { try { f.focus({ preventScroll: true }); } catch (x) { /* alter Browser: ohne Fokus */ } }
+  }
+
   function wegeEinsetzen(it, oben, unten) {
     // Ohne die Datei (oder solange sie laedt) stehen die Wege, die der
     // Katalog kennt: Kaufen, Finden, Sonderweg.
     var e = WEGE ? WEGE.i[it._i] || {} : {};
     if (oben && oben.isConnected) {
+      var z = wegZustand(oben);
       oben.innerHTML = wegeHtml(it, e);
       sysFilterEinsetzen(it, oben);
+      wegZustandZurueck(oben, z);
       var inh = oben.parentNode;
       if (inh) {
         setPreisNachtragen(inh);

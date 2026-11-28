@@ -70,29 +70,38 @@ body{background:var(--bg)}
 /* Grosse Fenster am Schreibtisch (Krisz 28.11.2026: „dass man auf der
    items seite nicht nach unten scrollen kann nur in den listen halt“): die
    Seite steht, nur Liste, Leiste und Blatt rollen. Unter den Spalten eine
-   schmale Fusszeile mit Impressum und Datenschutz; Einleitung, Hinweise,
+   schmale Fusszeile (<footer>: ihre Links zaehlen wie jeder Fuss, nicht als
+   Inhaltslinks) mit Impressum und Datenschutz; Einleitung, Hinweise,
    Datenstand und der volle Fuss liegen dort in einem Feld zum Aufklappen.
    Am Telefon und in niedrigen Fenstern bleibt alles, wie es war: das Feld
    steht als gewoehnlicher Block unter dem Werkzeug. */
 .wz-fuss{display:none}
 .wz-info{display:block;position:static;inset:auto;width:auto;height:auto;max-width:none;max-height:none;margin:0;padding:0;border:0;overflow:visible;color:inherit;background:none}
 .wz-info__kopf{display:none}
-@media (min-width:821px) and (min-height:720px){
-  html:has(.wz-seite--fest){overflow:hidden}
-  .wz-seite--fest .wz.wz--items{--wz-h:calc(100dvh - var(--wz-y,11rem) - .9rem - var(--wz-fuss-h))}
-  .wz-seite--fest{--wz-fuss-h:2.2rem}
-  .wz-fuss{display:flex;align-items:center;justify-content:flex-end;gap:.3rem 1.1rem;height:var(--wz-fuss-h);padding:0 clamp(.75rem,1.6vw,1.5rem);font-size:var(--fs-4);color:var(--muted)}
-  .wz-fuss button{margin-right:auto;padding:0;border:0;background:none;color:var(--muted);font:inherit;cursor:pointer}
-  .wz-fuss a{color:var(--muted);text-decoration:none}
-  .wz-fuss button:hover,.wz-fuss a:hover{color:var(--text);text-decoration:underline;text-underline-offset:2px}
-  .wz-fuss button:focus-visible,.wz-fuss a:focus-visible,.wz-info__zu:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-  .wz-info:not(:popover-open){display:none}
-  .wz-info:popover-open{position:fixed;inset:0;width:min(64rem,calc(100vw - 3rem));height:fit-content;max-height:calc(100dvh - 4rem);margin:auto;padding:0 0 .4rem;overflow:auto;overscroll-behavior:contain;border:1px solid var(--line-soft);border-radius:14px;background:var(--bg-2);box-shadow:0 24px 80px rgba(0,0,0,.55)}
-  .wz-info::backdrop{background:rgba(6,5,10,.6)}
-  .wz-info__kopf{display:flex;justify-content:flex-end;position:sticky;top:0;z-index:1;padding:.6rem .7rem 0}
-  .wz-info__zu{min-height:2.2rem;padding:.3rem .9rem;border:1px solid var(--line-soft);border-radius:999px;background:var(--bg-2);color:var(--text);font:inherit;font-size:var(--fs-5);cursor:pointer}
-  .wz-info__zu:hover{border-color:var(--accent)}
-  .wz-info .wz-about{margin-top:0;border-top:0;padding-top:.2rem}
+/* Offen (nur ueber den Knopf der Fusszeile) ist es ein Feld ueber dem
+   Werkzeug, auch wenn das Fenster danach kleiner wird oder sich dreht. */
+.wz-info:popover-open{position:fixed;inset:0;width:min(64rem,calc(100vw - 2rem));height:fit-content;max-height:calc(100dvh - 2rem);margin:auto;padding:0 0 .4rem;overflow:auto;overscroll-behavior:contain;border:1px solid var(--line-soft);border-radius:14px;background:var(--bg-2);box-shadow:0 24px 80px rgba(0,0,0,.55)}
+.wz-info::backdrop{background:rgba(6,5,10,.6)}
+.wz-info:popover-open .wz-info__kopf{display:flex;justify-content:flex-end;position:sticky;top:0;z-index:1;padding:.6rem .7rem 0}
+.wz-info__zu{min-height:2.2rem;padding:.3rem .9rem;border:1px solid var(--line-soft);border-radius:999px;background:var(--bg-2);color:var(--text);font:inherit;font-size:var(--fs-5);cursor:pointer}
+.wz-info__zu:hover{border-color:var(--accent)}
+.wz-info__zu:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wz-info:popover-open .wz-about{margin-top:0;border-top:0;padding-top:.2rem}
+/* Die Seite steht erst, wenn das Skript der Werkbank laeuft (es setzt
+   .wz-seite--fest) und der Browser das Feld kann: ohne beides rollt sie
+   wie bisher, und Fuss und Hinweise stehen darunter. */
+@supports selector(:popover-open){
+  @media (min-width:821px) and (min-height:720px){
+    html:has(.wz-seite--fest){overflow:hidden}
+    .wz-seite--fest .wz.wz--items{--wz-h:calc(100dvh - var(--wz-y,11rem) - .9rem - var(--wz-fuss-h))}
+    .wz-seite--fest{--wz-fuss-h:2.2rem}
+    .wz-seite--fest .wz-fuss{display:flex;align-items:center;justify-content:flex-end;gap:.3rem 1.1rem;height:var(--wz-fuss-h);padding:0 clamp(.75rem,1.6vw,1.5rem);border:0;background:none;font-size:var(--fs-4);color:var(--muted)}
+    .wz-fuss button{margin-right:auto;padding:0;border:0;background:none;color:var(--muted);font:inherit;cursor:pointer}
+    .wz-fuss a{color:var(--muted);text-decoration:none}
+    .wz-fuss button:hover,.wz-fuss a:hover{color:var(--text);text-decoration:underline;text-underline-offset:2px}
+    .wz-fuss button:focus-visible,.wz-fuss a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+    .wz-seite--fest ~ .wz-info:not(:popover-open){display:none}
+  }
 }
 @media (max-width:640px){
   .wz-about{margin-top:1.2rem;padding-top:1rem;gap:.6rem}
@@ -106,7 +115,7 @@ body{background:var(--bg)}
 
 <SiteNav backMark={false} crumbs={[{ label: de ? 'Archiv' : 'Archive', href: de ? '/de/archiv.html' : '/archiv.html' }, ...crumbPatch, { label: 'Items' }]} />
 
-<main id="main" class="wz-seite wz-seite--fest">
+<main id="main" class="wz-seite">
   <section class="hero wz-sr">
     <div class="hero__in">
       <h1><span class="thin">Star Citizen</span> Items</h1>
@@ -115,12 +124,12 @@ body{background:var(--bg)}
 
   <ItemsWerkbank lang={lang} />
 
-  <div class="wz-fuss">
+  <footer class="wz-fuss">
     <button type="button" popovertarget="wz-info" set:text={de ? 'Über diese Seite und Datenstand' : 'About this page and data status'} />
     <a href={href('/impressum.html', lang)} set:text={t('footer.imprint')} />
     <a href={href('/datenschutz.html', lang)} set:text={t('footer.privacy')} />
     <a href={feedbackHref(Astro.url.pathname, lang)} set:text={t('footer.feedback')} />
-  </div>
+  </footer>
 </main>
 
 <div id="wz-info" class="wz-info" popover>
