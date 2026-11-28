@@ -18,7 +18,8 @@
            Reihenfolge; die Themen-Zahl hinter „Alle Themen“ zaehlt nicht)
        [5] jede Aufgabe aus MENUETEST_AUFGABEN steht da, mit ihrem Text,
            und ihr Ziel ist eine Seite der Liste
-       [6] der Stand auf der Seite passt zu Liste und Aufgaben
+       [6] der Stand auf der Seite passt zu Liste und Aufgaben, die Kennung
+           (ohne Namen und Sprache) dazu, und sie ist in beiden Sprachen gleich
        [7] die Wertung (wertung()) mit Probefaellen
        [8] keine andere Seite verlinkt den Test, keine Sitemap nennt ihn
 
@@ -31,7 +32,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { resolve, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MENUETEST_AUFGABEN, MENUETEST_DIST_FILES, standQuelle, wertung } from './lib/menuetest.mjs';
+import { MENUETEST_AUFGABEN, MENUETEST_DIST_FILES, kennungQuelle, standQuelle, wertung } from './lib/menuetest.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (n) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : null; };
@@ -47,7 +48,10 @@ const KLINKE_DATEIEN = 15000;
 // verglichen wird. Das Patch-Archiv ist eine Nabe und traegt es immer.
 const MENUE_SEITE = { en: 'archiv.html', de: 'de/archiv.html' };
 const TEST_SEITE = { en: 'menuetest.html', de: 'de/menuetest.html' };
-const PFAD = /\/(?:de\/)?menuetest\.html/;
+// Jeder Verweis zaehlt, auch ein relativer („menuetest.html“, „../menuetest“)
+// oder einer ohne Endung: ein Link auf die Seite ist einer, egal wie er
+// geschrieben ist (CodeRabbit, #492).
+const PFAD = /(?:^|[^a-z0-9_-])menuetest(?:\.html)?(?=["'?#\s)<>]|$)/im;
 
 const fehler = [];
 const stempel = resolve(DIST, 'build.json');
@@ -79,9 +83,13 @@ const daten = dateien.filter((f) => f.endsWith('.json') || f.endsWith('.xml'));
 const lies = (f) => readFileSync(resolve(DIST, f), 'utf8');
 
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' };
+// Tags werden zu Leerzeichen, nicht zu nichts: so kann kein Rest zweier
+// Tags zu einem neuen zusammenwachsen (CodeQL, #492). Die Namen der Liste
+// tragen keine inneren Tags; ueberzaehlige Leerzeichen fasst der Schritt
+// darunter zusammen.
 const text = (s) =>
   s
-    .replace(/<[^>]*>/g, '')
+    .replace(/<[^>]*>/g, ' ')
     .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) =>
       e[0] === '#' ? String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : Number(e.slice(1))) : (ENT[e.toLowerCase()] ?? m),
     )
@@ -112,6 +120,7 @@ if (!vorschau) {
   if (v.length > 10) fehler.push(`[2] … und ${v.length - 10} weitere Dateien mit Verweis`);
   console.log(`  [2] ${html.length} Seiten und ${daten.length} Daten-Dateien gelesen: ${v.length} mit Verweis`);
 } else {
+  const kennungen = [];
   for (const lang of ['de', 'en']) {
     const f = TEST_SEITE[lang];
     if (!existsSync(resolve(DIST, f))) {
@@ -202,8 +211,15 @@ if (!vorschau) {
     const stand = /<main id="mt"[^>]*\sdata-stand="([0-9a-f]{8})"/.exec(s)?.[1];
     const soll = createHash('sha256').update(standQuelle(baum, lang)).digest('hex').slice(0, 8);
     if (stand !== soll) fehler.push(`[6] ${lang}: Stand auf der Seite ${stand ?? '(keiner)'}, aus Liste und Aufgaben ${soll}`);
-    console.log(`  [6] ${lang}: Stand ${stand ?? '(keiner)'}`);
+    const kennung = /<main id="mt"[^>]*\sdata-kennung="([0-9a-f]{8})"/.exec(s)?.[1];
+    const kSoll = createHash('sha256').update(kennungQuelle(baum)).digest('hex').slice(0, 8);
+    if (kennung !== kSoll) fehler.push(`[6] ${lang}: Kennung auf der Seite ${kennung ?? '(keine)'}, aus Liste und Aufgaben ${kSoll}`);
+    kennungen.push(kennung);
+    console.log(`  [6] ${lang}: Stand ${stand ?? '(keiner)'}, Kennung ${kennung ?? '(keine)'}`);
   }
+  // Die Kennung merkt sich den Test sprachuebergreifend: eine zweite
+  // Sprache ist eine Wiederholung, kein neuer Tester.
+  if (kennungen.length === 2 && kennungen[0] !== kennungen[1]) fehler.push(`[6] Kennung DE ${kennungen[0]} ≠ EN ${kennungen[1]}: ein Lauf in der anderen Sprache zaehlte nicht als Wiederholung`);
 
   // [7] Wertung, Probefaelle.
   const FAELLE = [

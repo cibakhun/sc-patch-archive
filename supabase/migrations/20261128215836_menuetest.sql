@@ -1,5 +1,7 @@
 -- Menütest der Testpiloten (28.11.2026): die Antworten des 3-Minuten-Tests.
--- NOCH NICHT EINGESPIELT: erst mit dem Ja des Betreibers.
+-- Eingespielt am 28.11.2026 um 21:58 UTC nach Freigabe durch den Betreiber
+-- (Version 20261128215836; ohne begin/commit, die Anbindung legt selbst eine
+-- Transaktion an).
 --
 -- Die Testseite (/menuetest.html, /de/menuetest.html) gibt es nur auf
 -- staging hinter dem Testpiloten-Tor (scripts/lib/menuetest.mjs). Am Ende
@@ -81,6 +83,9 @@ begin
     raise exception 'Jede Aufgabe genau einmal' using errcode = 'check_violation';
   end if;
 
+  -- Obergrenze atomar: gleichzeitige Einfuegungen warten hier aufeinander,
+  -- sonst sehen zwei Laeufe beide 499 und es werden 501 (CodeRabbit, #492).
+  perform pg_advisory_xact_lock(hashtext('public.menuetest_laeufe'));
   if (select count(*) from public.menuetest_laeufe) >= 500 then
     raise exception 'Test voll' using errcode = 'check_violation';
   end if;

@@ -114,6 +114,17 @@ export function standQuelle(baum, sprache) {
 }
 
 /**
+ * Was in die Kennung des Tests eingeht: nur Schluessel (Bereiche, Seiten,
+ * Ziele der Aufgaben), keine Namen und keine Sprache. Die Seite merkt sich
+ * damit im Browser, dass dieser Test hier schon gemacht wurde, auch wenn
+ * der zweite Lauf in der anderen Sprache startet (CodeRabbit, #492).
+ * @param {{ key: string, seiten: { key: string }[] }[]} baum
+ */
+export function kennungQuelle(baum) {
+  return JSON.stringify([baum.map((g) => [g.key, g.seiten.map((p) => p.key)]), MENUETEST_AUFGABEN.map((a) => [a.nr, a.ziel])]);
+}
+
+/**
  * Die Wertung einer Aufgabe aus dem, was der Tester getan hat. Laeuft im
  * Browser (das Skript von MenueTest.astro buendelt sie) und im Tor
  * (verify:menuetest fuehrt sie mit Probefaellen aus).

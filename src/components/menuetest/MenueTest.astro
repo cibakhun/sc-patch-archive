@@ -17,7 +17,7 @@ import { createHash } from 'node:crypto';
 import { bereiche, dienste, recht } from '../../lib/bereiche';
 import { assertLocale, useTranslations } from '../../i18n/ui';
 import { versioned } from '../../lib/assetVersion';
-import { MENUETEST_AUFGABEN, MAX_ANMERKUNG, standQuelle } from '../../../scripts/lib/menuetest.mjs';
+import { MENUETEST_AUFGABEN, MAX_ANMERKUNG, kennungQuelle, standQuelle } from '../../../scripts/lib/menuetest.mjs';
 
 interface Props {
   lang: 'de' | 'en';
@@ -37,6 +37,8 @@ const baum = [
   },
 ];
 const stand = createHash('sha256').update(standQuelle(baum, lang)).digest('hex').slice(0, 8);
+// Ohne Sprache: erkennt einen zweiten Lauf auch in der anderen Sprache.
+const kennung = createHash('sha256').update(kennungQuelle(baum)).digest('hex').slice(0, 8);
 const aufgaben = MENUETEST_AUFGABEN.map((a) => ({ nr: a.nr, ziel: a.ziel, text: a.text[lang] }));
 
 const T = {
@@ -162,7 +164,7 @@ const gateHref = `/gate.html?next=${encodeURIComponent(lang === 'de' ? '/de/menu
   </style>
 </head>
 <body>
-  <main id="mt" data-stand={stand} data-sprache={lang} data-max-anmerkung={MAX_ANMERKUNG}>
+  <main id="mt" data-stand={stand} data-kennung={kennung} data-sprache={lang} data-max-anmerkung={MAX_ANMERKUNG}>
     <section id="mt-start" aria-labelledby="mt-h1">
       <div class="kicker">{T.kicker}</div>
       <h1 id="mt-h1">{T.h1}</h1>
@@ -172,7 +174,7 @@ const gateHref = `/gate.html?next=${encodeURIComponent(lang === 'de' ? '/de/menu
       <p class="leise" id="mt-schon" hidden>{T.schon}</p>
       <p class="leise" id="mt-probe" hidden>{T.probe}</p>
       <p class="status" data-ton="fehler" id="mt-ohne-sitzung" hidden>{T.ohneSitzung} <a href={gateHref}>{T.anmeldenLink}</a></p>
-      <button type="button" class="knopf" id="mt-los" data-nochmal={T.nochmal}>{T.los}</button>
+      <button type="button" class="knopf" id="mt-los" data-nochmal={T.nochmal} disabled>{T.los}</button>
     </section>
 
     <section id="mt-aufgabe" hidden>
@@ -242,7 +244,11 @@ const gateHref = `/gate.html?next=${encodeURIComponent(lang === 'de' ? '/de/menu
 
     const lies = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
     const schreib = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* privat */ } };
-    const wiederholt = lies(MERK) === stand;
+    const kennung = root.dataset.kennung ?? '';
+    // Beim Start fuer den Hinweis; vor dem Speichern noch einmal, falls ein
+    // anderer Tab den Test inzwischen abgeschlossen hat (CodeRabbit, #492).
+    const schonGemacht = () => lies(MERK) === kennung;
+    const wiederholtBeimStart = schonGemacht();
 
     type Aufgabe = { nr: number; ziel: string; text: string };
     type Ergebnis = { nr: number; platz: number; gewaehlt: string | null; richtig: boolean; direkt: boolean; erster: string | null; ms: number };
@@ -343,16 +349,18 @@ const gateHref = `/gate.html?next=${encodeURIComponent(lang === 'de' ? '/de/menu
 
     // Start
     const los = $('mt-los');
-    if (wiederholt) { $('mt-schon').hidden = false; los.textContent = los.dataset.nochmal ?? los.textContent; }
+    if (wiederholtBeimStart) { $('mt-schon').hidden = false; los.textContent = los.dataset.nochmal ?? los.textContent; }
     if (probe) $('mt-probe').hidden = false;
     los.addEventListener('click', () => { jetzt = 0; ergebnisse.length = 0; zeigeAufgabe(); });
     // Ohne Sitzung liesse sich der Lauf am Ende nicht speichern: lieber
     // vorher sagen als nach drei Minuten.
+    // Der Knopf steht im HTML gesperrt und wird erst nach der Pruefung frei
+    // (CodeRabbit, #492). Bricht die Pruefung selbst, gibt er frei: das
+    // Speichern prueft die Sitzung noch einmal und behaelt die Antworten.
     supabase.auth.getSession().then(({ data }) => {
-      if (data.session) return;
+      if (data.session) { (los as HTMLButtonElement).disabled = false; return; }
       $('mt-ohne-sitzung').hidden = false;
-      (los as HTMLButtonElement).disabled = true;
-    }).catch(() => { /* zeigt sich beim Speichern */ });
+    }).catch(() => { (los as HTMLButtonElement).disabled = false; });
 
     // Schlussfrage und Speichern
     const feld = $('mt-anmerkung') as HTMLTextAreaElement;
@@ -368,7 +376,7 @@ const gateHref = `/gate.html?next=${encodeURIComponent(lang === 'de' ? '/de/menu
         if (!data.session) return 'anmelden';
         const anmerkung = feld.value.trim().slice(0, maxAnmerkung) || null;
         const { error } = await supabase.from('menuetest_laeufe').insert({
-          stand, sprache, aufgaben: ergebnisse, anmerkung, wiederholt, probe,
+          stand, sprache, aufgaben: ergebnisse, anmerkung, wiederholt: wiederholtBeimStart || schonGemacht(), probe,
         });
         return error ? 'fehler' : 'ok';
       } catch {
@@ -384,7 +392,7 @@ const gateHref = `/gate.html?next=${encodeURIComponent(lang === 'de' ? '/de/menu
       const r = await speichern();
       senden.disabled = false;
       if (r === 'ok') {
-        schreib(MERK, stand);
+        schreib(MERK, kennung);
         zeigeAbschnitt('mt-fertig');
         $('mt-danke').focus();
         return;
