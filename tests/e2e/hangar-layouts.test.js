@@ -232,6 +232,47 @@ describe('Werkstatt: passende Teile', () => {
     assert.deepEqual(cleanSlots({ missilerack_left_wing_outer: 'igniteG' }, rack, ord), { slots: {}, racks: {}, dropped: 1 });
   });
 
+  test('Komponenten der Groesse 0 (Bodenfahrzeuge): passen nur in Slots der Groesse 0 und zaehlen im Schild', () => {
+    const comp = {
+      pin: ['PIN', 0, 'shield', 0, 'Seal Corporation', 'Civilian', 'C', 720, { regen: 228 }, 7125],
+      castra: ['Castra', 0, 'shield', 0, 'Basilisk', 'Civilian', 'C', 720, { regen: 228 }, 0],
+      allstop: ['AllStop', 0, 'shield', 1, 'Gorgon', 'Military', 'C', 3168, {}, 0],
+    };
+    const ballista = shipSlots([['shield_generator_left', 'shield', 0, 'pin', 'shield', 1], ['shield_generator_right', 'shield', 0, 'pin', 'shield', 1]]);
+    assert.deepEqual(candidates(ballista[0], comp), ['castra', 'pin']);
+    assert.deepEqual(groupTotals(ballista, {}, comp).get('shield'), { now: 1440, stock: 1440 });
+    assert.deepEqual(cleanSlots({ shield_generator_left: 'allstop' }, ballista, comp), { slots: {}, racks: {}, dropped: 1 });
+  });
+
+  test('ab Werk leere Halterung (Eclipse): Slot ohne Serienteil, Torpedos waehlbar, Serie zaehlt null', () => {
+    const ord = {
+      argos: ['Argos IX Torpedo', 0, 'torpedo', 9, 'Talon', 0, 'A', 18000, { trk: 'c' }, 0],
+      seeker: ['Seeker IX Torpedo', 0, 'torpedo', 9, 'Talon', 0, 'A', 17000, { trk: 'e' }, 0],
+      bomb3: ['Stormburst S3 Bomb', 0, 'bomb', 3, 'Behring', 0, 'A', 4000, {}, 0],
+    };
+    const racks = {
+      'aegis-eclipse-torpedo-rack': ['Aegis Eclipse Torpedo Rack', 0, 9, 3, 9, 'torpedo', 0, 0],
+      'aegis-eclipse-20xs3-bomb-rack': ['Aegis Eclipse 20xS3 Bomb Rack', 0, 9, 20, 3, 'bomb', 0, 0],
+    };
+    const [slot] = shipSlots([['torpedorack', 'torpedo', 9, 0, 'missile', 3, Object.keys(racks), 1]]);
+    assert.equal(slot.empty, true);
+    assert.equal(slot.stock, null);
+    assert.deepEqual(slot.racks, Object.keys(racks));
+    // ohne Wahl der Halterung steht 0 an ihrer Stelle; leer bleibt
+    const [bare] = shipSlots([['ordnance_bay', 'torpedo', 5, 0, 'missile', 4, 0, 1]]);
+    assert.equal(bare.empty, true);
+    assert.equal(bare.racks, null);
+    // ein Slot mit Serienteil ist nie leer, auch mit dem Zeichen
+    assert.equal(shipSlots([['x', 'torpedo', 9, 'argos', 'missile', 3, 0, 1]])[0].empty, false);
+    assert.equal(shipSlots([['x', 'torpedo', 9, 0, 'missile', 3]])[0].empty, false);
+    assert.deepEqual(candidates(slot, ord), ['argos', 'seeker']);
+    assert.deepEqual(groupTotals([slot], {}, ord).get('missile'), { now: 0, stock: 0 });
+    assert.deepEqual(groupTotals([slot], { torpedorack: 'argos' }, ord).get('missile'), { now: 18000 * 3, stock: 0 });
+    // ein Link mit Torpedos bleibt; die Bombenhalterung bringt die staerkste Bombe mit
+    assert.deepEqual(cleanSlots({ torpedorack: 'argos' }, [slot], ord), { slots: { torpedorack: 'argos' }, racks: {}, dropped: 0 });
+    assert.deepEqual(cleanSlots({}, [slot], ord, { torpedorack: 'aegis-eclipse-20xs3-bomb-rack' }, racks), { slots: { torpedorack: 'bomb3' }, racks: { torpedorack: 'aegis-eclipse-20xs3-bomb-rack' }, dropped: 0 });
+  });
+
   test('Halterungen: die gewaehlte formt den Slot, die Rakete folgt ihr, ein Link bleibt lesbar', () => {
     const ord = {
       ignite: ['Ignite II Missile', 0, 'missile', 2, 'FireStorm Kinetics', 0, 'A', 2404, { trk: 'i' }, 680],

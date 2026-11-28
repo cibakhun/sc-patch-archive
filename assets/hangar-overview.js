@@ -1126,6 +1126,9 @@ export function boot(doc) {
     const cmpChanged = prev.cmp.join() !== state.cmp.join();
     if (prev.ship !== state.ship) rememberPlace();
     if (prev.lo !== state.lo || prev.ship !== state.ship || prev.tab !== state.tab || prev.hp !== state.hp || prev.station !== state.station || prev.flat !== state.flat || prev.ort !== state.ort) paintStation();
+    // Faellt die Werkstatt weg (andere Station, „Als Tafel“), verliert ein hp,
+    // das nur sie kannte, seinen Halt; paintStation hat st3d schon gesetzt.
+    if (prev.ship === state.ship && (prev.station !== state.station || prev.flat !== state.flat)) applyHp();
     else if (cmpChanged) paintHolo();
     // Bei einem Wechsel des Schiffs holt die Buehne die Kamera selbst zurueck (viewer.show)
     if (prev.ort !== state.ort && prev.ship === state.ship) applyOrt();
@@ -1290,7 +1293,15 @@ export function boot(doc) {
     const panel = $(`hgx-tp-${state.tab}`);
     const rows = [...host.querySelectorAll('.hgx-slot')];
     const open = new Set(state.hp ? rows.filter((li) => li.closest('[role="tabpanel"]') === panel && li.dataset.ports.split(' ').includes(state.hp)) : []);
-    if (state.hp && !open.size) {
+    // Die Werkstatt kennt Ports, die die Bucht nicht zeigt (eine ab Werk leere
+    // Halterung wie die der Eclipse): deren Auswahl bleibt offen. Ihre Zeilen
+    // baut sie erst, wenn Modul und Daten geladen sind (Neuladen, geteilter
+    // Link); bis dahin bleibt hp stehen, und danach fragt sie hier noch
+    // einmal (bridge.ready).
+    const shopOn = state.station === 'loadout' || main.dataset.st3d === '1';
+    const built = shopOn && $('hgl')?.dataset.slots === state.ship;
+    const inShop = built && state.hp && [...doc.querySelectorAll('.hgl-slot[data-key]')].some((li) => `hardpoint_${li.dataset.key.split('.')[0]}` === state.hp);
+    if (state.hp && !open.size && !inShop && !(shopOn && !built)) {
       setState({ hp: null });
       return;
     }
@@ -2256,6 +2267,8 @@ export function boot(doc) {
     // (holoData liest workshop.board()); changed: ihr Stand ist neu
     holo: () => holoOn(),
     changed: () => paintHolo(),
+    // Die Daten sind da und die Zeilen gebaut: ein hp, das nur sie kennen, bleibt offen
+    ready: () => applyHp(),
   };
   let fitting = { ship: '', list: [] };
   let fitKey = '';

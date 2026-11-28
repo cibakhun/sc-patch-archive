@@ -121,12 +121,13 @@ export function decodeLayout(code) {
 /**
  * Die Slots eines Schiffs aus /hangar-layouts.json als Objekte. racks: die
  * Halterungen, die das Spiel an diesem Raketenport erlaubt, Serie zuerst;
- * null, wenn es keine Wahl gibt.
- * @param {ReadonlyArray<readonly [string, string, number, string|0, string, number, string[]?]>} rows
+ * null, wenn es keine Wahl gibt. empty: die Halterung kommt ab Werk ohne
+ * Munition (Eclipse, Gladiator); ohne Serienteil heisst der Slot dann "Leer".
+ * @param {ReadonlyArray<readonly [string, string, number, string|0, string, number, (string[]|0)?, 1?]>} rows
  */
 export function shipSlots(rows) {
-  return (rows ?? []).map(([key, type, size, stock, group, count, racks]) =>
-    ({ key, type, size, stock: stock || null, group, count, racks: Array.isArray(racks) && racks.length > 1 ? racks : null }));
+  return (rows ?? []).map(([key, type, size, stock, group, count, racks, empty]) =>
+    ({ key, type, size, stock: stock || null, group, count, racks: Array.isArray(racks) && racks.length > 1 ? racks : null, empty: empty === 1 && !stock }));
 }
 
 /** Passt das Bauteil in den Slot? Dieselbe Art, dieselbe Groesse (bei Raketen: derselbe Untertyp). */
@@ -737,6 +738,7 @@ export const newId = (rnd = Math.random) => Array.from({ length: 10 }, () => '01
  *   holo()         steht die Uebersicht als Hologramm in der Halle? Dann
  *                  arbeitet die Werkstatt weiter, gezeichnet wird sie dort
  *   changed()      der Stand der Tafel hat sich geaendert (neu zeichnen)
+ *   ready()        die Daten sind geladen, die Slots gebaut (optional)
  * Liefert render(state); der Controller ruft es nach jeder Aenderung von
  * ship, hp, lo oder station. lo null ist Serie ohne Namen (EMPTY_CODE).
  * Dazu board() und act(a) fuer die Tafel in der Halle (siehe unten): EINE
@@ -789,6 +791,8 @@ export function initWorkshop(doc, bridge) {
     const it = data.items[k];
     return it ? (de && it[1]) || it[0] : m('slot.unknown');
   };
+  // Name eines Slots mit Anzahl; eine ab Werk leere Halterung heisst "Leer".
+  const slotName = (slot, k, n) => (!data.items[k] && slot.empty ? m('slot.empty') : `${times(n)}${itemName(k)}`);
   const portOf = (key) => `hardpoint_${key.split('.')[0]}`;
   const tabOf = (slot) => (WEAPON_TYPES.has(slot.type) ? 'weapons' : 'systems');
   const dmg = () => m('unit.damage');
@@ -856,7 +860,7 @@ export function initWorkshop(doc, bridge) {
     }
     return loading;
   }
-  $('hgl-retry').addEventListener('click', () => ensureData().then(() => render(bridge.state())).catch(() => {}));
+  $('hgl-retry').addEventListener('click', () => ensureData().then(() => { render(bridge.state()); bridge.ready?.(); }).catch(() => {}));
 
   // Ein Layout setzen, wie es aus der Adresse kommt (Neuladen, Zurueck,
   // geteilter Link, Schiffswechsel, ein geoeffnetes gespeichertes Layout).
@@ -972,6 +976,9 @@ export function initWorkshop(doc, bridge) {
   const infoIco = () => pathIco('M12 3.5a8.5 8.5 0 100 17 8.5 8.5 0 000-17zM12 11v5.5M12 7.5v.2', 'hgl-info__i');
   function buildSlots() {
     slotEls.clear();
+    // Fuer welches Schiff die Zeilen stehen: der Controller laesst ein hp,
+    // das nur die Werkstatt kennt, bis dahin stehen (applyHp).
+    aside.dataset.slots = draft.ship;
     // Ohne tauschbare Bauteile (Bodenfahrzeuge, Frachtmodule) bleibt die
     // Lackierung, wenn das Schiff welche hat.
     if (!slots.length) {
@@ -1022,7 +1029,7 @@ export function initWorkshop(doc, bridge) {
     const changed = isChanged(slot);
     li.toggleAttribute('data-changed', changed);
     li.dataset.type = e.type;
-    const name = `${times(e.count)}${itemName(now)}`;
+    const name = slotName(slot, now, e.count);
     li.querySelector('.hgl-sz').textContent = `S${e.size}`;
     if (li.dataset.ico !== e.type) {
       li.querySelector('.hgl-ico').replaceWith(ico(e.type));
@@ -1034,7 +1041,7 @@ export function initWorkshop(doc, bridge) {
     li.querySelector('.hgl-sub').textContent = [rk ? rackShort(rk) || rackName(rk) : null, subLine(now, false)].filter(Boolean).join(' · ');
     const was = li.querySelector('.hgl-was');
     was.hidden = !changed;
-    was.textContent = changed ? fill(m('slot.was'), { name: slot.stock ? `${times(slot.count)}${itemName(slot.stock)}` : m('slot.unknown') }) : '';
+    was.textContent = changed ? fill(m('slot.was'), { name: slot.stock ? `${times(slot.count)}${itemName(slot.stock)}` : m(slot.empty ? 'slot.empty' : 'slot.unknown') }) : '';
     const fig = li.querySelector('.hgl-fig');
     fig.replaceChildren(it ? nf.format(it[7]) : '–', el('small', {}, UNIT[e.type]()));
     li.querySelector('.hgl-slot__btn').setAttribute('aria-label', `${fill(m('slot.swap'), { slot: `S${e.size} ${name}` })}`);
@@ -1340,7 +1347,7 @@ export function initWorkshop(doc, bridge) {
     };
     q.addEventListener('input', filter);
     filter();
-    const revert = el('button', { type: 'button', class: 'hgl-revert', hidden: !isChanged(slot) || !slot.stock }, m('slot.revert'));
+    const revert = el('button', { type: 'button', class: 'hgl-revert', hidden: !isChanged(slot) || !(slot.stock || slot.empty) }, m('slot.revert'));
     revert.addEventListener('click', () => equip(slot, slot.stock, slot.racks?.[0]));
     pick.replaceChildren(el('p', { class: 'hgl-pickhead' }, m('pick.head')), ...[slot.racks ? rackBar(slot) : null].filter(Boolean), el('div', { class: 'hgl-pickbar' }, q, count), ul, empty, revert);
     // Die gewaehlte Zeile in Sicht, ohne die Seite zu rollen.
@@ -1384,10 +1391,11 @@ export function initWorkshop(doc, bridge) {
   }
 
   function equip(slot, item, rack) {
-    if (!item) return;
+    // Ohne Teil nur zurueck auf eine ab Werk leere Halterung.
+    if (!item && !slot.empty) return;
     setRack(slot, rack);
-    setItem(slot, item);
-    bridge.say(fill(m('msg.fitted'), { item: itemName(item) }));
+    setItem(slot, item ?? null);
+    bridge.say(item ? fill(m('msg.fitted'), { item: itemName(item) }) : `${m('slot.revert')}: ${m('slot.empty')}`);
     // Zu: die Auswahl schliesst, die Kamera faehrt zurueck, der Slot leuchtet.
     openKey = null;
     peek = null;
@@ -1916,9 +1924,9 @@ export function initWorkshop(doc, bridge) {
           const e = eff(s), changed = isChanged(s), rk = draft.racks?.[s.key];
           return {
             key: s.key, n: ++num, port: portOf(s.key), type: e.type, dt: it?.[8]?.dt ?? '', size: `S${e.size}`,
-            name: `${times(e.count)}${itemName(now)}`,
+            name: slotName(s, now, e.count),
             sub: [rk ? rackShort(rk) || rackName(rk) : null, subLine(now, false)].filter(Boolean).join(' · '),
-            was: changed ? fill(m('slot.was'), { name: s.stock ? `${times(s.count)}${itemName(s.stock)}` : m('slot.unknown') }) : '',
+            was: changed ? fill(m('slot.was'), { name: s.stock ? `${times(s.count)}${itemName(s.stock)}` : m(s.empty ? 'slot.empty' : 'slot.unknown') }) : '',
             figure: it ? nf.format(it[7]) : '–', unit: UNIT[e.type](),
             ...(changed && it && st ? pctOf(it[7] * e.count, st[7] * s.count) : { delta: '', dir: 0 }),
             changed,
@@ -1946,7 +1954,7 @@ export function initWorkshop(doc, bridge) {
             tag: k === now ? m('slot.fitted') : k === os.stock ? m('slot.stock') : '', on: k === now,
           };
         }),
-        revert: isChanged(os) && os.stock ? m('slot.revert') : '',
+        revert: isChanged(os) && (os.stock || os.empty) ? m('slot.revert') : '',
       };
     }
     // Datenblatt: das Teil unter dem Zeiger, sonst das eingebaute. Ein
@@ -2007,7 +2015,7 @@ export function initWorkshop(doc, bridge) {
       peek = { slot: x, item: y };
     } else if (what === 'opt' && slot && fits(data.items[y], eff(slot))) equip(slot, y);
     else if (what === 'rack' && slot?.racks?.includes(y)) equipRack(slot, y);
-    else if (what === 'revert' && slot?.stock) equip(slot, slot.stock, slot.racks?.[0]);
+    else if (what === 'revert' && (slot?.stock || slot?.empty)) equip(slot, slot.stock, slot.racks?.[0]);
     else if (what === 'paint' && hasPaints() && (x === '' || data.paints[draft.ship].list.some((r) => r[0] === x))) pickPaint(x);
     else if (what === 'save') save();
     else if (what === 'saveNew') { savedId = null; save(); }
@@ -2035,7 +2043,7 @@ export function initWorkshop(doc, bridge) {
     }
     if (!data) {
       loLink(state.ship, state.lo);
-      ensureData().then(() => { render(bridge.state()); bridge.changed?.(); }).catch(() => {});
+      ensureData().then(() => { render(bridge.state()); bridge.changed?.(); bridge.ready?.(); }).catch(() => {});
       return;
     }
     // Ein neuer tab (Klick am Schiff, Slot, Reiter) beendet den Reiter Lackierung.
