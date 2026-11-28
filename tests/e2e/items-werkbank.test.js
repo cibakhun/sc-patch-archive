@@ -1279,6 +1279,38 @@ describe('Was sonst nur das Datenblatt wusste', () => {
     assert.strictEqual(s.blatt().querySelector('[data-wegpanel="herstellen"]').hidden, false);
   });
 
+  test('98. Ein gemerkter Rezept-Abschnitt schliesst den gemerkten Weg nicht, wenn die Wege nachkommen', async () => {
+    // Review Runde 4: das offene Rezept zog Herstellen auf, auch wenn es nur
+    // aus dem Gedaechtnis offen stand, und schloss so den gemerkten Weg.
+    const db = makeDb();
+    let loese;
+    const s = await seite({ db, wege: new Promise((r) => { loese = r; }) });
+    s.p.window.localStorage.setItem('vb-wzb-weg', 'kaufen');
+    s.p.window.localStorage.setItem('vb-wzb-ab', 'craft');
+    await s.klick(s.kachel('alpha-rifle'));
+    await s.p.settle(300);
+    assert.strictEqual(s.blatt().querySelector('[data-wegknopf="kaufen"]').getAttribute('aria-expanded'), 'true');
+    assert.ok(s.blatt().querySelector('#wzb-craft details[open]'), 'Rezept vor den Wegen offen aus dem Gedaechtnis');
+    loese(JSON.stringify(makeWege(db)));
+    await s.p.settle(300);
+    const b = s.blatt();
+    assert.strictEqual(b.querySelector('#wzb-craft'), null, 'Rezept steht jetzt unter Herstellen');
+    assert.strictEqual(b.querySelector('[data-wegknopf="kaufen"]').getAttribute('aria-expanded'), 'true');
+    assert.strictEqual(b.querySelector('[data-wegpanel="herstellen"]').hidden, true);
+    assert.strictEqual(s.p.window.localStorage.getItem('vb-wzb-weg'), 'kaufen');
+
+    // Ohne gemerkten Weg nimmt Herstellen das offene Rezept weiter mit.
+    let loese2;
+    const t = await seite({ db: makeDb(), wege: new Promise((r) => { loese2 = r; }) });
+    t.p.window.localStorage.setItem('vb-wzb-ab', 'craft');
+    await t.klick(t.kachel('alpha-rifle'));
+    await t.p.settle(300);
+    assert.ok(t.blatt().querySelector('#wzb-craft details[open]'));
+    loese2(JSON.stringify(makeWege(makeDb())));
+    await t.p.settle(300);
+    assert.strictEqual(t.blatt().querySelector('[data-wegpanel="herstellen"]').hidden, false);
+  });
+
   test('70. Ortsarten ohne bestaetigten Ort stehen in der Sprache der Seite', async () => {
     const neu = () => {
       const db = makeDb();

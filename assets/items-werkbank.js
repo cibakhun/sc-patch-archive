@@ -1882,9 +1882,14 @@
         // Mit dem Herstellen-Weg steht das Rezept dort, nicht noch einmal unten.
         var cr = inh.querySelector('#wzb-craft');
         if (cr && CRAFT && CRAFT[it.id] && oben.querySelector('[data-wegpanel="herstellen"]')) {
-          // Stand das Rezept schon offen oder im Fokus, geht es offen mit.
-          var mit = cr.querySelector('details[open]'), fok = cr.contains(document.activeElement);
+          // Arbeitet man gerade im Rezept (Fokus darin), geht es offen mit
+          // und gilt als gewaehlter Weg. Stand es nur offen, weil der
+          // Abschnitt gemerkt ist, oeffnet es Herstellen nur, wenn sonst kein
+          // Weg offen steht: ein gemerkter Weg geht vor.
+          var fok = cr.contains(document.activeElement);
+          var mit = !fok && cr.querySelector('details[open]') && !oben.querySelector('[data-wegknopf][aria-expanded="true"]');
           cr.remove();
+          if (fok) merkSchreib(AUF_WEG, 'herstellen');
           if (mit || fok) zeigeWeg(oben, 'herstellen');
           var hk = fok && oben.querySelector('[data-wegknopf="herstellen"]');
           if (hk) { try { hk.focus({ preventScroll: true }); } catch (x) { /* alter Browser: ohne Fokus */ } }

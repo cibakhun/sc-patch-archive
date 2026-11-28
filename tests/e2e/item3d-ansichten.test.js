@@ -102,7 +102,8 @@ describe('anordnen: wie die Teile stehen', () => {
     assert.strictEqual(l.lang, true);
     assert.ok(b[0].min.y > b[1].max.y, 'das erste steht ueber dem zweiten');
     nah(b[0].min.y - b[1].max.y, 0.2 * 0.2, 'Luecke');
-    nah(b[0].getCenter(new THREE.Vector3()).x, b[1].getCenter(new THREE.Vector3()).x, 'gleiche Spalte');
+    // Von der Seite laufen die Spalten entlang Z (X ist bei allen 0).
+    nah(b[0].getCenter(new THREE.Vector3()).z, b[1].getCenter(new THREE.Vector3()).z, 'gleiche Spalte');
     assert.strictEqual(l.seite, true);
   });
 
