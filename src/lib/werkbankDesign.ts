@@ -389,6 +389,11 @@ export const WERKBANK_DESIGN_CSS = `
 .cdb--wb .wbo__bar{grid-column:1 / -1;position:relative;height:6px;border-radius:3px;background:rgba(255,255,255,.08)}
 .cdb--wb .wbo__fill{position:absolute;top:0;bottom:0;left:var(--a,50%);width:var(--w,0%);border-radius:3px;background:var(--b);box-shadow:0 0 10px color-mix(in srgb,var(--b) 60%,transparent);transition:left 140ms var(--ease-ui),width 140ms var(--ease-ui)}
 .cdb--wb .wbo__null{position:absolute;top:-3px;bottom:-3px;left:var(--n,50%);width:2px;margin-left:-1px;border-radius:1px;background:var(--tx)}
+/* Richtung (assets/crafting-qualitaet.js): macht die Einstellung den Wert
+   schlechter als beim Standard-Item, werden Prozent und Balken warm; besser
+   bleibt blau. Rueckstossstaerke und Verbrauch tragen „weniger ist besser". */
+.cdb--wb .wbo.is-schlechter{--b:#ff8a70}
+.cdb--wb .wbo__k .cbm__dir{margin-top:.15rem}
 .cdb--wb .cbm__note{margin:.7rem 0 0;padding-left:.7rem;border-left:2px solid var(--hl2);font-size:var(--fs-4);line-height:1.55}
 .cdb--wb .cbm__hint{margin:0 0 .6rem;font-style:normal}
 /* Woher kommt der Bauplan, wenn keine Mission ihn gibt: wie auf dem Blatt. */

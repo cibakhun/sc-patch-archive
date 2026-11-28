@@ -1713,15 +1713,7 @@
   // Entry point from the grid — fresh navigation.
   function openModal(i) { if (!DB || !DB.blueprints || !DB.blueprints[i]) return; modalStack = []; currentEntry = null; go({ t: 'bp', i: i }); }
 
-  // -- Basiswert-Auflösung: manche Stats haben einen echten Basiswert in
-  //    item_stats, die meisten nicht (dann Index-Basis 100 = Standard-Item). --
-  function resolveBase(stat, st) {
-    if (!st) return null;
-    if (stat === 'Min Temp') return st.temperature_resistance ? st.temperature_resistance.min : null;
-    if (stat === 'Max Temp') return st.temperature_resistance ? st.temperature_resistance.max : null;
-    if (stat === 'Fire Rate') return st.fire_modes && st.fire_modes[0] ? st.fire_modes[0].fire_rate : null;
-    return null;
-  }
+  // Grundwerte und Rechenweg der Simulation: assets/crafting-qualitaet.js.
   function roundSmart(v) {
     var a = Math.abs(v);
     if (a >= 100) return Math.round(v);
@@ -1947,99 +1939,97 @@
 
     modalBody.innerHTML = html;
 
-    // Quality simulator — absolute values.
+    // Qualitaets-Simulation. Gerechnet wird in assets/crafting-qualitaet.js
+    // (VBCraftQualitaet), derselben Datei, mit der das Bauplan-Blatt beim Bauen
+    // und das Tor verify:crafting-richtung rechnen: Anzeige wie im Spiel (bei
+    // Rueckstossglaettung und -kontrolle negiert), Urteil besser/schlechter
+    // je Wert. Bis 28.11.2026 rechnete diese Stelle selbst und zeigte
+    // Glaettung und Kontrolle verkehrt herum (bei weniger Qualitaet stiegen sie).
     var sliders = $$('.cbm__slider', modalBody);
     function recompute() {
-      var perStat = {};
+      var qVon = {};
       sliders.forEach(function (sl) {
         var gi = +sl.dataset.ing, q = +sl.value;
+        qVon[gi] = q;
         // Zahlenfeld mit dem Slider spiegeln — aber NICHT überschreiben, während
         // der User gerade dort tippt (sonst springt der Cursor / die Eingabe).
         var num = $('[data-num="' + gi + '"]', modalBody);
         if (num && document.activeElement !== num) num.value = q;
         // Werkbank: gefuellte Spur bis zum Griff (werkbankDesign.ts, --v).
         if (WB) sl.style.setProperty('--v', (q / 1000).toFixed(3));
-        var ing = b.ingredients[gi];
-        (ing.quality_effects || []).forEach(function (qe) {
-          var span = (qe.quality_max - qe.quality_min) || 1;
-          var t = clamp((q - qe.quality_min) / span, 0, 1);
-          var mod = qe.modifier_at_min + (qe.modifier_at_max - qe.modifier_at_min) * t;
-          var e = perStat[qe.stat];
-          if (!e) { e = perStat[qe.stat] = { mul: 1, add: 0, hasMul: false, hasAdd: false, base: resolveBase(qe.stat, b.item_stats), mulLo: 1, mulHi: 1, addLo: 0, addHi: 0 }; }
-          // Spanne ueber den ganzen Regler (Werkbank: Balken je Wert).
-          var mLo = Math.min(qe.modifier_at_min, qe.modifier_at_max), mHi = Math.max(qe.modifier_at_min, qe.modifier_at_max);
-          if (qe.multiplicative) { e.mulLo += mLo - 1; e.mulHi += mHi - 1; } else { e.addLo += mLo; e.addHi += mHi; }
-          // Gleichartige %-Boni additiv stapeln (Bonus-Anteile summieren), nicht
-          // kompoundieren: zwei 5% -> +10%, nicht +10,25%. e.mul bleibt der
-          // kombinierte Faktor (1 + Summe der Anteile).
-          if (qe.multiplicative) { e.mul += (mod - 1); e.hasMul = true; } else { e.add += mod; e.hasAdd = true; }
-        });
       });
-      var keys = Object.keys(perStat);
       var oc = $('#cbm-out', modalBody);
       var noteEl = $('#cbm-out-note', modalBody);
       if (!oc) return;
-      if (!keys.length) { oc.innerHTML = '<span class="cbm__muted">—</span>'; return; }
-      var anyIndexed = false;
+      var CQ = window.VBCraftQualitaet;
+      var zeilen = CQ ? CQ.simuliere(b, function (gi) { return qVon[gi] != null ? qVon[gi] : 500; }) : [];
+      if (!zeilen.length) { oc.innerHTML = '<span class="cbm__muted">—</span>'; return; }
+      var anyIndexed = false, anyGegen = false;
+      // Unter dem Namen: bei Werten, wo weniger besser ist, steht das dabei;
+      // wird ein Wert mit mehr Qualitaet schlechter, steht das dabei (‡).
+      function zusatz(z) {
+        if (z.gegen) return '<small class="cbm__dir cbm__dir--gegen">' + esc(tr('simGegen', 'wird mit mehr Qualität schlechter')) + ' ‡</small>';
+        if (z.besser === 'niedrig') return '<small class="cbm__dir">' + esc(tr('simNiedrig', 'weniger ist besser')) + '</small>';
+        return '';
+      }
+      function urteilKlasse(z) { return z.urteil === 'besser' ? ' is-besser' : z.urteil === 'schlechter' ? ' is-schlechter' : ''; }
+      function prozentText(z) { return (z.prozent > 0 ? '+' : z.prozent < 0 ? '−' : '±') + Math.abs(z.prozent).toLocaleString(LOC) + '%'; }
+      function zuschlagText(z) { return (roundSmart(z.wert) >= 0 ? '+' : '') + fmtSmart(z.wert); }
+      var keys = zeilen.map(function (z) { return z.stat; }).join('|');
       if (WB) {
         // Zeilen einmal bauen, danach nur Werte und Balken nachfuehren: beim
         // Ziehen bleibt so jedes Element stehen (der Balken gleitet, statt
         // bei jedem Schritt neu zu entstehen). Der Balken reicht ueber die
         // ganze Spanne aller Regler dieses Werts, die Marke steht beim
-        // Grundwert. Eine Farbe fuer beide Richtungen: mehr ist nicht bei
-        // jedem Wert besser (Rueckstoss, Verbrauch).
-        if (oc.getAttribute('data-z') !== keys.join('|')) {
-          oc.innerHTML = keys.map(function (k) {
-            var e = perStat[k];
-            return '<div class="wbo"><span class="wbo__k">' + esc(wertName(k)) + (e.hasMul && e.base == null ? '<i class="cbm__idx">†</i>' : '') + '</span>' +
-              '<span class="wbo__v">' + (e.hasMul ? '<span class="cbm__b0"></span>' + wi('arrow') : '') + '<span class="cbm__b1"></span>' + (e.hasMul ? '<em></em>' : '') + '</span>' +
+        // Standard-Item. Die Farbe sagt, ob die Einstellung den Wert besser
+        // oder schlechter macht als dort (mehr ist nicht bei jedem Wert
+        // besser: Rueckstossstaerke, Verbrauch).
+        if (oc.getAttribute('data-z') !== keys) {
+          oc.innerHTML = zeilen.map(function (z) {
+            return '<div class="wbo" data-stat="' + esc(z.stat) + '"><span class="wbo__k">' + esc(wertName(z.stat)) + (z.mult && z.index ? '<i class="cbm__idx">†</i>' : '') + zusatz(z) + '</span>' +
+              '<span class="wbo__v">' + (z.mult ? '<span class="cbm__b0"></span>' + wi('arrow') : '') + '<span class="cbm__b1"></span>' + (z.mult ? '<em></em>' : '') + '</span>' +
               '<div class="wbo__bar" aria-hidden="true"><i class="wbo__fill"></i><i class="wbo__null"></i></div></div>';
           }).join('');
-          oc.setAttribute('data-z', keys.join('|'));
+          oc.setAttribute('data-z', keys);
         }
-        keys.forEach(function (k, n) {
-          var e = perStat[k], z = oc.children[n];
-          var wert, grund, lo, hi;
-          if (e.hasMul) {
-            var basis = e.base == null ? 100 : e.base;
-            if (e.base == null) anyIndexed = true;
-            var proz = Math.round((e.mul - 1) * 1000) / 10;
-            $('.cbm__b0', z).textContent = fmtSmart(basis);
-            $('.cbm__b1', z).textContent = fmtSmart(basis * e.mul);
-            var em = $('em', z);
-            em.textContent = (proz > 0 ? '+' : proz < 0 ? '−' : '±') + Math.abs(proz).toLocaleString(LOC) + '%';
-            em.classList.toggle('is-null', proz === 0);
-            wert = e.mul; grund = 1; lo = Math.min(e.mulLo, 1); hi = Math.max(e.mulHi, 1);
+        zeilen.forEach(function (z, n) {
+          var el = oc.children[n];
+          if (z.mult && z.index) anyIndexed = true;
+          if (z.gegen) anyGegen = true;
+          el.classList.toggle('is-besser', z.urteil === 'besser');
+          el.classList.toggle('is-schlechter', z.urteil === 'schlechter');
+          if (z.mult) {
+            $('.cbm__b0', el).textContent = fmtSmart(z.vorher);
+            $('.cbm__b1', el).textContent = fmtSmart(z.wert);
+            var em = $('em', el);
+            em.textContent = prozentText(z);
+            em.classList.toggle('is-null', z.prozent === 0);
           } else {
-            $('.cbm__b1', z).textContent = (roundSmart(e.add) >= 0 ? '+' : '') + fmtSmart(e.add);
-            wert = e.add; grund = 0; lo = Math.min(e.addLo, 0); hi = Math.max(e.addHi, 0);
+            $('.cbm__b1', el).textContent = zuschlagText(z);
           }
-          var bar = $('.wbo__bar', z), spanne = hi - lo;
+          var lo = Math.min(z.lo, 0), hi = Math.max(z.hi, 0);
+          var bar = $('.wbo__bar', el), spanne = hi - lo;
           if (!(spanne > 0)) { bar.hidden = true; return; }
-          var g0 = (grund - lo) / spanne, c = clamp((wert - lo) / spanne, 0, 1);
+          var g0 = (0 - lo) / spanne, c = clamp((z.anteil - lo) / spanne, 0, 1);
           bar.style.setProperty('--n', (g0 * 100).toFixed(2) + '%');
           bar.style.setProperty('--a', (Math.min(g0, c) * 100).toFixed(2) + '%');
           bar.style.setProperty('--w', (Math.abs(c - g0) * 100).toFixed(2) + '%');
         });
-      } else oc.innerHTML = keys.map(function (k) {
-        var e = perStat[k];
-        if (e.hasMul) {
-          var indexed = e.base == null;
-          var base = indexed ? 100 : e.base;
-          if (indexed) anyIndexed = true;
-          var result = base * e.mul;
-          var pct = Math.round((e.mul - 1) * 1000) / 10;
-          return '<div class="cbm__ostat"><span>' + esc(wertName(k)) + (indexed ? '<i class="cbm__idx">†</i>' : '') + '</span>' +
-            '<b><span class="cbm__b0">' + fmtSmart(base) + '</span> → <span class="cbm__b1">' + fmtSmart(result) + '</span> ' +
-            '<em>(' + (pct >= 0 ? '+' : '') + pct.toLocaleString(LOC) + '%)</em></b></div>';
+      } else oc.innerHTML = zeilen.map(function (z) {
+        if (z.gegen) anyGegen = true;
+        if (z.mult) {
+          if (z.index) anyIndexed = true;
+          return '<div class="cbm__ostat' + urteilKlasse(z) + '" data-stat="' + esc(z.stat) + '"><span>' + esc(wertName(z.stat)) + (z.index ? '<i class="cbm__idx">†</i>' : '') + zusatz(z) + '</span>' +
+            '<b><span class="cbm__b0">' + fmtSmart(z.vorher) + '</span> → <span class="cbm__b1">' + fmtSmart(z.wert) + '</span> ' +
+            '<em>(' + prozentText(z) + ')</em></b></div>';
         }
-        // additive (base unbekannt) → Delta
-        var d = roundSmart(e.add);
-        return '<div class="cbm__ostat"><span>' + esc(wertName(k)) + '</span><b><span class="cbm__b1">' + (d >= 0 ? '+' : '') + fmtSmart(e.add) + '</span></b></div>';
+        // additiv → Zuschlag
+        return '<div class="cbm__ostat' + urteilKlasse(z) + '" data-stat="' + esc(z.stat) + '"><span>' + esc(wertName(z.stat)) + zusatz(z) + '</span><b><span class="cbm__b1">' + zuschlagText(z) + '</span></b></div>';
       }).join('');
       if (noteEl) {
         noteEl.innerHTML = tr('simNote', 'Die Werte folgen der Qualität der Zutaten (0–1000), je nach Wert als Faktor auf den Grundwert oder als Zuschlag.') +
-          (anyIndexed ? ' <b>†</b> ' + tr('simIdxNote', 'ohne festen Grundwert, 100 steht für das Standard-Item.') : '');
+          (anyIndexed ? ' <b>†</b> ' + tr('simIdxNote', 'ohne festen Grundwert, 100 steht für das Standard-Item.') : '') +
+          (anyGegen ? ' <b>‡</b> ' + tr('simGegenNote', 'So ist es im Spiel hinterlegt: bei diesem Wert verschlechtert mehr Qualität des Materials das Ergebnis.') : '');
       }
     }
     sliders.forEach(function (sl) { sl.addEventListener('input', recompute); });
