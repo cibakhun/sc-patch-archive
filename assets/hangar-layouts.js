@@ -257,14 +257,16 @@ export function classStrip(values, lower = false) {
 
 /** Gruppen, deren Summe etwas sagt: Feuerkraft, Raketenschaden, Leistung, Kuehlung, Schild. */
 export const SUMMED = new Set(['pilot', 'manned', 'remote', 'missile', 'bomb', 'power', 'cooler', 'shield']);
-/** Arten im Reiter Waffen: Bordwaffen und alles, was eine Halterung abfeuert. */
-export const WEAPON_TYPES = new Set(['gun', 'missile', 'torpedo', 'gmissile', 'bomb']);
+/** Arten im Reiter Waffen: Bordwaffen, Raketenwerfer und alles, was eine Halterung abfeuert. */
+export const WEAPON_TYPES = new Set(['gun', 'rocket', 'missile', 'torpedo', 'gmissile', 'bomb']);
+/** Arten, die wie Bordwaffen feuern und rechnen (DPS, Salve); Raketenwerfer tauschen nur untereinander. */
+export const GUN_TYPES = new Set(['gun', 'rocket']);
 /**
  * Kennwert eines Teils zum Summieren: bei Bordwaffen die genaue DPS (der
  * Kennwert ist auf ganze Zahlen gerundet; 24 x 818 statt 24 x 817,88 waeren
  * 3 DPS zu viel), sonst der Kennwert.
  */
-export const figure = (it) => (it ? (it[2] === 'gun' ? it[8]?.dps ?? it[7] : it[7]) : 0);
+export const figure = (it) => (it ? (GUN_TYPES.has(it[2]) ? it[8]?.dps ?? it[7] : it[7]) : 0);
 // Komponenten, die der Hangar als Teil ans Schiff setzt (wie die Bordwaffen)
 const COMPONENT_TYPES = new Set(['power', 'cooler', 'shield', 'quantum', 'radar']);
 
@@ -297,6 +299,41 @@ export function groupTotals(slots, layout, items, rackSel = null, racks = null, 
 }
 
 /**
+ * Die Kacheln Feuerkraft der Halle, gezaehlt wie die Kennwerte des Schiffs,
+ * an denen sie stehen: dps (pilotDps) nur die festen Bordwaffen des
+ * Piloten, tdps (turretDps) alle Tuerme, auch die Fernsteuer-Tuerme, die
+ * der Pilot feuert (turm: ihre Schluessel aus pilotTurm); beide ohne
+ * Raketenwerfer, die der Kennwert nicht kennt. sum(slots) liefert
+ * { now, stock } oder null.
+ *   holoTiles([{ key: 'a', type: 'gun', group: 'pilot' }, { key: 't', type: 'gun', group: 'pilot' }], new Set(['t']), f)
+ *   ruft f mit [a] fuer dps und mit [t] fuer tdps
+ */
+export function holoTiles(slots, turm, sum) {
+  const t = turm ?? new Set();
+  const gun = (slots ?? []).filter((s) => s.type === 'gun');
+  const fest = gun.filter((s) => s.group === 'pilot' && !t.has(s.key));
+  const tuerme = gun.filter((s) => s.group === 'manned' || s.group === 'remote' || (s.group === 'pilot' && t.has(s.key)));
+  return { dps: fest.length ? sum(fest) : null, tdps: tuerme.length ? sum(tuerme) : null };
+}
+
+/**
+ * Die Kacheln der Halle aus dem Stand der Werkstatt: Feuerkraft wie
+ * holoTiles, je Kachel die Summe ueber alle Waffengruppen der Auswahl,
+ * jetzt und in Serie, dazu der Schild wie in groupTotals. layout, items,
+ * rackSel, racks und shieldAct wie dort; turm: die Schluessel aus pilotTurm.
+ * board() reicht das Ergebnis unveraendert als tiles an die Tafel.
+ * @returns {{ dps: {now:number,stock:number}|null, tdps: {now:number,stock:number}|null, shield: {now:number,stock:number}|null }}
+ */
+export function holoKacheln(slots, layout, items, turm, rackSel = null, racks = null, shieldAct = 0) {
+  const sum = (list) => {
+    const m = groupTotals(list, layout, items, rackSel, racks);
+    const ts = MAIN_WEAPON_GROUPS.map((g) => m.get(g)).filter(Boolean);
+    return ts.length ? { now: ts.reduce((a, t) => a + t.now, 0), stock: ts.reduce((a, t) => a + t.stock, 0) } : null;
+  };
+  return { ...holoTiles(slots, turm, sum), shield: groupTotals(slots, layout, items, rackSel, racks, shieldAct).get('shield') ?? null };
+}
+
+/**
  * Schild eines Schiffs aus seinen Generatoren, gens = [HP, Aufladung] je
  * Stueck. act: wie viele zugleich arbeiten (layouts shieldAct; ein Raumschiff
  * nutzt hoechstens zwei, der Rest ist Reserve, Zaehlregel D-20 wie im
@@ -319,18 +356,37 @@ export function sameLayout(a, b) {
 export const MAIN_WEAPON_GROUPS = ['pilot', 'manned', 'remote'];
 
 /**
+ * Die Gruppe eines Slots als Platz: fuer die Hauptwaffe und die „gleichen
+ * Plaetze“ des Advanced Loadout. Ein Fernsteuer-Turm, den der Pilot feuert
+ * (turm: die Schluessel aus pilotTurm), steht bei den Pilotenwaffen, zaehlt
+ * hier aber wie ein Fernsteuer-Turm: mit seinen Schwestertuermen (Reclaimer:
+ * sechs), nicht mit den festen Waffen daneben (Starlite, Hermes).
+ *   platzGruppe({ key: 't', group: 'pilot' }, new Set(['t'])) === 'remote'
+ * @returns {string}
+ */
+export function platzGruppe(s, turm) {
+  return s.group === 'pilot' && turm?.has(s.key) ? 'remote' : s.group;
+}
+
+/**
  * Die Hauptwaffe eines Loadouts: die groesste der Pilotenwaffen, ohne sie
  * die groesste der bemannten, dann der ferngesteuerten Tuerme; bei
- * Gleichstand die erste. current(slot) liefert das Bauteil im Slot.
+ * Gleichstand die erste. current(slot) liefert das Bauteil im Slot. turm:
+ * die Schluessel aus pilotTurm; ein Fernsteuer-Turm, den der Pilot feuert,
+ * steht bei den Pilotenwaffen, stellt die Hauptwaffe aber wie ein
+ * Fernsteuer-Turm (die Reclaimer heisst nach ihrer CF-557, nicht nach dem
+ * kleinen Turm des Piloten).
  *   mainWeapon([{ group: 'pilot', size: 2, stock: 'a' }, { group: 'pilot', size: 3, stock: 'b' }], (s) => s.stock) === 'b'
  * @returns {string | null}
  */
-export function mainWeapon(slots, current) {
+export function mainWeapon(slots, current, turm = null) {
   for (const g of MAIN_WEAPON_GROUPS) {
     let best = null;
+    // Eine Bordwaffe vor einem Raketenwerfer, auch wenn der Werfer groesser ist (Mustang Delta).
+    const rank = (s) => (s.type === 'rocket' ? 0 : 100) + (Number(s.size) || 0);
     for (const s of slots ?? []) {
-      if (!s || s.group !== g || !current(s)) continue;
-      if (!best || (Number(s.size) || 0) > (Number(best.size) || 0)) best = s;
+      if (!s || platzGruppe(s, turm) !== g || !current(s)) continue;
+      if (!best || rank(s) > rank(best)) best = s;
     }
     if (best) return current(best);
   }
@@ -796,13 +852,13 @@ export function initWorkshop(doc, bridge) {
   const portOf = (key) => `hardpoint_${key.split('.')[0]}`;
   const tabOf = (slot) => (WEAPON_TYPES.has(slot.type) ? 'weapons' : 'systems');
   const dmg = () => m('unit.damage');
-  const UNIT = { gun: () => 'DPS', missile: dmg, torpedo: dmg, gmissile: dmg, bomb: dmg, power: () => m('unit.power'), cooler: () => m('unit.cooling'), shield: () => 'HP', quantum: () => 'Mm/s', radar: () => m('unit.sensitivity') };
+  const UNIT = { gun: () => 'DPS', rocket: () => 'DPS', missile: dmg, torpedo: dmg, gmissile: dmg, bomb: dmg, power: () => m('unit.power'), cooler: () => m('unit.cooling'), shield: () => 'HP', quantum: () => 'Mm/s', radar: () => m('unit.sensitivity') };
   const CLS = { Military: 'cls.military', Civilian: 'cls.civilian', Industrial: 'cls.industrial', Stealth: 'cls.stealth', Competition: 'cls.competition' };
   function subLine(k, withPrice) {
     const it = data.items[k];
     if (!it) return '';
     // Waffen: Hersteller und Schadensart; Raketen: Hersteller und Verfolgungssignal.
-    const parts = it[2] === 'gun'
+    const parts = GUN_TYPES.has(it[2])
       ? [it[4] || null, it[8]?.dt ? m(`dt.${it[8].dt}`) : null]
       : WEAPON_TYPES.has(it[2])
         ? [it[4] || null, it[8]?.trk ? m(`trk.${it[8].trk}`) : null]
@@ -823,7 +879,7 @@ export function initWorkshop(doc, bridge) {
   // Ohne eigenen Namen: Schiff · Hauptwaffe · Tag (loadoutName), als
   // Platzhalter gezeigt und beim Speichern einmal vergeben.
   const placeholder = () => {
-    const w = mainWeapon(slots, current);
+    const w = mainWeapon(slots, current, new Set(data?.pilotTurm?.[draft.ship] ?? []));
     return loadoutName(shipShort(bridge.shipName(draft.ship), draft.ship), w && data?.items[w] ? itemName(w) : null, new Date(), de);
   };
 
@@ -953,7 +1009,7 @@ export function initWorkshop(doc, bridge) {
   const MISSILE = 'M14.5 4.5l5-1-1 5-8.8 8.8-4-4zM9.7 17.3l-2.2 3.2-1-3-3-1 3.2-2.2M14 10h.01';
   const ICON = {
     gun: 'M12 4.5a7.5 7.5 0 110 15 7.5 7.5 0 010-15zM12 2v5M12 17v5M2 12h5M17 12h5',
-    missile: MISSILE, torpedo: MISSILE, gmissile: MISSILE, bomb: 'M10.5 8.5a6 6 0 110 12 6 6 0 010-12zM14.5 9.5l2.5-2.5M17 4v2M19.5 6.5h-2',
+    rocket: MISSILE, missile: MISSILE, torpedo: MISSILE, gmissile: MISSILE, bomb: 'M10.5 8.5a6 6 0 110 12 6 6 0 010-12zM14.5 9.5l2.5-2.5M17 4v2M19.5 6.5h-2',
     shield: 'M12 3l7.5 3v5.5c0 4.6-3.1 8-7.5 9.5-4.4-1.5-7.5-4.9-7.5-9.5V6z',
     power: 'M13 2.5L5 13.5h6l-1 8 8-11h-6z',
     cooler: 'M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5',
@@ -1172,9 +1228,9 @@ export function initWorkshop(doc, bridge) {
 
   // Marker am Schiff im Werkstatt-Modus: nur die Hardpoints mit Slot im
   // gewaehlten Reiter (keine Gegenmassnahmen, keine Fracht). Getauschte
-  // Bordwaffen gross und mit dem Namen des neuen Teils; Raketen, Torpedos,
-  // Bomben und Komponenten bleiben schlichte Punkte ohne Namen, auch
-  // getauscht (Krisz: Name und Hervorhebung nur bei Bordwaffen). Der
+  // Bordwaffen gross und mit dem Namen des neuen Teils; Raketenwerfer,
+  // Raketen, Torpedos, Bomben und Komponenten bleiben schlichte Punkte ohne
+  // Namen, auch getauscht (Krisz: Name und Hervorhebung nur bei Bordwaffen). Der
   // Namenszettel der Seite (b) traegt das Serienteil und faellt deshalb
   // bei diesen ganz weg. Als Stilregeln statt als
   // Klassen, weil der Controller die Marker bei jedem Schiffswechsel neu
@@ -1713,15 +1769,18 @@ export function initWorkshop(doc, bridge) {
       ['sp.hp', () => m('sp.hp'), xv('hp'), 'HP', 0],
     ],
   };
+  // Raketenwerfer zeigen dieselben Streifen wie Bordwaffen (DPS, Reichweite, Tempo, Feuerrate),
+  // dazu das Magazin: darin unterscheiden sich die Werfer einer Groesse meist erst.
+  STRIPS.rocket = [...STRIPS.gun, ['sp.mag', () => m('sp.mag'), xv('mag'), '', 0]];
   // Die Klasse im Satz („Unter den 26 Schiffswaffen der Groesse 3“) und der Kennwert darin („bei der Feuerkraft“)
   const CLASS_WORD = {
-    gun: () => m('sheet.cls.gun'), missile: () => m('sheet.cls.missile'), torpedo: () => m('sheet.cls.torpedo'), gmissile: () => m('sheet.cls.gmissile'),
+    gun: () => m('sheet.cls.gun'), rocket: () => m('sheet.cls.rocket'), missile: () => m('sheet.cls.missile'), torpedo: () => m('sheet.cls.torpedo'), gmissile: () => m('sheet.cls.gmissile'),
     bomb: () => m('sheet.cls.bomb'), power: () => m('sheet.cls.power'), cooler: () => m('sheet.cls.cooler'), shield: () => m('sheet.cls.shield'),
     quantum: () => m('sheet.cls.quantum'), radar: () => m('sheet.cls.radar'),
   };
   const ordAt = () => m('sheet.at.ord');
   const AT_WORD = {
-    gun: () => m('sheet.at.gun'), missile: ordAt, torpedo: ordAt, gmissile: ordAt, bomb: ordAt, power: () => m('sheet.at.power'),
+    gun: () => m('sheet.at.gun'), rocket: () => m('sheet.at.gun'), missile: ordAt, torpedo: ordAt, gmissile: ordAt, bomb: ordAt, power: () => m('sheet.at.power'),
     cooler: () => m('sheet.at.cooler'), shield: () => m('sheet.at.shield'), quantum: () => m('sheet.at.quantum'), radar: () => m('sheet.at.radar'),
   };
   // Einzahl oder Mehrzahl, beide Woerter woertlich genannt (verify:hangar [21] liest sie hier)
@@ -1999,7 +2058,8 @@ export function initWorkshop(doc, bridge) {
         { label: `${txtOf('hgl-allbtn')} ›`, href: $('hgl-allbtn').getAttribute('href') },
       ],
       toast: toastTxt,
-      totals: Object.fromEntries(['pilot', 'manned', 'remote', 'shield'].map((g) => [g, totals.get(g) ?? null])),
+      // Was die Kacheln der Halle am Kennwert des Schiffs aendern (holoKacheln)
+      tiles: holoKacheln(slots, draft.slots, data.items, new Set(data.pilotTurm?.[draft.ship] ?? []), draft.racks, data.racks, data.shieldAct?.[draft.ship]),
     };
   }
   /** Ein Klick auf der Tafel in der Halle: a = [was, womit, …]. Unbekanntes und Unpassendes faellt still weg. */
