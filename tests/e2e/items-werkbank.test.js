@@ -959,7 +959,7 @@ describe('Erze verweisen auf die Mining-Seite', () => {
 });
 
 describe('Was sonst nur das Datenblatt wusste', () => {
-  test('58. „So bekommst du es“: je Weg eine Karte in der Reihenfolge des Blatts', async () => {
+  test('58. „So bekommst du es“: je Weg ein Knopf in der Reihenfolge des Blatts', async () => {
     const s = await seite();
     await s.klick(s.kachel('alpha-rifle'));
     const wl = s.blatt().querySelector('#wzb-wege .wzb-wl');
@@ -967,16 +967,24 @@ describe('Was sonst nur das Datenblatt wusste', () => {
     const arten = [...wl.querySelectorAll(':scope > li[data-weg]')].map((li) => li.getAttribute('data-weg'));
     assert.deepStrictEqual(arten, ['kaufen', 'finden', 'herstellen', 'ab-werk']);
     assert.strictEqual(wl.getAttribute('data-wege'), '4');
-    // Ab Werk springt zur Schiffsliste im Blatt, nicht auf ein Schiffsblatt.
-    assert.ok(wl.querySelector('[data-weg="ab-werk"] button[data-sprung="wzb-serie"]'));
-    const chips = [...s.blatt().querySelectorAll('#wzb-mehr .wzb-serie a')].map((a) => a.getAttribute('href'));
+    // Je Weg ein Knopf, der sein Teil aufklappt (Krisz 28.11.2026: „ganz
+    // einfache buttons“); zu Beginn ist keiner offen.
+    for (const art of arten) {
+      const k = wl.querySelector(`[data-weg="${art}"] button[data-wegknopf="${art}"]`);
+      assert.ok(k, art);
+      assert.strictEqual(k.getAttribute('aria-expanded'), 'false', art);
+      const p = s.blatt().querySelector(`#${k.getAttribute('aria-controls')}`);
+      assert.ok(p && p.hidden, `${art}: Teil fehlt oder steht offen`);
+    }
+    // Ab Werk zeigt die Schiffe im eigenen Teil, in die Schiffsliste, nicht auf ein Schiffsblatt.
+    const chips = [...s.blatt().querySelectorAll('[data-wegpanel="ab-werk"] .wzb-serie a')].map((a) => a.getAttribute('href'));
     assert.deepStrictEqual(chips, ['/de/schiffe.html?q=Aurora%20MR', '/de/schiffe.html?q=Cutlass%20Black']);
   });
 
   test('59. Missionen zum Bauplan: drei offen, der Rest in der Crafting-Werkbank', async () => {
     const s = await seite();
     await s.klick(s.kachel('alpha-rifle'));
-    const k = s.blatt().querySelector('[data-weg="herstellen"]');
+    const k = s.blatt().querySelector('[data-wegpanel="herstellen"]');
     const ul = k.querySelector('[data-missionen]');
     assert.strictEqual(ul.getAttribute('data-missionen'), '5');
     const zeilen = [...ul.querySelectorAll('li')].map((li) => li.textContent);
@@ -993,9 +1001,9 @@ describe('Was sonst nur das Datenblatt wusste', () => {
     const leiste = b.querySelector('[data-sysfilter]');
     assert.ok(leiste && !leiste.hidden, 'keine System-Knoepfe');
     assert.deepStrictEqual([...leiste.querySelectorAll('button')].map((x) => x.getAttribute('data-sys')), ['', 'stanton', 'pyro']);
-    // Die Kaufen-Karte nennt beide Systeme.
-    const sys = [...b.querySelectorAll('[data-weg="kaufen"] li[data-system]')].map((li) => li.getAttribute('data-system'));
-    assert.deepStrictEqual(sys.sort(), ['Pyro', 'Stanton']);
+    // Die Knoepfe stehen im Teil „Kaufen“ und zaehlen die Stellen je System.
+    assert.ok(leiste.closest('[data-wegpanel="kaufen"]'), 'System-Knoepfe nicht unter „Kaufen“');
+    assert.match(leiste.querySelector('button[data-sys="pyro"]').textContent, /Pyro\s*1/);
     await s.klick(leiste.querySelector('button[data-sys="pyro"]'));
     const sichtbar = [...b.querySelectorAll('.wzb-q li[data-z]')].filter((li) => !li.hidden).map((li) => li.textContent);
     assert.strictEqual(sichtbar.length, 1);
@@ -1032,7 +1040,7 @@ describe('Was sonst nur das Datenblatt wusste', () => {
     assert.ok(s.blatt().querySelector('[data-fahrzeug]'));
     assert.ok(s.blatt().querySelector('a[href="/de/schiffe.html?q=Epsilon%20Runner"]'));
     await s.klick(s.kachel('beta-helmet'));
-    const wk = s.blatt().querySelector('[data-weg="wikelo"] a');
+    const wk = s.blatt().querySelector('[data-wegpanel="wikelo"] a');
     assert.strictEqual(wk.getAttribute('href'), '/de/topics/wikelo-emporium.html?item=Beta%20Helmet');
     await s.klick(s.kachel('eta-pistol'));
     const wz = [...s.blatt().querySelectorAll('[data-werkzeug]')].map((a) => [a.getAttribute('data-werkzeug'), a.getAttribute('href')]);
@@ -1047,12 +1055,15 @@ describe('Was sonst nur das Datenblatt wusste', () => {
     assert.strictEqual(sp.textContent, '500–800');
   });
 
-  test('65. Ohne /items-wege.json: Blatt ohne Wege, aber mit Melden und ohne Fehler', async () => {
+  test('65. Ohne /items-wege.json: die Wege aus dem Katalog, Melden, kein Fehler', async () => {
     const s = await seite({ wege: { status: 404, body: '' } });
     await s.klick(s.kachel('alpha-rifle'));
     const b = s.blatt();
     assert.strictEqual(b.querySelector('#wzb-name').textContent, 'Alpha Rifle');
-    assert.strictEqual(b.querySelector('#wzb-wege'), null);
+    // Kaufen und Finden kennt der Katalog; Herstellen und ab Werk nur die Datei.
+    const arten = [...b.querySelectorAll('#wzb-wege [data-weg]')].map((li) => li.getAttribute('data-weg'));
+    assert.deepStrictEqual(arten, ['kaufen', 'finden']);
+    assert.strictEqual(b.querySelectorAll('.wzb-q li').length, 2, 'Bezugszeilen fehlen ohne die Wege-Datei');
     assert.ok(b.querySelector('a[data-melden]'));
     assert.ok(b.querySelector('.wzb-craft'), 'Rezept fehlt mit der Wege-Datei');
     assert.deepStrictEqual(s.p.fehler, []);
@@ -1064,7 +1075,7 @@ describe('Was sonst nur das Datenblatt wusste', () => {
     wege.i.pop();
     const s = await seite({ db, wege });
     await s.klick(s.kachel('alpha-rifle'));
-    assert.strictEqual(s.blatt().querySelector('#wzb-wege'), null);
+    assert.strictEqual(s.blatt().querySelector('[data-weg="herstellen"]'), null);
     assert.strictEqual(s.blatt().querySelector('[data-aehnlich]'), null);
   });
 
@@ -1086,7 +1097,9 @@ describe('Was sonst nur das Datenblatt wusste', () => {
     assert.ok(b.querySelector('.wzb-craft'), 'Rezept fehlt, solange die Wege-Datei laedt');
     assert.ok(b.querySelector('[data-melden]'), '„Falschen Wert melden“ fehlt, solange die Wege-Datei laedt');
     assert.ok(b.querySelector('#wzb-wege'), 'Platz der Wege verschwindet, bevor die Datei da ist');
-    assert.strictEqual(b.querySelectorAll('[data-weg]').length, 0);
+    // Was der Katalog weiss, steht sofort; Herstellen kommt mit der Datei.
+    assert.ok(b.querySelector('[data-weg="kaufen"]'), 'Kaufen wartet auf die Wege-Datei');
+    assert.strictEqual(b.querySelectorAll('[data-weg="herstellen"]').length, 0);
     loese(JSON.stringify(makeWege(db)));
     await s.p.settle(300);
     assert.ok(s.blatt().querySelector('[data-weg="herstellen"]'), 'Wege kommen nicht nach');
@@ -1100,7 +1113,7 @@ describe('Was sonst nur das Datenblatt wusste', () => {
     let loese;
     const s = await seite({ db, craft: new Promise((r) => { loese = r; }) });
     await s.klick(s.kachel('alpha-rifle'));
-    const karte = () => s.blatt().querySelector('[data-weg="herstellen"]');
+    const karte = () => s.blatt().querySelector('[data-wegpanel="herstellen"]');
     assert.ok(karte(), 'Herstellen-Karte fehlt, solange die Rezeptdatei laedt');
     assert.strictEqual(karte().querySelectorAll('a').length, 0, 'ohne Rezept kann es keinen Link in die Crafting-Werkbank geben');
     loese(JSON.stringify(CRAFT));
@@ -1113,25 +1126,120 @@ describe('Was sonst nur das Datenblatt wusste', () => {
     assert.deepStrictEqual(s.p.fehler, []);
   });
 
-  test('69. „Alle Verkaufsstellen ↓“ zeigt alle Zeilen, auch hinter „Alle zeigen“ und bei gewaehltem System', async () => {
+  test('69. Jeder Weg zeigt nur seine Zeilen: „Finden“ die Fundorte, nicht die Haendler', async () => {
+    // Krisz 28.11.2026: „bei show all locations scrollt er zu den vendors und
+    // nicht dahin wo mans looten kann“. Seither hat jeder Weg seine Liste.
     const db = makeDb();
     const helm = db.items.find((x) => x.id === 'beta-helmet');
     for (let i = 1; i <= 8; i++) helm.obtain.push({ kind: 'shop', loc: `Shop ${i} - Area 18`, price: 900 + i });
+    helm.obtain.push({ kind: 'loot', loc: 'Security Bunker' });
     const wege = makeWege(db);
     for (let i = 1; i <= 8; i++) wege.sys[`Shop ${i} - Area 18`] = 'Stanton';
     const s = await seite({ db, wege });
     await s.klick(s.kachel('beta-helmet'));
     const b = s.blatt();
-    const sichtbar = () => [...b.querySelectorAll('.wzb-q li[data-z]')].filter((li) => !li.hidden).length;
+    const kauf = b.querySelector('[data-wegpanel="kaufen"]'), fund = b.querySelector('[data-wegpanel="finden"]');
+    assert.deepStrictEqual([...new Set([...kauf.querySelectorAll('.wzb-q li')].map((li) => li.getAttribute('data-art')))], ['shop']);
+    assert.deepStrictEqual([...fund.querySelectorAll('.wzb-q li')].map((li) => li.getAttribute('data-art')), ['loot']);
+    // „Finden“ klappt die Fundorte auf, „Kaufen“ bleibt zu.
+    await s.klick(b.querySelector('button[data-wegknopf="finden"]'));
+    assert.strictEqual(fund.hidden, false);
+    assert.strictEqual(kauf.hidden, true);
+    // Unter „Kaufen“: acht Zeilen, der Rest hinter „Alle 10 zeigen“; ein
+    // System zeigt alle seine, „Alle Systeme“ dann alle.
+    const sichtbar = () => [...kauf.querySelectorAll('.wzb-q li[data-z]')].filter((li) => !li.hidden).length;
     assert.strictEqual(sichtbar(), 8, 'mehr als acht Zeilen sollten erst verdeckt sein');
-    await s.klick(b.querySelector('button[data-sys="pyro"]'));
+    await s.klick(kauf.querySelector('button[data-sys="pyro"]'));
     assert.strictEqual(sichtbar(), 1);
-    await s.klick(b.querySelector('[data-weg="kaufen"] [data-sprung="wzb-quellen"]'));
-    assert.strictEqual(sichtbar(), 10, '„Alle“ zeigt nicht alle');
-    assert.strictEqual(b.querySelector('[data-alle-quellen]'), null);
-    assert.strictEqual(b.querySelector('button[data-sys=""]').getAttribute('aria-pressed'), 'true');
-    // Die gemerkte Wahl gilt weiter fuers naechste Item.
-    assert.strictEqual(s.p.window.localStorage.getItem('vb-system'), 'pyro');
+    assert.strictEqual(kauf.querySelector('[data-alle-quellen]'), null);
+    await s.klick(kauf.querySelector('button[data-sys=""]'));
+    assert.strictEqual(sichtbar(), 10);
+    assert.strictEqual(s.p.window.localStorage.getItem('vb-system'), null);
+  });
+
+  test('92. Ein Weg klappt auf, ein zweiter ersetzt ihn, die Wahl gilt fuers naechste Item', async () => {
+    const s = await seite();
+    await s.klick(s.kachel('alpha-rifle'));
+    const knopf = (art) => s.blatt().querySelector(`button[data-wegknopf="${art}"]`);
+    const teil = (art) => s.blatt().querySelector(`[data-wegpanel="${art}"]`);
+    await s.klick(knopf('kaufen'));
+    assert.strictEqual(knopf('kaufen').getAttribute('aria-expanded'), 'true');
+    assert.strictEqual(teil('kaufen').hidden, false);
+    await s.klick(knopf('herstellen'));
+    assert.strictEqual(teil('kaufen').hidden, true);
+    assert.strictEqual(knopf('kaufen').getAttribute('aria-expanded'), 'false');
+    assert.strictEqual(teil('herstellen').hidden, false);
+    assert.strictEqual(s.p.window.localStorage.getItem('vb-wzb-weg'), 'herstellen');
+    // Das naechste Item mit Herstellen-Weg oeffnet ihn gleich; eines ohne
+    // zeigt nichts offen.
+    await s.klick(s.kachel('beta-helmet'));
+    assert.strictEqual(s.blatt().querySelectorAll('[data-wegpanel]:not([hidden])').length, 0);
+    await s.klick(s.kachel('alpha-rifle'));
+    assert.strictEqual(teil('herstellen').hidden, false);
+    // Zweiter Druck klappt zu.
+    await s.klick(knopf('herstellen'));
+    assert.strictEqual(teil('herstellen').hidden, true);
+    assert.strictEqual(s.p.window.localStorage.getItem('vb-wzb-weg'), null);
+  });
+
+  test('93. Das Rezept steht im Herstellen-Weg, nicht noch einmal darunter', async () => {
+    const s = await seite();
+    await s.klick(s.kachel('alpha-rifle'));
+    const rezepte = s.blatt().querySelectorAll('.wzb-craft');
+    assert.strictEqual(rezepte.length, 1);
+    assert.ok(rezepte[0].closest('[data-wegpanel="herstellen"]'), 'Rezept nicht unter „Herstellen“');
+    assert.strictEqual(s.blatt().querySelector('#wzb-craft'), null, 'leerer Platzhalter bleibt stehen');
+  });
+
+  test('94. Technische Daten, Beschreibung, Set und Aehnliches stehen eingeklappt, offen bleibt offen', async () => {
+    const db = makeDb();
+    db.items.find((x) => x.id === 'delta-relic').game = { desc: 'A relic.', stats: { scmSpeed: 203, maxSpeed: 1075 } };
+    const s = await seite({ db });
+    await s.klick(s.kachel('alpha-rifle'));
+    assert.deepStrictEqual([...s.blatt().querySelectorAll('details.wzb-ab')].map((d) => d.getAttribute('data-ab')), ['aehnlich']);
+    await s.klick(s.kachel('delta-relic'));
+    const ab = () => [...s.blatt().querySelectorAll('details.wzb-ab')];
+    assert.deepStrictEqual(ab().map((d) => d.getAttribute('data-ab')), ['werte', 'text']);
+    assert.ok(ab().every((d) => !d.open), 'ein Abschnitt steht von selbst offen');
+    // Eingeklappt heisst nicht weg: der Inhalt steht im Blatt.
+    assert.ok(s.blatt().querySelector('details[data-ab="werte"] .wzb-wert'));
+    // Aufklappen merkt sich die Seite. Der Pruefstand schickt „toggle“ nicht
+    // selbst und kennt keine Einfangphase: hier steigt es daher auf.
+    const werte = s.blatt().querySelector('details[data-ab="werte"]');
+    werte.open = true;
+    werte.dispatchEvent(new s.p.window.Event('toggle', { bubbles: true }));
+    assert.strictEqual(s.p.window.localStorage.getItem('vb-wzb-ab'), 'werte');
+    await s.klick(s.kachel('eta-pistol'));
+    await s.klick(s.kachel('delta-relic'));
+    assert.strictEqual(s.blatt().querySelector('details[data-ab="werte"]').open, true);
+    assert.strictEqual(s.blatt().querySelector('details[data-ab="text"]').open, false);
+  });
+
+  test('95. Waffen zeigen die Schadensart als Zeichen vor der Zahl', async () => {
+    // Krisz 28.11.2026: „wenns halt energy ist zb dann so ein energy symbol
+    // und 18 zb für 18 energy dmg“.
+    const db = makeDb();
+    db.items.find((x) => x.id === 'eta-pistol').game = { stats: { dps: 54, damage: { energy: 18 } } };
+    db.items.find((x) => x.id === 'delta-relic').game = { stats: { dps: 82.5, damage: { energy: 120, distortion: 35, stun: 10 } } };
+    const s = await seite({ db });
+    const arten = (wurzel) => [...wurzel.querySelectorAll('.wz-dmg__z')].map((z) => z.getAttribute('data-dmg'));
+    // Kachel: das Zeichen der Hauptart vor der Marke.
+    assert.deepStrictEqual(arten(s.kachel('eta-pistol').querySelector('.wz-k__wert')), ['energy']);
+    assert.deepStrictEqual(arten(s.kachel('delta-relic').querySelector('.wz-k__wert')), ['energy']);
+    await s.klick(s.kachel('eta-pistol'));
+    const kenn = s.blatt().querySelector('.wzb-kenn b.is-dmg');
+    assert.ok(kenn, 'Kennwert Schaden ohne Zeichen');
+    assert.deepStrictEqual(arten(kenn), ['energy']);
+    assert.strictEqual(kenn.querySelector('.wz-dmg').getAttribute('title'), '18 Energie');
+    // Technische Daten: Zeichen davor, der Text bleibt der des Datenblatts.
+    const zeile = [...s.blatt().querySelectorAll('.wzb-wert')].find((z) => z.querySelector('span').textContent === 'Schaden');
+    assert.deepStrictEqual(arten(zeile), ['energy']);
+    assert.strictEqual(zeile.querySelector('b').textContent, '18 Energie');
+    // Mehrere Arten: jede mit ihrem Zeichen, in der Folge des Datenblatts.
+    await s.klick(s.kachel('delta-relic'));
+    assert.deepStrictEqual(arten(s.blatt().querySelector('.wzb-kenn b.is-dmg')), ['energy', 'distortion', 'stun']);
+    const z2 = [...s.blatt().querySelectorAll('.wzb-wert')].find((z) => z.querySelector('span').textContent === 'Schaden');
+    assert.strictEqual(z2.querySelector('b').textContent, '120 Energie · 35 Distortion · 10 Betäubung');
   });
 
   test('70. Ortsarten ohne bestaetigten Ort stehen in der Sprache der Seite', async () => {

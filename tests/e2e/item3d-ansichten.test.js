@@ -103,5 +103,37 @@ describe('anordnen: wie die Teile stehen', () => {
     assert.ok(b[0].min.y > b[1].max.y, 'das erste steht ueber dem zweiten');
     nah(b[0].min.y - b[1].max.y, 0.2 * 0.2, 'Luecke');
     nah(b[0].getCenter(new THREE.Vector3()).x, b[1].getCenter(new THREE.Vector3()).x, 'gleiche Spalte');
+    assert.strictEqual(l.seite, true);
+  });
+
+  test('10. Sechs Pistolen nebeneinander: Raster von der Seite, nicht hintereinander von vorn', () => {
+    // Krisz 28.11.2026: sechs Pistolen in einer Reihe, von vorn gesehen,
+    // „macht nicht so viel sinn in dieser anordnung“. Pistolen sind kurz
+    // (Laenge 1,4 x Hoehe), aber liegen wie Waffen entlang Z.
+    const s = Array.from({ length: 6 }, () => teil(0.05, 0.14, 0.2, 0, 0, 0));
+    const l = anordnen(s, 'nebeneinander');
+    const b = s.map(huelle);
+    assert.strictEqual(l.seite, true);
+    assert.strictEqual(l.lang, false, 'kurz bleibt kurz');
+    // Drei Spalten, zwei Zeilen: von der Seite gesehen etwa so breit wie die Buehne.
+    const spalten = new Set(b.map((x) => x.getCenter(new THREE.Vector3()).z.toFixed(4)));
+    const zeilen = new Set(b.map((x) => x.getCenter(new THREE.Vector3()).y.toFixed(4)));
+    assert.strictEqual(spalten.size, 3);
+    assert.strictEqual(zeilen.size, 2);
+    // Alle in einer Ebene (kein Teil verdeckt ein anderes), keins ueberlappt.
+    for (const x of b) nah(x.getCenter(new THREE.Vector3()).x, 0, 'Ebene');
+    for (let i = 0; i < b.length; i++) for (let j = i + 1; j < b.length; j++) assert.ok(!b[i].intersectsBox(b[j]) || b[i].clone().intersect(b[j]).isEmpty() || b[i].clone().intersect(b[j]).getSize(new THREE.Vector3()).z < 1e-9 || b[i].clone().intersect(b[j]).getSize(new THREE.Vector3()).y < 1e-9, `${i} und ${j} ueberlappen`);
+    // Das erste oben links (von der Seite: kleinstes Z, groesstes Y).
+    assert.ok(b[0].getCenter(new THREE.Vector3()).z < b[1].getCenter(new THREE.Vector3()).z);
+    assert.ok(b[0].getCenter(new THREE.Vector3()).y > b[3].getCenter(new THREE.Vector3()).y);
+    nah(huelle(l.gruppe).getCenter(new THREE.Vector3()).length(), 0, 'Mitte des Rasters');
+  });
+
+  test('11. Helme nebeneinander bleiben eine Reihe von vorn', () => {
+    const s = [teil(0.3, 0.32, 0.34, 0, 0, 0), teil(0.3, 0.32, 0.34, 0, 0, 0)];
+    const l = anordnen(s, 'nebeneinander');
+    assert.strictEqual(l.seite, false);
+    const b = s.map(huelle);
+    assert.ok(b[1].min.x > b[0].max.x, 'zweiter Helm rechts vom ersten');
   });
 });

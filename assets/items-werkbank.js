@@ -181,6 +181,12 @@
   function primaryStat(it) {
     var g = it.game, s = g && g.stats;
     if (!s) return null;
+    var ps = primaryStatOhneArt(s);
+    // Waffen: die Schadensart als kleines Zeichen vor der Marke.
+    if (ps && s.damage && (s.dps || ps.n === dmgSumme(s.damage))) ps.d = dmgHaupt(s.damage);
+    return ps;
+  }
+  function primaryStatOhneArt(s) {
     if (s.dps) return { l: tr('statDps', 'DPS'), v: fmt(s.dps) + ' DPS', n: s.dps };
     if (s.shieldHp) return { l: tr('statShieldHp', 'Schild-HP'), v: fmt(s.shieldHp) + ' HP', n: s.shieldHp };
     if (s.driveSpeed) return { l: tr('statQtSpeed', 'QT'), v: fmt(Math.round(s.driveSpeed / 1e6)) + ' Mm/s', n: s.driveSpeed };
@@ -189,7 +195,7 @@
     if (s.jammerRange) return { l: tr('statJammer', 'Jammer'), v: fmt(s.jammerRange) + ' m', n: s.jammerRange };
     if (s.empRadius) return { l: tr('statEmpRadius', 'EMP'), v: fmt(s.empRadius) + ' m', n: s.empRadius };
     if (s.fuelCapacity) return { l: tr('statFuel', 'Treibstoff'), v: fmt(s.fuelCapacity), n: s.fuelCapacity };
-    if (s.damage) { var tot = 0; for (var k in s.damage) tot += s.damage[k]; return { l: tr('statDamage', 'Schaden'), v: fmt(tot), n: tot }; }
+    if (s.damage) { var tot = dmgSumme(s.damage); return { l: tr('statDamage', 'Schaden'), v: fmt(tot), n: tot }; }
     if (s.resist && typeof s.resist.physical === 'number') { var red = Math.round((1 - s.resist.physical) * 100); return { l: tr('statResist', 'Reduktion'), v: red + '%', n: red }; }
     if (s.ndr) return { l: tr('statNdr', 'NDR'), v: fmt(s.ndr) + ' NDR', n: s.ndr };
     if (s.sensitivity) return { l: tr('statSensitivity', 'Empfindlichkeit'), v: fmt(s.sensitivity), n: s.sensitivity };
@@ -206,12 +212,38 @@
     };
     return DMG;
   }
+  // Schadensarten (Krisz 28.11.2026: „bei waffen können wir ja nach
+  // schadenstyp unterscheiden … so ein energy symbol und 18“): je Art ein
+  // Zeichen (.wi--dmg-<art>, src/lib/werkzeugZeichen.ts) vor der Zahl.
+  var DMG_FOLGE = ['physical', 'energy', 'distortion', 'thermal', 'biochemical', 'stun'];
+  function dmgTeile(d) {
+    return DMG_FOLGE.filter(function (k) { return d[k] && d[k] > 0; }).map(function (k) { return [k, d[k]]; });
+  }
+  function dmgSumme(d) { var t = 0; for (var k in d) t += d[k]; return t; }
+  function dmgHaupt(d) {
+    var best = null;
+    dmgTeile(d).forEach(function (x) { if (!best || x[1] > best[1]) best = x; });
+    return best ? best[0] : null;
+  }
+  function dmgZeichen(art) {
+    return '<span class="wi wi--dmg-' + art + ' wz-dmg__z" data-dmg="' + art + '" aria-hidden="true"></span>';
+  }
+  // Zahl mit Zeichen; die Art steht als Text fuer Vorleser und als Tooltip.
+  function dmgHtml(d) {
+    var L = dmgLabels();
+    return dmgTeile(d).map(function (x) {
+      var wort = fmt(x[1]) + ' ' + L[x[0]];
+      return '<span class="wz-dmg" title="' + esc(wort) + '">' + dmgZeichen(x[0]) + esc(fmt(x[1])) + '<span class="wz-sr"> ' + esc(L[x[0]]) + '</span></span>';
+    }).join('');
+  }
   function fmtDamage(d) {
-    var L = dmgLabels(), out = [];
-    ['physical', 'energy', 'distortion', 'thermal', 'biochemical', 'stun'].forEach(function (k) {
-      if (d[k] && d[k] > 0) out.push(fmt(d[k]) + ' ' + L[k]);
-    });
-    return out.join(' · ');
+    var L = dmgLabels();
+    return dmgTeile(d).map(function (x) { return fmt(x[1]) + ' ' + L[x[0]]; }).join(' · ');
+  }
+  // Dieselbe Zeile mit Zeichen (Technische Daten): der Text bleibt gleich.
+  function fmtDamageHtml(d) {
+    var L = dmgLabels();
+    return dmgTeile(d).map(function (x) { return '<span class="wz-dmg-t">' + dmgZeichen(x[0]) + esc(fmt(x[1]) + ' ' + L[x[0]]) + '</span>'; }).join(' · ');
   }
   function fmtResist(res) {
     // Ruestung: Multiplikator -> Reduktion in %; Schild: Spanne [min, max]
@@ -232,7 +264,7 @@
   function statEntries(it) {
     var g = it.game, s = g && g.stats; if (!s) return [];
     var out = [];
-    if (s.damage) { var d = fmtDamage(s.damage); if (d) out.push([tr('statDamage', 'Schaden'), d]); }
+    if (s.damage) { var d = fmtDamage(s.damage); if (d) out.push([tr('statDamage', 'Schaden'), d, fmtDamageHtml(s.damage)]); }
     if (s.blastRadius) out.push([tr('statBlast', 'Explosionsradius'), fmt(s.blastRadius) + ' m']);
     if (s.fireRate) out.push([tr('statFireRate', 'Feuerrate'), fmt(s.fireRate) + ' ' + tr('unitRpm', 'Schuss/min')]);
     if (s.dps) out.push([tr('statDps', 'DPS'), fmt(s.dps)]);
@@ -272,7 +304,7 @@
     var k = [];
     function add(l, v, u) { k.push({ l: l, v: v, u: u || '' }); }
     if (s.dps) add(tr('statDps', 'DPS'), fmt(s.dps));
-    if (s.damage) { var t = 0; for (var x in s.damage) t += s.damage[x]; if (t > 0) add(tr('statDamage', 'Schaden'), fmt(t)); }
+    if (s.damage) { var t = dmgSumme(s.damage); if (t > 0) k.push({ l: tr('statDamage', 'Schaden'), v: fmt(t), u: '', dmg: s.damage }); }
     if (s.fireRate) add(tr('statFireRate', 'Feuerrate'), fmt(s.fireRate), tr('unitRpm', 'Schuss/min'));
     if (s.magazine) add(tr('statMagazine', 'Magazin'), fmt(s.magazine));
     if (s.shieldHp) add(tr('statShieldHp', 'Schild-HP'), fmt(s.shieldHp));
@@ -776,7 +808,7 @@
     var g = it.game;
     var pfad = '<span>' + esc(it._gr ? it._gr.n : it._root) + '</span>';
     if (it._b && it.category.indexOf('/') > 0) pfad += '<span>' + esc(it._b.n) + '</span>';
-    var wert = it._ps ? '<span class="wz-k__wert" title="' + esc(it._ps.l) + '">' + esc(it._ps.v) + '</span>' : '';
+    var wert = it._ps ? '<span class="wz-k__wert" title="' + esc(it._ps.l + (it._ps.d ? ' · ' + dmgLabels()[it._ps.d] : '')) + '">' + (it._ps.d ? dmgZeichen(it._ps.d) : '') + esc(it._ps.v) + '</span>' : '';
     var name = it._page
       ? '<a href="' + esc(itemUrl(it)) + '">' + hl(it._n) + '</a>'
       : '<span>' + hl(it._n) + '</span>';
@@ -1176,6 +1208,7 @@
   function kennHtml(list) {
     if (!list.length) return '';
     return '<div class="wzb-kenn">' + list.map(function (k) {
+      if (k.dmg) return '<div><span title="' + esc(k.l) + '">' + esc(k.l) + '</span><b class="is-dmg">' + dmgHtml(k.dmg) + '</b></div>';
       return '<div><span title="' + esc(k.l) + '">' + esc(k.l) + '</span><b' + (k.wert ? ' class="is-wert"' : k.txt ? ' class="is-txt"' : '') + '>' + esc(k.v) + (k.u ? '<small>' + esc(k.u) + '</small>' : '') + '</b></div>';
     }).join('') + '</div>';
   }
@@ -1197,34 +1230,48 @@
     return { name: m[0], n: m[1], url: E.url + '?mineral=' + encodeURIComponent(m[0]) + '#db' };
   }
 
-  function quellenHtml(it) {
-    var h = '<h3 class="wzb-h" id="wzb-quellen" tabindex="-1">' + esc(w('hQuellen')) + (it.obtain.length ? '<em>' + fmt(it.obtain.length) + '</em>' : '') + '</h3>';
-    var erz = erzVon(it);
-    if (erz) {
-      // Der Verweis selbst steht oben bei den Handlungen (blattItem).
-      return h + '<p class="wzb-note">' + esc(erz.n ? tr('oreNote', 'Rohstoff aus dem Bergbau: Die Mining-Seite führt {n} Fundorte.').replace('{n}', fmt(erz.n)) : tr('oreNoteOhne', 'Rohstoff aus dem Bergbau. Was über Fundorte bekannt ist, steht auf der Mining-Seite.')) + '</p>';
-    }
-    if (!it.obtain.length) {
-      return h + '<p class="wzb-note">' + esc(it.game && it.game.lootable === true
-        ? tr('lootUnknown', 'Fundort unbekannt.')
-        : tr('catalogNote', 'Katalog-Eintrag: Für dieses Item liegen keine verifizierten Shop- oder Loot-Daten vor.')) + '</p>';
-    }
+  /* ---------- Blatt: Wege als Knoepfe, alles Weitere eingeklappt ----------
+   * Krisz 28.11.2026 zur Detailansicht: „es ist zu unübersichtlich, zu viel“
+   * und „bei den items steht how to get it? da können wir ganz einfache
+   * buttons machen, nicht so text und dann verlinkter text“. Seither steht
+   * je Weg ein Knopf mit ganz kurzem Text („Kaufen · ab 4.138 aUEC“); er
+   * klappt darunter genau seinen Teil auf: Kaufen die Verkaufsstellen,
+   * Finden die Fundorte, Herstellen Missionen und Rezept. Die eigene Liste
+   * „Bezugsquellen“ gibt es nicht mehr, jede Zeile steht unter ihrem Weg
+   * (so springt auch „Alle Fundorte“ nicht mehr zu den Haendlern). Was
+   * darunter stand (Technische Daten, Beschreibung, Set …), steht in
+   * eingeklappten Abschnitten. Nichts faellt weg: verify:werkbank-items
+   * liest auch die zugeklappten Teile. Welcher Weg und welche Abschnitte
+   * offen sind, merkt sich die Seite fuers naechste Item. */
+  var AUF_WEG = 'vb-wzb-weg', AUF_AB = 'vb-wzb-ab';
+  function merkLies(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+  function merkSchreib(k, v) { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) { /* privat: nur ohne Merken */ } }
+  function abOffen(key) { return (' ' + merkLies(AUF_AB) + ' ').indexOf(' ' + key + ' ') >= 0; }
+  // Ein eingeklappter Abschnitt: Zeile mit Titel und Zahl, darunter der Inhalt.
+  function abschnitt(key, titel, zahl, inhalt) {
+    return '<details class="wzb-ab" data-ab="' + key + '"' + (abOffen(key) ? ' open' : '') + '>' +
+      '<summary><span class="wzb-ab__t">' + esc(titel) + '</span>' + (zahl != null ? '<em>' + esc(String(zahl)) + '</em>' : '') +
+      '<span class="wi wi--chev" aria-hidden="true"></span></summary><div class="wzb-ab__in">' + inhalt + '</div></details>';
+  }
+
+  // Alle Bezugszeilen in der Folge des Datenblatts: mit Preis aufsteigend,
+  // dann die ohne. Zeile i ist it._zeilen[i] (System-Filter, wegeEinsetzen).
+  function zeilenVon(it) {
     var preise = it.obtain.filter(function (o) { return o.price != null; }).sort(function (a, b) { return a.price - b.price; });
     var rest = it.obtain.filter(function (o) { return o.price == null; });
-    var zeilen = preise.concat(rest);
-    // Fuer den System-Filter (wegeEinsetzen): Zeile i des Blatts ist zeilen[i].
-    it._zeilen = zeilen;
-    var GRENZE = 8;
-    // Durchschnitt und Spanne wie ueber der Tabelle des Datenblatts.
-    var lo = preise.length ? preise[0].price : null, hi = preise.length ? preise[preise.length - 1].price : null;
-    var avg = avgPrice(it);
-    var pz = [];
-    if (avg != null) pz.push(esc(w('kSchnitt')) + ' <b>' + esc(auec(avg)) + '</b>');
-    if (lo != null && hi != null && hi !== lo) pz.push(esc(tr('priceRange', 'Preisspanne')) + ' <b data-spanne>' + esc(fmt(lo) + '–' + fmt(hi)) + '</b>');
-    if (pz.length) h += '<p class="wzb-preise">' + pz.join(' · ') + '</p>';
-    // „Kaufen nach System“: die Knoepfe setzt wegeEinsetzen(), es kennt die Systeme.
-    h += '<div class="wzb-sys" role="group" data-sysfilter hidden></div>';
-    var li = zeilen.map(function (o, i) {
+    it._zeilen = preise.concat(rest);
+    return it._zeilen;
+  }
+  // Welcher Weg eine Zeile zeigt.
+  function zeilenWeg(o) {
+    return o.kind === 'shop' || o.kind === 'vehicle' ? 'kaufen' : o.kind === 'loot' ? 'finden' : o.kind === 'exclusive' ? 'sonderweg' : '';
+  }
+  var GRENZE = 8;
+  // Die Zeilen eines Wegs: System-Knoepfe (setzt sysFilterEinsetzen), Liste,
+  // „Alle zeigen“ ab der neunten Zeile.
+  function quellenListe(it, art, nr) {
+    var li = nr.map(function (i, n) {
+      var o = it._zeilen[i];
       var st = '';
       if (o.kind === 'loot') {
         st = o.ort
@@ -1233,23 +1280,35 @@
       }
       var unter = [kindLabel(o.kind)];
       if (o.wo) unter.push(woText(o.wo));
-      return '<li data-art="' + esc(o.kind) + '" data-z="' + i + '"' + (i >= GRENZE ? ' hidden' : '') + '>' +
+      return '<li data-art="' + esc(o.kind) + '" data-z="' + i + '" data-n="' + n + '"' + (n >= GRENZE ? ' hidden' : '') + '>' +
         '<span class="wzb-q__z"><span class="wi wi--' + (KIND_ICON[o.kind] || 'pick') + '" aria-hidden="true"></span></span>' +
         '<span class="wzb-q__t"><b>' + esc(obtainText(o)) + '</b><small>' + esc(unter.join(' · ')) + '</small></span>' +
         '<span class="wzb-q__p">' + (o.price != null ? '<b>' + esc(auec(o.price)) + '</b>' : '') + st + '</span>' +
       '</li>';
     }).join('');
-    h += '<ul class="wzb-q">' + li + '</ul>';
-    if (zeilen.length > GRENZE) {
-      h += '<button type="button" class="wzb-neben" data-alle-quellen style="margin-top:.45rem;width:100%"><span>' +
-        esc((DE ? 'Alle ' : 'Show all ') + fmt(zeilen.length) + (DE ? ' zeigen' : '')) + '</span><span class="wi wi--chev" aria-hidden="true"></span></button>';
+    var h = '<div class="wzb-sys" role="group" data-sysfilter hidden></div><ul class="wzb-q" data-liste="' + art + '">' + li + '</ul>';
+    if (nr.length > GRENZE) {
+      h += '<button type="button" class="wzb-neben wzb-alle" data-alle-quellen><span>' +
+        esc(fuell(w('alleZeigen'), { n: fmt(nr.length) })) + '</span><span class="wi wi--chev" aria-hidden="true"></span></button>';
     }
-    var notiz = tr('volatileNote', 'Preise und Fundorte sind Patch-volatil, ingame prüfen.');
-    // Stand der Kaufpreise, wo ein Preis nicht aus dem eigenen Schnappschuss kommt (wie das Blatt).
-    if (C.preisStand && it.obtain.some(function (o) { return o.price != null && o.src !== 'schnappschuss'; })) notiz += ' ' + tr('pricesAsOf', 'Stand der Preise') + ' ' + C.preisStand + '.';
-    if (it.obtain.some(function (o) { return !!o.ort; })) notiz += ' ' + tr('lootStatusNote', '');
-    h += '<p class="wzb-note wzb-note--wert">' + esc(notiz) + '</p>';
     return h;
+  }
+  // Preis-Hinweis unter den Zeilen, wie unter der Tabelle des Datenblatts.
+  function quellenNotiz(it, art) {
+    var notiz = tr('volatileNote', 'Preise und Fundorte sind Patch-volatil, ingame prüfen.');
+    if (art === 'kaufen' && C.preisStand && it.obtain.some(function (o) { return o.price != null && o.src !== 'schnappschuss'; })) notiz += ' ' + tr('pricesAsOf', 'Stand der Preise') + ' ' + C.preisStand + '.';
+    if (art === 'finden' && it.obtain.some(function (o) { return !!o.ort; })) notiz += ' ' + tr('lootStatusNote', '');
+    return '<p class="wzb-note wzb-note--wert">' + esc(notiz) + '</p>';
+  }
+  // Ohne jeden Weg: ehrlicher Hinweis statt leerer Knopfleiste.
+  function ohneWegHtml(it) {
+    var erz = erzVon(it);
+    if (erz) {
+      // Der Verweis selbst steht oben bei den Handlungen (blattItem).
+      return '<p class="wzb-note" data-wege="0">' + esc(erz.n ? tr('oreNote', 'Rohstoff aus dem Bergbau: Die Mining-Seite führt {n} Fundorte.').replace('{n}', fmt(erz.n)) : tr('oreNoteOhne', 'Rohstoff aus dem Bergbau. Was über Fundorte bekannt ist, steht auf der Mining-Seite.')) + '</p>';
+    }
+    return '<p class="wzb-note" data-wege="0">' + esc(tr('catalogNote', 'Katalog-Eintrag: Für dieses Item liegen keine verifizierten Shop- oder Loot-Daten vor.') + ' ' + bw('tip')) +
+      ' <a href="' + esc(meldenHref(it)) + '" rel="nofollow">' + esc(bw('report')) + '</a></p>';
   }
 
   function blattItem(it) {
@@ -1298,39 +1357,43 @@
     var st = setOf(it);
     if (st) h += '<button type="button" class="wzb-neben" data-satz="' + esc(st.id) + '"><span class="wi wi--layers" aria-hidden="true"></span><span>' + esc(w('setAnsehen')) + '</span><span class="wi wi--arrow" aria-hidden="true"></span></button>';
     h += '</div>';
-    // „So bekommst du es“ und gleichnamige Items: fuellt wegeEinsetzen(),
-    // sobald /items-wege.json da ist.
-    h += '<div id="wzb-wege" class="wzb-wege"></div>';
-    h += quellenHtml(it);
+    // „So bekommst du es“: je Weg ein Knopf. Was der Katalog weiss (Kaufen,
+    // Finden, Sonderweg), steht sofort; Herstellen, Wikelo, ab Werk und
+    // gleichnamige Items setzt wegeEinsetzen() dazu, sobald
+    // /items-wege.json da ist.
+    h += '<div id="wzb-wege" class="wzb-wege">' + wegeHtml(it, WEGE ? WEGE.i[it._i] || {} : {}) + '</div>';
+    // „Mehr zum Item“: eingeklappte Abschnitte.
+    h += '<div class="wzb-abs" id="wzb-abs"><h3 class="wzb-h">' + esc(w('hMehr')) + '</h3>';
     var werte = statEntries(it);
     if (werte.length) {
-      h += '<h3 class="wzb-h">' + esc(w('hWerte')) + '<em>' + werte.length + '</em></h3><div class="wzb-werte">' + werte.map(function (s) {
-        return '<div class="wzb-wert"><span>' + esc(s[0]) + '</span><b>' + esc(s[1]) + '</b></div>';
-      }).join('') + '</div>';
-    }
-    var desc = g ? (DE && g.descDe ? g.descDe : g.desc) : null;
-    if (desc) {
-      var dl = DE && !g.descDe ? ' lang="en"' : '';
-      h += '<h3 class="wzb-h">' + esc(w('hText')) + '</h3><p class="wzb-text"' + dl + '>' + esc(desc) + '</p>';
+      h += abschnitt('werte', w('hWerte'), werte.length, '<div class="wzb-werte">' + werte.map(function (s) {
+        return '<div class="wzb-wert"><span>' + esc(s[0]) + '</span><b>' + (s[2] || esc(s[1])) + '</b></div>';
+      }).join('') + '</div>');
     }
     var vars = g && g.variants;
     if (vars && vars.length) {
-      h += '<h3 class="wzb-h">' + esc(w('hVar')) + '<em>' + vars.length + '</em></h3><p class="wzb-note" style="margin:0 0 .6rem">' + esc(tr('variantsNote', '')) + '</p><div class="wzb-var">' +
+      h += abschnitt('var', w('hVar'), vars.length, '<p class="wzb-note" style="margin:0 0 .6rem">' + esc(tr('variantsNote', '')) + '</p><div class="wzb-var">' +
         vars.map(function (v) {
           var vg = v.grade && hasMeaningfulGrade(it) ? v.grade : null;
           var kopf = ['S' + v.size, mfrName(v.manufacturer), vg ? 'Grade ' + vg : null].filter(Boolean).join(' · ');
           var rows = statEntries({ game: { stats: v.stats } });
           return '<div><h4>' + esc(kopf) + '</h4>' + (rows.length ? '<div class="wzb-werte">' + rows.map(function (s) {
-            return '<div class="wzb-wert"><span>' + esc(s[0]) + '</span><b>' + esc(s[1]) + '</b></div>';
+            return '<div class="wzb-wert"><span>' + esc(s[0]) + '</span><b>' + (s[2] || esc(s[1])) + '</b></div>';
           }).join('') + '</div>' : '') + '</div>';
-        }).join('') + '</div>';
+        }).join('') + '</div>');
     }
-    if (st) h += setTeileHtml(st, it.id, true);
-    if (it.guide) h += '<h3 class="wzb-h">' + esc(w('hGuide')) + '</h3><p class="wzb-guide" lang="en">' + esc(it.guide) + '</p>';
+    var desc = g ? (DE && g.descDe ? g.descDe : g.desc) : null;
+    if (desc) {
+      var dl = DE && !g.descDe ? ' lang="en"' : '';
+      h += abschnitt('text', w('hText'), null, '<p class="wzb-text"' + dl + '>' + esc(desc) + '</p>');
+    }
+    if (st) h += abschnitt('set', w('hSet') + ': ' + st.name, fmt(setTeile(st).length), setTeileListe(st, it.id, true));
+    if (it.guide) h += abschnitt('guide', w('hGuide'), null, '<p class="wzb-guide" lang="en">' + esc(it.guide) + '</p>');
+    // Das Rezept steht im Herstellen-Weg; nur ohne ihn hier (craftEinsetzen).
     h += '<div id="wzb-craft"></div>';
-    // Fahrzeug, ab Werk, Werkzeuge, Aehnliches, Melden: wegeEinsetzen().
+    // Fahrzeug, Werkzeuge, Aehnliches, Melden: mehrHtml().
     h += '<div id="wzb-mehr"></div>';
-    h += '</div></article>';
+    h += '</div></div></article>';
     return h;
   }
 
@@ -1339,9 +1402,13 @@
   }
   var SLOT_ORDER = ['Helmet', 'Torso', 'Arms', 'Legs', 'Backpack', 'Undersuit'];
   function setTeileHtml(st, hierId, kurz) {
+    return '<h3 class="wzb-h">' + esc(kurz ? w('hSet') + ': ' + st.name : w('hTeile')) + '<em>' + fmt(setTeile(st).length) + '</em></h3>' + setTeileListe(st, hierId, kurz);
+  }
+  // Die Teile eines Sets; im Blatt eines Items (kurz) mit Set-Preis und dem
+  // Knopf, der die Teile in der Liste zeigt.
+  function setTeileListe(st, hierId, kurz) {
     var teile = setTeile(st).sort(function (a, b) { return a._o - b._o; });
-    var h = '<h3 class="wzb-h">' + esc(kurz ? w('hSet') + ': ' + st.name : w('hTeile')) + '<em>' + fmt(teile.length) + '</em></h3>';
-    h += '<ul class="wzb-zeilen">' + teile.slice(0, 40).map(function (x) {
+    var h = '<ul class="wzb-zeilen">' + teile.slice(0, 40).map(function (x) {
       return '<li><button type="button" class="wzb-zeile' + (x.id === hierId ? ' is-hier' : '') + '" data-oeffne="' + esc(x.id) + '" style="--kc:' + x._kc + '">' +
         '<span class="wz-z" data-g="' + x._g + '" aria-hidden="true"></span><span>' + esc(x._n) + '<small>' + esc(x._b ? x._b.n : x._root) + '</small></span>' +
         '<span class="wi wi--arrow" aria-hidden="true"></span></button></li>';
@@ -1421,13 +1488,11 @@
   function craftHref(bp) {
     return (C.craftPage || '/topics/crafting.html') + '?bp=' + encodeURIComponent(bp.name) + '&bpi=' + bp.__stelle;
   }
-  function craftEinsetzen(it, ziel) {
-    if (!ziel || !ziel.isConnected) return;
-    var bp = CRAFT && CRAFT[it.id];
-    if (!bp) { ziel.remove(); return; }
+  // Das Rezept: Dauer, Stufen und je Platz die Stoffe.
+  function rezeptHtml(bp) {
     var sek = bp.craft_time_seconds || 0;
     var zeit = sek >= 60 ? Math.floor(sek / 60) + ' min' + (sek % 60 ? ' ' + (sek % 60) + ' s' : '') : sek + ' s';
-    var h = '<h3 class="wzb-h">' + esc(w('hCraft')) + '</h3><div class="wzb-craft"><div class="wzb-craft__kopf">' +
+    var h = '<div class="wzb-craft"><div class="wzb-craft__kopf">' +
       '<span class="wz-tag"><span class="wi wi--clock" aria-hidden="true"></span>' + esc(tr('craftTime', 'Dauer')) + ' ' + esc(zeit) + '</span>' +
       (bp.tiers ? '<span class="wz-tag"><span class="wi wi--tier" aria-hidden="true"></span>' + esc(tr('craftTiers', 'Stufen')) + ' ' + esc(String(bp.tiers)) + '</span>' : '') + '</div>';
     if (bp.ingredients && bp.ingredients.length) {
@@ -1439,8 +1504,16 @@
         return '<li><b>' + esc(ing.slot || 'Material') + '</b><span>' + opts + '</span></li>';
       }).join('') + '</ul>';
     }
-    h += '</div>';
-    ziel.innerHTML = h;
+    return h + '</div>';
+  }
+  function craftEinsetzen(it, ziel) {
+    if (!ziel || !ziel.isConnected) return;
+    var bp = CRAFT && CRAFT[it.id];
+    if (!bp) { ziel.remove(); return; }
+    // Mit einem Herstellen-Weg steht das Rezept dort (herstellenNachtragen),
+    // sonst als eigener Abschnitt.
+    if (el.inh.querySelector('[data-wegpanel="herstellen"]')) ziel.remove();
+    else ziel.innerHTML = abschnitt('craft', w('hCraft'), null, rezeptHtml(bp));
     var akt = document.getElementById('wzb-akt');
     if (akt) {
       akt.insertAdjacentHTML('beforeend',
@@ -1525,101 +1598,136 @@
     });
   }
 
-  // „So bekommst du es“: Zwilling von src/components/Bezugswege.astro, je
-  // Weg eine Karte mit ihrem naechsten Schritt.
-  var MISSIONEN_OFFEN = 3, STOCK_NAMEN = 2, SCHIFFE_OFFEN = 4, ORTE_OFFEN = 3, STOCK_OFFEN = 12;
-  function wegKarte(art, titel, inhalt) {
-    return '<li class="wzb-weg' + (art === 'herstellen' ? ' wzb-weg--craft' : '') + '" data-weg="' + art + '"><span class="wzb-weg__art">' + esc(titel) + '</span>' + inhalt + '</li>';
+  // „So bekommst du es“: welche Wege es gibt, wie src/components/Bezugswege.astro
+  // auf dem Datenblatt; hier je Weg ein Knopf mit ganz kurzem Text, der
+  // darunter seinen Teil aufklappt (Krisz 28.11.2026). Offen ist hoechstens
+  // ein Weg; welcher, merkt sich die Seite.
+  var MISSIONEN_OFFEN = 3, STOCK_OFFEN = 12;
+  function wegKnopf(art, icon, name, wert, offen) {
+    return '<li class="wzb-weg" data-weg="' + art + '"><button type="button" class="wzb-wk" data-wegknopf="' + art + '" aria-expanded="' + (offen ? 'true' : 'false') + '" aria-controls="wzb-wp-' + art + '">' +
+      '<span class="wi wi--' + icon + '" aria-hidden="true"></span><span class="wzb-wk__t"><b>' + esc(name) + '</b>' + (wert ? '<small>' + esc(wert) + '</small>' : '') + '</span>' +
+      '<span class="wi wi--chev" aria-hidden="true"></span></button></li>';
   }
-  function sprung(ziel, text) {
-    return '<button type="button" class="wzb-weg__l" data-sprung="' + ziel + '">' + esc(text) + ' ↓</button>';
+  function wegPanel(art, inhalt, offen) {
+    return '<div class="wzb-wp" id="wzb-wp-' + art + '" data-wegpanel="' + art + '"' + (offen ? '' : ' hidden') + '>' + inhalt + '</div>';
   }
-  // Die Herstellen-Karte: Missionen zum Bauplan und die Links in die
-  // Crafting-Werkbank. Die Links brauchen die Rezeptdatei; kommt sie erst
-  // nach den Wegen, traegt herstellenNachtragen() die Karte nach.
+  function zeigeWeg(root, art) {
+    Array.prototype.forEach.call(root.querySelectorAll('[data-wegknopf]'), function (b) {
+      b.setAttribute('aria-expanded', String(b.getAttribute('data-wegknopf') === art));
+    });
+    Array.prototype.forEach.call(root.querySelectorAll('[data-wegpanel]'), function (p) {
+      p.hidden = p.getAttribute('data-wegpanel') !== art;
+    });
+  }
+  // Ein Link als Knopf, wie die Handlungen oben im Blatt.
+  function knopfLink(href, text, icon, attr) {
+    return '<a class="wzb-neben" href="' + esc(href) + '"' + (attr || '') + '>' + (icon ? '<span class="wi wi--' + icon + '" aria-hidden="true"></span>' : '') +
+      '<span>' + esc(text) + '</span>' + pfeil() + '</a>';
+  }
+  // Herstellen: Missionen zum Bauplan, das Rezept und der Weg in die
+  // Crafting-Werkbank. Rezept und Links brauchen die Rezeptdatei; kommt sie
+  // erst nach den Wegen, traegt herstellenNachtragen() sie nach.
   function herstellenHtml(it, e) {
     var bp = CRAFT && CRAFT[it.id];
     var m = e.m || [0];
     var ch = '';
     if (m[0] > 0) {
-      ch += '<span class="wzb-weg__n">' + esc(m[0] === 1 ? bw('craftMissionsOne') : bw('craftMissions')) + '</span>';
-      ch += '<ul class="wzb-weg__z" data-missionen="' + m[0] + '">' + m.slice(1).map(function (x) {
+      ch += '<p class="wzb-wp__n">' + esc(m[0] === 1 ? bw('craftMissionsOne') : bw('craftMissions')) + '</p>';
+      ch += '<ul class="wzb-wp__z" data-missionen="' + m[0] + '">' + m.slice(1).map(function (x) {
         return '<li><span lang="en">' + esc(x[0]) + '</span>' + (x[1] ? esc(' (' + x[1] + ')') : '') + '</li>';
       }).join('') + '</ul>';
-      if (m[0] > MISSIONEN_OFFEN && bp) ch += '<a class="wzb-weg__l" href="' + esc(craftHref(bp)) + '">' + esc(fuell(w('craftMehr'), { n: fmt(m[0] - MISSIONEN_OFFEN) })) + ' →</a>';
     } else if (!e.hw) {
-      ch += '<span class="wzb-weg__n" data-quelle="unbekannt">' + esc(bw('craftUnknown')) + '</span>';
+      ch += '<p class="wzb-wp__n" data-quelle="unbekannt">' + esc(bw('craftUnknown')) + '</p>';
     }
-    if (e.hw) ch += '<span class="wzb-weg__n">' + esc(bw('craftWikelo')) + '</span>';
-    if (bp) ch += '<a class="wzb-weg__l" href="' + esc(craftHref(bp)) + '">' + esc(w('craftOeffnen')) + ' →</a>';
+    if (e.hw) ch += '<p class="wzb-wp__n">' + esc(bw('craftWikelo')) + '</p>';
+    if (bp) ch += '<p class="wzb-wp__lbl">' + esc(w('hCraft')) + '</p>' + rezeptHtml(bp);
+    var kn = [];
+    if (m[0] > MISSIONEN_OFFEN && bp) kn.push(knopfLink(craftHref(bp), fuell(w('craftMehr'), { n: fmt(m[0] - MISSIONEN_OFFEN) }), 'mission'));
+    if (bp) kn.push(knopfLink(craftHref(bp), w('craftOeffnen'), 'fab'));
+    if (kn.length) ch += '<div class="wzb-akt">' + kn.join('') + '</div>';
     return ch;
   }
   function herstellenNachtragen(it, oben) {
     if (!WEGE || !CRAFT || !oben || !oben.isConnected) return;
     var e = WEGE.i[it._i] || {};
-    var k = oben.querySelector('[data-weg="herstellen"]');
-    if (!k || !e.h) return;
-    var t = document.createElement('ul');
-    t.innerHTML = wegKarte('herstellen', bw('craft'), herstellenHtml(it, e));
-    k.parentNode.replaceChild(t.firstChild, k);
+    var p = oben.querySelector('[data-wegpanel="herstellen"]');
+    if (!p || !e.h) return;
+    p.innerHTML = herstellenHtml(it, e);
+  }
+  // Ab Werk: welche Schiffe es serienmaessig tragen, jedes in die Schiffsliste.
+  function serieHtml(e) {
+    var alle = e.s.every(function (x) { return x[1]; }), keins = e.s.every(function (x) { return !x[1]; });
+    var lead = e.s.length === 1
+      ? tr(e.s[0][1] ? 'stockOneShip' : 'stockOneVehicle', '')
+      : fuell(tr(alle ? 'stockShips' : keins ? 'stockVehicles' : 'stockMixed', ''), { n: fmt(e.s.length) });
+    var chip = function (x) { return '<li><a class="wz-tag" href="' + esc(schiffHref(x[0])) + '">' + esc(x[0]) + '</a></li>'; };
+    var h = '<p class="wzb-wp__n">' + esc(lead) + '</p>' +
+      '<ul class="wzb-chips wzb-serie" data-serie="' + e.s.length + '">' + e.s.slice(0, STOCK_OFFEN).map(chip).join('') + '</ul>';
+    if (e.s.length > STOCK_OFFEN) {
+      h += '<details class="wzb-mehr"><summary>' + esc(fuell(tr('stockMore', '{n}'), { n: fmt(e.s.length - STOCK_OFFEN) })) + '</summary>' +
+        '<ul class="wzb-chips wzb-serie">' + e.s.slice(STOCK_OFFEN).map(chip).join('') + '</ul></details>';
+    }
+    return h;
   }
   function wegeHtml(it, e) {
-    var karten = [];
-    var gruppen = kaufGruppen(it);
-    if (gruppen.length && it._p != null) {
-      var stellen = gruppen.reduce(function (n, g) { return n + g.stellen; }, 0);
-      var h = '<strong class="wzb-weg__h">' + esc(fuell(bw('buyFrom'), { p: auec(it._p) })) + '</strong>';
-      if (gruppen.length === 1 && gruppen[0].system) {
-        h += '<span class="wzb-weg__n" data-system="' + esc(gruppen[0].system) + '">' + esc(fuell(bw(stellen === 1 ? 'buyStelleIn' : 'buyStellenIn'), { n: fmt(stellen), sys: gruppen[0].system })) + '</span>';
-      } else {
-        h += '<span class="wzb-weg__n">' + esc(stellen === 1 ? bw('buyStelle') : fuell(bw('buyStellen'), { n: fmt(stellen) })) + '</span>';
-        h += '<ul class="wzb-weg__z">' + gruppen.map(function (g) {
-          return '<li data-system="' + esc(g.system || 'ohne') + '">' + esc(fuell(bw(g.stellen === 1 ? 'buyGroupOne' : 'buyGroup'), { sys: g.system || bw('buyNoSystem'), n: fmt(g.stellen), p: auec(g.ab) })) + '</li>';
-        }).join('') + '</ul>';
-      }
-      karten.push(wegKarte('kaufen', bw('buy'), h + sprung('wzb-quellen', bw('buyAll'))));
+    var zeilen = zeilenVon(it);
+    var jeWeg = { kaufen: [], finden: [], sonderweg: [] }, rest = [];
+    zeilen.forEach(function (o, i) { var k = zeilenWeg(o); (jeWeg[k] || rest).push(i); });
+    var offen = merkLies(AUF_WEG);
+    var kn = [], pn = [];
+    function weg(art, icon, name, wert, inhalt) {
+      kn.push(wegKnopf(art, icon, name, wert, offen === art));
+      pn.push(wegPanel(art, inhalt, offen === art));
     }
+    // Ø Preis und Spanne wie ueber der Tabelle des Datenblatts.
+    var preise = zeilen.filter(function (o) { return o.price != null; });
+    var lo = preise.length ? preise[0].price : null, hi = preise.length ? preise[preise.length - 1].price : null;
+    var avg = avgPrice(it), pz = [];
+    if (avg != null) pz.push(esc(w('kSchnitt')) + ' <b>' + esc(auec(avg)) + '</b>');
+    if (lo != null && hi != null && hi !== lo) pz.push(esc(tr('priceRange', 'Preisspanne')) + ' <b data-spanne>' + esc(fmt(lo) + '–' + fmt(hi)) + '</b>');
+    var preisZeile = pz.length ? '<p class="wzb-preise">' + pz.join(' · ') + '</p>' : '';
+
+    if (kaufGruppen(it).length && it._p != null) {
+      weg('kaufen', 'shop', bw('buy'), fuell(bw('buyFrom'), { p: auec(it._p) }), preisZeile + quellenListe(it, 'kaufen', jeWeg.kaufen) + quellenNotiz(it, 'kaufen'));
+      preisZeile = '';
+    } else rest = jeWeg.kaufen.concat(rest);
     var loot = it.obtain.filter(function (o) { return o.kind === 'loot'; });
-    var best = loot.filter(function (o) { return o.ort; });
-    // Unbestaetigte Orte in der Reihenfolge des Blatts (sortedObtain: nach Name).
-    var rech = loot.filter(function (o) { return !o.ort; }).sort(function (a, b) { return a.loc.localeCompare(b.loc, 'en'); });
+    var best = loot.filter(function (o) { return o.ort; }).length, rech = loot.length - best;
     var unbekannt = !!(it.game && it.game.lootable === true && it.obtain.length === 0);
     if (loot.length || unbekannt) {
-      var fh = '';
-      if (best.length) fh += '<strong class="wzb-weg__h">' + esc(best.length === 1 ? bw('findConfirmedOne') : fuell(bw('findConfirmed'), { n: fmt(best.length) })) + '</strong>';
-      else if (rech.length) fh += '<strong class="wzb-weg__h">' + esc(rech.length === 1 ? bw('findResearchOne') : fuell(bw('findResearch'), { n: fmt(rech.length) })) + '</strong>';
-      var nq = best.length ? best : rech;
-      if (nq.length) fh += '<span class="wzb-weg__n">' + esc(nq.slice(0, ORTE_OFFEN).map(obtainText).join(', ') + (nq.length > ORTE_OFFEN ? ' …' : '')) + '</span>';
-      if (best.length && rech.length) fh += '<span class="wzb-weg__n" data-fund="recherche">' + esc(rech.length === 1 ? bw('findResearchOne') : fuell(bw('findResearch'), { n: fmt(rech.length) })) + '</span>';
-      if (unbekannt) fh += '<span class="wzb-weg__n">' + esc(bw('findUnknown')) + '</span>';
-      if (loot.length) fh += sprung('wzb-quellen', bw('findAll'));
-      karten.push(wegKarte('finden', bw('find'), fh));
+      var fw = best ? (best === 1 ? w('wvOrtsart') : fuell(w('wvOrtsarten'), { n: fmt(best) }))
+        : rech ? (rech === 1 ? w('wvOrt') : fuell(w('wvOrte'), { n: fmt(rech) })) : w('wvOffen');
+      var fi = unbekannt ? '<p class="wzb-wp__n">' + esc(bw('findUnknown')) + '</p>' : '';
+      if (jeWeg.finden.length) fi += quellenListe(it, 'finden', jeWeg.finden) + quellenNotiz(it, 'finden');
+      weg('finden', 'loot', bw('find'), fw, fi);
     }
-    if (e.h) karten.push(wegKarte('herstellen', bw('craft'), herstellenHtml(it, e)));
+    if (e.h) {
+      var m = e.m || [0];
+      weg('herstellen', 'fab', bw('craft'), m[0] > 0 ? (m[0] === 1 ? w('wvMission') : fuell(w('wvMissionen'), { n: fmt(m[0]) })) : e.hw ? w('wvWikelo') : w('wvQuelle'), herstellenHtml(it, e));
+    }
     if (e.w) {
-      karten.push(wegKarte('wikelo', bw('wikelo'), '<span class="wzb-weg__n">' + esc(e.w === 1 ? bw('wikeloOne') : fuell(bw('wikeloMany'), { n: fmt(e.w) })) + '</span>' +
-        '<a class="wzb-weg__l" href="' + esc(wikeloHref(it)) + '">' + esc(bw('wikeloOpen')) + ' →</a>'));
+      weg('wikelo', 'gem', w('wkWikelo'), e.w === 1 ? w('wvTausch') : fuell(w('wvTausche'), { n: fmt(e.w) }),
+        '<p class="wzb-wp__n">' + esc(e.w === 1 ? bw('wikeloOne') : fuell(bw('wikeloMany'), { n: fmt(e.w) })) + '</p><div class="wzb-akt">' + knopfLink(wikeloHref(it), bw('wikeloOpen'), 'gem') + '</div>');
     }
-    if (e.s && e.s.length) {
-      var st = e.s.length === 1 ? fuell(bw('stockOne'), { name: e.s[0][0] })
-        : fuell(bw('stockMany'), { n: fmt(e.s.length), names: e.s.slice(0, STOCK_NAMEN).map(function (x) { return x[0]; }).join(', ') });
-      karten.push(wegKarte('ab-werk', bw('stock'), '<span class="wzb-weg__n">' + esc(st) + '</span>' + sprung('wzb-serie', bw('stockAll'))));
-    }
+    if (e.s && e.s.length) weg('ab-werk', 'ship', bw('stock'), fuell(w('wvVerbaut'), { n: fmt(e.s.length) }), serieHtml(e));
     if (e.sp && e.sp.length) {
-      var sh = '<span class="wzb-weg__n">' + esc(e.sp.length === 1 ? bw('shipPartOne') : fuell(bw('shipPartMany'), { n: fmt(e.sp.length) })) + '</span><ul class="wzb-weg__z">' +
-        e.sp.slice(0, SCHIFFE_OFFEN).map(function (n) { return '<li><a href="' + esc(schiffHref(n)) + '">' + esc(n) + '</a></li>'; }).join('');
-      if (e.sp.length > SCHIFFE_OFFEN) sh += '<li>' + esc(fuell(bw('shipPartMore'), { n: fmt(e.sp.length - SCHIFFE_OFFEN), names: e.sp.slice(SCHIFFE_OFFEN).join(', ') })) + '</li>';
-      karten.push(wegKarte('schiffsteil', bw('shipPart'), sh + '</ul>'));
+      weg('schiffsteil', 'ship', w('wkSchiff'), e.sp.length === 1 ? w('wvSchiff') : fuell(w('wvSchiffe'), { n: fmt(e.sp.length) }),
+        '<p class="wzb-wp__n">' + esc(e.sp.length === 1 ? bw('shipPartOne') : fuell(bw('shipPartMany'), { n: fmt(e.sp.length) })) + '</p>' +
+        '<ul class="wzb-chips wzb-teilschiffe">' + e.sp.map(function (n) { return '<li><a class="wz-tag wzb-teilschiff" href="' + esc(schiffHref(n)) + '">' + esc(n) + '</a></li>'; }).join('') + '</ul>');
     }
-    var sonder = [];
-    it.obtain.forEach(function (o) { if (o.kind === 'exclusive') { var l = obtainText(o); if (sonder.indexOf(l) < 0) sonder.push(l); } });
-    if (sonder.length) karten.push(wegKarte('sonderweg', bw('special'), '<span class="wzb-weg__n">' + esc(sonder.join(' · ')) + '</span>'));
+    if (jeWeg.sonderweg.length) {
+      var sonder = [];
+      jeWeg.sonderweg.forEach(function (i) { var l = obtainText(zeilen[i]); if (sonder.indexOf(l) < 0) sonder.push(l); });
+      weg('sonderweg', 'tag', bw('special'), sonder.length === 1 ? sonder[0] : fuell(w('wvWege'), { n: fmt(sonder.length) }), quellenListe(it, 'sonderweg', jeWeg.sonderweg));
+    }
 
-    var h2 = '<h3 class="wzb-h">' + esc(bw('title')) + '</h3>';
-    if (!karten.length) {
-      return h2 + '<p class="wzb-note" data-wege="0">' + esc(bw('none') + ' ' + bw('tip')) + ' <a href="' + esc(meldenHref(it)) + '" rel="nofollow">' + esc(bw('report')) + '</a></p>';
-    }
-    return h2 + '<ul class="wzb-wl" data-wege="' + karten.length + '">' + karten.join('') + '</ul>';
+    var h = zwillingHtml(e) + '<h3 class="wzb-h">' + esc(bw('title')) + '</h3>';
+    if (!kn.length && !rest.length) return h + ohneWegHtml(it);
+    if (kn.length) h += '<ul class="wzb-wl" data-wege="' + kn.length + '">' + kn.join('') + '</ul>' + pn.join('');
+    // Zeilen ohne eigenen Weg (kommt im Katalog heute nicht vor): eingeklappt
+    // unter „Bezugsquellen“, damit keine verloren geht.
+    if (rest.length) h += abschnitt('quellen', w('hQuellen'), fmt(rest.length), preisZeile + quellenListe(it, 'rest', rest) + quellenNotiz(it, 'kaufen'));
+    return h;
   }
   // Gleichnamige Items (D7): welches dieses ist und wo die anderen stehen.
   function zwillingHtml(e) {
@@ -1639,97 +1747,94 @@
     // kein Link dorthin.
     return (C.feedback || '/feedback.html') + '?wert=' + (C.itemBase || '/items/') + encodeURIComponent(it.id) + '.html';
   }
-  // Unter dem Rezept: Fahrzeug, ab Werk, Werkzeuge, Aehnliches, Melden.
+  // Unter den Abschnitten: Fahrzeug, Werkzeuge, Aehnliches, Melden.
   function mehrHtml(it, e) {
     var h = '';
     if (e.v) {
       h += '<p class="wzb-note" data-fahrzeug>' + esc(w('fahrzeugWerte')) + '</p>' +
-        '<div class="wzb-akt" style="margin-top:.5rem"><a class="wzb-neben" href="' + esc(schiffHref(it.name)) + '"><span class="wi wi--ship" aria-hidden="true"></span><span>' + esc(w('schiffZeigen')) + '</span>' + pfeil() + '</a></div>';
-    }
-    if (e.s && e.s.length) {
-      var alle = e.s.every(function (x) { return x[1]; }), keins = e.s.every(function (x) { return !x[1]; });
-      var lead = e.s.length === 1
-        ? tr(e.s[0][1] ? 'stockOneShip' : 'stockOneVehicle', '')
-        : fuell(tr(alle ? 'stockShips' : keins ? 'stockVehicles' : 'stockMixed', ''), { n: fmt(e.s.length) });
-      var chip = function (x) { return '<li><a class="wz-tag" href="' + esc(schiffHref(x[0])) + '">' + esc(x[0]) + '</a></li>'; };
-      h += '<h3 class="wzb-h" id="wzb-serie" tabindex="-1">' + esc(w('hSerie')) + '<em>' + fmt(e.s.length) + '</em></h3>' +
-        '<p class="wzb-note" style="margin:0 0 .6rem">' + esc(lead) + '</p>' +
-        '<ul class="wzb-chips wzb-serie" data-serie="' + e.s.length + '">' + e.s.slice(0, STOCK_OFFEN).map(chip).join('') + '</ul>';
-      if (e.s.length > STOCK_OFFEN) {
-        h += '<details class="wzb-mehr"><summary>' + esc(fuell(tr('stockMore', '{n}'), { n: fmt(e.s.length - STOCK_OFFEN) })) + '</summary>' +
-          '<ul class="wzb-chips wzb-serie">' + e.s.slice(STOCK_OFFEN).map(chip).join('') + '</ul></details>';
-      }
+        '<div class="wzb-akt"><a class="wzb-neben" href="' + esc(schiffHref(it.name)) + '"><span class="wi wi--ship" aria-hidden="true"></span><span>' + esc(w('schiffZeigen')) + '</span>' + pfeil() + '</a></div>';
     }
     var wz = [];
     if (e.f) wz.push('<a class="wzb-neben" data-werkzeug="bruch" href="' + esc(C.bruch || '/fracturing.html') + '"><span>' + esc(tr('toolFracturing', '')) + '</span>' + pfeil() + '</a>');
     if (e.wm) wz.push('<a class="wzb-neben" data-werkzeug="wikelo-material" href="' + esc(wikeloHref(it)) + '"><span>' + esc(e.wm === 1 ? tr('toolWikeloMaterialOne', '') : fuell(tr('toolWikeloMaterial', ''), { n: fmt(e.wm) })) + '</span>' + pfeil() + '</a>');
     if (e.w) wz.push('<a class="wzb-neben" data-werkzeug="wikelo-belohnung" href="' + esc(wikeloHref(it)) + '"><span>' + esc(e.w === 1 ? tr('toolWikeloRewardOne', '') : fuell(tr('toolWikeloReward', ''), { n: fmt(e.w) })) + '</span>' + pfeil() + '</a>');
-    if (wz.length) h += '<h3 class="wzb-h">' + esc(w('hWerkzeuge')) + '</h3><div class="wzb-akt">' + wz.join('') + '</div>';
+    if (wz.length) h += abschnitt('werkzeuge', w('hWerkzeuge'), wz.length, '<div class="wzb-akt">' + wz.join('') + '</div>');
     if (e.r && e.r.length) {
       var nb = e.r.map(function (n) { return ITEMS[n]; }).filter(Boolean);
-      h += '<h3 class="wzb-h">' + esc(w('hAehnlich')) + '<em>' + fmt(nb.length) + '</em></h3><ul class="wzb-zeilen" data-aehnlich>' + nb.map(function (x) {
+      h += abschnitt('aehnlich', w('hAehnlich'), fmt(nb.length), '<ul class="wzb-zeilen" data-aehnlich>' + nb.map(function (x) {
         // Wie die Karte auf dem Datenblatt: Preis ab, sonst wohin es gehoert.
         var unter = x._p != null ? tr('thFrom', 'ab') + ' ' + auec(x._p)
           : (x._gr ? x._gr.n : x._root) + (x._b && x.category.indexOf('/') > 0 ? ' · ' + x._b.n : '');
         return '<li data-item="' + esc(x.id) + '"><button type="button" class="wzb-zeile" data-oeffne="' + esc(x.id) + '" style="--kc:' + x._kc + '">' +
           '<span class="wz-z" data-g="' + x._g + '" aria-hidden="true"></span><span>' + esc(x._n) + '<small>' + esc(unter) + '</small></span>' + pfeil() + '</button></li>';
-      }).join('') + '</ul>';
+      }).join('') + '</ul>');
     }
     h += '<p class="wzb-melden"><a href="' + esc(meldenHref(it)) + '" rel="nofollow" data-melden>' + esc(w('melden')) + '</a></p>';
     return h;
   }
 
-  // Kaufen nach System: Knoepfe ueber der Liste, wie die Bezugsquellen-Tabelle
-  // des Datenblatts; die Wahl teilt sich der Schluessel mit dem Blatt.
+  // Kaufen nach System: Knoepfe ueber jeder Liste mit mehr als einem System,
+  // wie die Bezugsquellen-Tabelle des Datenblatts; die Wahl gilt fuer alle
+  // Listen des Blatts und teilt sich den Schluessel mit dem Blatt.
   var SYS_SCHLUESSEL = 'vb-system';
   function sysFilterEinsetzen(it, root) {
-    var leiste = root.querySelector('[data-sysfilter]');
     var zeilen = it._zeilen;
-    if (!leiste || !zeilen) return;
-    var hat = karte(), ohne = false;
-    Array.prototype.forEach.call(root.querySelectorAll('.wzb-q li[data-z]'), function (li) {
-      var o = zeilen[+li.getAttribute('data-z')];
-      var ss = o ? zeilenSysteme(o) : [];
-      li.setAttribute('data-sys', ss.length ? ss.join(' ').toLowerCase() : 'ohne');
-      if (!ss.length) ohne = true;
-      ss.forEach(function (s) { hat[s] = 1; });
+    if (!root || !zeilen) return;
+    Array.prototype.forEach.call(root.querySelectorAll('[data-sysfilter]'), function (leiste) {
+      var liste = leiste.nextElementSibling;
+      if (!liste || !liste.matches('ul.wzb-q')) return;
+      var hat = karte(), ohne = 0;
+      Array.prototype.forEach.call(liste.querySelectorAll('li[data-z]'), function (li) {
+        var o = zeilen[+li.getAttribute('data-z')];
+        var ss = o ? zeilenSysteme(o) : [];
+        li.setAttribute('data-sys', ss.length ? ss.join(' ').toLowerCase() : 'ohne');
+        if (!ss.length) ohne++;
+        ss.forEach(function (s) { hat[s] = (hat[s] || 0) + 1; });
+      });
+      var knoepfe = SYSTEME.filter(function (s) { return hat[s]; }).map(function (s) { return [s.toLowerCase(), s, hat[s]]; });
+      if (ohne) knoepfe.push(['ohne', bw('buyNoSystem'), ohne]);
+      if (knoepfe.length < 2) { leiste.hidden = true; return; }
+      leiste.setAttribute('aria-label', bw('sysFilter'));
+      leiste.innerHTML = '<button type="button" class="wzb-sysb" aria-pressed="true" data-sys="">' + esc(bw('sysAll')) + '</button>' +
+        knoepfe.map(function (k) { return '<button type="button" class="wzb-sysb" aria-pressed="false" data-sys="' + k[0] + '">' + esc(k[1]) + '<em>' + fmt(k[2]) + '</em></button>'; }).join('');
+      leiste.hidden = false;
     });
-    var knoepfe = SYSTEME.filter(function (s) { return hat[s]; }).map(function (s) { return [s.toLowerCase(), s]; });
-    if (ohne) knoepfe.push(['ohne', bw('buyNoSystem')]);
-    if (knoepfe.length < 2) return;
-    leiste.setAttribute('aria-label', bw('sysFilter'));
-    leiste.innerHTML = '<button type="button" class="wzb-sysb" aria-pressed="true" data-sys="">' + esc(bw('sysAll')) + '</button>' +
-      knoepfe.map(function (k) { return '<button type="button" class="wzb-sysb" aria-pressed="false" data-sys="' + k[0] + '">' + esc(k[1]) + '</button>'; }).join('');
-    leiste.hidden = false;
-    var gemerkt = '';
-    try { gemerkt = localStorage.getItem(SYS_SCHLUESSEL) || ''; } catch (e) { /* privat */ }
-    if (gemerkt && knoepfe.some(function (k) { return k[0] === gemerkt; })) zeigeSystem(root, gemerkt);
+    var gemerkt = merkLies(SYS_SCHLUESSEL);
+    if (gemerkt) zeigeSystem(root, gemerkt);
   }
+  // Je Liste mit Knoepfen: das gewaehlte System, wenn die Liste es kennt,
+  // sonst alle Zeilen. Mit einem System entfaellt dort „Alle zeigen“.
   function zeigeSystem(root, sys) {
-    // Mit einem System stehen alle seine Zeilen da: „Alle zeigen“ entfaellt.
-    var alle = root.querySelector('[data-alle-quellen]');
-    if (alle && sys) alle.remove();
-    Array.prototype.forEach.call(root.querySelectorAll('[data-sysfilter] button[data-sys]'), function (b) {
-      b.setAttribute('aria-pressed', String(b.getAttribute('data-sys') === sys));
-    });
-    Array.prototype.forEach.call(root.querySelectorAll('.wzb-q li[data-z]'), function (li) {
-      if (!sys) { if (!alle || +li.getAttribute('data-z') < 8) li.hidden = false; return; }
-      li.hidden = (li.getAttribute('data-sys') || '').split(' ').indexOf(sys) < 0;
+    Array.prototype.forEach.call(root.querySelectorAll('[data-sysfilter]'), function (leiste) {
+      var liste = leiste.nextElementSibling;
+      if (leiste.hidden || !liste) return;
+      var s = sys && leiste.querySelector('button[data-sys="' + cssEsc(sys) + '"]') ? sys : '';
+      var alle = leiste.parentNode.querySelector('[data-alle-quellen]');
+      if (alle && s) { alle.remove(); alle = null; }
+      Array.prototype.forEach.call(leiste.querySelectorAll('button[data-sys]'), function (b) {
+        b.setAttribute('aria-pressed', String(b.getAttribute('data-sys') === s));
+      });
+      Array.prototype.forEach.call(liste.querySelectorAll('li[data-z]'), function (li) {
+        if (!s) { if (!alle || +li.getAttribute('data-n') < GRENZE) li.hidden = false; return; }
+        li.hidden = (li.getAttribute('data-sys') || '').split(' ').indexOf(s) < 0;
+      });
     });
   }
 
   function wegeEinsetzen(it, oben, unten) {
-    if (!WEGE) {
-      // Ohne die Datei fehlen nur die Wege; „Falschen Wert melden“ bleibt.
-      if (oben) oben.remove();
-      if (unten && unten.isConnected) unten.innerHTML = mehrHtml(it, {});
-      return;
-    }
-    var e = WEGE.i[it._i] || {};
+    // Ohne die Datei (oder solange sie laedt) stehen die Wege, die der
+    // Katalog kennt: Kaufen, Finden, Sonderweg.
+    var e = WEGE ? WEGE.i[it._i] || {} : {};
     if (oben && oben.isConnected) {
-      oben.innerHTML = zwillingHtml(e) + wegeHtml(it, e);
-      var root = oben.parentNode;
-      if (root) { sysFilterEinsetzen(it, root); setPreisNachtragen(root); }
+      oben.innerHTML = wegeHtml(it, e);
+      sysFilterEinsetzen(it, oben);
+      var inh = oben.parentNode;
+      if (inh) {
+        setPreisNachtragen(inh);
+        // Mit dem Herstellen-Weg steht das Rezept dort, nicht noch einmal unten.
+        var cr = inh.querySelector('#wzb-craft');
+        if (cr && CRAFT && CRAFT[it.id] && oben.querySelector('[data-wegpanel="herstellen"]')) cr.remove();
+      }
     }
     if (unten && unten.isConnected) unten.innerHTML = mehrHtml(it, e);
   }
@@ -1963,6 +2068,16 @@
     }
     if (window.VBScrollAffordance) window.VBScrollAffordance();
   }
+  // Offene Abschnitte bleiben fuers naechste Item offen („toggle“ steigt
+  // nicht auf, daher in der Einfangphase).
+  el.inh.addEventListener('toggle', function (e) {
+    var d = e.target;
+    if (!d || !d.matches || !d.matches('details.wzb-ab[data-ab]')) return;
+    var k = d.getAttribute('data-ab');
+    var l = merkLies(AUF_AB).split(' ').filter(function (x) { return x && x !== k; });
+    if (d.open) l.push(k);
+    merkSchreib(AUF_AB, l.join(' '));
+  }, true);
   el.inh.addEventListener('animationend', function (e) { if (e.target === el.inh) el.inh.classList.remove('is-frisch'); });
 
   function oeffneItem(it, opt) {
@@ -1983,7 +2098,12 @@
     if (CRAFT) craftEinsetzen(it, platz);
     else ladeCraft().then(function () { craftEinsetzen(it, platz); herstellenNachtragen(it, oben); });
     if (WEGE) wegeEinsetzen(it, oben, unten);
-    else ladeWege().then(function () { wegeEinsetzen(it, oben, unten); });
+    else {
+      // Die Wege aus dem Katalog stehen schon (blattItem); ihre Systeme
+      // kennt die Liste erst mit der Datei, die Zeilen mit Ort aber sofort.
+      sysFilterEinsetzen(it, oben);
+      ladeWege().then(function () { wegeEinsetzen(it, oben, unten); });
+    }
     var akt = document.getElementById('wzb-akt');
     if (I3D) i3dEinsetzen(it, akt);
     else if (I3D_DLG) { var l3 = ladeI3d(); if (l3) l3.then(function () { i3dEinsetzen(it, akt); }); }
@@ -2213,7 +2333,13 @@
   el.inh.addEventListener('click', function (e) {
     var t = e.target.closest('button,a');
     if (!t || !el.inh.contains(t)) return;
-    if (t.hasAttribute('data-i3d-zeige')) {
+    if (t.hasAttribute('data-wegknopf')) {
+      // Ein Weg klappt auf, ein zweiter Druck klappt ihn zu; offen ist
+      // hoechstens einer, und die Wahl gilt fuers naechste Item.
+      var art = t.getAttribute('data-wegknopf'), auf = t.getAttribute('aria-expanded') !== 'true';
+      zeigeWeg(el.inh, auf ? art : '');
+      merkSchreib(AUF_WEG, auf ? art : '');
+    } else if (t.hasAttribute('data-i3d-zeige')) {
       zeigeI3d(t.getAttribute('data-i3d-zeige'));
     } else if (t.hasAttribute('data-oeffne')) {
       var it = BYID[t.getAttribute('data-oeffne')];
@@ -2249,21 +2375,7 @@
     } else if (t.hasAttribute('data-sys') && t.closest('[data-sysfilter]')) {
       var sys = t.getAttribute('data-sys') || '';
       zeigeSystem(el.inh, sys);
-      try { if (sys) localStorage.setItem(SYS_SCHLUESSEL, sys); else localStorage.removeItem(SYS_SCHLUESSEL); } catch (e3) { /* privat: nur ohne Merken */ }
-    } else if (t.hasAttribute('data-sprung')) {
-      // „Alle Verkaufsstellen ↓“ & Co.: im Blatt zum Abschnitt, Fokus dorthin.
-      var ziel = document.getElementById(t.getAttribute('data-sprung'));
-      if (ziel && el.inh.contains(ziel)) {
-        if (ziel.id === 'wzb-quellen') {
-          // „Alle“ heisst alle: auch die Zeilen hinter „Alle zeigen“ und die
-          // anderer Systeme. Die gemerkte Systemwahl bleibt fuers naechste Item.
-          var mehrQ = el.inh.querySelector('[data-alle-quellen]');
-          if (mehrQ) mehrQ.remove();
-          zeigeSystem(el.inh, '');
-        }
-        try { ziel.scrollIntoView({ block: 'start', behavior: STILL.matches ? 'auto' : 'smooth' }); } catch (e4) { ziel.scrollIntoView(); }
-        try { ziel.focus({ preventScroll: true }); } catch (e5) {}
-      }
+      merkSchreib(SYS_SCHLUESSEL, sys);
     } else if (t.hasAttribute('data-alle-quellen')) {
       // Der Knopf verschwindet; der Fokus geht auf die erste neu gezeigte
       // Quelle, statt auf den Seitenanfang zu fallen.

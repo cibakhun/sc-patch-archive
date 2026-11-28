@@ -311,6 +311,26 @@ async function alteHellwahl(page) {
    Wenige, dafuer scharfe: filtert das Werkzeug wirklich, oder sieht es nur
    so aus? Beides liest den Ergebniszaehler der Seite, nicht ein Textfeld. */
 async function probeItems(page) {
+  // Krisz 28.11.2026: „dass man auf der items seite nicht nach unten scrollen
+  // kann nur in den listen halt“. Am Schreibtisch (ab 821 x 720 px) passt die
+  // Seite ins Fenster: nichts ragt darunter hinaus, und Impressum und
+  // Datenschutz stehen sichtbar in der Fusszeile, innerhalb des Fensters.
+  const fest = await mitSichtbar(page, (_, da) => {
+    if (innerWidth < 821 || innerHeight < 720) return null;
+    const imBild = (sel) => {
+      const a = document.querySelector(sel);
+      if (!a || !da(a)) return false;
+      const r = a.getBoundingClientRect();
+      return r.top >= 0 && r.bottom <= innerHeight;
+    };
+    return {
+      ueber: document.documentElement.scrollHeight - innerHeight,
+      impressum: imBild('.wz-fuss a[href$="/impressum.html"]'),
+      datenschutz: imBild('.wz-fuss a[href$="/datenschutz.html"]'),
+    };
+  });
+  if (fest && fest.ueber > 1) return `die Items-Seite ragt am Schreibtisch ${fest.ueber} px unter das Fenster und rollt als Ganzes; nur Liste, Leiste und Blatt sollen rollen`;
+  if (fest && !(fest.impressum && fest.datenschutz)) return `am Schreibtisch steht ${fest.impressum ? 'Datenschutz' : 'Impressum'} nicht sichtbar im Fenster (Fusszeile .wz-fuss)`;
   const zaehler = page.locator('#wz-n');
   const vorher = (await zaehler.textContent().catch(() => '')) ?? '';
   await page.fill('#wz-q', 'arrow');

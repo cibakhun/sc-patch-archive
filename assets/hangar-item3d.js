@@ -36,6 +36,17 @@ const istLang = (box) => {
 // Mehrere Teile nebeneinander eher von vorn, damit keins das nächste
 // verdeckt (wie im Prototyp).
 const YAW_REIHE = THREE.MathUtils.degToRad(12);
+// Waffen nebeneinander, auch kurze wie Pistolen (Längsachse Z, Mündung nach
+// +Z): von der Seite, in einem Raster, sonst sähe man nur in die Läufe
+// (Krisz 28.11.2026 zu sechs Pistolen von vorn: „macht nicht so viel sinn
+// in dieser anordnung“). Fast genau von der Seite, Mündung nach rechts.
+const istLiegend = (box) => {
+  const s = box.getSize(new THREE.Vector3());
+  return s.z > 1.3 * Math.max(s.x, s.y);
+};
+const YAW_SEITE = THREE.MathUtils.degToRad(-78);
+// Das Raster soll etwa so breit sein wie die Bühne: Breite zu Höhe 1,6.
+const RASTER_FORMAT = 1.6;
 // Abstand zwischen Teilen nebeneinander: ein Fünftel des breitesten.
 const LUECKE = 0.2;
 
@@ -57,7 +68,9 @@ export function auftrag(ds) {
  * Stellt die geladenen Teile in eine Gruppe und rückt deren Mitte in den
  * Ursprung. Getragen und einzeln bleibt jedes Teil, wo es im Modell steht
  * (Rüstung sitzt so am Körper); nebeneinander reihen sie sich nach rechts,
- * lange Teile (Waffen) untereinander, damit man sie von der Seite sieht.
+ * Waffen (seite) in einem Raster entlang ihrer Längsachse, damit man sie
+ * von der Seite sieht: Spalten nach +Z, Zeilen nach unten, das erste oben
+ * links.
  * @param {THREE.Object3D[]} szenen
  * @param {'einzeln'|'getragen'|'nebeneinander'} art
  */
@@ -68,19 +81,36 @@ export function anordnen(szenen, art) {
     return new THREE.Box3().setFromObject(s);
   });
   const lang = boxen.length > 0 && boxen.every(istLang);
-  if (art === 'nebeneinander') {
-    const achse = lang ? 'y' : 'x';
-    const luecke = LUECKE * Math.max(...boxen.map((b) => b.max[achse] - b.min[achse]));
+  const seite = art === 'nebeneinander' && boxen.length > 0 && boxen.every(istLiegend);
+  if (seite) {
+    const L = Math.max(...boxen.map((b) => b.max.z - b.min.z));
+    const H = Math.max(...boxen.map((b) => b.max.y - b.min.y));
+    const gz = LUECKE * L;
+    const gy = LUECKE * H;
+    // So viele Spalten, dass das Raster dem Format der Bühne am nächsten kommt.
+    let spalten = 1;
+    let best = Infinity;
+    for (let c = 1; c <= szenen.length; c++) {
+      const r = Math.ceil(szenen.length / c);
+      const d = Math.abs(Math.log((c * L + (c - 1) * gz) / (r * H + (r - 1) * gy) / RASTER_FORMAT));
+      if (d < best - 1e-9) { best = d; spalten = c; }
+    }
+    szenen.forEach((s, i) => {
+      const b = boxen[i];
+      const c = i % spalten;
+      const r = Math.floor(i / spalten);
+      // Jedes Teil mittig in seiner Zelle, alle in derselben Ebene.
+      s.position.z = c * (L + gz) + (L - (b.max.z - b.min.z)) / 2 - b.min.z;
+      s.position.y = -r * (H + gy) - (H - (b.max.y - b.min.y)) / 2 - b.max.y;
+      s.position.x = -(b.min.x + b.max.x) / 2;
+    });
+  } else if (art === 'nebeneinander') {
+    const luecke = LUECKE * Math.max(...boxen.map((b) => b.max.x - b.min.x));
     let lauf = 0;
     szenen.forEach((s, i) => {
       const b = boxen[i];
-      if (lang) {
-        s.position.y = lauf - b.max.y;
-        lauf -= b.max.y - b.min.y + luecke;
-      } else {
-        s.position.x = lauf - b.min.x;
-        lauf += b.max.x - b.min.x + luecke;
-      }
+      s.position.x = lauf - b.min.x;
+      lauf += b.max.x - b.min.x + luecke;
     });
   }
   const gruppe = new THREE.Group();
@@ -90,7 +120,7 @@ export function anordnen(szenen, art) {
   const mitte = box.getCenter(new THREE.Vector3());
   gruppe.position.sub(mitte);
   box.translate(mitte.negate());
-  return { gruppe, box, lang, reihe: art === 'nebeneinander' };
+  return { gruppe, box, lang, seite, reihe: art === 'nebeneinander' };
 }
 
 const offen = new WeakMap(); // Dialog -> Betrachter
@@ -241,7 +271,7 @@ function baue(dialog, start) {
   const ansichtZurueck = () => {
     if (!huelle) return;
     groesse();
-    const yaw = huelle.lang ? YAW_LANG : huelle.reihe ? YAW_REIHE : YAW;
+    const yaw = huelle.seite ? YAW_SEITE : huelle.lang ? YAW_LANG : huelle.reihe ? YAW_REIHE : YAW;
     const richtung = new THREE.Vector3(Math.sin(yaw) * Math.cos(PITCH), Math.sin(PITCH), Math.cos(yaw) * Math.cos(PITCH));
     const r = abstand(huelle.box, richtung);
     controls.target.set(0, 0, 0);
