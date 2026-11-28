@@ -86,6 +86,14 @@ export const KRITISCHE_PFADE = [
   [/^assets\/account-lite\.js$/, 'Sitzung und Tor-Pass im Browser'],
   [/^src\/pages\/gate\.astro$/, 'Testpilot-Tor mit Anmeldung'],
   [/^src\/lib\/safe-next\.ts$/, 'Ruecksprungziel nach der Anmeldung'],
+  /* Runde 12: Discord-Anmeldung auf fremden Seiten (OAuth-Ruecklink, von
+     AuthLogin importiert) und die Sicherheits-Tore, die bisher fehlten.
+     Seit Runde 12 prueft ein Test, dass jeder Registry-Eintrag mit
+     `sicherheit` kritisch ist und jeder mit Sicherheitsbezug im Text das
+     Feld traegt (scripts/lib/gate-registry.mjs). */
+  [/^src\/components\/account\/DiscordElsewhere\.astro$/, 'Anmeldung (Discord-OAuth)'],
+  [/^src\/lib\/discord-elsewhere\.ts$/, 'Anmeldung (Discord-OAuth-Ruecklink)'],
+  [/^scripts\/(verify-redirects|verify-ausgabe|check-headers|check-gate)\.mjs$/, 'Sicherheits-Tor (Weiterleitungen, Ausgabekodierung, ausgelieferte Kopfzeilen und Zugriffskontrolle)'],
   [/^scripts\/verify-supabase-ziel\.mjs$/, 'Sicherheits-Tor (kein geheimer Schluessel im Bau)'],
   /* Runde 11: Bibliotheken, die Erzeuger und Pruefer der CSP und der
      Rahmen-Kopfzeilen gemeinsam nutzen (eine Aenderung verschiebt beide,
@@ -115,13 +123,23 @@ export const KRITISCHE_SIGNALE = [
   [/^\s*(grant|revoke)\s+\w/i, 'GRANT/REVOKE'],
   [/Content-Security-Policy|Strict-Transport-Security|X-Frame-Options/i, 'Sicherheits-Kopfzeile'],
   [/\bstripe\b/i, 'Zahlungslogik (Stripe)'],
-  [/\bauth\.(admin|signIn|signUp|updateUser|setSession|exchangeCodeForSession|mfa)\b/, 'Anmelde-API'],
+  /* supabase-js v2 nennt die Anmeldung signInWithPassword/OAuth/Otp/...:
+     `signIn\w*` statt `signIn\b` (Opus-Review #477, Runde 12). */
+  [/\bauth\.(admin|signIn\w*|signUp|signOut|updateUser|setSession|refreshSession|exchangeCodeForSession|verifyOtp|resend|resetPasswordForEmail|reauthenticate|linkIdentity|unlinkIdentity|mfa)\b/, 'Anmelde-API'],
   // Nur entfernte oder geaenderte Zeilen: ein neues Tor ist keine Abschwaechung.
-  [/^\s*"(gate|gate:data|test:e2e|verify:[\w-]+|audit:[\w-]+)"\s*:/, 'Tor-Kette in package.json geaendert', { nurEntfernt: true }],
+  [/^\s*"(pre|post)?(gate|gate:data|test:e2e|verify:[\w-]+|audit:[\w-]+)"\s*:/, 'Tor-Kette in package.json geaendert', { nurEntfernt: true, datei: /^package\.json$/ }],
   /* Ein zweiter Schluessel ueberschreibt den ersten (npm nimmt den letzten):
      eine hinzugefuegte Zeile fuer den Einstieg der Kette ist immer eine
      Aenderung daran (Opus-Review #477, Runde 11). */
-  [/^\s*"(gate|gate:data|test:e2e)"\s*:/, 'Einstieg der Tor-Kette in package.json hinzugefuegt (ueberschreibt einen vorhandenen)', { nurHinzu: true }],
+  [/^\s*"(gate|gate:data|test:e2e)"\s*:/, 'Einstieg der Tor-Kette in package.json hinzugefuegt (ueberschreibt einen vorhandenen)', { nurHinzu: true, datei: /^package\.json$/ }],
+  /* run-gate fuehrt vor jedem Pruefer dessen pre*-Haken aus: ein neuer Haken
+     laeuft im Tor mit und kann den Pruefer vorher veraendern (Runde 12). */
+  [/^\s*"(pre|post)(gate|gate:data|test:e2e|verify:[\w-]+|audit:[\w-]+)"\s*:/, 'Haken der Tor-Kette in package.json hinzugefuegt', { nurHinzu: true, datei: /^package\.json$/ }],
+  /* Doppelte Schluessel fuer einzelne Pruefer (verify:*, audit:*) faengt
+     verify:wiring im Tor selbst: es lehnt doppelte Schluessel ab und
+     verlangt, dass jeder Befehl die Datei seines Eintrags aufruft (Runde 12).
+     Ein neuer Pruefer bleibt so normal. Die Regeln fuer package.json gelten
+     nur dort: `"gate": {` steht auch in Daten (Runde 12, nit). */
 ];
 
 /** Hoechstzahl Dateien, die der Vergleich zweier fester Commits liefert
@@ -159,6 +177,7 @@ export function kritischeGruende(dateien, labels = []) {
       for (const [re, warum, opt] of KRITISCHE_SIGNALE) {
         if (opt?.nurEntfernt && zeile[0] !== '-') continue;
         if (opt?.nurHinzu && zeile[0] !== '+') continue;
+        if (opt?.datei && !opt.datei.test(f.filename || '')) continue;
         if (re.test(inhalt)) dazu(`${warum} in ${f.filename}`);
       }
     }

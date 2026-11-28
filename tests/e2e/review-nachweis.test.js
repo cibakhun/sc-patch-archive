@@ -683,7 +683,7 @@ function laeufer(pulls, { routen = {}, env = {}, args = [] } = {}) {
   const anfragen = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).map((z) => JSON.parse(z)) : [];
   const github_env = existsSync(umgebung) ? readFileSync(umgebung, 'utf8') : '';
   rmSync(dir, { recursive: true, force: true });
-  return { ...r, anfragen, github_env, schreibend: anfragen.filter((x) => !x.schluessel.startsWith('GET ')) };
+  return { ...r, dir, anfragen, github_env, schreibend: anfragen.filter((x) => !x.schluessel.startsWith('GET ')) };
 }
 const zustaende = (r) => r.anfragen.filter((x) => x.schluessel === `POST repos/o/r/statuses/${KOPF}`).map((x) => x.body.state);
 
@@ -1363,9 +1363,162 @@ describe('Review-Nachweis: Runde 11 (Opus-Review #477)', () => {
     assert.equal(anforderungNoetig(lageAb({ bereitGesetzt: Date.parse('2026-11-26T18:00:00Z'), laeufeJeCommit: { [A]: [CR_FERTIG], [B]: [CR_FERTIG], [C]: [{ ...CR_SKIP, started_at: '2026-11-26T17:31:00Z' }] } })), false);
   });
 
+  // Nur das eigene Verzeichnis: parallele Laeufe im selben tmpdir zaehlten sonst mit (Runde 12).
   test('Tests raeumen ihre Arbeitsverzeichnisse auf', () => {
-    const vorher = readdirSync(tmpdir()).filter((n) => n.startsWith('review-nachweis-')).length;
-    laeufer([prMit(KOPF)]);
-    assert.equal(readdirSync(tmpdir()).filter((n) => n.startsWith('review-nachweis-')).length, vorher);
+    const r = laeufer([prMit(KOPF)]);
+    assert.ok(r.dir && r.dir.startsWith(join(tmpdir(), 'review-nachweis-')), r.dir);
+    assert.equal(existsSync(r.dir), false);
+  });
+});
+
+describe('Review-Nachweis: Runde 12 (Opus-Review #477)', () => {
+  test('ROT: Anmelde-Aufrufe von supabase-js v2 (signInWith*, verifyOtp, ...) sind kritisch', () => {
+    const zeile = (z) => kritischeGruende([{ filename: 'src/scripts/x.ts', patch: `@@ -1 +1 @@\n+${z}` }]);
+    for (const z of [
+      "await sb.auth.signInWithOAuth({ provider: 'discord' })", 'sb.auth.signInWithPassword({ email, password })', 'sb.auth.signInWithOtp({ email })',
+      'sb.auth.signOut()', 'sb.auth.verifyOtp({ token_hash })', 'sb.auth.resetPasswordForEmail(mail)', 'sb.auth.reauthenticate()',
+      'sb.auth.linkIdentity({ provider })', 'sb.auth.unlinkIdentity(id)', 'sb.auth.refreshSession()', 'sb.auth.resend({ type })',
+    ]) assert.ok(zeile(z).some((g) => /Anmelde-API/.test(g)), z);
+    // Gegenprobe: Lesen der Sitzung aendert keine Anmeldung.
+    assert.deepEqual(zeile('const { data } = await sb.auth.getSession()'), []);
+  });
+
+  test('ROT: Discord-Anmeldung und die fehlenden Sicherheits-Tore sind kritisch', () => {
+    for (const f of ['src/components/account/DiscordElsewhere.astro', 'src/lib/discord-elsewhere.ts', 'scripts/verify-redirects.mjs', 'scripts/verify-ausgabe.mjs', 'scripts/check-headers.mjs', 'scripts/check-gate.mjs'])
+      assert.ok(kritischeGruende([{ filename: f }]).length > 0, f);
+  });
+
+  /* Zum vierten Mal fehlten Sicherheits-Tore in der Pfadliste (Runden 9 bis
+     12): jetzt traegt jeder Registry-Eintrag mit Sicherheitsbezug das Feld
+     `sicherheit`, und sein Skript muss kritisch sein. Ein Text, der nach
+     Sicherheit klingt, verlangt eine Entscheidung (`sicherheit` oder
+     `keineSicherheit` mit Grund). */
+  test('ROT: jedes Sicherheits-Tor der Registry ist kritisch (automatisch, gegen das Repo)', async () => {
+    const { CHECKS, SICHERHEITS_BEZUG } = await import(pathToFileURL(join(WURZEL, 'scripts', 'lib', 'gate-registry.mjs')).href);
+    const text = (c) => `${c.checks || ''} ${c.why || ''}`;
+    const sicher = CHECKS.filter((c) => c.sicherheit);
+    assert.ok(sicher.length >= 12, `Selbstauskunft: nur ${sicher.length} Sicherheits-Tore in der Registry`);
+    assert.deepEqual(sicher.filter((c) => !c.script || !kritischeGruende([{ filename: c.script }]).length).map((c) => `${c.id} (${c.script})`), [], 'in KRITISCHE_PFADE aufnehmen');
+    assert.deepEqual(CHECKS.filter((c) => SICHERHEITS_BEZUG.test(text(c)) && !c.sicherheit && !c.keineSicherheit?.trim()).map((c) => c.id), [], 'Sicherheitsbezug im Text: Feld sicherheit oder keineSicherheit (mit Grund) setzen');
+    assert.deepEqual(CHECKS.filter((c) => c.keineSicherheit && !SICHERHEITS_BEZUG.test(text(c))).map((c) => c.id), [], 'keineSicherheit ohne Anlass (Zombie): Feld entfernen');
+    assert.deepEqual(CHECKS.filter((c) => c.sicherheit && c.keineSicherheit).map((c) => c.id), [], 'beides zugleich');
+  });
+
+  test('ROT: doppelte Schluessel in package.json#scripts und fremde Befehle erkennt verify:wiring', async () => {
+    const { scriptSchluessel, ruftSkript } = await import(pathToFileURL(join(WURZEL, 'scripts', 'lib', 'gate-registry.mjs')).href);
+    const roh = '{\n  "name": "x",\n  "scripts": {\n    "verify:a": "node scripts/verify-a.mjs",\n    "x": "echo \\"}\\" , \\"verify:a\\": 1",\n    "verify:a": "node -e 0"\n  },\n  "verify:a": 2\n}';
+    assert.deepEqual(scriptSchluessel(roh), ['verify:a', 'x', 'verify:a'], 'Zeichenketten mit } und " zaehlen nicht als Schluessel');
+    assert.equal(scriptSchluessel('{ "scripts": { "a": "b"'), null, 'kaputt: null');
+    assert.equal(scriptSchluessel('{ "name": "x" }'), null);
+    // Gegen das Repo: kein Schluessel doppelt, alle gelesen.
+    const echt = scriptSchluessel(readFileSync(join(WURZEL, 'package.json'), 'utf8'));
+    assert.equal(echt.length, Object.keys(JSON.parse(readFileSync(join(WURZEL, 'package.json'), 'utf8')).scripts).length);
+    assert.ok(ruftSkript('node scripts/verify-a.mjs', 'scripts/verify-a.mjs'));
+    assert.ok(ruftSkript('node --max-old-space-size=6144 scripts/verify-a.mjs --base https://x', 'scripts/verify-a.mjs'));
+    for (const cmd of ['node -e 0', 'node -e 0 scripts/verify-a.mjs', 'node scripts/verify-a.mjs || true', 'node scripts/verify-a.mjs; exit 0', 'node scripts/verify-b.mjs', 'sh -c "node scripts/verify-a.mjs"', 'node scripts/verify-a.mjs # x', undefined])
+      assert.equal(ruftSkript(cmd, 'scripts/verify-a.mjs'), false, String(cmd));
+  });
+
+  test('ROT: Haken der Tor-Kette in package.json sind kritisch; Tor-Regeln greifen nur in package.json', () => {
+    assert.ok(kritischeGruende([{ filename: 'package.json', patch: '+    "preverify:redirects": "node scripts/x.mjs",' }]).length);
+    assert.ok(kritischeGruende([{ filename: 'package.json', patch: '-    "pretest:e2e": "node scripts/_test-prereqs.mjs",' }]).length);
+    // Gegenprobe: dieselben Zeilen in Daten.
+    assert.deepEqual(kritischeGruende([{ filename: 'src/data/hangar-assets.json', patch: '-    "gate": {\n+    "gate": {' }]), []);
+    assert.deepEqual(kritischeGruende([{ filename: 'discord/package.json', patch: '-    "gate": "x",' }]), []);
+  });
+
+  test('ROT: Bereich der Zusammenfassung spricht nur fuer den juengsten Lauf, nicht fuer einen frueheren fertigen im Fenster', () => {
+    // B: inkrementeller Review A..B fertig 10:00. 10:01 full review: die
+    // Zusammenfassung nennt sofort Basis..B, der neue Lauf startet 10:01:02 und bricht ab.
+    const d = lage({
+      commits: [A, B], pr: { head_sha: B },
+      laeufeJeCommit: {
+        [A]: [{ ...CR_AUS_SKIP, started_at: '2026-11-28T09:00:00Z' }],
+        [B]: [{ ...CR_FERTIG, started_at: '2026-11-28T09:55:00Z', completed_at: '2026-11-28T10:00:00Z' }, { ...CR_ABBRUCH, started_at: '2026-11-28T10:01:02Z', completed_at: '2026-11-28T10:03:00Z' }],
+      },
+      bereiche: [{ a: A, b: B, quelle: 'review' }, { a: BASIS, b: B, quelle: 'zusammenfassung', stand: Date.parse('2026-11-28T10:01:00Z') }],
+    });
+    assert.notEqual(bewerte(d).state, 'success', bewerte(d).description);
+  });
+
+  test('ROT: Ledger-Bereich mit abgebrochener Runde am Ziel ist kein Glied', () => {
+    const d = lage({ laeufeJeCommit: { [A]: [CR_FERTIG], [B]: [CR_ABBRUCH], [C]: [CR_FERTIG] }, bereiche: [{ a: BASIS, b: A }, { a: A, b: B }, { a: B, b: C }].map((r) => ({ ...r, quelle: 'ledger' })) });
+    assert.equal(bewerte(d).state, 'failure');
+    assert.equal(bewerte(lage({ bereiche: [{ a: BASIS, b: A }, { a: A, b: B }, { a: B, b: C }].map((r) => ({ ...r, quelle: 'ledger' })) })).state, 'success', 'Gegenprobe');
+  });
+
+  test('kritisch, CodeRabbit fertig und schon der naechste Lauf: warten statt rot', () => {
+    const krit = [{ filename: 'nginx/default.conf', patch: '+x' }];
+    const d = lage({ dateien: krit, laeufeJeCommit: { [A]: [CR_FERTIG], [B]: [CR_FERTIG], [C]: [CR_FERTIG, { ...CR_LAEUFT, started_at: '2026-11-26T09:00:00Z' }] } });
+    assert.equal(bewerte(d).state, 'pending', bewerte(d).description);
+    assert.equal(bewerte(lage({ dateien: krit })).state, 'failure', 'ohne neuen Lauf: Zweitpruefung fehlt');
+  });
+
+  describe('Release', () => {
+    const rel = (commits) => ({ pr: { number: 9, draft: false, base_ref: 'main', head_ref: 'staging', head_sha: C, labels: [] }, release: { commits, zuGross: false }, kommentare: [], freigabeKonten: ['cibakhun'] });
+    const p = (x = {}) => ({ number: 1, merged: true, base_ref: 'staging', nachweis: 'success', ...x });
+    test('ROT: PR nicht gemergt, PR auf anderen Zweig, Release ohne Commits', () => {
+      assert.equal(bewerte(rel([{ sha: A, prs: [p({ merged: false })] }])).state, 'failure', 'nicht gemergt');
+      assert.equal(bewerte(rel([{ sha: A, prs: [p({ base_ref: 'feature' })] }])).state, 'failure', 'anderer Zielzweig');
+      assert.equal(bewerte(rel([])).state, 'failure', 'leer');
+      assert.equal(bewerte(rel([{ sha: A, prs: [p()] }])).state, 'success', 'Gegenprobe');
+    });
+  });
+
+  describe('Laeufer liest Belege nur von CodeRabbit und dem eigenen Bericht', () => {
+    const zeile = (a, b) => `Reviewing files that changed from the base of the PR and between ${a} and ${b}.`;
+    const FERTIG = lauf({ status: 'completed', conclusion: 'success', title: 'Finished', summary: 'Result: Success - Review completed', started_at: '2026-11-28T10:00:00Z', completed_at: '2026-11-28T10:00:20Z' });
+    // A hat nie einen fertigen Review; KOPF einen fertigen inkrementellen (A..KOPF).
+    const grund = {
+      'GET repos/o/r/pulls/477/commits': [[{ sha: A, parents: [{ sha: BASIS }] }, { sha: KOPF, parents: [{ sha: A }] }]],
+      [`GET repos/o/r/commits/${KOPF}/check-runs`]: [{ check_runs: [FERTIG] }],
+      [`GET repos/o/r/compare/${ZIEL}...${KOPF}`]: [{ files: [{ ...datei(KOPF), patch: '+x' }] }],
+      [`GET repos/o/r/compare/${BASIS}...staging`]: [{ status: 'ahead' }],
+      [`GET repos/o/r/compare/${FREMD}...staging`]: [{ status: 'diverged' }],
+      'GET repos/o/r/pulls/477/reviews': [[{ user: { login: 'coderabbitai[bot]' }, body: zeile(A, KOPF) }]],
+    };
+    const letzter = (routen) => {
+      const r = laeufer([prMit(KOPF, ['review-ready'], { created_at: '2026-11-28T09:00:00Z' })], { routen: { ...grund, ...routen } });
+      return zustaende(r).at(-1);
+    };
+    const cr = { user: { login: 'coderabbitai[bot]' }, body: zeile(BASIS, KOPF) };
+    test('Gegenprobe: Basis..Head von CodeRabbit schliesst die Luecke', () => {
+      assert.equal(letzter({ 'GET repos/o/r/pulls/477/reviews': [[cr, { user: { login: 'coderabbitai[bot]' }, body: zeile(A, KOPF) }]] }), 'success');
+    });
+    test('ROT: Review eines fremden Kontos mit Basis..Head zaehlt nicht', () => {
+      assert.equal(letzter({ 'GET repos/o/r/pulls/477/reviews': [[{ user: { login: 'coderabbitai[bot]' }, body: zeile(A, KOPF) }, { user: { login: 'irgendwer' }, body: zeile(BASIS, KOPF) }]] }), 'failure');
+    });
+    test('ROT: Zusammenfassung eines fremden Kontos zaehlt nicht', () => {
+      assert.equal(letzter({ 'GET repos/o/r/issues/477/comments': [[{ id: 1, user: { login: 'irgendwer' }, body: `<!-- This is an auto-generated comment: summarize by coderabbit.ai -->\n${zeile(BASIS, KOPF)}`, created_at: '2026-11-28T10:00:10Z', updated_at: '2026-11-28T10:00:10Z' }]] }), 'failure');
+    });
+    test('ROT: Bericht eines fremden Kontos mit Ledger zaehlt nicht', () => {
+      assert.equal(letzter({ 'GET repos/o/r/issues/477/comments': [[{ id: 1, user: { login: 'irgendwer' }, body: `<!-- review-nachweis:bericht -->\n<!-- review-nachweis:bereiche2 [{"a":"${BASIS}","b":"${KOPF}"}] -->`, created_at: '2026-11-28T10:00:10Z' }]] }), 'failure');
+    });
+    test('ROT: Bereich ab einem Commit, der nicht auf dem Zielzweig liegt, zaehlt nicht', () => {
+      assert.equal(letzter({ 'GET repos/o/r/pulls/477/reviews': [[{ user: { login: 'coderabbitai[bot]' }, body: zeile(A, KOPF) }, { user: { login: 'coderabbitai[bot]' }, body: zeile(FREMD, KOPF) }]] }), 'failure');
+    });
+  });
+
+  describe('Laeufer ordnet cubic-Laeufe dem PR zu', () => {
+    const cubic = { app: { slug: 'cubic-dev-ai' }, name: 'cubic · AI code reviewer', status: 'completed', conclusion: 'success', output: { title: 'AI review completed', summary: 'AI review completed with 1 review. Found 0 issues across 3 files.' }, started_at: '2026-11-28T10:00:00Z', completed_at: '2026-11-28T10:05:00Z', check_suite: { id: 5 } };
+    const letzter = (suiteZweig, routen = {}) => zustaende(laeufer([prMit(KOPF, [], { created_at: '2026-11-28T09:00:00Z' })], { routen: {
+      'GET repos/o/r/pulls/477/commits': [[{ sha: KOPF, parents: [{ sha: ZIEL }] }]],
+      [`GET repos/o/r/commits/${KOPF}/check-runs`]: [{ check_runs: [cubic] }],
+      [`GET repos/o/r/commits/${KOPF}/check-suites`]: [{ check_suites: [{ id: 5, head_branch: suiteZweig, created_at: '2026-11-28T09:59:00Z' }] }],
+      [`GET repos/o/r/compare/${ZIEL}...${KOPF}`]: [{ files: [{ ...datei(KOPF), patch: '+x' }] }],
+      ...routen,
+    } })).at(-1);
+    test('Gegenprobe: voller cubic-Review aus dem eigenen Zweig -> gruen', () => {
+      assert.equal(letzter('claude/x'), 'success');
+    });
+    test('ROT: Lauf vor einem Wechsel des Zielzweigs zaehlt nicht', () => {
+      assert.equal(letzter('claude/x', { 'GET repos/o/r/issues/477/events': [[{ event: 'base_ref_changed', created_at: '2026-11-28T11:00:00Z' }]] }), 'failure');
+    });
+    test('ROT: Lauf in der Lebenszeit eines anderen PRs vom selben Zweig zaehlt nicht', () => {
+      assert.equal(letzter('claude/x', { 'GET repos/o/r/pulls': [[{ number: 470, created_at: '2026-11-28T09:30:00Z', closed_at: '2026-11-28T10:30:00Z', head: { sha: h('9'), ref: 'claude/x', repo: { full_name: 'o/r' } } }]] }), 'failure');
+    });
+    test('ROT: Suite eines fremden Zweigs zaehlt nicht', () => {
+      assert.equal(letzter('feature-y'), 'failure');
+    });
   });
 });

@@ -213,13 +213,21 @@ maßgebliche Liste steht in `KRITISCHE_PFADE` und `KRITISCHE_SIGNALE`.
   `.coderabbit.yaml`, `cubic.yaml`, das Review-Gate selbst, die Tor-Kette
   (`scripts/lib/gate-registry.mjs`, `scripts/run-gate.mjs`,
   `scripts/verify-wiring.mjs`), das Datenbank-Ziel je Bau, die
-  Sicherheits-Tore (Lieferkette, CSP),
+  Sicherheits-Tore (Lieferkette, CSP, Weiterleitungen, Ausgabekodierung,
+  ausgelieferte Kopfzeilen und Zugriffskontrolle, Datenbankrechte),
   `CLAUDE.md` und dieses Dokument. Umbenannte Dateien zählen auch unter
-  ihrem alten Namen.
+  ihrem alten Namen. Zwei Tests halten die Liste vollständig: jedes Modul,
+  das ein kritisches Skript importiert, ist selbst kritisch, und jeder
+  Eintrag der Registry mit dem Feld `sicherheit` ist es auch (wer nach
+  Sicherheit klingt, trägt `sicherheit` oder `keineSicherheit` mit Grund).
 - **Inhalt außerhalb der Pfade** (geänderte Zeilen im Diff): Service-Rolle
   oder Geheimschlüssel, `SECURITY DEFINER`, RLS-Policies, `GRANT`/`REVOKE`,
-  Sicherheits-Kopfzeilen, Stripe, Anmelde-API, und das Entfernen oder
-  Ändern von Tor-Skripten in `package.json`. Lässt GitHub den Diff einer
+  Sicherheits-Kopfzeilen, Stripe, Anmelde-API (supabase-js v2, etwa
+  `signInWithOAuth`), und in `package.json` das Entfernen oder Ändern von
+  Tor-Skripten sowie neue `pre`/`post`-Haken dazu. Einen doppelten
+  Schlüssel in `scripts` (der letzte überschreibt still den ersten) lehnt
+  `verify:wiring` im Tor ab, ebenso einen Befehl, der nicht genau die Datei
+  seines Eintrags aufruft. Lässt GitHub den Diff einer
   geänderten Datei weg (zu groß), ist die Suche blind: dann kritisch,
   außer bei JSON-Daten (jede `.json` außer `package.json`).
 - **300 oder mehr geänderte Dateien:** Dann liefert der feste Vergleich

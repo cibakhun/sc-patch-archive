@@ -45,12 +45,26 @@
                Wird bei JEDEM Lauf als Schuldenposten gedruckt — ein
                ausgesetztes Tor darf nicht in Vergessenheit geraten.
      why       Begruendung fuer rail: null
+     sicherheit  Anlass, wenn die Strecke Sicherheit traegt (Zugriff, Kopfzeilen,
+               CSP, Ausgabekodierung, Lieferkette, Rechte, das Tor selbst).
+               Ihr Skript muss dann in KRITISCHE_PFADE stehen
+               (scripts/lib/review-nachweis.mjs): eine Aenderung daran
+               braucht zwei Reviews. Erzwungen in
+               tests/e2e/review-nachweis.test.js (Opus-Review #477, Runde 12:
+               zum vierten Mal fehlten Sicherheits-Tore in der Pfadliste).
+     keineSicherheit  Grund, wenn der Text nach SICHERHEITS_BEZUG klingt, die
+               Strecke aber keine Sicherheit traegt. Passt der Text nicht
+               mehr, reisst der Test (Zombie, Grundsatz 6).
      nurMitHangar  true: prueft den Hangar und laeuft nur gegen einen Bau,
                der ihn enthaelt (Vorschau, STAGING=1). Gegen den Live-Bau
                meldet run-gate die Strecke als "ohne Hangar" statt sie
                auszufuehren; dass dort wirklich kein Hangar steht, prueft
                verify:hangar-schalter (scripts/lib/hangar-switch.mjs).
    ============================================================ */
+
+/* Woran ein Sicherheitsbezug im Text einer Strecke (checks, why) zu
+   erkennen ist. Wer hier trifft, traegt `sicherheit` oder `keineSicherheit`. */
+export const SICHERHEITS_BEZUG = /\bCSP\b|Content-Security|Sicherheits?-?Kopfzeile|Strict-Transport|X-Frame|Weiterleitung|Zugriffskontrolle|Ausgabekodierung|Integritaet|SHA-256|Lieferkette|geheime\w* Schluessel|service_role|Datenbankrechte|wirksamen Datenbank|Berechtigung|Anmeldung|Passwort|Sitzung|Cookie|Testpilot|\bXSS\b|innerHTML|Token|Supabase-Projekt/i;
 
 export const CHECKS = [
   // ---------------------------------------------------------------
@@ -61,6 +75,7 @@ export const CHECKS = [
   // ---------------------------------------------------------------
   {
     id: 'verify:wiring',
+    sicherheit: 'haelt Verzeichnis, Dateien und package.json deckungsgleich: bestimmt, welche Pruefer im Tor laufen',
     npm: 'verify:wiring',
     script: 'scripts/verify-wiring.mjs',
     rail: 'A',
@@ -79,6 +94,7 @@ export const CHECKS = [
     // Suite, die beim Laden abbricht, nicht als Fehler (Anlass 24.11.2026,
     // tests/e2e/schiff-vergleich.test.js). Der Laeufer zaehlt selbst.
     id: 'test:e2e',
+    keineSicherheit: '"Integritaet" meint die Item-DB (Datenstimmigkeit); die Tests des Review-Gates darin aendern das Urteil nicht, das faellt scripts/lib/review-nachweis.mjs',
     npm: 'test:e2e',
     script: 'scripts/run-e2e.mjs',
     rail: 'A',
@@ -93,6 +109,7 @@ export const CHECKS = [
   },
   {
     id: 'verify:vendor',
+    sicherheit: 'Integritaet von public/vendor (ausgelieferter Fremdcode)',
     npm: 'verify:vendor',
     script: 'scripts/verify-vendor-three.mjs',
     rail: 'A',
@@ -102,6 +119,7 @@ export const CHECKS = [
     // Direkt nach verify:vendor — beide betreffen die Herkunft fremden Codes.
     // Liest .github/ mit: deshalb steht .github NICHT mehr in .dockerignore.
     id: 'verify:supply-chain',
+    sicherheit: 'Lieferkette: Paketquellen, angeheftete Actions und Images, Workflow-Rechte',
     npm: 'verify:supply-chain',
     script: 'scripts/verify-supply-chain.mjs',
     rail: 'A',
@@ -109,6 +127,7 @@ export const CHECKS = [
   },
   {
     id: 'audit:csp',
+    sicherheit: 'Content-Security-Policy',
     npm: 'audit:csp',
     script: 'scripts/audit-csp.mjs',
     rail: 'A',
@@ -117,6 +136,7 @@ export const CHECKS = [
   {
     // Direkt nach audit:csp — beide betreffen nginx/default.conf.
     id: 'verify:gate',
+    sicherheit: 'Ausnahmen der Zugriffskontrolle des Testpilot-Tors',
     npm: 'verify:gate',
     script: 'scripts/verify-gate.mjs',
     rail: 'A',
@@ -128,6 +148,7 @@ export const CHECKS = [
   {
     // Direkt nach verify:gate — dieselben beiden nginx-Dateien.
     id: 'verify:redirects',
+    sicherheit: 'offene Weiterleitungen und Kopfzeilen-Injektion',
     npm: 'verify:redirects',
     script: 'scripts/verify-redirects.mjs',
     rail: 'A',
@@ -327,6 +348,7 @@ export const CHECKS = [
     // Textdatei in dist/ einmal, wenige Sekunden. Kein env-Feld: kein git,
     // kein Netz, kein Kindprozess — nur dist/ und die Ziel-Tabelle.
     id: 'verify:supabase-ziel',
+    sicherheit: 'kein geheimer Schluessel im Bau, richtiges Datenbank-Ziel',
     npm: 'verify:supabase-ziel',
     script: 'scripts/verify-supabase-ziel.mjs',
     rail: 'A',
@@ -384,6 +406,7 @@ export const CHECKS = [
   },
   {
     id: 'verify:help',
+    keineSicherheit: 'prueft die Hilfe-Mechanik; ihr innerHTML-Verbot gilt nur dort und setzt keine fremden Daten ein, die site-weite Ausgabekodierung haelt verify:ausgabe',
     npm: 'verify:help',
     script: 'scripts/verify-help.mjs',
     rail: 'A',
@@ -412,6 +435,7 @@ export const CHECKS = [
     // Kindprozess im Skript — die Helfer aus src/lib/ werden wie bei
     // verify:crafting mit esbuild gebuendelt und importiert.
     id: 'verify:ausgabe',
+    sicherheit: 'Ausgabekodierung (JSON in <script>)',
     npm: 'verify:ausgabe',
     script: 'scripts/verify-ausgabe.mjs',
     rail: 'A',
@@ -521,6 +545,7 @@ export const CHECKS = [
     // die vorher gruen blieben (Halle 4 m in x, 1 m in y versetzt), reissen
     // jetzt; VORGEFUEHRT ROT in sieben Laeufen (Buchstabe h).
     id: 'verify:hangar-orte',
+    keineSicherheit: '"Anmeldung" meint die Anmeldung am Terminal im 3D-Hangar, keine Kontoanmeldung',
     npm: 'verify:hangar-orte',
     nurMitHangar: true,
     script: 'scripts/verify-hangar-orte.mjs',
@@ -565,6 +590,7 @@ export const CHECKS = [
     // gebauten Seiten als Text (gut 2 s). Kein env-Feld: kein git, kein
     // Netz, kein Kindprozess — node:vm fuehrt nur den Haken aus dist/ aus.
     id: 'verify:zaehler',
+    keineSicherheit: 'Einwilligung der Reichweitenmessung (Datenschutz, kein Zugriffsschutz); das Cookie ist das Widerspruchs-Cookie',
     npm: 'verify:zaehler',
     script: 'scripts/verify-zaehler.mjs',
     rail: 'A',
@@ -742,6 +768,7 @@ export const CHECKS = [
     // Weiterleitung. Kein git, kein Netz, kein Kindprozess: committete JSON,
     // nginx/umzuege.conf und dist/assets.
     id: 'verify:namen-aliase',
+    keineSicherheit: 'Ziele umbenannter Seiten; die Weiterleitungen selbst liegen unter nginx/ (kritisch) und prueft verify:redirects',
     npm: 'verify:namen-aliase',
     script: 'scripts/verify-namen-aliase.mjs',
     rail: 'A',
@@ -1252,6 +1279,7 @@ export const CHECKS = [
     // Link dahinter weckte mit dem Stand davor den Zombie-Waechter, jetzt
     // nicht; Zaehlungen unveraendert (636 832 Links, 18 662 Rahmen).
     id: 'verify:ia',
+    keineSicherheit: '"Testpiloten-Tor" ist nur eine benannte Seite ohne Navigation',
     npm: 'verify:ia',
     script: 'scripts/verify-ia.mjs',
     rail: 'A',
@@ -1336,6 +1364,7 @@ export const CHECKS = [
     // 20261030100000 (Rechte nur nach Bedarf). Vorgefuehrt rot gegen den
     // Live-Stand vor der Migration, gruen gegen die lokale Replik danach.
     id: 'verify:db-rights',
+    sicherheit: 'wirksame Datenbankrechte',
     npm: 'verify:db-rights',
     script: 'scripts/verify-db-rights.mjs',
     rail: 'B',
@@ -1364,6 +1393,7 @@ export const CHECKS = [
   // ---------------------------------------------------------------
   {
     id: 'smoke',
+    keineSicherheit: 'prueft die Funktion der Leitseiten; einen CSP-Verstoss meldet er nur, die CSP selbst halten audit:csp und check:headers',
     npm: 'smoke',
     script: 'scripts/browser-smoke.mjs',
     rail: 'C',
@@ -1397,6 +1427,7 @@ export const CHECKS = [
 
   {
     id: 'check:headers',
+    sicherheit: 'ausgelieferte Sicherheits-Kopfzeilen',
     npm: 'check:headers',
     script: 'scripts/check-headers.mjs',
     rail: 'C',
@@ -1408,6 +1439,7 @@ export const CHECKS = [
 
   {
     id: 'check:gate',
+    sicherheit: 'ausgelieferte Zugriffskontrolle des Testpilot-Tors',
     npm: 'check:gate',
     script: 'scripts/check-gate.mjs',
     rail: 'C',
@@ -1456,6 +1488,7 @@ export const CHECKS = [
   },
   {
     id: 'verify-hardpoints',
+    keineSicherheit: 'Werkzeug ohne Tor; "Sitzung" meint ein Arbeitsverzeichnis',
     script: 'scripts/verify-hardpoints.mjs',
     rail: null,
     checks: 'vergleicht Huellenmasse und Komponentenzahlen der Hardpoint-Extraktion gegen unabhaengige Quellen',
@@ -1488,6 +1521,7 @@ export const CHECKS = [
     // der Kette, Force-Push, kritisch ohne Zweitpruefung, falsche Ausnahme,
     // Release mit unbelegtem Commit) und trocken an 35 echten PRs (#440-#474).
     id: 'review-nachweis',
+    sicherheit: 'Review-Gate',
     script: 'scripts/review-nachweis.mjs',
     rail: null,
     checks:
@@ -1499,6 +1533,47 @@ export const CHECKS = [
       'Netz: fetch() gegen https://api.github.com (PR, Commits, Dateien, Check-Laeufe, Reviews, Kommentare, Vergleich; schreibend nur Status, Labels, der eigene Bericht-Kommentar und die Anforderung `@coderabbitai review` mit dem Token des Agentenkontos, mit --trocken gar nicht). Sonst beruehrt es nichts ausserhalb des Prozesses.',
   },
 ];
+
+/** Die Schluessel des Blocks "scripts" in package.json, im Rohtext gelesen,
+    in ihrer Reihenfolge und mit Wiederholungen. JSON.parse und npm nehmen
+    bei doppelten Schluesseln still den letzten; run-gate fuehrte dann einen
+    beliebigen Befehl statt des Pruefers aus (Opus-Review #477, Runde 12).
+    Liest Zeichen fuer Zeichen mit Zeichenketten und Verschachtelung; ohne
+    Block oder bei kaputtem Text: null. */
+export function scriptSchluessel(roh) {
+  const start = /^\s*"scripts"\s*:\s*\{/m.exec(roh);
+  if (!start) return null;
+  const schluessel = [];
+  let i = start.index + start[0].length, tiefe = 1, erwarteSchluessel = true;
+  while (i < roh.length) {
+    const z = roh[i];
+    if (z === '"') {
+      let j = i + 1, text = '';
+      while (j < roh.length && roh[j] !== '"') { if (roh[j] === '\\') { text += roh[j] + roh[j + 1]; j += 2; } else text += roh[j++]; }
+      if (j >= roh.length) return null;
+      if (tiefe === 1 && erwarteSchluessel) { schluessel.push(JSON.parse(`"${text}"`)); erwarteSchluessel = false; }
+      i = j + 1;
+      continue;
+    }
+    if (z === '{' || z === '[') tiefe++;
+    else if (z === '}' || z === ']') { tiefe--; if (tiefe === 0) return schluessel; }
+    else if (z === ',' && tiefe === 1) erwarteSchluessel = true;
+    i++;
+  }
+  return null;
+}
+
+/** Ruft der npm-Befehl genau die Datei seines Eintrags auf? Erlaubte Form:
+    `node [--option ...] <script> [argument ...]`, ohne Shell-Zeichen, die
+    einen zweiten Befehl anhaengen oder den ersten ersetzen koennten. */
+export function ruftSkript(cmd, script) {
+  if (typeof cmd !== 'string' || /[;&|`$<>#\n\\(){}'"]/.test(cmd)) return false;
+  const teile = cmd.trim().split(/\s+/);
+  if (teile[0] !== 'node') return false;
+  let i = 1;
+  while (i < teile.length && teile[i].startsWith('-')) i++;
+  return teile[i] === String(script).replaceAll('\\', '/');
+}
 
 /** Die Strecken einer Schiene, in Laufreihenfolge. */
 export const rail = (r) => CHECKS.filter((c) => c.rail === r);

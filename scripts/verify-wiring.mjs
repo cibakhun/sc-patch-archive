@@ -42,7 +42,7 @@
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CHECKS, rail, plan, disabled } from './lib/gate-registry.mjs';
+import { CHECKS, rail, plan, disabled, scriptSchluessel, ruftSkript } from './lib/gate-registry.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8'));
@@ -112,6 +112,22 @@ const geisterhaft = mitNpm.filter((c) => !pkg.scripts?.[c.npm]);
 console.log(`    Eintraege mit npm-Skript: ${mitNpm.length}   nicht aufloesbar — Soll: 0   Ist: ${geisterhaft.length}`);
 for (const c of geisterhaft)
   fail.push(`Strecke "${c.id}" nennt npm-Skript "${c.npm}" — package.json kennt es nicht`);
+// Ein zweiter gleichnamiger Schluessel in "scripts" ueberschreibt den
+// ersten still (JSON.parse und npm nehmen den letzten), und run-gate fuehrt
+// dann einen beliebigen Befehl statt des Pruefers aus. JSON.parse sieht das
+// nicht mehr, deshalb zaehlt diese Pruefung im Rohtext (Opus-Review #477,
+// Runde 12). Dazu muss jeder Befehl die Datei seines Eintrags aufrufen.
+const rohPkg = readFileSync(resolve(ROOT, 'package.json'), 'utf8');
+const schluessel = scriptSchluessel(rohPkg) ?? [];
+const doppelteSchluessel = schluessel.filter((s, i, a) => a.indexOf(s) !== i);
+console.log(`    Schluessel in package.json#scripts: ${schluessel.length}   doppelt — Soll: 0   Ist: ${doppelteSchluessel.length}`);
+need(new Set(schluessel).size === Object.keys(pkg.scripts || {}).length && schluessel.length > 0, `package.json#scripts im Rohtext nicht lesbar (${new Set(schluessel).size} Schluessel gefunden, ${Object.keys(pkg.scripts || {}).length} erwartet)`);
+for (const s of new Set(doppelteSchluessel))
+  fail.push(`package.json#scripts nennt "${s}" mehrfach — der letzte Eintrag ueberschreibt den ersten still`);
+const fremdBefehl = mitNpm.filter((c) => c.script && pkg.scripts?.[c.npm] && !ruftSkript(pkg.scripts[c.npm], c.script));
+console.log(`    npm-Befehle ohne die Datei ihres Eintrags — Soll: 0   Ist: ${fremdBefehl.length}`);
+for (const c of fremdBefehl)
+  fail.push(`Strecke "${c.id}": package.json#${c.npm} ruft ${c.script} nicht auf (steht: "${pkg.scripts[c.npm]}")`);
 
 console.log('\n[3] Schienen-Verkabelung');
 const A = rail('A'), B = rail('B'), C = rail('C');
