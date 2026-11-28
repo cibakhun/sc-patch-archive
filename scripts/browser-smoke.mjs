@@ -313,10 +313,12 @@ async function alteHellwahl(page) {
 async function probeItems(page) {
   // Krisz 28.11.2026: „dass man auf der items seite nicht nach unten scrollen
   // kann nur in den listen halt“. Am Schreibtisch (ab 821 x 720 px) passt die
-  // Seite ins Fenster: nichts ragt darunter hinaus, und Impressum und
-  // Datenschutz stehen sichtbar in der Fusszeile, innerhalb des Fensters.
+  // Seite ins Fenster: nichts ragt darunter hinaus, Impressum und Datenschutz
+  // stehen sichtbar in der Fusszeile, und „Über diese Seite“ oeffnet das Feld
+  // mit Einleitung, Datenstand und vollem Fuss. Die Probe laeuft im Fenster
+  // 1280 x 720; ist es kleiner, sagt sie das, statt still zu schweigen.
   const fest = await mitSichtbar(page, (_, da) => {
-    if (innerWidth < 821 || innerHeight < 720) return null;
+    if (innerWidth < 821 || innerHeight < 720) return { klein: `${innerWidth} x ${innerHeight}` };
     const imBild = (sel) => {
       const a = document.querySelector(sel);
       if (!a || !da(a)) return false;
@@ -325,12 +327,21 @@ async function probeItems(page) {
     };
     return {
       ueber: document.documentElement.scrollHeight - innerHeight,
-      impressum: imBild('.wz-fuss a[href$="/impressum.html"]'),
-      datenschutz: imBild('.wz-fuss a[href$="/datenschutz.html"]'),
+      fehlt: [['Impressum', '/impressum.html'], ['Datenschutz', '/datenschutz.html']].filter(([, p]) => !imBild(`.wz-fuss a[href$="${p}"]`)).map(([n]) => n),
     };
   });
-  if (fest && fest.ueber > 1) return `die Items-Seite ragt am Schreibtisch ${fest.ueber} px unter das Fenster und rollt als Ganzes; nur Liste, Leiste und Blatt sollen rollen`;
-  if (fest && !(fest.impressum && fest.datenschutz)) return `am Schreibtisch steht ${fest.impressum ? 'Datenschutz' : 'Impressum'} nicht sichtbar im Fenster (Fusszeile .wz-fuss)`;
+  if (fest.klein) return `die Pruefung der stehenden Items-Seite braucht ein Fenster ab 821 x 720, die Probe hat ${fest.klein}`;
+  if (fest.ueber > 1) return `die Items-Seite ragt am Schreibtisch ${fest.ueber} px unter das Fenster und rollt als Ganzes; nur Liste, Leiste und Blatt sollen rollen`;
+  if (fest.fehlt.length) return `am Schreibtisch steht ${fest.fehlt.join(' und ')} nicht sichtbar im Fenster (Fusszeile .wz-fuss)`;
+  await page.click('.wz-fuss button[popovertarget="wz-info"]');
+  const feld = await mitSichtbar(page, (_, da) => {
+    const f = document.getElementById('wz-info');
+    const imFeld = (sel) => { const x = f && f.querySelector(sel); return !!x && da(x); };
+    return { offen: !!f && f.matches(':popover-open'), about: imFeld('.wz-about'), fuss: imFeld('footer.site-attr') };
+  });
+  await page.keyboard.press('Escape');
+  if (!feld.offen) return '„Über diese Seite“ in der Fusszeile oeffnet das Feld #wz-info nicht';
+  if (!feld.about || !feld.fuss) return `das Feld „Über diese Seite“ zeigt ${feld.about ? '' : 'die Einleitung (.wz-about)'}${!feld.about && !feld.fuss ? ' und ' : ''}${feld.fuss ? '' : 'den Seitenfuss'} nicht`;
   const zaehler = page.locator('#wz-n');
   const vorher = (await zaehler.textContent().catch(() => '')) ?? '';
   await page.fill('#wz-q', 'arrow');

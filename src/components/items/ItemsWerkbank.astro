@@ -146,7 +146,7 @@ const W = {
     wkWikelo: 'Wikelo', wkSchiff: 'With the ship',
     wvOrtsart: '1 location type', wvOrtsarten: '{n} location types', wvOrt: '1 location', wvOrte: '{n} locations', wvOffen: 'Location unknown',
     wvMission: '1 mission', wvMissionen: '{n} missions', wvWikelo: 'via Wikelo', wvQuelle: 'Source unknown',
-    wvTausch: '1 trade', wvTausche: '{n} trades', wvVerbaut: 'fitted on {n}', wvSchiff: '1 ship', wvSchiffe: '{n} ships', wvWege: '{n} ways',
+    wvTausch: '1 trade', wvTausche: '{n} trades', wvVerbaut: '{n}× fitted', wvSchiff: '1 ship', wvSchiffe: '{n} ships', wvWege: '{n} ways',
   },
 }[lang];
 
@@ -232,7 +232,7 @@ const allePfad = href('/items.html', lang);
 .wzb-weg[data-weg="finden"] .wzb-wk > .wi:first-child{color:#7BD88F}
 .wzb-wk__t{display:flex;flex-direction:column;gap:.05rem;min-width:0;margin-right:auto}
 .wzb-wk__t b{font-size:var(--fs-6);font-weight:700;line-height:1.2}
-.wzb-wk__t small{overflow:hidden;font-size:var(--fs-4);line-height:1.3;color:var(--mu);text-overflow:ellipsis;white-space:nowrap}
+.wzb-wk__t small{font-size:var(--fs-4);line-height:1.3;color:var(--mu);overflow-wrap:anywhere}
 .wzb-wk > .wi--chev{flex:none;width:.95rem;height:.95rem;color:var(--mu2);transition:transform var(--dur-base) var(--out)}
 .wzb-wk:hover{border-color:color-mix(in srgb,var(--akz) 60%,transparent);background:color-mix(in srgb,var(--akz) 6%,var(--e2))}
 .wzb-wk[aria-expanded="true"]{border-color:var(--akz);background:color-mix(in srgb,var(--akz) 13%,var(--e2))}
@@ -268,7 +268,7 @@ const allePfad = href('/items.html', lang);
 .wzb-ab > summary:focus-visible{outline:2px solid var(--akz);outline-offset:2px}
 .wzb-ab__in{padding:.15rem .8rem .85rem}
 .wzb-ab__in > .wzb-note:first-child{margin-top:0}
-.wzb-abs > .wzb-note,.wzb-abs > .wzb-akt{margin:.2rem 0 0}
+#wzb-mehr > .wzb-note,#wzb-mehr > .wzb-akt{margin:.2rem 0 0}
 /* Schadensart als Zeichen vor der Zahl (Krisz 28.11.2026: „so ein energy
    symbol und 18“): in den Kennwerten, auf der Kachel und in den Daten. */
 .wz--items{--dmg-physical:#F2B25C;--dmg-energy:#5CC8FF;--dmg-distortion:#C792FF;--dmg-thermal:#FF7A59;--dmg-biochemical:#7BD88F;--dmg-stun:#FFE066}

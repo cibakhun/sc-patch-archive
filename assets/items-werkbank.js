@@ -1536,7 +1536,7 @@
   // (src/lib/itemsWerkbankWege.ts -> C.wegeUrl); hier wird nur gesetzt.
   // verify:werkbank-items haelt jede Antwort gegen das gebaute Blatt. Links
   // fuehren nur in Werkbaenke und Werkzeuge, nie auf ein Datenblatt.
-  var WEGE = null, wegeLaeuft = null;
+  var WEGE = null, wegeLaeuft = null, wegeFehlt = false;
   function ladeWege() {
     if (WEGE || !C.wegeUrl) return Promise.resolve();
     if (wegeLaeuft) return wegeLaeuft;
@@ -1549,8 +1549,9 @@
         // Positionen gelten nur fuer genau diesen Katalog.
         if (!d || !d.i || d.i.length !== ITEMS.length) throw new Error('items-wege passt nicht zum Katalog');
         WEGE = d;
+        wegeFehlt = false;
       })
-      .catch(function () { wegeLaeuft = null; });
+      .catch(function () { wegeLaeuft = null; wegeFehlt = true; });
     return wegeLaeuft;
   }
   function bw(k) { var s = C.bw && C.bw[k]; return s == null ? k : s; }
@@ -1726,7 +1727,10 @@
     }
 
     var h = zwillingHtml(e) + '<h3 class="wzb-h">' + esc(bw('title')) + '</h3>';
-    if (!kn.length && !rest.length) return h + ohneWegHtml(it);
+    // Ohne Weg aus dem Katalog: erst sagen, dass keiner bekannt ist, wenn
+    // auch die Wege-Datei keinen kennt (sonst stuende bei einem Bauplan-Item
+    // kurz „Weißt du, wie man es bekommt?“ neben dem Rezept).
+    if (!kn.length && !rest.length) return WEGE || wegeFehlt || !C.wegeUrl || erzVon(it) ? h + ohneWegHtml(it) : '';
     if (kn.length) h += '<ul class="wzb-wl" data-wege="' + kn.length + '">' + kn.join('') + '</ul>' + pn.join('');
     // Zeilen ohne eigenen Weg (kommt im Katalog heute nicht vor): eingeklappt
     // unter „Bezugsquellen“, damit keine verloren geht.
@@ -1834,7 +1838,7 @@
     var a = document.activeElement, fokus = null;
     if (a && a !== oben && oben.contains(a)) {
       var p = a.hasAttribute('data-wegknopf') ? a : a.closest('[data-wegpanel]');
-      if (p) fokus = p.getAttribute('data-wegknopf') || p.getAttribute('data-wegpanel');
+      fokus = p ? p.getAttribute('data-wegknopf') || p.getAttribute('data-wegpanel') : '*';
     }
     var ganz = [];
     Array.prototype.forEach.call(oben.querySelectorAll('ul.wzb-q[data-liste]'), function (u) {
@@ -1848,11 +1852,15 @@
     z.ganz.forEach(function (art) {
       var u = oben.querySelector('ul.wzb-q[data-liste="' + cssEsc(art) + '"]');
       if (!u) return;
+      // Ein gewaehltes System (gemerkt, eben wieder gesetzt) geht vor.
+      var leiste = u.previousElementSibling;
+      var gedrueckt = leiste && !leiste.hidden && leiste.querySelector('button[data-sys][aria-pressed="true"]');
+      if (gedrueckt && gedrueckt.getAttribute('data-sys')) return;
       Array.prototype.forEach.call(u.querySelectorAll('li[hidden]'), function (li) { li.hidden = false; });
       var b = u.parentNode.querySelector('[data-alle-quellen]');
       if (b) b.remove();
     });
-    var f = z.fokus && oben.querySelector('[data-wegknopf="' + cssEsc(z.fokus) + '"]');
+    var f = z.fokus && (z.fokus === '*' ? oben.querySelector('a[href],button') : oben.querySelector('[data-wegknopf="' + cssEsc(z.fokus) + '"]'));
     if (f) { try { f.focus({ preventScroll: true }); } catch (x) { /* alter Browser: ohne Fokus */ } }
   }
 
