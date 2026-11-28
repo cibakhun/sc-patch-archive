@@ -209,12 +209,13 @@ maßgebliche Liste steht in `KRITISCHE_PFADE` und `KRITISCHE_SIGNALE`.
 
 - **Pfade:** Datenbank-Migrationen, Edge Functions, Supabase-Konfiguration
   und Rechte-Soll, Anmeldung/Passwort/MFA (Komponenten, Seiten, Logik),
-  `nginx/`, `Dockerfile`, `.dockerignore`, alles unter `.github/`,
+  `nginx/`, `Dockerfile`, `.dockerignore`, `.npmrc`, alles unter `.github/`,
   `.coderabbit.yaml`, `cubic.yaml`, das Review-Gate selbst, die Tor-Kette
   (`scripts/lib/gate-registry.mjs`, `scripts/run-gate.mjs`,
   `scripts/verify-wiring.mjs`), das Datenbank-Ziel je Bau, die
   Sicherheits-Tore (Lieferkette, CSP, Weiterleitungen, Ausgabekodierung,
-  ausgelieferte Kopfzeilen und Zugriffskontrolle, Datenbankrechte),
+  ausgelieferte Kopfzeilen und Zugriffskontrolle, Datenbankrechte,
+  Anmeldepflicht der Edge Functions),
   `CLAUDE.md` und dieses Dokument. Umbenannte Dateien zählen auch unter
   ihrem alten Namen. Zwei Tests halten die Liste vollständig: jedes Modul,
   das ein kritisches Skript importiert, ist selbst kritisch, und jeder
@@ -224,10 +225,12 @@ maßgebliche Liste steht in `KRITISCHE_PFADE` und `KRITISCHE_SIGNALE`.
   oder Geheimschlüssel, `SECURITY DEFINER`, RLS-Policies, `GRANT`/`REVOKE`,
   Sicherheits-Kopfzeilen, Stripe, Anmelde-API (supabase-js v2, etwa
   `signInWithOAuth`), und in `package.json` das Entfernen oder Ändern von
-  Tor-Skripten sowie neue `pre`/`post`-Haken dazu. Einen doppelten
-  Schlüssel in `scripts` (der letzte überschreibt still den ersten) lehnt
-  `verify:wiring` im Tor ab, ebenso einen Befehl, der nicht genau die Datei
-  seines Eintrags aufruft. Lässt GitHub den Diff einer
+  Tor-Skripten sowie neue `pre`/`post`-Haken dazu, auch als zweiter
+  Schlüssel in einer Zeile, und jedes maskierte Zeichen (`\u…`). Einen
+  doppelten Schlüssel in `scripts` (der letzte überschreibt still den
+  ersten) lehnt `verify:wiring` im Tor ab, ebenso einen Befehl, der nicht
+  genau `node [--max-old-space-size=N] <Datei des Eintrags>` ist, und
+  jeden nicht benannten Haken an einer Strecke. Lässt GitHub den Diff einer
   geänderten Datei weg (zu groß), ist die Suche blind: dann kritisch,
   außer bei JSON-Daten (jede `.json` außer `package.json`).
 - **300 oder mehr geänderte Dateien:** Dann liefert der feste Vergleich

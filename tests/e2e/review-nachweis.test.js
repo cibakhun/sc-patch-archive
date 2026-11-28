@@ -1522,3 +1522,70 @@ describe('Review-Nachweis: Runde 12 (Opus-Review #477)', () => {
     });
   });
 });
+
+describe('Review-Nachweis: Runde 13 (Opus-Review #477)', () => {
+  const pj = (patch) => kritischeGruende([{ filename: 'package.json', patch }]);
+  test('ROT: Tor-Kette in package.json auch mit zwei Schluesseln je Zeile, maskiert, oder als Haken an "verify"', () => {
+    for (const z of [
+      '+    "zz": "echo x", "gate": "true",',
+      '+    "\\u0067ate": "true",',
+      '+    "zz": "x", "preverify:redirects": "node -e 0",',
+      '+    "preverify": "node scripts/x.mjs",',
+      '-    "zz": "x", "verify": "node scripts/_verify.mjs",',
+      '-    "smoke": "node scripts/browser-smoke.mjs",',
+    ]) assert.ok(pj(z).length, z);
+    // Gegenprobe: ein neuer Pruefer und eine fremde Zeile bleiben normal.
+    assert.deepEqual(pj('+    "verify:neu": "node scripts/verify-neu.mjs",'), []);
+    assert.deepEqual(pj('-    "dev": "astro dev",\n+    "dev": "astro dev --host",'), []);
+  });
+
+  test('ROT: verify:wiring laesst keine Option durch, die das Skript nicht ausfuehrt', async () => {
+    const { ruftSkript } = await import(pathToFileURL(join(WURZEL, 'scripts', 'lib', 'gate-registry.mjs')).href);
+    for (const cmd of ['node --check scripts/verify-a.mjs', 'node --eval=0 scripts/verify-a.mjs', 'node -c scripts/verify-a.mjs', 'node --test scripts/verify-a.mjs'])
+      assert.equal(ruftSkript(cmd, 'scripts/verify-a.mjs'), false, cmd);
+    assert.ok(ruftSkript('node --max-old-space-size=6144 scripts/verify-a.mjs', 'scripts/verify-a.mjs'));
+  });
+
+  test('ROT: .npmrc und das Tor der Edge Functions sind kritisch', () => {
+    for (const f of ['.npmrc', 'werkzeug/.npmrc', 'scripts/verify-functions.mjs']) assert.ok(kritischeGruende([{ filename: f }]).length, f);
+  });
+
+  test('ROT: cubic mit unbekannter Zusammenfassung zaehlt nicht als voller Review', () => {
+    const unbekannt = { ...CU_VOLL, summary: 'AI review completed with 1 review. Reviewed changes across 2 files.' };
+    assert.equal(cubicLauf({ ...CU_VOLL, summary: 'AI review completed with 1 review. No issues found in 3 files.' }).inkrementell, false, 'echte Form');
+    assert.equal(cubicLauf({ ...CU_VOLL, summary: 'AI review completed with 1 review. 0 issues found across 2 files.' }).art, 'nicht-geprueft', 'Form der inkrementellen ohne Marke: mehrdeutig');
+    assert.equal(cubicLauf({ ...CU_VOLL, summary: 'AI review completed with 1 review. No issues found in 1 file (changes from recent commits).' }).inkrementell, true);
+    assert.equal(cubicLauf(unbekannt).art, 'nicht-geprueft');
+    assert.deepEqual(cubicLauf(CU_VOLL), { art: 'geprueft', inkrementell: false, titel: 'AI review completed' });
+    assert.equal(cubicLauf(CU_INKR).inkrementell, true);
+    const abd = (c) => cubicAbdeckung({ commits: [A, B, C], head: C, headRef: 'claude/x', laeufeJeCommit: { [A]: [CU_VOLL], [B]: [CU_LIMIT], [C]: [c] } }).abgedeckt;
+    assert.equal(abd(unbekannt), false, 'Limit an B bleibt eine Luecke');
+    assert.equal(abd(CU_VOLL), true, 'Gegenprobe: voller Review am Head');
+  });
+
+  test('ROT: CodeRabbit-Lauf mit anderem Titel oder Namen zaehlt nicht', () => {
+    assert.equal(codeRabbitLauf({ ...CR_FERTIG, title: 'Review completed' }).art, 'unbekannt');
+    assert.equal(codeRabbitAmCommit([{ ...CR_FERTIG, name: 'CodeRabbit (fremd)' }]).art, 'fehlt');
+    assert.equal(codeRabbitAmCommit([CR_FERTIG]).art, 'geprueft', 'Gegenprobe');
+  });
+
+  test('ROT: 250 Commits mit dem Head in der Liste: kein Urteil', () => {
+    const viele = [...Array.from({ length: 249 }, (_, i) => h(String.fromCharCode(97 + (i % 6))) .slice(0, 36) + String(i).padStart(4, '0')), C];
+    const u = bewerte(lage({ commits: viele }));
+    assert.equal(u.state, 'failure');
+    assert.match(u.description, /250\+ Commits/);
+  });
+
+  test('ROT: Laeufer: Release mit einem gemergten PR, dessen Nachweis rot ist, bleibt rot', () => {
+    const H5 = h('5');
+    const rel = (statuses) => laeufer([prMit(KOPF, [], { base: { ref: 'main', sha: ZIEL }, head: { sha: KOPF, ref: 'staging' } })], { routen: {
+      'GET repos/o/r/branches/main': [{ commit: { sha: ZIEL } }],
+      [`GET repos/o/r/commits/${KOPF}/pulls`]: [[{ number: 5, merged_at: '2026-11-27T10:00:00Z', base: { ref: 'staging' }, head: { sha: H5 } }]],
+      [`GET repos/o/r/commits/${H5}/statuses`]: [statuses],
+    } });
+    const st = (state, nr) => ({ context: 'review-nachweis', state, description: beschreibungMitPr('x', nr), created_at: '2026-11-27T09:00:00Z' });
+    assert.deepEqual(zustaende(rel([st('failure', 5)])), ['failure']);
+    assert.deepEqual(zustaende(rel([st('success', 6)])), ['failure'], 'Urteil eines anderen PRs am selben Commit zaehlt nicht');
+    assert.deepEqual(zustaende(rel([st('success', 5)])), ['success'], 'Gegenprobe');
+  });
+});

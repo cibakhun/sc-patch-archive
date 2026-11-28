@@ -64,7 +64,7 @@
 
 /* Woran ein Sicherheitsbezug im Text einer Strecke (checks, why) zu
    erkennen ist. Wer hier trifft, traegt `sicherheit` oder `keineSicherheit`. */
-export const SICHERHEITS_BEZUG = /\bCSP\b|Content-Security|Sicherheits?-?Kopfzeile|Strict-Transport|X-Frame|Weiterleitung|Zugriffskontrolle|Ausgabekodierung|Integritaet|SHA-256|Lieferkette|geheime\w* Schluessel|service_role|Datenbankrechte|wirksamen Datenbank|Berechtigung|Anmeldung|Passwort|Sitzung|Cookie|Testpilot|\bXSS\b|innerHTML|Token|Supabase-Projekt/i;
+export const SICHERHEITS_BEZUG = /\bCSP\b|Content-Security|Sicherheits?-?Kopfzeile|Strict-Transport|X-Frame|Weiterleitung|Zugriffskontrolle|Ausgabekodierung|Integritaet|SHA-256|Lieferkette|geheime\w* Schluessel|service_role|Datenbankrechte|wirksamen Datenbank|Berechtigung|Anmeldung|Passwort|Sitzung|Cookie|Testpilot|\bXSS\b|innerHTML|Token|Supabase-Projekt|\bJWT\b|verify_jwt/i;
 
 export const CHECKS = [
   // ---------------------------------------------------------------
@@ -1379,6 +1379,7 @@ export const CHECKS = [
     // des Audits). Vorgefuehrt rot gegen eine Momentaufnahme der Anlage (Exit 1)
     // und gegen einen flachen Klon (Exit 2, nicht geprueft).
     id: 'verify:functions',
+    sicherheit: 'Anmeldepflicht der Edge Functions (verify_jwt)',
     npm: 'verify:functions',
     script: 'scripts/verify-functions.mjs',
     rail: 'B',
@@ -1564,14 +1565,16 @@ export function scriptSchluessel(roh) {
 }
 
 /** Ruft der npm-Befehl genau die Datei seines Eintrags auf? Erlaubte Form:
-    `node [--option ...] <script> [argument ...]`, ohne Shell-Zeichen, die
+    `node [--max-old-space-size=N] <script> [argument ...]`, ohne Shell-Zeichen, die
     einen zweiten Befehl anhaengen oder den ersten ersetzen koennten. */
 export function ruftSkript(cmd, script) {
   if (typeof cmd !== 'string' || /[;&|`$<>#\n\\(){}'"]/.test(cmd)) return false;
   const teile = cmd.trim().split(/\s+/);
   if (teile[0] !== 'node') return false;
+  /* Optionen nur aus dieser Liste: `--check` oder `--eval=0` fuehrten das
+     Skript sonst gar nicht aus (Opus-Review #477, Runde 13). */
   let i = 1;
-  while (i < teile.length && teile[i].startsWith('-')) i++;
+  while (i < teile.length && /^--max-old-space-size=\d+$/.test(teile[i])) i++;
   return teile[i] === String(script).replaceAll('\\', '/');
 }
 

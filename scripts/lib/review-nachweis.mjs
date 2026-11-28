@@ -67,6 +67,9 @@ export const KRITISCHE_PFADE = [
   [/^nginx\//, 'Server-Konfiguration (CSP, Kopfzeilen, Tor)'],
   [/(^|\/)Dockerfile$/, 'Container und Auslieferungs-Tor'],
   [/^\.dockerignore$/, 'Bau-Kontext (bestimmt, was das Tor sieht)'],
+  /* npm liest .npmrc im Bau (COPY . .): `script-shell` ersetzt die Shell
+     jedes npm-Skripts, auch die des Tors (Opus-Review #477, Runde 13). */
+  [/(^|\/)\.npmrc$/, 'npm-Konfiguration (Shell und Quelle der Tor-Skripte)'],
   [/^\.github\//, 'Workflows, Rechte, Dependabot (Review-Gate und CI)'],
   [/^(\.coderabbit\.yaml|cubic\.yaml)$/, 'Konfiguration der KI-Pruefer (Review-Gate)'],
   [/^scripts\/(lib\/)?review-nachweis\.mjs$/, 'Review-Gate selbst'],
@@ -93,7 +96,7 @@ export const KRITISCHE_PFADE = [
      Feld traegt (scripts/lib/gate-registry.mjs). */
   [/^src\/components\/account\/DiscordElsewhere\.astro$/, 'Anmeldung (Discord-OAuth)'],
   [/^src\/lib\/discord-elsewhere\.ts$/, 'Anmeldung (Discord-OAuth-Ruecklink)'],
-  [/^scripts\/(verify-redirects|verify-ausgabe|check-headers|check-gate)\.mjs$/, 'Sicherheits-Tor (Weiterleitungen, Ausgabekodierung, ausgelieferte Kopfzeilen und Zugriffskontrolle)'],
+  [/^scripts\/(verify-redirects|verify-ausgabe|check-headers|check-gate|verify-functions)\.mjs$/, 'Sicherheits-Tor (Weiterleitungen, Ausgabekodierung, ausgelieferte Kopfzeilen und Zugriffskontrolle)'],
   [/^scripts\/verify-supabase-ziel\.mjs$/, 'Sicherheits-Tor (kein geheimer Schluessel im Bau)'],
   /* Runde 11: Bibliotheken, die Erzeuger und Pruefer der CSP und der
      Rahmen-Kopfzeilen gemeinsam nutzen (eine Aenderung verschiebt beide,
@@ -127,14 +130,20 @@ export const KRITISCHE_SIGNALE = [
      `signIn\w*` statt `signIn\b` (Opus-Review #477, Runde 12). */
   [/\bauth\.(admin|signIn\w*|signUp|signOut|updateUser|setSession|refreshSession|exchangeCodeForSession|verifyOtp|resend|resetPasswordForEmail|reauthenticate|linkIdentity|unlinkIdentity|mfa)\b/, 'Anmelde-API'],
   // Nur entfernte oder geaenderte Zeilen: ein neues Tor ist keine Abschwaechung.
-  [/^\s*"(pre|post)?(gate|gate:data|test:e2e|verify:[\w-]+|audit:[\w-]+)"\s*:/, 'Tor-Kette in package.json geaendert', { nurEntfernt: true, datei: /^package\.json$/ }],
+  /* Nicht am Zeilenanfang verankert: zwei Schluessel in einer Zeile
+     (`"zz": "x", "gate": "true",`) zaehlen genauso (Opus-Review #477,
+     Runde 13). Namen: jede Strecke mit npm-Skript (verify, verify:*,
+     audit:*, smoke, check:*) und ihre Haken. */
+  [/"(pre|post)?(gate|gate:data|test:e2e|verify|verify:[\w-]+|audit:[\w-]+|smoke|check:[\w-]+)"\s*:/, 'Tor-Kette in package.json geaendert', { nurEntfernt: true, datei: /^package\.json$/ }],
+  // Ein maskierter Schluessel ("\u0067ate") entgeht jeder Namensregel.
+  [/\\u[0-9a-fA-F]{4}/, 'Maskiertes Zeichen in package.json', { datei: /^package\.json$/ }],
   /* Ein zweiter Schluessel ueberschreibt den ersten (npm nimmt den letzten):
      eine hinzugefuegte Zeile fuer den Einstieg der Kette ist immer eine
      Aenderung daran (Opus-Review #477, Runde 11). */
-  [/^\s*"(gate|gate:data|test:e2e)"\s*:/, 'Einstieg der Tor-Kette in package.json hinzugefuegt (ueberschreibt einen vorhandenen)', { nurHinzu: true, datei: /^package\.json$/ }],
+  [/"(gate|gate:data|test:e2e)"\s*:/, 'Einstieg der Tor-Kette in package.json hinzugefuegt (ueberschreibt einen vorhandenen)', { nurHinzu: true, datei: /^package\.json$/ }],
   /* run-gate fuehrt vor jedem Pruefer dessen pre*-Haken aus: ein neuer Haken
      laeuft im Tor mit und kann den Pruefer vorher veraendern (Runde 12). */
-  [/^\s*"(pre|post)(gate|gate:data|test:e2e|verify:[\w-]+|audit:[\w-]+)"\s*:/, 'Haken der Tor-Kette in package.json hinzugefuegt', { nurHinzu: true, datei: /^package\.json$/ }],
+  [/"(pre|post)(gate|gate:data|test:e2e|verify|verify:[\w-]+|audit:[\w-]+|smoke|check:[\w-]+)"\s*:/, 'Haken der Tor-Kette in package.json hinzugefuegt', { nurHinzu: true, datei: /^package\.json$/ }],
   /* Doppelte Schluessel fuer einzelne Pruefer (verify:*, audit:*) faengt
      verify:wiring im Tor selbst: es lehnt doppelte Schluessel ab und
      verlangt, dass jeder Befehl die Datei seines Eintrags aufruft (Runde 12).
@@ -260,7 +269,18 @@ export function cubicLauf(lauf) {
   const summary = lauf.summary || '';
   if (lauf.status !== 'completed') return { art: 'laeuft', titel };
   if (lauf.conclusion === 'success' && titel === 'AI review completed') {
-    return { art: 'geprueft', inkrementell: /\(changes from recent commits\)/.test(summary), titel };
+    /* Voll nur bei positiv erkanntem Text: aendert cubic die Zusammenfassung,
+       wuerde ein inkrementeller Lauf sonst als voller gelten und eine Luecke
+       davor schliessen (Opus-Review #477, Runde 13). Unbekannt: nicht geprueft. */
+    // Formen aus echten Laeufen (#440 bis #491): "Found N issues across N files.",
+    // "No issues found in N files.", inkrementell mit "(changes from recent commits)".
+    const erste = summary.split('\n')[0].trim();
+    // "N issues found across" ohne Marke ist mehrdeutig (so schreibt cubic die
+    // inkrementellen): nicht als voll werten.
+    const kopf = '^AI review completed with [\\d,]+ reviews?\\. ';
+    if (new RegExp(`${kopf}([\\d,]+ issues? found across|Found [\\d,]+ issues? across|No issues found in) [\\d,]+ files? \\(changes from recent commits\\)\\.$`).test(erste)) return { art: 'geprueft', inkrementell: true, titel };
+    if (new RegExp(`${kopf}(Found [\\d,]+ issues? across|No issues found in) [\\d,]+ files?\\.$`).test(erste)) return { art: 'geprueft', inkrementell: false, titel };
+    return { art: 'nicht-geprueft', titel: `${titel}: unbekannte Zusammenfassung` };
   }
   if (lauf.conclusion === 'success' && titel === 'AI review not needed for merge commit') return { art: 'merge', titel };
   if (/limit/i.test(titel)) return { art: 'limit', titel };

@@ -128,6 +128,16 @@ const fremdBefehl = mitNpm.filter((c) => c.script && pkg.scripts?.[c.npm] && !ru
 console.log(`    npm-Befehle ohne die Datei ihres Eintrags — Soll: 0   Ist: ${fremdBefehl.length}`);
 for (const c of fremdBefehl)
   fail.push(`Strecke "${c.id}": package.json#${c.npm} ruft ${c.script} nicht auf (steht: "${pkg.scripts[c.npm]}")`);
+// run-gate fuehrt den pre-Haken jeder Strecke vor ihr aus, npm auch den
+// post-Haken: ein neuer Haken liefe im Tor mit und koennte die Datei eines
+// Pruefers vorher ersetzen (Opus-Review #477, Runde 13). Nur benannte Haken.
+const ERLAUBTE_HAKEN = { 'pretest:e2e': 'scripts/_test-prereqs.mjs' };
+const namen = new Set(['gate', 'gate:data', ...mitNpm.map((c) => c.npm)]);
+const haken = Object.keys(pkg.scripts || {}).filter((k) => /^(pre|post)/.test(k) && namen.has(k.replace(/^(pre|post)/, '')));
+const fremdeHaken = haken.filter((k) => !(k in ERLAUBTE_HAKEN) || !ruftSkript(pkg.scripts[k], ERLAUBTE_HAKEN[k]));
+console.log(`    Haken (pre/post) an Strecken: ${haken.length}   nicht benannt — Soll: 0   Ist: ${fremdeHaken.length}`);
+for (const k of fremdeHaken)
+  fail.push(`package.json#${k} haengt einen Haken an die Tor-Kette (steht: "${pkg.scripts[k]}") — nur benannte Haken (ERLAUBTE_HAKEN in scripts/verify-wiring.mjs)`);
 
 console.log('\n[3] Schienen-Verkabelung');
 const A = rail('A'), B = rail('B'), C = rail('C');
