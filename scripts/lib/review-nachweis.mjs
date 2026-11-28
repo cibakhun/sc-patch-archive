@@ -105,6 +105,10 @@ export const KRITISCHE_PFADE = [
      Skript importiert, selbst kritisch ist. */
   [/^scripts\/lib\/(rahmen|csp-inline|hangar-switch)\.mjs$/, 'Gemeinsame Bibliothek von Sicherheits-Tor und Erzeuger (CSP, Rahmen, Tor-Plan)'],
   [/^scripts\/verify-vendor-three\.mjs$/, 'Sicherheits-Tor (Integritaet von public/vendor)'],
+  /* Runde 14: eigener Code unter public/vendor/ (Zaehlskript) laeuft auf
+     jeder Seite vom eigenen Ursprung, also neben der Sitzung; nur three/
+     ist fremd und bitgleich gebunden. */
+  [/^public\/vendor\/(?!three\/)/, 'Eigenes Skript auf jeder Seite (gleicher Ursprung wie die Sitzung)'],
   /* V3 (Krisz 26.11.2026): Aenderungen an Review-Gates und Berechtigungen
      sind immer kritisch. CLAUDE.md legt fest, was der Agent darf (nie
      mergen, main tabu, Ausnahmen nur mit Freigabe); docs/review-workflow.md
@@ -134,22 +138,122 @@ export const KRITISCHE_SIGNALE = [
      (`"zz": "x", "gate": "true",`) zaehlen genauso (Opus-Review #477,
      Runde 13). Namen: jede Strecke mit npm-Skript (verify, verify:*,
      audit:*, smoke, check:*) und ihre Haken. */
-  [/"(pre|post)?(gate|gate:data|test:e2e|verify|verify:[\w-]+|audit:[\w-]+|smoke|check:[\w-]+)"\s*:/, 'Tor-Kette in package.json geaendert', { nurEntfernt: true, datei: /^package\.json$/ }],
+  /* Ohne `\s*:`: der Doppelpunkt darf in der Folgezeile stehen
+     (`"gate"\n  : "..."`), JSON erlaubt das (Opus-Review #477, Runde 14).
+     Dazu build, install und prepare mit ihren Haken: sie laufen im
+     Dockerfile vor dem Tor (npm ci, npm run build) und koennen jeden
+     Pruefer vorher ersetzen (Runde 14). */
+  [/"(pre|post)?(gate|gate:data|test:e2e|verify|verify:[\w-]+|audit:[\w-]+|smoke|check:[\w-]+|build|install|prepare)"/, 'Tor-Kette oder Bau-Haken in package.json geaendert', { nurEntfernt: true, datei: /^package\.json$/ }],
   // Ein maskierter Schluessel ("\u0067ate") entgeht jeder Namensregel.
   [/\\u[0-9a-fA-F]{4}/, 'Maskiertes Zeichen in package.json', { datei: /^package\.json$/ }],
   /* Ein zweiter Schluessel ueberschreibt den ersten (npm nimmt den letzten):
      eine hinzugefuegte Zeile fuer den Einstieg der Kette ist immer eine
      Aenderung daran (Opus-Review #477, Runde 11). */
-  [/"(gate|gate:data|test:e2e)"\s*:/, 'Einstieg der Tor-Kette in package.json hinzugefuegt (ueberschreibt einen vorhandenen)', { nurHinzu: true, datei: /^package\.json$/ }],
+  [/"(gate|gate:data|test:e2e|build)"/, 'Einstieg der Tor-Kette oder des Baus in package.json hinzugefuegt (ueberschreibt einen vorhandenen)', { nurHinzu: true, datei: /^package\.json$/ }],
   /* run-gate fuehrt vor jedem Pruefer dessen pre*-Haken aus: ein neuer Haken
      laeuft im Tor mit und kann den Pruefer vorher veraendern (Runde 12). */
-  [/"(pre|post)(gate|gate:data|test:e2e|verify|verify:[\w-]+|audit:[\w-]+|smoke|check:[\w-]+)"\s*:/, 'Haken der Tor-Kette in package.json hinzugefuegt', { nurHinzu: true, datei: /^package\.json$/ }],
+  [/"(pre|post)(gate|gate:data|test:e2e|verify|verify:[\w-]+|audit:[\w-]+|smoke|check:[\w-]+|build|install|prepare)"|"(install|prepare)"/, 'Haken der Tor-Kette oder des Baus in package.json hinzugefuegt', { nurHinzu: true, datei: /^package\.json$/ }],
   /* Doppelte Schluessel fuer einzelne Pruefer (verify:*, audit:*) faengt
      verify:wiring im Tor selbst: es lehnt doppelte Schluessel ab und
      verlangt, dass jeder Befehl die Datei seines Eintrags aufruft (Runde 12).
      Ein neuer Pruefer bleibt so normal. Die Regeln fuer package.json gelten
      nur dort: `"gate": {` steht auch in Daten (Runde 12, nit). */
 ];
+
+/* ---------------------------------------------------------------
+   Pfadfilter der KI-Pruefer (Opus-Review #477, Runde 14). CodeRabbit
+   liest `reviews.path_filters` aus .coderabbit.yaml am Head des PRs,
+   cubic `reviews.ignore.files` aus cubic.yaml auf main. Eine Datei, die
+   ein Pruefer so ausnimmt, hat er nicht gelesen, auch wenn sein Lauf
+   "Review completed" meldet. Sein Beleg zaehlt nur, wenn jede solche
+   Datei hier als prueffrei steht: von Skripten geschrieben (geprueft wird
+   das Skript) oder durch ein eigenes Tor gebunden. Alles andere, das ein
+   Filter trifft, ist fuer diesen Pruefer ungelesen (fail closed).
+   --------------------------------------------------------------- */
+export const PRUEFFREI = [
+  [/^src\/data\/[^/]+\.json$/, 'Skriptausgabe (Daten)'],
+  [/^assets\/[^/]+\.json$/, 'Skriptausgabe (Daten)'],
+  [/^public\/hangar\/ktx\//, 'Skriptausgabe (komprimierte Hangar-Bilder)'],
+  [/^package-lock\.json$/, 'Lock-Datei (npm ci prueft die Integritaet)'],
+  [/^public\/vendor\/three\//, 'fremder Code, bitgleich zur Quelle (verify:vendor-three)'],
+];
+export const prueffrei = (name) => PRUEFFREI.some(([re]) => re.test(name));
+
+/** Glob wie in den Pruefer-Konfigurationen: `**` ueber Ordner, `*` und `?`
+    in einem Namen, `/` am Ende oder ein Ordnername ohne Zeichen = alles
+    darunter, ein Muster ohne `/` trifft den Namen in jedem Ordner. Was
+    sich nicht sicher lesen laesst ({}, [], !, \), wirft. */
+export function globTrifft(muster, name) {
+  if (/[{}[\]\\!]/.test(muster)) throw new Error(`Muster nicht lesbar: ${muster}`);
+  let m = muster.replace(/^\.\//, '').replace(/^\//, '');
+  const ordner = m.endsWith('/');
+  if (ordner) m = m.slice(0, -1);
+  let re = '';
+  for (let i = 0; i < m.length; i++) {
+    const c = m[i];
+    if (c === '*' && m[i + 1] === '*') {
+      if (m[i + 2] === '/') { re += '(.*/)?'; i += 2; } else { re += '.*'; i += 1; }
+    } else if (c === '*') re += '[^/]*';
+    else if (c === '?') re += '[^/]';
+    else re += c.replace(/[.+^$()|]/g, '\\$&');
+  }
+  const ganz = new RegExp(`^${re}(/.*)?$`);
+  if (ganz.test(name)) return true;
+  return !m.includes('/') && name.split('/').some((teil, i, a) => new RegExp(`^${re}$`).test(teil) && (i < a.length - 1 || !ordner));
+}
+
+/** Liste unter einem Schluesselpfad einer YAML-Datei (nur Blockform:
+    `schluessel:` und darunter `- eintrag`). Ergebnis { muster } oder
+    { fehler }: Fluss-Form, doppelte Schluessel, Anker oder Eintraege mit
+    Unterschluesseln liest dieser Leser nicht, und dann gilt nichts als
+    gelesen. Fehlt der Schluessel, filtert der Pruefer nicht. */
+export function yamlListe(text, pfad) {
+  const stapel = [];
+  const ziel = pfad.join('.');
+  let muster = null, gesehen = 0;
+  for (const roh of String(text || '').split(/\r?\n/)) {
+    const zeile = roh.replace(/\s+#.*$/, '').replace(/^\s*#.*$/, '');
+    if (!zeile.trim()) continue;
+    if (/^\s*[&*]|:\s*[&*|>]/.test(zeile)) return { fehler: `YAML-Form nicht lesbar: ${zeile.trim()}` };
+    const eintrag = /^(\s*)-\s*(.*)$/.exec(zeile);
+    if (eintrag) {
+      if (stapel.map((x) => x.k).join('.') !== ziel) continue;
+      const wert = eintrag[2].trim().replace(/^(["'])(.*)\1$/, '$2');
+      if (/^[&*!|>]/.test(eintrag[2].trim()) || /^[\w-]+\s*:/.test(wert) || /^["']/.test(wert) || !wert) return { fehler: `Eintrag nicht lesbar: ${eintrag[2].trim()}` };
+      muster.push(wert);
+      continue;
+    }
+    const k = /^(\s*)([\w-]+)\s*:\s*(.*)$/.exec(zeile);
+    if (!k) return { fehler: `Zeile nicht lesbar: ${zeile.trim()}` };
+    const tief = k[1].length;
+    while (stapel.length && stapel[stapel.length - 1].t >= tief) stapel.pop();
+    stapel.push({ t: tief, k: k[2] });
+    if (stapel.map((x) => x.k).join('.') === ziel) {
+      if (k[3].trim()) return { fehler: `${ziel} nicht in Blockform` };
+      if (++gesehen > 1) return { fehler: `${ziel} doppelt` };
+      muster = [];
+    }
+  }
+  return { muster: muster || [] };
+}
+
+/** Geaenderte Dateien, die ein Pruefer laut seinem Filter nicht liest und
+    die nicht prueffrei sind. `filter`: { muster, fehler }. CodeRabbit:
+    `!x` nimmt aus; gibt es positive Muster, liest er nur, was eines
+    trifft. cubic: jedes Muster nimmt aus. Ein Lesefehler macht jede Datei
+    ungelesen. */
+export function ungeleseneDateien(dateien, filter, art) {
+  const namen = (dateien || []).flatMap((f) => [f.filename, f.previous_filename].filter(Boolean));
+  if (!filter) return [];
+  if (filter.fehler) return namen.length ? namen : ['(Konfiguration nicht lesbar)'];
+  try {
+    const aus = art === 'coderabbit' ? filter.muster.filter((m) => m.startsWith('!')).map((m) => m.slice(1)) : filter.muster;
+    const ein = art === 'coderabbit' ? filter.muster.filter((m) => !m.startsWith('!')) : [];
+    return namen.filter((n) => !prueffrei(n) && (aus.some((m) => globTrifft(m, n)) || (ein.length > 0 && !ein.some((m) => globTrifft(m, n)))));
+  } catch {
+    return namen;
+  }
+}
 
 /** Hoechstzahl Dateien, die der Vergleich zweier fester Commits liefert
     (GitHub-Doku). Bis darunter stammt die Dateiliste fest vom Stand. */
@@ -785,14 +889,19 @@ export function bewerte(d) {
   // CodeRabbit
   const crHead = codeRabbitAmCommit(d.laeufeJeCommit?.[head] || []);
   const crAbd = codeRabbitAbdeckung({ bereiche: d.bereiche || [], commits: d.commits || [], head, vorfahren: d.vorfahren || {}, laeufeJeCommit: d.laeufeJeCommit || {} });
-  const crBeleg = crHead.art === 'geprueft' && crAbd.abgedeckt;
+  /* Pfadfilter (Runde 14): ein Pruefer, der eine geaenderte, nicht
+     prueffreie Datei ausnimmt, belegt den Stand nicht. Ohne Angabe (nur in
+     Tests der Bewertung) filtert keiner; der Laeufer liest beide Dateien. */
+  const crUngelesen = ungeleseneDateien(d.dateien, d.pfadfilter?.coderabbit, 'coderabbit');
+  const cuUngelesen = ungeleseneDateien(d.dateien, d.pfadfilter?.cubic, 'cubic');
+  const crBeleg = crHead.art === 'geprueft' && crAbd.abgedeckt && !crUngelesen.length;
   /* Scheitert die Abdeckung nur an der Ruhezeit der Zusammenfassung, wird
      gewartet statt rot geurteilt (Opus-Review #477, Runde 8). */
-  const crRuhe = crHead.art === 'geprueft' && !crAbd.abgedeckt && codeRabbitAbdeckung({ bereiche: d.bereiche || [], commits: d.commits || [], head, vorfahren: d.vorfahren || {}, laeufeJeCommit: d.laeufeJeCommit || {}, jetzt: Infinity }).abgedeckt;
+  const crRuhe = crHead.art === 'geprueft' && !crAbd.abgedeckt && !crUngelesen.length && codeRabbitAbdeckung({ bereiche: d.bereiche || [], commits: d.commits || [], head, vorfahren: d.vorfahren || {}, laeufeJeCommit: d.laeufeJeCommit || {}, jetzt: Infinity }).abgedeckt;
 
   // cubic
   const cuAbd = cubicAbdeckung({ commits: d.commits || [], head, laeufeJeCommit: d.laeufeJeCommit || {}, kontextAb: d.kontextAb, headRef: d.pr.head_ref, fremdeZeiten: d.fremdeZeiten || [] });
-  const cuBeleg = cuAbd.abgedeckt;
+  const cuBeleg = cuAbd.abgedeckt && !cuUngelesen.length;
 
   const runden = rundenZahl(d);
   const unlesbar = unlesbareRunden(d).length;
@@ -803,6 +912,9 @@ export function bewerte(d) {
   bericht.push(`CodeRabbit am Head: ${crHead.art}${crHead.titel ? ` (${crHead.titel})` : ''}; Abdeckung: ${crAbd.abgedeckt ? 'lueckenlos' : 'NICHT belegt'}${crAbd.kette.length ? ' — ' + crAbd.kette.map((r) => `${kurz(r.a)}..${kurz(r.b)}`).join(' → ') : ''}`);
   if (crAbd.verworfen.length) bericht.push(`- verworfene Bereiche (Ziel nicht im heutigen Verlauf oder ohne fertigen Review, oder Quelle nicht auf dem Zielzweig): ${crAbd.verworfen.map((r) => `${kurz(r.a)}..${kurz(r.b)}`).join(', ')}`);
   bericht.push(`cubic am Head: ${cuAbd.amHead.art}${cuAbd.amHead.titel ? ` (${cuAbd.amHead.titel})` : ''}; Abdeckung: ${cuBeleg ? 'lueckenlos' : 'NICHT belegt'}${cuAbd.spur.length ? ' — ' + cuAbd.spur.join(', ') : ''}`);
+  const ungelesenText = (wer, liste, filter) => `${wer} liest ${liste.length} geaenderte Datei(en) nicht (${filter?.fehler ? `Konfiguration nicht lesbar: ${filter.fehler}` : 'Pfadfilter'}): ${liste.slice(0, 5).map((n) => `\`${n}\``).join(', ')}${liste.length > 5 ? ' …' : ''}`;
+  if (crUngelesen.length) bericht.push(`- ${ungelesenText('CodeRabbit', crUngelesen, d.pfadfilter?.coderabbit)}; zaehlt nicht`);
+  if (cuUngelesen.length) bericht.push(`- ${ungelesenText('cubic', cuUngelesen, d.pfadfilter?.cubic)}; zaehlt nicht`);
 
   const belege = [crBeleg && 'CodeRabbit', cuBeleg && 'cubic'].filter(Boolean);
   const extra = { bericht, kritisch, gruende, runden, belege };
@@ -850,6 +962,7 @@ export function bewerte(d) {
   else if (crHead.art === 'uebersprungen') grund = `CodeRabbit hat uebersprungen (${crHead.titel}): NICHT geprueft`;
   else if (crHead.art === 'abgebrochen') grund = 'CodeRabbit-Review abgebrochen: NICHT geprueft';
   else if (crHead.art === 'unbekannt') grund = `CodeRabbit meldet Unbekanntes (${crHead.titel}): NICHT gezaehlt`;
+  else if (crHead.art === 'geprueft' && crAbd.abgedeckt && crUngelesen.length) grund = `CodeRabbit liest ${crUngelesen.length} geaenderte Datei(en) nicht (Pfadfilter): NICHT geprueft`;
   else if (crHead.art === 'geprueft') grund = 'Abdeckung lueckenhaft: Runden decken den Stand nicht ab, full review noetig';
   else if (crHead.art === 'laeuft') grund = 'CodeRabbit laeuft noch, Wartezeit abgelaufen: noch NICHT geprueft';
   else if (!labels.includes(LABEL_BEREIT)) grund = 'Kein Review fuer diesen Stand angefordert (Label review-ready fehlt)';

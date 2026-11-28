@@ -6,6 +6,7 @@
 // [antwort1, antwort2, ...] } }. Schluessel ist Methode plus Pfad ohne Query;
 // eine Route "GET pfad?page=2" gilt nur fuer diese Seite und geht der Route
 // ohne Seite vor (Listen, die bei jedem Erheben gleich aussehen sollen).
+// Ebenso "GET pfad?state=open": nur fuer diese Abfrage (ohne per_page/page).
 // Die Antworten einer Route kommen der Reihe nach, die letzte wiederholt sich.
 // Ohne Route: GET liefert [], alles andere {}. Jede Anfrage landet als
 // JSON-Zeile in FAKE_GITHUB_LOG, damit der Test sieht, was geschrieben wurde.
@@ -21,7 +22,10 @@ globalThis.fetch = async (url, { method = 'GET', body } = {}) => {
   appendFileSync(process.env.FAKE_GITHUB_LOG, JSON.stringify({ schluessel, body: body ? JSON.parse(body) : undefined }) + '\n');
   const seite = u.searchParams.get('page');
   const mitSeite = seite && szenario.routen[`${schluessel}?page=${seite}`] ? `${schluessel}?page=${seite}` : null;
-  const route = mitSeite || schluessel;
+  // "GET pfad?a=1&b=2" (ohne per_page und page) gilt nur fuer genau diese Abfrage.
+  const q = new URLSearchParams([...u.searchParams].filter(([k]) => k !== 'per_page' && k !== 'page')).toString();
+  const mitAbfrage = q && szenario.routen[`${schluessel}?${decodeURIComponent(q)}`] ? `${schluessel}?${decodeURIComponent(q)}` : null;
+  const route = mitSeite || mitAbfrage || schluessel;
   const reihe = szenario.routen[route];
   let antwort = method === 'GET' ? [] : {};
   if (reihe) {

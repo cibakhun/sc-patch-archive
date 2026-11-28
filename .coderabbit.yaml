@@ -71,5 +71,9 @@ reviews:
     - "!assets/crafting-db.json"           # datamine-crafting
     - "!assets/mining-model.json"          # build-mining-model
     - "!public/hangar/ktx/**"              # build-hangar-ktx (komprimierte Zwillinge der Hangar-Bilder)
-    - "!public/vendor/**"
+    # Nur die fremde three.js-Kopie (bitgleich, verify:vendor-three). Das
+    # Zaehlskript unter public/vendor/zaehler/ ist eigener Code und wird
+    # gelesen; review-nachweis zaehlt einen Pruefer nur, wenn er jede
+    # geaenderte Datei liest, die nicht in PRUEFFREI steht (Runde 14).
+    - "!public/vendor/three/**"
     - "!package-lock.json"

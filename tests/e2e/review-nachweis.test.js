@@ -20,9 +20,10 @@ import {
   gepruefteStaende, rundenLesen, beschreibungMitPr, nachweisFuerPr, wiederholungErlaubt,
   angeforderteStaende, rundenAusAnforderungen, bestaetigteRunden, ledgerBereiche, altesLedger,
   CR_ZUSAMMENFASSUNG, istZusammenfassung, CR_KOPF, CR_ANTWORT, ersteZusammenfassung, labelAelter,
+  yamlListe, globTrifft, ungeleseneDateien, prueffrei,
 } from '../../scripts/lib/review-nachweis.mjs';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync, readdirSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync, readdirSync, cpSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, delimiter, normalize } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -664,6 +665,7 @@ const prMit = (sha, labels = [], x = {}) => ({ number: 477, state: 'open', draft
 const lauf = (x) => ({ app: { slug: 'coderabbitai' }, name: 'CodeRabbit', output: { title: x.title || '', summary: x.summary || '' }, ...x });
 const laeuft = lauf({ status: 'in_progress', conclusion: null, started_at: '2026-11-28T03:00:00Z' });
 const datei = (sha, filename = 'README.md') => ({ filename, status: 'modified', contents_url: `https://api.github.com/repos/o/r/contents/${filename}?ref=${sha}` });
+const yamlAntwort = (text) => ({ content: Buffer.from(text).toString('base64'), encoding: 'base64' });
 function laeufer(pulls, { routen = {}, env = {}, args = [] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'review-nachweis-'));
   const szenario = join(dir, 'szenario.json'), log = join(dir, 'anfragen.log'), umgebung = join(dir, 'github-env');
@@ -674,6 +676,8 @@ function laeufer(pulls, { routen = {}, env = {}, args = [] } = {}) {
     [`GET repos/o/r/commits/${KOPF}/check-runs`]: [{ check_runs: [laeuft] }],
     // Dateien fest am Stand: Vergleich Basis...Head (die PR-Liste erst ab 300 Dateien).
     [`GET repos/o/r/compare/${ZIEL}...${KOPF}`]: [{ files: [datei(KOPF)] }],
+    // cubic liest cubic.yaml von main (Runde 14): dieselbe Datei wie im Zweig.
+    'GET repos/o/r/contents/cubic.yaml': [yamlAntwort(readFileSync(join(WURZEL, 'cubic.yaml'), 'utf8'))],
     ...routen,
   } }));
   const r = spawnSync(process.execPath, ['--import', FAKE, join(WURZEL, 'scripts', 'review-nachweis.mjs'), ...args], {
@@ -1520,6 +1524,17 @@ describe('Review-Nachweis: Runde 12 (Opus-Review #477)', () => {
     test('ROT: Suite eines fremden Zweigs zaehlt nicht', () => {
       assert.equal(letzter('feature-y'), 'failure');
     });
+    test('ROT: Lauf in der Lebenszeit eines geschlossenen, nicht gemergten PRs eines anderen Zweigs mit diesem Head zaehlt nicht (Runde 14)', () => {
+      const pr900 = { number: 900, state: 'closed', merged_at: null, created_at: '2026-11-28T09:30:00Z', closed_at: '2026-11-28T10:30:00Z', head: { sha: KOPF, ref: 'claude/y', repo: { full_name: 'o/r' } } };
+      const routen = {
+        // wie GitHub: commits/{sha}/pulls nennt den geschlossenen, nicht gemergten PR nicht
+        [`GET repos/o/r/commits/${KOPF}/pulls`]: [[]],
+        'GET repos/o/r/pulls?state=open': [[]],
+        'GET repos/o/r/pulls?state=all&head=o:claude/x': [[]],
+      };
+      assert.equal(letzter('claude/x', { ...routen, 'GET repos/o/r/pulls?state=all': [[pr900]] }), 'failure');
+      assert.equal(letzter('claude/x', { ...routen, 'GET repos/o/r/pulls?state=all': [[{ ...pr900, head: { ...pr900.head, sha: h('9') } }]] }), 'success', 'Gegenprobe: anderer Head');
+    });
   });
 });
 
@@ -1587,5 +1602,228 @@ describe('Review-Nachweis: Runde 13 (Opus-Review #477)', () => {
     assert.deepEqual(zustaende(rel([st('failure', 5)])), ['failure']);
     assert.deepEqual(zustaende(rel([st('success', 6)])), ['failure'], 'Urteil eines anderen PRs am selben Commit zaehlt nicht');
     assert.deepEqual(zustaende(rel([st('success', 5)])), ['success'], 'Gegenprobe');
+  });
+});
+
+describe('Review-Nachweis: Runde 14 (Opus-Review #477)', () => {
+  const ZAEHLER = { filename: 'public/vendor/zaehler/zaehler.js', status: 'modified', changes: 2, patch: '@@ -1 +1 @@\n-a\n+b' };
+  const DATEN = { filename: 'src/data/ships.json', status: 'modified', changes: 2 };
+  const ALT = { muster: ['!src/data/ships.json', '!public/vendor/**'] };
+  const CU_ALT = { muster: ['src/data/ships.json', 'public/vendor/'] };
+
+  test('ROT: CodeRabbit-Lauf zaehlt nicht, wenn sein Pfadfilter eine geaenderte, nicht prueffreie Datei ausnimmt', () => {
+    const d = lage({ dateien: [...DOKU, ZAEHLER], pfadfilter: { coderabbit: ALT, cubic: CU_ALT } });
+    const u = bewerte(d);
+    assert.equal(u.state, 'failure');
+    assert.match(u.bericht.join('\n'), /CodeRabbit liest 1 geaenderte Datei\(en\) nicht \(Pfadfilter\): `public\/vendor\/zaehler\/zaehler\.js`/);
+    assert.ok(u.gruende.some((g) => /Eigenes Skript auf jeder Seite/.test(g)), 'Zaehlskript ist kritisch');
+    // Normaler PR: die Doku nimmt der Filter aus, kein anderer Beleg.
+    const n = bewerte(lage({ pfadfilter: { coderabbit: { muster: ['!**/*.md'] } } }));
+    assert.equal(n.state, 'failure');
+    assert.match(n.description, /CodeRabbit liest \d+ geaenderte Datei\(en\) nicht \(Pfadfilter\): NICHT geprueft/);
+    assert.equal(bewerte(lage({ pfadfilter: { coderabbit: { muster: ['!src/data/ships.json'] } } })).state, 'success', 'Gegenprobe');
+    // Gegenprobe: enger Filter (nur three/) liest das Zaehlskript.
+    const eng = bewerte(lage({ dateien: [...DOKU, ZAEHLER], pfadfilter: { coderabbit: { muster: ['!public/vendor/three/**'] } } }));
+    assert.doesNotMatch(eng.bericht.join('\n'), /liest \d+ geaenderte/);
+  });
+
+  test('ROT: Prueffreie Dateien im Filter stoeren nicht, cubic ohne gelesene Datei zaehlt nicht', () => {
+    const u = bewerte(lage({ dateien: [...DOKU, DATEN], pfadfilter: { coderabbit: ALT, cubic: CU_ALT } }));
+    assert.equal(u.state, 'success', 'Skriptausgabe ist prueffrei');
+    const nurCubic = lage({ dateien: [...DOKU, ZAEHLER], laeufeJeCommit: { [A]: [], [B]: [], [C]: [CU_VOLL] }, bereiche: [], pfadfilter: { cubic: CU_ALT } });
+    assert.equal(cubicAbdeckung({ commits: nurCubic.commits, head: C, laeufeJeCommit: nurCubic.laeufeJeCommit, headRef: 'claude/x' }).abgedeckt, true, 'Vorbedingung: cubic deckt ab');
+    const v = bewerte(nurCubic);
+    assert.equal(v.belege.includes('cubic'), false);
+    assert.match(v.bericht.join('\n'), /cubic liest 1 geaenderte Datei/);
+    assert.equal(bewerte({ ...nurCubic, pfadfilter: {} }).belege.includes('cubic'), true, 'Gegenprobe ohne Filter');
+  });
+
+  test('ROT: Unlesbare Konfiguration macht jede Datei ungelesen (fail closed)', () => {
+    for (const text of ['reviews:\n  path_filters: ["!x"]', 'reviews:\n  path_filters:\n    - a\nreviews:\n  path_filters:\n    - b', 'reviews:\n  path_filters:\n    - &a "!x"', 'reviews:\n  path_filters:\n    - path: x']) {
+      const f = yamlListe(text, ['reviews', 'path_filters']);
+      assert.ok(f.fehler, text);
+      assert.deepEqual(ungeleseneDateien([{ filename: 'README.md' }], f, 'coderabbit'), ['README.md']);
+    }
+    assert.deepEqual(ungeleseneDateien([{ filename: 'README.md' }], { muster: ['!{a,b}/**'] }, 'coderabbit'), ['README.md'], 'unbekannte Glob-Syntax');
+    assert.deepEqual(ungeleseneDateien([{ filename: 'README.md' }], { muster: ['docs/**'] }, 'coderabbit'), ['README.md'], 'positives Muster: nur Treffer gelesen');
+    assert.deepEqual(ungeleseneDateien([{ filename: 'docs/a.md' }], { muster: ['docs/**'] }, 'coderabbit'), []);
+    assert.deepEqual(yamlListe('reviews:\n  profile: chill\n', ['reviews', 'path_filters']), { muster: [] });
+  });
+
+  test('Glob wie in den Konfigurationen', () => {
+    for (const [m, n, soll] of [['public/vendor/**', 'public/vendor/zaehler/z.js', true], ['public/vendor/', 'public/vendor/z/z.js', true], ['public/vendor', 'public/vendor/z.js', true],
+      ['public/vendor/three/**', 'public/vendor/zaehler/z.js', false], ['src/data/ships.json', 'src/data/ships.jsonx', false], ['**/*.js', 'a/b.js', true], ['*.js', 'a/b.js', true], ['a?.md', 'ab.md', true]]) {
+      assert.equal(globTrifft(m, n), soll, `${m} ~ ${n}`);
+    }
+  });
+
+  test('ROT: Jeder Ausschluss in .coderabbit.yaml und cubic.yaml des Zweigs ist prueffrei', () => {
+    const beispiel = (m) => m.replace(/^!/, '').replace(/\/$/, '/x.js').replace(/\*\*/g, 'x/y').replace(/\*/g, 'x');
+    const cr = yamlListe(readFileSync(join(WURZEL, '.coderabbit.yaml'), 'utf8'), ['reviews', 'path_filters']);
+    const cu = yamlListe(readFileSync(join(WURZEL, 'cubic.yaml'), 'utf8'), ['reviews', 'ignore', 'files']);
+    assert.ok(!cr.fehler && !cu.fehler && cr.muster.length > 10 && cu.muster.length > 10, 'beide lesbar');
+    for (const m of [...cr.muster, ...cu.muster]) assert.ok(prueffrei(beispiel(m)), `nicht prueffrei: ${m}`);
+    assert.equal(prueffrei(beispiel('public/vendor/')), false, 'Gegenprobe: der alte Filter faellt auf');
+  });
+
+  test('ROT: Tor-Kette mit Doppelpunkt in der Folgezeile und Bau-Haken sind kritisch', () => {
+    const pkg = (zeilen) => [{ filename: 'package.json', status: 'modified', changes: zeilen.length, patch: '@@ -10,3 +10,4 @@\n     "astro": "astro",\n' + zeilen.join('\n') + '\n     "x": "y",' }];
+    for (const zeilen of [
+      ['+    "gate"', '+      : "node -e 0",'],
+      ['+    "pregate"', '+      : "node scripts/x.mjs",'],
+      ['+    "postbuild": "node scripts/x.mjs",'],
+      ['+    "prebuild": "node scripts/x.mjs",'],
+      ['+    "postinstall": "node scripts/x.mjs",'],
+      ['+    "preinstall": "node scripts/x.mjs",'],
+      ['+    "install": "node scripts/x.mjs",'],
+      ['+    "prepare": "node scripts/x.mjs",'],
+      ['+    "build": "node -e 0",'],
+      ['-    "build": "astro build",', '+    "build": "astro build && node scripts/x.mjs",'],
+    ]) assert.ok(kritischeGruende(pkg(zeilen)).length, zeilen.join(' / '));
+    assert.deepEqual(kritischeGruende(pkg(['+    "verify:neu": "node scripts/verify-neu.mjs",'])), [], 'Gegenprobe: neuer Pruefer bleibt normal');
+    assert.deepEqual(kritischeGruende(pkg(['-    "preview": "astro preview",', '+    "preview": "astro preview --host",'])), [], 'Gegenprobe: preview ist kein Haken');
+  });
+
+  describe('verify:wiring an einer Kopie von scripts/ und package.json', () => {
+    const mitPkg = (aendern) => {
+      const dir = mkdtempSync(join(tmpdir(), 'wiring-'));
+      cpSync(join(WURZEL, 'scripts'), join(dir, 'scripts'), { recursive: true });
+      writeFileSync(join(dir, 'package.json'), aendern(readFileSync(join(WURZEL, 'package.json'), 'utf8')));
+      const r = spawnSync(process.execPath, [join(dir, 'scripts', 'verify-wiring.mjs')], { encoding: 'utf8', timeout: 60_000 });
+      rmSync(dir, { recursive: true, force: true });
+      return r;
+    };
+    const vor = (roh, key, zeile) => roh.replace(`    "${key}":`, `${zeile}\n    "${key}":`);
+    test('Gegenprobe: unveraenderte Kopie ist gruen', () => {
+      const r = mitPkg((x) => x);
+      assert.equal(r.status, 0, r.stdout.slice(-2000) + r.stderr);
+    });
+    test('ROT: doppelter Schluessel', () => {
+      const r = mitPkg((roh) => roh.replace(/("verify:wiring": "[^"]*",)/, '$1\n    "verify:wiring": "node -e 0",'));
+      assert.equal(r.status, 1);
+      assert.match(r.stdout + r.stderr, /package\.json#scripts nennt "verify:wiring" mehrfach/);
+    });
+    test('ROT: fremder Befehl', () => {
+      const r = mitPkg((roh) => roh.replace(/"verify:wiring": "[^"]*"/, '"verify:wiring": "node -e 0"'));
+      assert.equal(r.status, 1);
+      assert.match(r.stdout + r.stderr, /package\.json#verify:wiring ruft scripts\/verify-wiring\.mjs nicht auf/);
+    });
+    test('ROT: fremder Haken an einer Strecke und am Bau', () => {
+      for (const k of ['preverify:wiring', 'postinstall', 'prebuild', 'prepare']) {
+        const r = mitPkg((roh) => vor(roh, 'build', `    "${k}": "node scripts/x.mjs",`));
+        assert.equal(r.status, 1, k);
+        assert.match(r.stdout + r.stderr, new RegExp(`package\\.json#${k} haengt einen Haken`), k);
+      }
+    });
+  });
+
+  test('ROT: Laeufer liest .coderabbit.yaml am Head und cubic.yaml von main', () => {
+    const blob = h('9');
+    const r = laeufer([prMit(KOPF, ['review-ready'])], { routen: {
+      [`GET repos/o/r/compare/${ZIEL}...${KOPF}`]: [{ files: [{ ...datei(KOPF, 'public/vendor/zaehler/zaehler.js'), changes: 2, patch: '@@ -1 +1 @@\n-a\n+b' }] }],
+      'GET repos/o/r/contents/.coderabbit.yaml': [{ sha: blob }],
+      [`GET repos/o/r/git/blobs/${blob}`]: [yamlAntwort('reviews:\n  path_filters:\n    - "!public/vendor/**"\n')],
+    }, env: { WARTEN_MIN: '0' } });
+    const text = r.anfragen.filter((x) => x.body?.body?.includes('review-nachweis:bericht')).map((x) => x.body.body).join('\n');
+    assert.match(text, /CodeRabbit liest 1 geaenderte Datei\(en\) nicht \(Pfadfilter\)/, r.stderr);
+    assert.doesNotMatch(text, /cubic liest/, 'cubic.yaml der Szenario-Main nimmt nur public/vendor/three/ aus');
+    // Gegenprobe: main mit dem alten Filter (ganz public/vendor/).
+    const alt = laeufer([prMit(KOPF, ['review-ready'])], { routen: {
+      [`GET repos/o/r/compare/${ZIEL}...${KOPF}`]: [{ files: [{ ...datei(KOPF, 'public/vendor/zaehler/zaehler.js'), changes: 2, patch: '@@ -1 +1 @@\n-a\n+b' }] }],
+      'GET repos/o/r/contents/cubic.yaml': [yamlAntwort('reviews:\n  ignore:\n    files:\n      - public/vendor/\n')],
+    }, env: { WARTEN_MIN: '0' } });
+    assert.match(alt.anfragen.filter((x) => x.body?.body?.includes('review-nachweis:bericht')).map((x) => x.body.body).join('\n'), /cubic liest 1 geaenderte Datei\(en\) nicht/);
+    assert.ok(r.anfragen.some((x) => x.schluessel === 'GET repos/o/r/contents/cubic.yaml'), 'cubic.yaml gelesen');
+  });
+});
+
+describe('Review-Nachweis: Workflow und Kontopruefung (Opus-Review #477, Runde 14)', () => {
+  const YML = readFileSync(join(WURZEL, '.github', 'workflows', 'review-nachweis.yml'), 'utf8');
+  const schritt = (name) => {
+    const yml = YML.split('\n');
+    const i = yml.findIndex((z) => z.includes(`name: ${name}`));
+    const lauf = yml.findIndex((z, j) => j > i && z.trim() === 'run: |');
+    const rumpf = [];
+    for (const z of yml.slice(lauf + 1)) { if (z.trim() && !z.startsWith('          ')) break; rumpf.push(z.slice(10)); }
+    return rumpf.join('\n');
+  };
+  /* Der Schritt laeuft im Runner mit bash (Vorgabe von GitHub fuer `run`,
+     er nutzt pipefail und ${REF:0:7}). Im Alpine-Image des Tors gibt es
+     kein bash: dann uebersprungen statt rot. */
+  const OHNE_BASH = process.platform === 'win32' || Boolean(spawnSync('bash', ['-c', 'true']).error) ? 'kein bash: Holschritt laeuft nur im Linux-Runner' : false;
+  const SPITZE = h('d'), PRKOPF = h('a');
+  // Fake-curl: 404/500 je Ref aus FAKE_404/FAKE_500, Zweige -> FAKE_SPITZE.
+  const CURL = `#!/bin/sh
+url=""; out=""
+while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift ;; https://*) url="$1" ;; esac; shift; done
+echo "$url" >> "$CURL_LOG"
+case "$url" in */branches/*) printf '%s' "$FAKE_ZWEIG"; exit 0 ;; esac
+ref="\${url##*ref=}"
+case " $FAKE_404 " in *" $ref "*) printf 404; exit 0 ;; esac
+case " $FAKE_500 " in *" $ref "*) printf 500; exit 0 ;; esac
+echo "// $ref" > "$out"; printf 200
+`;
+  const hole = (env) => {
+    const dir = mkdtempSync(join(tmpdir(), 'review-nachweis-hole-'));
+    writeFileSync(join(dir, 'curl'), CURL, { mode: 0o755 });
+    const genv = join(dir, 'env');
+    const r = spawnSync('bash', ['-e', '-c', schritt('Auswertung aus dem Zielzweig holen')], { encoding: 'utf8', env: {
+      PATH: `${dir}${delimiter}${process.env.PATH}`, CURL_LOG: join(dir, 'aufruf'), RUNNER_TEMP: dir, GITHUB_ENV: genv, GH_TOKEN: 't', REPO: 'o/r', PR_HEAD: PRKOPF,
+      FAKE_ZWEIG: JSON.stringify({ commit: { sha: SPITZE } }), FAKE_404: '', FAKE_500: '', ...env,
+    } });
+    const aus = { status: r.status, stderr: r.stderr + r.stdout, env: existsSync(genv) ? readFileSync(genv, 'utf8') : '', aufrufe: existsSync(join(dir, 'aufruf')) ? readFileSync(join(dir, 'aufruf'), 'utf8').trim().split('\n') : [],
+      lib: existsSync(join(dir, 'gate', 'scripts', 'review-nachweis.mjs')) ? readFileSync(join(dir, 'gate', 'scripts', 'review-nachweis.mjs'), 'utf8').trim() : null };
+    rmSync(dir, { recursive: true, force: true });
+    return aus;
+  };
+
+  test('ROT: Holschritt nimmt die Auswertung vom Zielzweig, fest an seinem Stand', { skip: OHNE_BASH }, () => {
+    const r = hole({ ZIEL: 'staging' });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.env, `QUELLE=Zielzweig (staging), Stand ${SPITZE.slice(0, 7)}\n`);
+    assert.equal(r.lib, `// ${SPITZE}`, 'Laeufer vom festen Stand, nicht vom Zweignamen');
+  });
+
+  test('ROT: main ohne Gate faellt auf staging zurueck, nie auf den PR', { skip: OHNE_BASH }, () => {
+    const r = hole({ ZIEL: 'main', FAKE_404: 'main' });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.env, /^QUELLE=Zielzweig \(staging\)/);
+    assert.ok(r.aufrufe.some((u) => u.endsWith('/branches/staging')));
+    assert.equal(r.lib, `// ${SPITZE}`);
+    const beide = hole({ ZIEL: 'main', FAKE_404: 'main staging' });
+    assert.notEqual(beide.status, 0, 'weder main noch staging: Abbruch');
+    assert.equal(beide.env, '');
+  });
+
+  test('ROT: nur der Erstfall (404 auf staging) nimmt den PR; jeder andere Fehler bricht ab', { skip: OHNE_BASH }, () => {
+    const erst = hole({ ZIEL: 'staging', FAKE_404: 'staging' });
+    assert.equal(erst.status, 0, erst.stderr);
+    assert.match(erst.env, /^QUELLE=diesem PR \(Erstfall/);
+    assert.equal(erst.lib, `// ${PRKOPF}`);
+    assert.notEqual(hole({ ZIEL: 'staging', FAKE_500: 'staging' }).status, 0, 'HTTP 500');
+    assert.notEqual(hole({ ZIEL: 'staging', FAKE_ZWEIG: '{"commit":{"sha":"x;y"}}' }).status, 0, 'Stand unlesbar');
+    assert.notEqual(hole({ ZIEL: 'staging', FAKE_500: SPITZE }).status, 0, 'Datei am Stand nicht abrufbar');
+  });
+
+  test('ROT: Workflow-Geruest: Fork-Filter, Rechte, Abbruch alter Laeufe, Fehlerschritt nur bei Fehler', () => {
+    const job = YML.slice(YML.indexOf('jobs:'));
+    assert.match(job, /github\.event\.pull_request\.head\.repo\.full_name == github\.repository/, 'Fork-PRs laufen nicht');
+    assert.match(job, /github\.event\.pull_request\.state == 'open'/);
+    assert.match(YML, /^permissions: \{\}$/m, 'Workflow ohne Rechte, nur der Job bekommt welche');
+    const rechte = /\n    permissions:\n((?: {6}[\w-]+: \w+.*\n)+)/.exec(job)?.[1] || '';
+    assert.deepEqual(rechte.trim().split('\n').map((z) => z.trim().replace(/\s*#.*$/, '')).sort(), ['checks: read', 'contents: read', 'issues: write', 'pull-requests: write', 'statuses: write']);
+    assert.match(job, /concurrency:\n\s+group: review-nachweis-\$\{\{ github\.event\.pull_request\.number \}\}\n\s+cancel-in-progress: true/);
+    assert.match(job, /- name: Gescheitert, Stand als nicht bewertet markieren\n\s+if: failure\(\)\n/);
+    assert.doesNotMatch(job, /actions\/checkout/, 'kein Checkout von PR-Code');
+  });
+
+  test('ROT: Anforderung nur mit dem Agentenkonto: ein fremdes Konto hinter dem Token fordert nichts an', () => {
+    const r = laeufer([prMit(KOPF, ['review-ready'])], { env: { ANFORDERUNG_TOKEN: 'konto' }, routen: { 'GET user': [{ login: 'jemand-anders' }] } });
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(r.anfragen.some((x) => x.schluessel === 'GET user'));
+    assert.deepEqual(r.schreibend.filter((x) => x.schluessel === 'POST repos/o/r/issues/477/comments' && x.body.body.includes('review-nachweis:anforderung')), []);
+    // Gegenprobe: das Agentenkonto fordert an.
+    const ok = laeufer([prMit(KOPF, ['review-ready'])], { env: { ANFORDERUNG_TOKEN: 'konto' }, routen: { 'GET user': [{ login: 'Verse-Base' }] } });
+    assert.equal(ok.schreibend.filter((x) => x.schluessel === 'POST repos/o/r/issues/477/comments' && x.body.body.includes('review-nachweis:anforderung')).length, 1);
   });
 });

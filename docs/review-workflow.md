@@ -164,9 +164,29 @@ Zusammenfassung ist nur der früheste CodeRabbit-Kommentar, der mit ihrer
 Marke beginnt und keine Antwort-Marke trägt. cubic-Läufe zählen nur ab Eröffnung des PRs
 bzw. dem letzten Wechsel des Zielzweigs, nur aus einer Check-Suite dieses
 Zweigs und nicht aus der Lebenszeit eines anderen PRs, der den Commit
-enthält (gleich von welchem Zweig).
+enthält (gleich von welchem Zweig). Geschlossene, nicht gemergte PRs nennt
+GitHub dafür nicht; sie findet der Lauf über ihren Head (alle PRs des
+Repos, einmal je Lauf).
 Weicht `.coderabbit.yaml` an einem von CodeRabbit geprüften Zwischenstand
 von der Basis ab, ist der PR kritisch.
+
+**Pfadfilter:** Ein Prüfer belegt den Stand nur, wenn er jede geänderte
+Datei liest. CodeRabbit nimmt aus, was `reviews.path_filters` in
+`.coderabbit.yaml` **am Head** ausschließt, cubic, was
+`reviews.ignore.files` in `cubic.yaml` **auf `main`** nennt. Trifft ein
+Filter eine geänderte Datei, die nicht in `PRUEFFREI` steht
+(Skriptausgaben unter `src/data/` und `assets/`, `public/hangar/ktx/`,
+`package-lock.json`, die bitgleiche three.js-Kopie unter
+`public/vendor/three/`), zählt dieser Prüfer nicht, und der Bericht nennt
+die Dateien. Lässt sich eine der beiden Dateien nicht sicher lesen
+(Fluss-Form, doppelter Schlüssel, unbekannte Glob-Zeichen), zählt der
+Prüfer gar nicht. Ein Test hält beide Konfigurationen des Zweigs innerhalb
+von `PRUEFFREI`. Bis `cubic.yaml` mit dem engeren Filter auf `main` liegt,
+nimmt cubic ganz `public/vendor/` aus: eine Änderung am Zählskript
+`public/vendor/zaehler/` (kritisch, läuft auf jeder Seite) braucht dann
+CodeRabbit plus Krisz' Ausnahme. Den Zweig des Workflows (Holschritt,
+Rechte, Abbruch alter Läufe, Fehlerschritt) und die Kontoprüfung der
+Anforderung prüfen eigene Tests.
 
 ## Abdeckung über mehrere Runden
 
@@ -216,7 +236,8 @@ maßgebliche Liste steht in `KRITISCHE_PFADE` und `KRITISCHE_SIGNALE`.
   Sicherheits-Tore (Lieferkette, CSP, Weiterleitungen, Ausgabekodierung,
   ausgelieferte Kopfzeilen und Zugriffskontrolle, Datenbankrechte,
   Anmeldepflicht der Edge Functions),
-  `CLAUDE.md` und dieses Dokument. Umbenannte Dateien zählen auch unter
+  eigener Code unter `public/vendor/` (alles außer `three/`, etwa das
+  Zählskript), `CLAUDE.md` und dieses Dokument. Umbenannte Dateien zählen auch unter
   ihrem alten Namen. Zwei Tests halten die Liste vollständig: jedes Modul,
   das ein kritisches Skript importiert, ist selbst kritisch, und jeder
   Eintrag der Registry mit dem Feld `sicherheit` ist es auch (wer nach
@@ -226,11 +247,13 @@ maßgebliche Liste steht in `KRITISCHE_PFADE` und `KRITISCHE_SIGNALE`.
   Sicherheits-Kopfzeilen, Stripe, Anmelde-API (supabase-js v2, etwa
   `signInWithOAuth`), und in `package.json` das Entfernen oder Ändern von
   Tor-Skripten sowie neue `pre`/`post`-Haken dazu, auch als zweiter
-  Schlüssel in einer Zeile, und jedes maskierte Zeichen (`\u…`). Einen
+  Schlüssel in einer Zeile oder mit dem Doppelpunkt in der Folgezeile,
+  dazu `build`, `install`, `prepare` und ihre Haken (sie laufen im
+  Dockerfile vor dem Tor), und jedes maskierte Zeichen (`\u…`). Einen
   doppelten Schlüssel in `scripts` (der letzte überschreibt still den
   ersten) lehnt `verify:wiring` im Tor ab, ebenso einen Befehl, der nicht
   genau `node [--max-old-space-size=N] <Datei des Eintrags>` ist, und
-  jeden nicht benannten Haken an einer Strecke. Lässt GitHub den Diff einer
+  jeden nicht benannten Haken an einer Strecke oder am Bau. Lässt GitHub den Diff einer
   geänderten Datei weg (zu groß), ist die Suche blind: dann kritisch,
   außer bei JSON-Daten (jede `.json` außer `package.json`).
 - **300 oder mehr geänderte Dateien:** Dann liefert der feste Vergleich
@@ -471,6 +494,11 @@ abgebrochener Lauf nimmt dem Bereich den Beleg.
   Commit eine Anfrage (`commits/{sha}/pulls`) und je PR eine weitere
   (seine Status), bei 250 Commits also bis rund 500; Läufe und Dateien des
   Releases liest er nicht.
+- **Geschlossener PR, dessen Head weiterzog.** Ein anderer PR, der diesen
+  Commit früher als Head trug, danach weitere Commits bekam und dann ohne
+  Merge geschlossen wurde, ist weder über `commits/{sha}/pulls` noch über
+  seinen Head zu finden. Ein cubic-Lauf aus seiner Lebenszeit zählt dann.
+  Nur cubic betrifft das, und nur bei gleichem Zweignamen der Suite.
 - **Fast-Forward auf einen anderswo gepushten Commit.** Wird der
   `synchronize`-Lauf abgebrochen, bevor er das Label abnimmt, kann der
   nächste Lauf das alte `review-ready` für neu halten und einmal zu früh

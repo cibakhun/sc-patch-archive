@@ -133,9 +133,12 @@ for (const c of fremdBefehl)
 // Pruefers vorher ersetzen (Opus-Review #477, Runde 13). Nur benannte Haken.
 const ERLAUBTE_HAKEN = { 'pretest:e2e': 'scripts/_test-prereqs.mjs' };
 const namen = new Set(['gate', 'gate:data', ...mitNpm.map((c) => c.npm)]);
-const haken = Object.keys(pkg.scripts || {}).filter((k) => /^(pre|post)/.test(k) && namen.has(k.replace(/^(pre|post)/, '')));
+// Dazu die Haken, die npm ci und npm run build im Dockerfile vor dem Tor
+// ausfuehren (Opus-Review #477, Runde 14).
+const BAU_HAKEN = ['prebuild', 'postbuild', 'preinstall', 'install', 'postinstall', 'prepare', 'preprepare', 'postprepare'];
+const haken = Object.keys(pkg.scripts || {}).filter((k) => BAU_HAKEN.includes(k) || (/^(pre|post)/.test(k) && namen.has(k.replace(/^(pre|post)/, ''))));
 const fremdeHaken = haken.filter((k) => !(k in ERLAUBTE_HAKEN) || !ruftSkript(pkg.scripts[k], ERLAUBTE_HAKEN[k]));
-console.log(`    Haken (pre/post) an Strecken: ${haken.length}   nicht benannt — Soll: 0   Ist: ${fremdeHaken.length}`);
+console.log(`    Haken (pre/post) an Strecken und am Bau: ${haken.length}   nicht benannt — Soll: 0   Ist: ${fremdeHaken.length}`);
 for (const k of fremdeHaken)
   fail.push(`package.json#${k} haengt einen Haken an die Tor-Kette (steht: "${pkg.scripts[k]}") — nur benannte Haken (ERLAUBTE_HAKEN in scripts/verify-wiring.mjs)`);
 

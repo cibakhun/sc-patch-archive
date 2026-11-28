@@ -42,6 +42,7 @@ import {
   rundenLesen, beschreibungMitPr, nachweisFuerPr, ersteZusammenfassung, labelAelter,
   angeforderteStaende, rundenAusAnforderungen, bestaetigteRunden, ledgerBereiche, ANFORDERUNG_KONTEN,
   altesLedger, abweichendeDateien, verlaufZumHead,
+  yamlListe,
 } from './lib/review-nachweis.mjs';
 import { appendFileSync } from 'node:fs';
 
@@ -138,6 +139,7 @@ const cacheLaeufe = new Map();
 const cacheVorfahr = new Map();
 const cacheConfig = new Map();
 const cachePrs = new Map();
+let alleRepoPrs = null;
 const SHA_RE = /^[0-9a-f]{40}$/;
 async function sammle(pr, { nurHeadNeu = false, versuch = 1 } = {}) {
   const head = pr.head.sha;
@@ -262,7 +264,15 @@ async function sammle(pr, { nurHeadNeu = false, versuch = 1 } = {}) {
      zaehlen nicht (Opus-Review #477, Runde 7). */
   for (const c of commits) {
     if (!(laeufeJeCommit[c] || []).some((l) => l.app === 'cubic-dev-ai')) continue;
-    if (!cachePrs.has(c)) cachePrs.set(c, (await alle(`${R}/commits/${c}/pulls`, 3)).filter((p) => p.number !== NUMMER).map((p) => [Date.parse(p.created_at || ''), p.closed_at ? Date.parse(p.closed_at) : Infinity]));
+    /* commits/{sha}/pulls nennt einen geschlossenen, nicht gemergten PR
+       nicht: dazu jeder PR des Repos, dessen Head dieser Commit ist
+       (Opus-Review #477, Runde 14). Einmal je Lauf gelesen. */
+    if (!cachePrs.has(c)) {
+      if (!alleRepoPrs) alleRepoPrs = await alle(`${R}/pulls?state=all`, 30);
+      const andere = [...await alle(`${R}/commits/${c}/pulls`, 3), ...alleRepoPrs.filter((p) => p.head?.sha === c)];
+      const je = new Map(andere.filter((p) => p.number !== NUMMER).map((p) => [p.number, p]));
+      cachePrs.set(c, [...je.values()].map((p) => [Date.parse(p.created_at || ''), p.closed_at ? Date.parse(p.closed_at) : Infinity]));
+    }
     const zeiten = cachePrs.get(c);
     if (zeiten.length) laeufeJeCommit[c] = laeufeJeCommit[c].map((l) => (l.app === 'cubic-dev-ai' ? { ...l, fremdeZeiten: zeiten } : l));
   }
@@ -288,6 +298,18 @@ async function sammle(pr, { nurHeadNeu = false, versuch = 1 } = {}) {
   for (const b of [...new Set(bereiche.map((r) => r.b))].filter((b) => SHA_RE.test(b) && imPr.has(b) && b !== head)) {
     if ((await crConfig(b)) !== configBasis) zwischenKritisch.push(`CodeRabbit-Konfiguration an geprueftem Zwischenstand ${b.slice(0, 7)} geaendert`);
   }
+  /* Pfadfilter der Pruefer (Opus-Review #477, Runde 14): CodeRabbit liest
+     .coderabbit.yaml am Head, cubic cubic.yaml auf dem Standard-Zweig main
+     (docs.cubic.dev). Fehlt die Datei (404), filtert der Pruefer nicht;
+     jede andere Antwort ohne lesbaren Inhalt macht alles ungelesen. */
+  const yamlText = (antwort) => (antwort && typeof antwort.content === 'string' && antwort.encoding === 'base64' ? Buffer.from(antwort.content, 'base64').toString('utf8') : null);
+  const filterAus = (text, pfad) => (text === null ? { fehler: 'Inhalt fehlt in der Antwort' } : yamlListe(text, pfad));
+  const crBlob = await crConfig(head);
+  const cuDatei = await api(`${R}/contents/cubic.yaml?ref=main`).catch((e) => (/HTTP 404/.test(e.message) ? null : Promise.reject(e)));
+  const pfadfilter = {
+    coderabbit: crBlob ? filterAus(yamlText(await api(`${R}/git/blobs/${crBlob}`)), ['reviews', 'path_filters']) : { muster: [] },
+    cubic: cuDatei === null ? { muster: [] } : filterAus(yamlText(cuDatei), ['reviews', 'ignore', 'files']),
+  };
   // Runden, die ein Umschreiben ueberdauern: CodeRabbits Reviews bleiben am
   // PR, ihr Bereich endet am geprueften Stand; dazu das eigene Ledger und
   // die Laeufe jedes angeforderten Stands, der nicht mehr im PR liegt
@@ -322,7 +344,7 @@ async function sammle(pr, { nurHeadNeu = false, versuch = 1 } = {}) {
   const d = {
     pr: prDaten,
     commits, dateien, dateienZuViele, laeufeJeCommit, bereiche, vorfahren, kommentare, freigabeKonten: KONTEN, gleicherStand,
-    bereitGesetzt, fruehereRunden, vorlaeufigeRunden, fremdeZeiten, zwischenKritisch,
+    bereitGesetzt, fruehereRunden, vorlaeufigeRunden, fremdeZeiten, zwischenKritisch, pfadfilter,
     // cubic-Laeufe zaehlen erst ab Eroeffnung des PRs bzw. letztem Wechsel des Zielzweigs.
     kontextAb: Math.max(...[pr.created_at, ...ereignisse.filter((e) => e.event === 'base_ref_changed').map((e) => e.created_at)].map((t) => Date.parse(t || '')).filter(Number.isFinite)),
   };
