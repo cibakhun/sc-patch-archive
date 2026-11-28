@@ -97,6 +97,7 @@ body{background:var(--bg)}
     .wz-seite--fest{--wz-fuss-h:2.2rem}
     .wz-seite--fest .wz-fuss{display:flex;align-items:center;justify-content:flex-end;gap:.3rem 1.1rem;height:var(--wz-fuss-h);padding:0 clamp(.75rem,1.6vw,1.5rem);border:0;background:none;font-size:var(--fs-4);color:var(--muted)}
     .wz-fuss button{margin-right:auto;padding:0;border:0;background:none;color:var(--muted);font:inherit;cursor:pointer}
+    .wz-fuss__hinweis{flex:1;min-width:0;overflow:hidden;text-align:center;white-space:nowrap;text-overflow:ellipsis;opacity:.75}
     .wz-fuss a{color:var(--muted);text-decoration:none}
     .wz-fuss button:hover,.wz-fuss a:hover{color:var(--text);text-decoration:underline;text-underline-offset:2px}
     .wz-fuss button:focus-visible,.wz-fuss a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -126,6 +127,7 @@ body{background:var(--bg)}
 
   <footer class="wz-fuss">
     <button type="button" popovertarget="wz-info" set:text={de ? 'Über diese Seite und Datenstand' : 'About this page and data status'} />
+    <span class="wz-fuss__hinweis" set:text={de ? 'Inoffizielles Fan-Projekt, nicht mit Cloud Imperium Games verbunden' : 'Unofficial fan project, not affiliated with Cloud Imperium Games'} />
     <a href={href('/impressum.html', lang)} set:text={t('footer.imprint')} />
     <a href={href('/datenschutz.html', lang)} set:text={t('footer.privacy')} />
     <a href={feedbackHref(Astro.url.pathname, lang)} set:text={t('footer.feedback')} />

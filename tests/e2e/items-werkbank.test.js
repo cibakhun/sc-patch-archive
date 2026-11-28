@@ -1191,7 +1191,7 @@ describe('Was sonst nur das Datenblatt wusste', () => {
     assert.strictEqual(s.blatt().querySelector('#wzb-craft'), null, 'leerer Platzhalter bleibt stehen');
   });
 
-  test('94. Technische Daten, Beschreibung, Set und Aehnliches stehen eingeklappt, offen bleibt offen', async () => {
+  test('94. Technische Daten, Beschreibung und Aehnliches stehen eingeklappt, offen bleibt offen', async () => {
     const db = makeDb();
     db.items.find((x) => x.id === 'delta-relic').game = { desc: 'A relic.', stats: { scmSpeed: 203, maxSpeed: 1075 } };
     const s = await seite({ db });
@@ -1205,6 +1205,9 @@ describe('Was sonst nur das Datenblatt wusste', () => {
     assert.ok(s.blatt().querySelector('details[data-ab="werte"] .wzb-wert'));
     // Aufklappen merkt sich die Seite. Der Pruefstand schickt „toggle“ nicht
     // selbst und kennt keine Einfangphase: hier steigt es daher auf.
+    // Im Browser steigt es nicht auf: der Lauscher muss in der Einfangphase
+    // stehen, sonst merkt sich die Seite dort nichts.
+    assert.match(QUELLE, /el\.inh\.addEventListener\('toggle', function \(e\) \{[\s\S]*?details\.wzb-ab\[data-ab\][\s\S]*?\n {2}\}, true\);/);
     const werte = s.blatt().querySelector('details[data-ab="werte"]');
     werte.open = true;
     werte.dispatchEvent(new s.p.window.Event('toggle', { bubbles: true }));

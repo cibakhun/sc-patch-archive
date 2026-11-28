@@ -5,7 +5,7 @@
 > **vor** dem Umbau. Was daraus wurde (Wege als Knöpfe, Abschnitte
 > eingeklappt, Seite steht am Schreibtisch, Schadensart als Zeichen,
 > 3D-Raster für Pistolen), steht im Commit und in der PR dazu. Pfade auf
-> `G:\` und `/mnt/project-files/` sind Ablagen außerhalb des Repos.
+> `/mnt/project-files/` ist eine Ablage außerhalb des Repos.
 
 Stand 2026-11-28 20:45 UTC, aus dem Thread „Items und Item Finder zusammenlegen“.
 Dieser Thread endet hier (Krisz' Regel: schlanke Threads, eine Aufgabe je Thread).
@@ -53,7 +53,7 @@ Die Texte stehen im `W`-Block von `src/components/items/ItemsWerkbank.astro`.
 ## Ablauf
 
 - Nur staging. Merge nur im Fenster :00 bis :05 UTC (`staging-merge-fenster.md`).
-- Bau und Tor live und mit `STAGING=1` auf Krisz' PC, im Worktree `G:\Projects\games\Star Citizen\sc-patch-archive-d05` (`lange-laeufe.md`, `pc-lauf-warten.md`). Vorlagen für Lauf und Warter: `G:\Projects\games\Star Citizen\vb-pruefung\lauf-r6.ps1` und `warte-r6.ps1`. Commits kommen als Bundle hin, base64 und sha256 geprüft.
+- Bau und Tor live und mit `STAGING=1` auf Krisz' PC in einem eigenen Worktree (Projekt-Memory `lange-laeufe.md`, `pc-lauf-warten.md`). Commits kommen als Bundle hin, base64 und sha256 geprüft.
 - Nach CSS-Änderungen in der Cloud `node scripts/verify-typo-motion.mjs` ausführen. Es verlangt Tokens `--fs-*` und `--ls-*`.
 - Reviews nach Skill `krisz-arbeitsregeln`: erst Opus-Review in Schleife, frische Reviewer nur mit dem Diff, bis ohne Befund. Danach CodeRabbit mit dem Kommentar `@coderabbitai review`. Dazu jeden Befund nachmessen, beantworten und den Thread schließen. Auch die Code-Analyse (CodeQL) muss grün sein. Kommentare in HTML nicht per Regex herausschneiden, sondern beim Lesen überspringen.
 - Vorher-Nachher-Bilder: Vorher ist der heutige staging-Stand (rechte Hälfte von `2-items-werkbank-alles.jpg`, Einzelbilder in `abnahme-2026-11-28/einzelbilder/`). Nachher ist der gebaute Vorschau-Stand, Schreibtisch und Handy, dasselbe Item (P4-AR Rifle) und dazu eine Rüstung mit Set. Vor dem Bericht selbst hinsehen.

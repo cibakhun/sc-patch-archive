@@ -238,7 +238,7 @@
     return dmgTeile(d).map(function (x) {
       var wort = fmt(x[1]) + ' ' + L[x[0]];
       return '<span class="wz-dmg" title="' + esc(wort) + '">' + dmgZeichen(x[0]) + esc(fmt(x[1])) + '<span class="wz-sr"> ' + esc(L[x[0]]) + '</span></span>';
-    }).join('');
+    }).join(' ');
   }
   function fmtDamage(d) {
     var L = dmgLabels();
@@ -1700,7 +1700,9 @@
     var best = loot.filter(function (o) { return o.ort; }).length, rech = loot.length - best;
     var unbekannt = !!(it.game && it.game.lootable === true && it.obtain.length === 0);
     if (loot.length || unbekannt) {
-      var fw = best ? (best === 1 ? w('wvOrtsart') : fuell(w('wvOrtsarten'), { n: fmt(best) }))
+      // Ob bestaetigt oder nicht, steht schon auf dem Knopf.
+      var fw = best && rech ? fuell(w('wvFundMix'), { b: fmt(best), u: fmt(rech) })
+        : best ? (best === 1 ? w('wvOrtsart') : fuell(w('wvOrtsarten'), { n: fmt(best) }))
         : rech ? (rech === 1 ? w('wvOrt') : fuell(w('wvOrte'), { n: fmt(rech) })) : w('wvOffen');
       var fi = unbekannt ? '<p class="wzb-wp__n">' + esc(bw('findUnknown')) + '</p>' : '';
       if (jeWeg.finden.length) fi += quellenListe(it, 'finden', jeWeg.finden) + quellenNotiz(it, 'finden');
@@ -2604,22 +2606,29 @@
   // „/“ gehoert hier der eigenen Suche. Die Seitensuche (search-overlay.js)
   // lauscht am document und laesst die Taste, wenn sie schon vergeben ist
   // (defaultPrevented); deshalb in der Einfangphase am window, vor ihr.
+  // Das Feld „Über diese Seite“ (#wz-info, Popover der Fusszeile) liegt
+  // ueber allem; solange es offen ist, gehoeren ihm die Tasten.
+  var INFO = document.getElementById('wz-info');
+  function infoOffen() {
+    try { return !!(INFO && INFO.matches(':popover-open')); } catch (x) { return false; }
+  }
   window.addEventListener('keydown', function (e) {
     var t = e.target;
     var tipp = t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
     if (e.key !== '/' || tipp || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
-    // Offener 3D-Dialog: „/“ tut nichts. Die Taste trotzdem vergeben, sonst
-    // oeffnete die Seitensuche unsichtbar hinter dem Dialog und naehme ihm
-    // das naechste Esc.
-    if (I3D_DLG && I3D_DLG.open) { e.preventDefault(); return; }
+    // Offener 3D-Dialog oder offenes Info-Feld: „/“ tut nichts. Die Taste
+    // trotzdem vergeben, sonst oeffnete die Seitensuche unsichtbar dahinter
+    // und naehme ihm das naechste Esc.
+    if ((I3D_DLG && I3D_DLG.open) || infoOffen()) { e.preventDefault(); return; }
     var ueber = document.getElementById('scs');
     if (ueber && !ueber.hidden) return;
     e.preventDefault(); el.q.focus(); el.q.select();
   }, true);
   document.addEventListener('keydown', function (e) {
     var t = e.target;
-    // Der offene 3D-Dialog behaelt seine Tasten (Esc schliesst nur ihn).
-    if (I3D_DLG && I3D_DLG.open) return;
+    // Der offene 3D-Dialog und das offene Info-Feld behalten ihre Tasten
+    // (Esc schliesst nur sie, die Pfeile rollen dort).
+    if ((I3D_DLG && I3D_DLG.open) || infoOffen()) return;
     if (e.key === 'Escape') {
       var hilfe = wz.querySelector('.wz-hilfe[open]');
       if (hilfe) { hilfe.removeAttribute('open'); return; }
