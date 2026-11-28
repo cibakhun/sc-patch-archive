@@ -230,16 +230,27 @@ export function openDataCore(data) {
   // opts.typed setzt __type auf polymorph aufgeloeste StrongPointer: bei einem
   // Array vom Basistyp (z. B. ContractGeneratorHandlerBase) steht sonst nirgends,
   // WELCHE Ableitung man in der Hand haelt.
+  // opts.leere: ein StrongPointer auf ein Struct OHNE Felder (Groesse 0) kommt
+  // als {} zurueck (mit typed als { __type }), statt als null. Bei solchen
+  // Structs traegt allein der TYP die Bedeutung: CIG legt die Anzeige eines
+  // Crafting-Werts als CraftingDisplayTransformation_ConvertFactorTo-
+  // NegatedPercentChange ab, ein Struct ohne ein einziges Feld. Ohne die
+  // Option las sich das als null, „keine Umrechnung", und die Werkbank zeigte
+  // Rueckstossglaettung und -kontrolle bis 28.11.2026 verkehrt herum (bei
+  // weniger Qualitaet stiegen sie). Opt-in, weil andere Datenlaeufe sich auf
+  // null verlassen koennen; datamine-crafting.mjs liest die Anzeige damit.
   function readInstance(structIndex, instanceIndex, opts = {}) {
     const maxDepth = opts.maxDepth ?? 12;
     const seen = new Set();
     const readRef = opts.readRef ?? false;
     const typed = opts.typed ?? false;
+    const leere = opts.leere ?? false;
     const tag = (si, obj) => (typed && obj && !obj.__cycle ? { __type: structs[si]?.name, ...obj } : obj);
 
     function rd(si, ii, depth) {
       const sd = structs[si];
-      if (!sd || sd.size === 0) return null;
+      if (!sd) return null;
+      if (sd.size === 0) return leere ? {} : null;
       const base = instanceOffsets[si] + ii * sd.size;
       if (base < 0 || base + sd.size > instance.length) return null;
       const key = si * 0x100000000 + ii;
