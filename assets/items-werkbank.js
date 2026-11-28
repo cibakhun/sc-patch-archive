@@ -812,7 +812,7 @@
     var g = it.game;
     var pfad = '<span>' + esc(it._gr ? it._gr.n : it._root) + '</span>';
     if (it._b && it.category.indexOf('/') > 0) pfad += '<span>' + esc(it._b.n) + '</span>';
-    var wert = it._ps ? '<span class="wz-k__wert" title="' + esc(it._ps.l + (it._ps.d ? ' · ' + dmgLabels()[it._ps.d] : '')) + '">' + (it._ps.d ? dmgZeichen(it._ps.d) : '') + esc(it._ps.v) + '</span>' : '';
+    var wert = it._ps ? '<span class="wz-k__wert" title="' + esc(it._ps.l + (it._ps.d ? ' · ' + dmgLabels()[it._ps.d] : '')) + '">' + (it._ps.d ? dmgZeichen(it._ps.d) : '') + esc(it._ps.v) + (it._ps.d ? '<span class="wz-sr"> ' + esc(dmgLabels()[it._ps.d]) + '</span>' : '') + '</span>' : '';
     var name = it._page
       ? '<a href="' + esc(itemUrl(it)) + '">' + hl(it._n) + '</a>'
       : '<span>' + hl(it._n) + '</span>';
@@ -1837,10 +1837,14 @@
     var knopf = oben.querySelector('[data-wegknopf]');
     if (!knopf) return null;
     var offen = oben.querySelector('[data-wegknopf][aria-expanded="true"]');
-    var a = document.activeElement, fokus = null;
+    var a = document.activeElement, fokus = null, genau = null;
     if (a && a !== oben && oben.contains(a)) {
       var p = a.hasAttribute('data-wegknopf') ? a : a.closest('[data-wegpanel]');
       fokus = p ? p.getAttribute('data-wegknopf') || p.getAttribute('data-wegpanel') : '*';
+      // Genauer, wo es geht: ein System-Knopf oder eine Zeile der Liste.
+      var u = a.closest('ul.wzb-q[data-liste]');
+      if (a.hasAttribute('data-sys') && a.closest('[data-sysfilter]')) genau = '[data-wegpanel="' + cssEsc(fokus) + '"] [data-sysfilter] button[data-sys="' + cssEsc(a.getAttribute('data-sys')) + '"]';
+      else if (a.matches('li[data-z]') && u) genau = 'ul.wzb-q[data-liste="' + cssEsc(u.getAttribute('data-liste')) + '"] li[data-z="' + cssEsc(a.getAttribute('data-z')) + '"]';
     }
     var ganz = [];
     Array.prototype.forEach.call(oben.querySelectorAll('ul.wzb-q[data-liste]'), function (u) {
@@ -1852,7 +1856,7 @@
       var b = !l.hidden && l.querySelector('button[data-sys][aria-pressed="true"]');
       if (!sb && b && b.getAttribute('data-sys')) sb = b.getAttribute('data-sys');
     });
-    return { weg: offen ? offen.getAttribute('data-wegknopf') : '', fokus: fokus, ganz: ganz, sys: sb };
+    return { weg: offen ? offen.getAttribute('data-wegknopf') : '', fokus: fokus, genau: genau, ganz: ganz, sys: sb };
   }
   function wegZustandZurueck(oben, z) {
     if (!z) return;
@@ -1872,7 +1876,10 @@
       var b = u.parentNode.querySelector('[data-alle-quellen]');
       if (b) b.remove();
     });
-    var f = z.fokus && (z.fokus === '*' ? oben.querySelector('a[href],button') : oben.querySelector('[data-wegknopf="' + cssEsc(z.fokus) + '"]'));
+    var f = z.genau && oben.querySelector(z.genau);
+    if (f && (f.hidden || f.closest('[hidden]'))) f = null;
+    if (f && f.matches('li')) f.setAttribute('tabindex', '-1');
+    if (!f) f = z.fokus && (z.fokus === '*' ? oben.querySelector('a[href],button') : oben.querySelector('[data-wegknopf="' + cssEsc(z.fokus) + '"]'));
     if (f) { try { f.focus({ preventScroll: true }); } catch (x) { /* alter Browser: ohne Fokus */ } }
   }
 
@@ -1892,20 +1899,25 @@
         var cr = inh.querySelector('#wzb-craft');
         if (cr && CRAFT && CRAFT[it.id] && oben.querySelector('[data-wegpanel="herstellen"]')) {
           // Arbeitet man gerade im Rezept (Fokus darin), geht es offen mit
-          // und gilt als gewaehlter Weg. Stand es nur offen, weil der
-          // Abschnitt gemerkt ist, oeffnet es Herstellen nur, wenn sonst kein
-          // Weg offen steht: ein gemerkter Weg geht vor.
+          // und gilt als gewaehlter Weg. Sonst gilt, wie bei jedem weiteren
+          // Item, nur der gemerkte Weg (wegeHtml), nicht der Abschnitt.
           var fok = cr.contains(document.activeElement);
-          var mit = !fok && cr.querySelector('details[open]') && !oben.querySelector('[data-wegknopf][aria-expanded="true"]');
           cr.remove();
-          if (fok) merkSchreib(AUF_WEG, 'herstellen');
-          if (mit || fok) zeigeWeg(oben, 'herstellen');
-          var hk = fok && oben.querySelector('[data-wegknopf="herstellen"]');
-          if (hk) { try { hk.focus({ preventScroll: true }); } catch (x) { /* alter Browser: ohne Fokus */ } }
+          if (fok) {
+            merkSchreib(AUF_WEG, 'herstellen');
+            zeigeWeg(oben, 'herstellen');
+            var hk = oben.querySelector('[data-wegknopf="herstellen"]');
+            if (hk) { try { hk.focus({ preventScroll: true }); } catch (x) { /* alter Browser: ohne Fokus */ } }
+          }
         }
       }
     }
-    if (unten && unten.isConnected) unten.innerHTML = mehrHtml(it, e);
+    if (unten && unten.isConnected) {
+      var melden = unten.contains(document.activeElement);
+      unten.innerHTML = mehrHtml(it, e);
+      var ml = melden && unten.querySelector('[data-melden]');
+      if (ml) { try { ml.focus({ preventScroll: true }); } catch (x) { /* alter Browser: ohne Fokus */ } }
+    }
   }
 
   // „In 3D ansehen“ (nur Vorschau-Bau, src/lib/item3d.ts): der Dialog steht

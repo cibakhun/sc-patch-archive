@@ -1306,7 +1306,8 @@ describe('Was sonst nur das Datenblatt wusste', () => {
     assert.strictEqual(b.querySelector('[data-wegpanel="herstellen"]').hidden, true);
     assert.strictEqual(s.p.window.localStorage.getItem('vb-wzb-weg'), 'kaufen');
 
-    // Ohne gemerkten Weg nimmt Herstellen das offene Rezept weiter mit.
+    // Ohne gemerkten Weg gilt dasselbe wie bei jedem weiteren Item (Review
+    // Runde 7): der gemerkte Abschnitt allein oeffnet Herstellen nicht.
     let loese2;
     const t = await seite({ db: makeDb(), wege: new Promise((r) => { loese2 = r; }) });
     t.p.window.localStorage.setItem('vb-wzb-ab', 'craft');
@@ -1315,7 +1316,11 @@ describe('Was sonst nur das Datenblatt wusste', () => {
     assert.ok(t.blatt().querySelector('#wzb-craft details[open]'));
     loese2(JSON.stringify(makeWege(makeDb())));
     await t.p.settle(300);
-    assert.strictEqual(t.blatt().querySelector('[data-wegpanel="herstellen"]').hidden, false);
+    assert.strictEqual(t.blatt().querySelector('[data-wegpanel="herstellen"]').hidden, true);
+    assert.ok(t.blatt().querySelector('[data-wegpanel="herstellen"] .wzb-craft'), 'Rezept steht im Herstellen-Weg');
+    await t.klick(t.kachel('beta-helmet'));
+    await t.klick(t.kachel('alpha-rifle'));
+    assert.strictEqual(t.blatt().querySelector('[data-wegpanel="herstellen"]').hidden, true, 'beim zweiten Oeffnen anders als beim ersten');
   });
 
   test('99. Ein gewaehltes System bleibt nach dem Nachladen, auch ohne Speicher', async () => {
