@@ -62,7 +62,7 @@
     'Recoil Smoothness': 'hoch',
     'Speed': 'hoch'
   };
-  // Anzeigearten, die der Datenlauf schreibt (datamine-crafting.mjs, anzeigeArt).
+  // Anzeigearten, die die Rezepte je Wirkung tragen (Feld display).
   var ANZEIGEN = { value: true, percent_change: true, negated_percent_change: true };
 
   function klemme(v, a, b) { return v < a ? a : v > b ? b : v; }
