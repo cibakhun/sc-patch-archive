@@ -26,9 +26,10 @@
 
        node scripts/run-gate.mjs [--rail B] [--only verify:fx] [--list]
    ============================================================ */
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { resolve, dirname } from 'node:path';
+import { createHash } from 'node:crypto';
+import { resolve, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CHECKS, plan, disabled } from './lib/gate-registry.mjs';
 import { hangarImArtefakt } from './lib/hangar-switch.mjs';
@@ -117,6 +118,31 @@ if (LIST) {
   process.exit(0);
 }
 
+/* ---------- Pruefer unveraendert ----------
+   Jeder Schritt laeuft mit vollen Rechten im Arbeitsordner. Ein frueher
+   Schritt (verify:metrics, test:e2e samt jeder Testdatei) koennte die Datei
+   eines spaeteren Pruefers ersetzen (`writeFileSync('scripts/audit-csp.mjs',
+   'process.exit(0)')`), und der liefe dann gruen, ohne dass die Aenderung
+   als kritisch galt (Opus-Review #477, Runde 15). Deshalb: Fingerabdruck
+   von scripts/ und package.json vor dem ersten Schritt, Vergleich nach
+   jedem. Die Bau-Skripte davor deckt das Dockerfile ab: es kopiert
+   scripts/ und package.json vor dem Tor neu. Grenze: node_modules/ und
+   dist/ prueft das nicht; was dort geaendert wird, muss der Review sehen. */
+function fingerabdruck() {
+  const h = createHash('sha256');
+  const geh = (dir) => {
+    for (const e of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const p = join(dir, e.name);
+      if (e.isDirectory()) geh(p);
+      else { h.update(relative(ROOT, p) + '\0'); h.update(readFileSync(p)); h.update('\0'); }
+    }
+  };
+  geh(resolve(ROOT, 'scripts'));
+  h.update('package.json\0'); h.update(readFileSync(resolve(ROOT, 'package.json')));
+  return h.digest('hex');
+}
+const ABDRUCK = fingerabdruck();
+
 /* ---------- Ausfuehren ---------- */
 const t0 = Date.now();
 const ergebnisse = [];
@@ -128,8 +154,12 @@ for (const [i, s] of schritte.entries()) {
   const t = Date.now();
   const r = spawnSync(s.cmd, { cwd: ROOT, shell: true, stdio: 'inherit' });
   const sek = (Date.now() - t) / 1000;
-  const code = r.status ?? (r.error ? 1 : 0);
+  let code = r.status ?? (r.error ? 1 : 0);
   if (r.error) console.error(`  Start fehlgeschlagen: ${r.error.message}`);
+  if (fingerabdruck() !== ABDRUCK) {
+    console.error(`  FEHLER: ${s.label} hat scripts/ oder package.json veraendert — die folgenden Pruefer waeren nicht mehr die geprueften.`);
+    code = code || 1;
+  }
   ergebnisse.push({ label: s.label, code, sek });
   if (code !== 0) {
     if (!ersterFehler) ersterFehler = code;

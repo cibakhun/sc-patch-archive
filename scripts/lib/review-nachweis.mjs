@@ -123,6 +123,23 @@ export const KRITISCHE_PFADE = [
    Das ist eine Heuristik, kein Beweis: was sie nicht faengt, markiert der
    Agent mit dem Label `kritisch` (CLAUDE.md). Lieber ein Fehlalarm zu viel
    als eine stille Luecke; jede Zeile nennt ihren Grund. */
+/** Lebenszyklus-Skripte, die npm von sich aus startet: npm ci laeuft im
+    Dockerfile vor dem Tor und fuehrt mit npm 10 auch `prepublish` und
+    `dependencies` aus (gemessen, Opus-Review #477, Runde 15), npm run build
+    seine pre/post-Haken. Positivliste ueber die Lebenszyklen von install,
+    ci, prepare, publish und pack, damit ein vergessener Name nicht
+    durchrutscht (version und shrinkwrap startet nur ihr eigener Befehl).
+    `build` selbst ist kein Haken (der Einstieg des Baus hat eine eigene
+    Regel). */
+export const BAU_HAKEN = [
+  ...['install', 'ci', 'prepare', 'publish', 'pack'].flatMap((b) => [`pre${b}`, b, `post${b}`]),
+  'prebuild', 'postbuild', 'prepublishOnly', 'dependencies',
+];
+/* `"dependencies": {` ist das Paketfeld, nicht der Haken: ein Objekt
+   statt eines Befehls. */
+const HAKEN_ALT = BAU_HAKEN.map((k) => (k === 'dependencies' ? 'dependencies"(?!\\s*:\\s*\\{)' : `${k}"`)).join('|');
+const STRECKEN_ALT = 'gate|gate:data|test:e2e|verify|verify:[\\w-]+|audit:[\\w-]+|smoke|check:[\\w-]+|build';
+
 export const KRITISCHE_SIGNALE = [
   [/\bservice_role\b|SERVICE_ROLE|SUPABASE_SECRET/i, 'Geheimschluessel oder Service-Rolle'],
   [/\bsecurity\s+definer\b/i, 'SECURITY DEFINER'],
@@ -143,7 +160,7 @@ export const KRITISCHE_SIGNALE = [
      Dazu build, install und prepare mit ihren Haken: sie laufen im
      Dockerfile vor dem Tor (npm ci, npm run build) und koennen jeden
      Pruefer vorher ersetzen (Runde 14). */
-  [/"(pre|post)?(gate|gate:data|test:e2e|verify|verify:[\w-]+|audit:[\w-]+|smoke|check:[\w-]+|build|install|prepare)"/, 'Tor-Kette oder Bau-Haken in package.json geaendert', { nurEntfernt: true, datei: /^package\.json$/ }],
+  [new RegExp(`"((pre|post)?(${STRECKEN_ALT})"|${HAKEN_ALT})`), 'Tor-Kette oder Bau-Haken in package.json geaendert', { nurEntfernt: true, datei: /^package\.json$/ }],
   // Ein maskierter Schluessel ("\u0067ate") entgeht jeder Namensregel.
   [/\\u[0-9a-fA-F]{4}/, 'Maskiertes Zeichen in package.json', { datei: /^package\.json$/ }],
   /* Ein zweiter Schluessel ueberschreibt den ersten (npm nimmt den letzten):
@@ -152,7 +169,7 @@ export const KRITISCHE_SIGNALE = [
   [/"(gate|gate:data|test:e2e|build)"/, 'Einstieg der Tor-Kette oder des Baus in package.json hinzugefuegt (ueberschreibt einen vorhandenen)', { nurHinzu: true, datei: /^package\.json$/ }],
   /* run-gate fuehrt vor jedem Pruefer dessen pre*-Haken aus: ein neuer Haken
      laeuft im Tor mit und kann den Pruefer vorher veraendern (Runde 12). */
-  [/"(pre|post)(gate|gate:data|test:e2e|verify|verify:[\w-]+|audit:[\w-]+|smoke|check:[\w-]+|build|install|prepare)"|"(install|prepare)"/, 'Haken der Tor-Kette oder des Baus in package.json hinzugefuegt', { nurHinzu: true, datei: /^package\.json$/ }],
+  [new RegExp(`"((pre|post)(${STRECKEN_ALT})"|${HAKEN_ALT})`), 'Haken der Tor-Kette oder des Baus in package.json hinzugefuegt', { nurHinzu: true, datei: /^package\.json$/ }],
   /* Doppelte Schluessel fuer einzelne Pruefer (verify:*, audit:*) faengt
      verify:wiring im Tor selbst: es lehnt doppelte Schluessel ab und
      verlangt, dass jeder Befehl die Datei seines Eintrags aufruft (Runde 12).
@@ -170,11 +187,26 @@ export const KRITISCHE_SIGNALE = [
    das Skript) oder durch ein eigenes Tor gebunden. Alles andere, das ein
    Filter trifft, ist fuer diesen Pruefer ungelesen (fail closed).
    --------------------------------------------------------------- */
+/* Daten nur mit ihrem Namen: in src/data/ und assets/ liegen auch von Hand
+   gepflegte Dateien (vehicle-external.json, loot-items.json,
+   dismantling-items.json), die beide Pruefer ausdruecklich lesen, weil sie
+   dort echte Fehler fanden (#215, #216). Ein Ordner-Muster machte jede
+   davon prueffrei (Opus-Review #477, Runde 15). Neue Skriptausgabe: hier
+   und in beiden Konfigurationen nachtragen. */
+export const SKRIPTAUSGABEN = [
+  'src/data/ship-paints.json', 'src/data/hangar-assets.json', 'src/data/hangar-cards.json', 'src/data/missions.json',
+  'src/data/item-prices.json', 'src/data/vehicles.json', 'src/data/ship-hardpoints.json', 'src/data/ship-extras.json',
+  'src/data/ship-loadouts.json', 'src/data/ships.json', 'src/data/vehicle-prices.json', 'src/data/commodity-prices.json',
+  'src/data/ship-components.json', 'src/data/vehicle-roles.json', 'src/data/ship-missile-racks.json',
+  'src/data/manufacturer-logos.json', 'src/data/hangar-crew.json', 'src/data/holo-meshes.json', 'src/data/loot-fundorte.json',
+  'assets/universal-items.json', 'assets/crafting-db.json', 'assets/mining-model.json',
+];
 export const PRUEFFREI = [
-  [/^src\/data\/[^/]+\.json$/, 'Skriptausgabe (Daten)'],
-  [/^assets\/[^/]+\.json$/, 'Skriptausgabe (Daten)'],
+  [new RegExp(`^(${SKRIPTAUSGABEN.map((n) => n.replace(/[.]/g, '\\.')).join('|')})$`), 'Skriptausgabe (Daten)'],
   [/^public\/hangar\/ktx\//, 'Skriptausgabe (komprimierte Hangar-Bilder)'],
-  [/^package-lock\.json$/, 'Lock-Datei (npm ci prueft die Integritaet)'],
+  /* In jedem Ordner: Dependabot pflegt auch discord/ und discord/bot/
+     (Opus-Review #477, Runde 15). */
+  [/(^|\/)package-lock\.json$/, 'Lock-Datei (npm ci prueft die Integritaet)'],
   [/^public\/vendor\/three\//, 'fremder Code, bitgleich zur Quelle (verify:vendor-three)'],
 ];
 export const prueffrei = (name) => PRUEFFREI.some(([re]) => re.test(name));
@@ -182,9 +214,10 @@ export const prueffrei = (name) => PRUEFFREI.some(([re]) => re.test(name));
 /** Glob wie in den Pruefer-Konfigurationen: `**` ueber Ordner, `*` und `?`
     in einem Namen, `/` am Ende oder ein Ordnername ohne Zeichen = alles
     darunter, ein Muster ohne `/` trifft den Namen in jedem Ordner. Was
-    sich nicht sicher lesen laesst ({}, [], !, \), wirft. */
+    sich nicht sicher lesen laesst ({}, [], !, \, Klammern und | der
+    Extglobs @(..) +(..) *(..) ?(..)), wirft (Opus-Review #477, Runde 15). */
 export function globTrifft(muster, name) {
-  if (/[{}[\]\\!]/.test(muster)) throw new Error(`Muster nicht lesbar: ${muster}`);
+  if (/[{}[\]\\!()|]/.test(muster)) throw new Error(`Muster nicht lesbar: ${muster}`);
   let m = muster.replace(/^\.\//, '').replace(/^\//, '');
   const ordner = m.endsWith('/');
   if (ordner) m = m.slice(0, -1);
@@ -228,7 +261,12 @@ export function yamlListe(text, pfad) {
     const tief = k[1].length;
     while (stapel.length && stapel[stapel.length - 1].t >= tief) stapel.pop();
     stapel.push({ t: tief, k: k[2] });
-    if (stapel.map((x) => x.k).join('.') === ziel) {
+    const weg = stapel.map((x) => x.k).join('.');
+    /* Ein Schluessel auf dem Weg zum Ziel mit Wert in derselben Zeile
+       (`reviews: { path_filters: [...] }`) haelt das Ziel in Fluss-Form
+       verborgen (Opus-Review #477, Runde 15). */
+    if (weg !== ziel && ziel.startsWith(`${weg}.`) && k[3].trim()) return { fehler: `${weg} nicht in Blockform` };
+    if (weg === ziel) {
       if (k[3].trim()) return { fehler: `${ziel} nicht in Blockform` };
       if (++gesehen > 1) return { fehler: `${ziel} doppelt` };
       muster = [];
@@ -259,6 +297,10 @@ export function ungeleseneDateien(dateien, filter, art) {
     (GitHub-Doku). Bis darunter stammt die Dateiliste fest vom Stand. */
 export const VERGLEICH_MAX = 300;
 
+/** Endungen, die ohne patch als Bild, Modell, Schrift oder Medium gelten.
+    Nicht dabei: wasm (ausfuehrbarer Code). */
+export const BINAER_ENDUNG = /\.(webp|ktx2|glb|jpe?g|png|gif|avif|ico|woff2?|ttf|otf|mp4|webm|mp3|ogg|wav|pdf)$/i;
+
 /** Liste der Gruende, warum ein PR kritisch ist (leer = normal). */
 export function kritischeGruende(dateien, labels = []) {
   const gruende = [];
@@ -279,9 +321,15 @@ export function kritischeGruende(dateien, labels = []) {
          nach Signalen nichts. Im Zweifel kritisch (Opus-Review #477,
          Runde 3). Ausgenommen JSON ausser package.json: Daten und
          Lockfiles tragen keines der Signale (gemessen: 3 von 20 PRs
-         #470 bis #491 hatten nur grosse JSON-Daten ohne patch). */
-      const daten = /\.json$/i.test(f.filename || '') && !/(^|\/)package\.json$/.test(f.filename || '');
-      if (Number(f.changes) > 0 && !daten) dazu(`Diff ohne Inhalt (zu gross, Signale nicht pruefbar): ${f.filename}`);
+         #470 bis #491 hatten nur grosse JSON-Daten ohne patch). Und
+         Binaerdateien nur nach bekannter Endung: eine Textdatei mit einem
+         NUL-Byte meldet git als binaer (kein patch, changes 0) und waere
+         sonst blind normal (Runde 15). Eine reine Umbenennung hat keinen
+         Inhalt. */
+      const name = f.filename || '';
+      const daten = /\.json$/i.test(name) && !/(^|\/)package\.json$/.test(name);
+      const umbenannt = f.status === 'renamed' && !(Number(f.changes) > 0);
+      if (!daten && !umbenannt && !BINAER_ENDUNG.test(name)) dazu(`Diff ohne Inhalt (zu gross oder binaer, Signale nicht pruefbar): ${name}`);
       continue;
     }
     for (const zeile of f.patch.split('\n')) {

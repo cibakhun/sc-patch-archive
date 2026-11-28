@@ -76,4 +76,4 @@ reviews:
     # gelesen; review-nachweis zaehlt einen Pruefer nur, wenn er jede
     # geaenderte Datei liest, die nicht in PRUEFFREI steht (Runde 14).
     - "!public/vendor/three/**"
-    - "!package-lock.json"
+    - "!**/package-lock.json"              # auch discord/ und discord/bot/ (Dependabot)

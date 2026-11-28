@@ -175,13 +175,18 @@ Datei liest. CodeRabbit nimmt aus, was `reviews.path_filters` in
 `.coderabbit.yaml` **am Head** ausschließt, cubic, was
 `reviews.ignore.files` in `cubic.yaml` **auf `main`** nennt. Trifft ein
 Filter eine geänderte Datei, die nicht in `PRUEFFREI` steht
-(Skriptausgaben unter `src/data/` und `assets/`, `public/hangar/ktx/`,
-`package-lock.json`, die bitgleiche three.js-Kopie unter
+(Skriptausgaben namentlich aus `SKRIPTAUSGABEN`, nie ein ganzer Ordner,
+weil in `src/data/` und `assets/` auch von Hand gepflegte Daten liegen;
+`public/hangar/ktx/`, jede `package-lock.json` auch in `discord/` und
+`discord/bot/`, die bitgleiche three.js-Kopie unter
 `public/vendor/three/`), zählt dieser Prüfer nicht, und der Bericht nennt
 die Dateien. Lässt sich eine der beiden Dateien nicht sicher lesen
-(Fluss-Form, doppelter Schlüssel, unbekannte Glob-Zeichen), zählt der
-Prüfer gar nicht. Ein Test hält beide Konfigurationen des Zweigs innerhalb
-von `PRUEFFREI`. Bis `cubic.yaml` mit dem engeren Filter auf `main` liegt,
+(Fluss-Form auch eine Ebene über der Liste, Anker, doppelter Schlüssel,
+unbekannte Glob-Zeichen samt Extglobs wie `@(..)`), zählt der Prüfer gar
+nicht. Ein Test hält beide Konfigurationen des Zweigs innerhalb von
+`PRUEFFREI`, Muster ohne Ordner auch in einem Unterordner geprüft. Eine
+neue Skriptausgabe gehört in `SKRIPTAUSGABEN` und in beide
+Konfigurationen. Bis `cubic.yaml` mit dem engeren Filter auf `main` liegt,
 nimmt cubic ganz `public/vendor/` aus: eine Änderung am Zählskript
 `public/vendor/zaehler/` (kritisch, läuft auf jeder Seite) braucht dann
 CodeRabbit plus Krisz' Ausnahme. Den Zweig des Workflows (Holschritt,
@@ -248,14 +253,25 @@ maßgebliche Liste steht in `KRITISCHE_PFADE` und `KRITISCHE_SIGNALE`.
   `signInWithOAuth`), und in `package.json` das Entfernen oder Ändern von
   Tor-Skripten sowie neue `pre`/`post`-Haken dazu, auch als zweiter
   Schlüssel in einer Zeile oder mit dem Doppelpunkt in der Folgezeile,
-  dazu `build`, `install`, `prepare` und ihre Haken (sie laufen im
-  Dockerfile vor dem Tor), und jedes maskierte Zeichen (`\u…`). Einen
+  dazu jeder Lebenszyklus-Haken von npm (`BAU_HAKEN`: `pre`/`post` zu
+  `install`, `ci`, `prepare`, `publish`, `pack`, dazu `prebuild`,
+  `postbuild`, `prepublishOnly` und `dependencies`; `npm ci` und
+  `npm run build` starten sie im Dockerfile vor dem Tor), und jedes
+  maskierte Zeichen (`\u…`). Einen
   doppelten Schlüssel in `scripts` (der letzte überschreibt still den
   ersten) lehnt `verify:wiring` im Tor ab, ebenso einen Befehl, der nicht
   genau `node [--max-old-space-size=N] <Datei des Eintrags>` ist, und
   jeden nicht benannten Haken an einer Strecke oder am Bau. Lässt GitHub den Diff einer
-  geänderten Datei weg (zu groß), ist die Suche blind: dann kritisch,
-  außer bei JSON-Daten (jede `.json` außer `package.json`).
+  geänderten Datei weg (zu groß, oder git hält sie für binär, etwa nach
+  einem NUL-Byte), ist die Suche blind: dann kritisch, außer bei JSON-Daten
+  (jede `.json` außer `package.json`), bekannten Binärendungen (Bilder,
+  Modelle, Schriften, Medien; nicht `wasm`) und reinen Umbenennungen.
+- **Code, der vor einem Prüfer läuft** (Bau-Skripte, `verify:metrics`,
+  `test:e2e` und jede Testdatei), könnte dessen Datei ersetzen. Dagegen
+  kopiert das Dockerfile `scripts/` und `package.json` nach dem Bau neu,
+  und `run-gate` bricht ab, sobald ein Schritt den Fingerabdruck von
+  `scripts/` oder `package.json` ändert. Grenze: Änderungen an
+  `node_modules/` oder `dist/` sieht das nicht, die muss der Review sehen.
 - **300 oder mehr geänderte Dateien:** Dann liefert der feste Vergleich
   nicht alle Dateien, und gelöschte Dateien der PR-Liste lassen sich nicht
   an den geprüften Stand binden (siehe „Warten“). Im Zweifel kritisch.

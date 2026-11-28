@@ -9,7 +9,8 @@
 // Ebenso "GET pfad?state=open": nur fuer diese Abfrage (ohne per_page/page).
 // Die Antworten einer Route kommen der Reihe nach, die letzte wiederholt sich.
 // Ohne Route: GET liefert [], alles andere {}. Jede Anfrage landet als
-// JSON-Zeile in FAKE_GITHUB_LOG, damit der Test sieht, was geschrieben wurde.
+// JSON-Zeile in FAKE_GITHUB_LOG (Schluessel und voller Pfad samt Query), damit
+// der Test sieht, was gelesen und geschrieben wurde.
 import { readFileSync, appendFileSync } from 'node:fs';
 
 const szenario = JSON.parse(readFileSync(process.env.FAKE_GITHUB, 'utf8'));
@@ -19,7 +20,7 @@ globalThis.fetch = async (url, { method = 'GET', body } = {}) => {
   const u = new URL(url);
   if (u.hostname !== 'api.github.com') throw new Error(`fake-github: fremder Host ${u.hostname}`);
   const schluessel = `${method} ${u.pathname.slice(1)}`;
-  appendFileSync(process.env.FAKE_GITHUB_LOG, JSON.stringify({ schluessel, body: body ? JSON.parse(body) : undefined }) + '\n');
+  appendFileSync(process.env.FAKE_GITHUB_LOG, JSON.stringify({ schluessel, pfad: u.pathname.slice(1) + u.search, body: body ? JSON.parse(body) : undefined }) + '\n');
   const seite = u.searchParams.get('page');
   const mitSeite = seite && szenario.routen[`${schluessel}?page=${seite}`] ? `${schluessel}?page=${seite}` : null;
   // "GET pfad?a=1&b=2" (ohne per_page und page) gilt nur fuer genau diese Abfrage.

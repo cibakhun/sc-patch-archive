@@ -52,6 +52,13 @@ RUN npm run build
 #
 # Schlaegt eine Strecke fehl, entsteht kein Image und Coolify zieht weiter
 # den letzten guten Stand.
+#
+# Pruefer und Kette frisch aus dem Quelltext: der Bau davor laeuft mit vollen
+# Rechten und koennte die Datei eines Pruefers ersetzt haben. Im Tor selbst
+# vergleicht run-gate nach jedem Schritt den Fingerabdruck von scripts/ und
+# package.json (Opus-Review #477, Runde 15).
+COPY scripts/ scripts/
+COPY package.json ./
 RUN npm run gate
 
 FROM nginx:alpine@sha256:785835ea65db4bba6f021acc0f3be91b0fef76a53fe41f8588c6698d2aed0606

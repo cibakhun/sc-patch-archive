@@ -43,6 +43,7 @@ import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CHECKS, rail, plan, disabled, scriptSchluessel, ruftSkript } from './lib/gate-registry.mjs';
+import { BAU_HAKEN } from './lib/review-nachweis.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8'));
@@ -134,8 +135,8 @@ for (const c of fremdBefehl)
 const ERLAUBTE_HAKEN = { 'pretest:e2e': 'scripts/_test-prereqs.mjs' };
 const namen = new Set(['gate', 'gate:data', ...mitNpm.map((c) => c.npm)]);
 // Dazu die Haken, die npm ci und npm run build im Dockerfile vor dem Tor
-// ausfuehren (Opus-Review #477, Runde 14).
-const BAU_HAKEN = ['prebuild', 'postbuild', 'preinstall', 'install', 'postinstall', 'prepare', 'preprepare', 'postprepare'];
+// ausfuehren (Opus-Review #477, Runde 14), als Positivliste ueber alle
+// Lebenszyklen von npm (BAU_HAKEN, eine Quelle mit review-nachweis, Runde 15).
 const haken = Object.keys(pkg.scripts || {}).filter((k) => BAU_HAKEN.includes(k) || (/^(pre|post)/.test(k) && namen.has(k.replace(/^(pre|post)/, ''))));
 const fremdeHaken = haken.filter((k) => !(k in ERLAUBTE_HAKEN) || !ruftSkript(pkg.scripts[k], ERLAUBTE_HAKEN[k]));
 console.log(`    Haken (pre/post) an Strecken und am Bau: ${haken.length}   nicht benannt — Soll: 0   Ist: ${fremdeHaken.length}`);

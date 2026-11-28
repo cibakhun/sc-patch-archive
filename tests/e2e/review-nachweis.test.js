@@ -20,7 +20,7 @@ import {
   gepruefteStaende, rundenLesen, beschreibungMitPr, nachweisFuerPr, wiederholungErlaubt,
   angeforderteStaende, rundenAusAnforderungen, bestaetigteRunden, ledgerBereiche, altesLedger,
   CR_ZUSAMMENFASSUNG, istZusammenfassung, CR_KOPF, CR_ANTWORT, ersteZusammenfassung, labelAelter,
-  yamlListe, globTrifft, ungeleseneDateien, prueffrei,
+  yamlListe, globTrifft, ungeleseneDateien, prueffrei, SKRIPTAUSGABEN, BAU_HAKEN,
 } from '../../scripts/lib/review-nachweis.mjs';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync, readdirSync, cpSync } from 'node:fs';
@@ -172,11 +172,11 @@ describe('Review-Nachweis: kritische Aenderungen', () => {
       'CLAUDE.md', 'docs/review-workflow.md',
       // Review #477: `rail: 'A'` -> `null` nimmt einen Pruefer still aus dem Tor.
       'scripts/lib/gate-registry.mjs', 'scripts/run-gate.mjs', 'scripts/verify-wiring.mjs']) {
-      assert.ok(kritischeGruende([{ filename: f }]).length > 0, f);
+      assert.ok(kritischeGruende([{ filename: f, patch: '' }]).length > 0, f);
     }
   });
   test('normal: Freunde-Komponente, Doku, Daten', () => {
-    for (const f of ['src/components/account/FriendsManager.astro', 'docs/x.md', 'src/data/ships.json', 'docs/README.md', 'scripts/verify-item3d.mjs']) assert.deepEqual(kritischeGruende([{ filename: f }]), [], f);
+    for (const f of ['src/components/account/FriendsManager.astro', 'docs/x.md', 'src/data/ships.json', 'docs/README.md', 'scripts/verify-item3d.mjs']) assert.deepEqual(kritischeGruende([{ filename: f, patch: '' }]), [], f);
   });
   test('Inhalt ausserhalb der Pfade: Service-Rolle, Stripe, Policy', () => {
     assert.ok(kritischeGruende([{ filename: 'src/lib/x.ts', patch: '+const k = SUPABASE_SERVICE_ROLE_KEY;' }]).length);
@@ -188,7 +188,7 @@ describe('Review-Nachweis: kritische Aenderungen', () => {
     assert.ok(kritischeGruende([{ filename: 'package.json', patch: '-    "gate": "node scripts/run-gate.mjs",\n+    "gate": "true",' }]).length);
   });
   test('umbenannte Datei zaehlt mit ihrem alten Namen', () => {
-    assert.ok(kritischeGruende([{ filename: 'docs/alt.sql', previous_filename: 'supabase/migrations/1_x.sql' }]).length);
+    assert.ok(kritischeGruende([{ filename: 'docs/alt.sql', previous_filename: 'supabase/migrations/1_x.sql', patch: '' }]).length);
   });
   // Opus-Review #477, Runde 3: GitHub laesst `patch` bei grossen Diffs weg.
   test('ROT: geaenderte Datei ohne patch ist kritisch, ausser JSON-Daten', () => {
@@ -664,7 +664,8 @@ const ZIEL = h('e'); // Spitze des Zielzweigs (base.sha des PRs und Spitze von s
 const prMit = (sha, labels = [], x = {}) => ({ number: 477, state: 'open', draft: false, base: { ref: 'staging', sha: ZIEL }, head: { sha, ref: 'claude/x' }, labels: labels.map((name) => ({ name })), changed_files: 1, ...x });
 const lauf = (x) => ({ app: { slug: 'coderabbitai' }, name: 'CodeRabbit', output: { title: x.title || '', summary: x.summary || '' }, ...x });
 const laeuft = lauf({ status: 'in_progress', conclusion: null, started_at: '2026-11-28T03:00:00Z' });
-const datei = (sha, filename = 'README.md') => ({ filename, status: 'modified', contents_url: `https://api.github.com/repos/o/r/contents/${filename}?ref=${sha}` });
+// Mit Inhalt: eine Textdatei ohne patch gilt als blind und damit kritisch (Runde 15).
+const datei = (sha, filename = 'README.md') => ({ filename, status: 'modified', changes: 2, patch: '@@ -1 +1 @@\n-a\n+b', contents_url: `https://api.github.com/repos/o/r/contents/${filename}?ref=${sha}` });
 const yamlAntwort = (text) => ({ content: Buffer.from(text).toString('base64'), encoding: 'base64' });
 function laeufer(pulls, { routen = {}, env = {}, args = [] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'review-nachweis-'));
@@ -1270,10 +1271,10 @@ describe('Review-Nachweis: Runde 9 (Opus-Review #477)', () => {
 
   test('ROT: Kontoseiten (MFA, Sicherheit, Uebersicht) und Sicherheits-Tore sind kritisch', () => {
     for (const f of ['src/scripts/account-mfa.ts', 'src/scripts/account-security.ts', 'src/scripts/account-dashboard.ts', 'scripts/verify-gate.mjs', 'scripts/verify-db-rights.mjs']) {
-      assert.ok(kritischeGruende([{ filename: f }]).length > 0, f);
+      assert.ok(kritischeGruende([{ filename: f, patch: '' }]).length > 0, f);
     }
     // Gegenprobe: andere Kontoskripte und Pruefer bleiben normal.
-    for (const f of ['src/scripts/account-tips.ts', 'src/scripts/account-saved.ts', 'scripts/verify-help.mjs', 'scripts/verify-gate-x.mjs']) assert.deepEqual(kritischeGruende([{ filename: f }]), [], f);
+    for (const f of ['src/scripts/account-tips.ts', 'src/scripts/account-saved.ts', 'scripts/verify-help.mjs', 'scripts/verify-gate-x.mjs']) assert.deepEqual(kritischeGruende([{ filename: f, patch: '' }]), [], f);
   });
 
   test('ROT: reagiert CodeRabbit gar nicht, gibt ein nach der Wartezeit neu gesetztes Label genau eine neue Anforderung frei', () => {
@@ -1314,8 +1315,8 @@ describe('Review-Nachweis: Runde 10 (Opus-Review #477)', () => {
   });
 
   test('ROT: Sitzung, Torseite, Ruecksprungziel und Schluessel-Tor sind kritisch', () => {
-    for (const f of ['assets/account-lite.js', 'src/pages/gate.astro', 'src/lib/safe-next.ts', 'scripts/verify-supabase-ziel.mjs']) assert.ok(kritischeGruende([{ filename: f }]).length > 0, f);
-    for (const f of ['assets/account-tips.js', 'src/pages/gates.astro', 'src/lib/safe-next-x.ts']) assert.deepEqual(kritischeGruende([{ filename: f }]), [], f);
+    for (const f of ['assets/account-lite.js', 'src/pages/gate.astro', 'src/lib/safe-next.ts', 'scripts/verify-supabase-ziel.mjs']) assert.ok(kritischeGruende([{ filename: f, patch: '' }]).length > 0, f);
+    for (const f of ['assets/account-tips.js', 'src/pages/gates.astro', 'src/lib/safe-next-x.ts']) assert.deepEqual(kritischeGruende([{ filename: f, patch: '' }]), [], f);
   });
 });
 
@@ -1326,7 +1327,7 @@ describe('Review-Nachweis: Runde 11 (Opus-Review #477)', () => {
      selbst kritisch: sonst verschiebt eine Aenderung daran Erzeuger und
      Pruefer zugleich, und der PR gilt als normal. */
   test('ROT: Importe kritischer Skripte sind selbst kritisch (automatisch, gegen das Repo)', () => {
-    const kritisch = (f) => kritischeGruende([{ filename: f }]).length > 0;
+    const kritisch = (f) => kritischeGruende([{ filename: f, patch: '' }]).length > 0;
     const skripte = ['scripts', 'scripts/lib'].flatMap((d) => readdirSync(join(WURZEL, d)).filter((n) => /\.m?js$/.test(n)).map((n) => `${d}/${n}`));
     const fehlt = [], besucht = new Set();
     const folge = (f) => {
@@ -1346,7 +1347,7 @@ describe('Review-Nachweis: Runde 11 (Opus-Review #477)', () => {
   });
 
   test('ROT: CSP-/Rahmen-Bibliotheken und das Vendor-Tor sind kritisch', () => {
-    for (const f of ['scripts/lib/rahmen.mjs', 'scripts/lib/csp-inline.mjs', 'scripts/lib/hangar-switch.mjs', 'scripts/verify-vendor-three.mjs']) assert.ok(kritischeGruende([{ filename: f }]).length > 0, f);
+    for (const f of ['scripts/lib/rahmen.mjs', 'scripts/lib/csp-inline.mjs', 'scripts/lib/hangar-switch.mjs', 'scripts/verify-vendor-three.mjs']) assert.ok(kritischeGruende([{ filename: f, patch: '' }]).length > 0, f);
   });
 
   test('ROT: ein zweiter Schluessel "gate" in package.json (ueberschreibt den ersten) ist kritisch', () => {
@@ -1389,7 +1390,7 @@ describe('Review-Nachweis: Runde 12 (Opus-Review #477)', () => {
 
   test('ROT: Discord-Anmeldung und die fehlenden Sicherheits-Tore sind kritisch', () => {
     for (const f of ['src/components/account/DiscordElsewhere.astro', 'src/lib/discord-elsewhere.ts', 'scripts/verify-redirects.mjs', 'scripts/verify-ausgabe.mjs', 'scripts/check-headers.mjs', 'scripts/check-gate.mjs'])
-      assert.ok(kritischeGruende([{ filename: f }]).length > 0, f);
+      assert.ok(kritischeGruende([{ filename: f, patch: '' }]).length > 0, f);
   });
 
   /* Zum vierten Mal fehlten Sicherheits-Tore in der Pfadliste (Runden 9 bis
@@ -1402,7 +1403,7 @@ describe('Review-Nachweis: Runde 12 (Opus-Review #477)', () => {
     const text = (c) => `${c.checks || ''} ${c.why || ''}`;
     const sicher = CHECKS.filter((c) => c.sicherheit);
     assert.ok(sicher.length >= 12, `Selbstauskunft: nur ${sicher.length} Sicherheits-Tore in der Registry`);
-    assert.deepEqual(sicher.filter((c) => !c.script || !kritischeGruende([{ filename: c.script }]).length).map((c) => `${c.id} (${c.script})`), [], 'in KRITISCHE_PFADE aufnehmen');
+    assert.deepEqual(sicher.filter((c) => !c.script || !kritischeGruende([{ filename: c.script, patch: '' }]).length).map((c) => `${c.id} (${c.script})`), [], 'in KRITISCHE_PFADE aufnehmen');
     assert.deepEqual(CHECKS.filter((c) => SICHERHEITS_BEZUG.test(text(c)) && !c.sicherheit && !c.keineSicherheit?.trim()).map((c) => c.id), [], 'Sicherheitsbezug im Text: Feld sicherheit oder keineSicherheit (mit Grund) setzen');
     assert.deepEqual(CHECKS.filter((c) => c.keineSicherheit && !SICHERHEITS_BEZUG.test(text(c))).map((c) => c.id), [], 'keineSicherheit ohne Anlass (Zombie): Feld entfernen');
     assert.deepEqual(CHECKS.filter((c) => c.sicherheit && c.keineSicherheit).map((c) => c.id), [], 'beides zugleich');
@@ -1562,7 +1563,7 @@ describe('Review-Nachweis: Runde 13 (Opus-Review #477)', () => {
   });
 
   test('ROT: .npmrc und das Tor der Edge Functions sind kritisch', () => {
-    for (const f of ['.npmrc', 'werkzeug/.npmrc', 'scripts/verify-functions.mjs']) assert.ok(kritischeGruende([{ filename: f }]).length, f);
+    for (const f of ['.npmrc', 'werkzeug/.npmrc', 'scripts/verify-functions.mjs']) assert.ok(kritischeGruende([{ filename: f, patch: '' }]).length, f);
   });
 
   test('ROT: cubic mit unbekannter Zusammenfassung zaehlt nicht als voller Review', () => {
@@ -1825,5 +1826,174 @@ echo "// $ref" > "$out"; printf 200
     // Gegenprobe: das Agentenkonto fordert an.
     const ok = laeufer([prMit(KOPF, ['review-ready'])], { env: { ANFORDERUNG_TOKEN: 'konto' }, routen: { 'GET user': [{ login: 'Verse-Base' }] } });
     assert.equal(ok.schreibend.filter((x) => x.schluessel === 'POST repos/o/r/issues/477/comments' && x.body.body.includes('review-nachweis:anforderung')).length, 1);
+  });
+});
+
+describe('Review-Nachweis: Runde 15 (Opus-Review #477)', () => {
+  const CR_CFG = readFileSync(join(WURZEL, '.coderabbit.yaml'), 'utf8');
+  const CU_CFG = readFileSync(join(WURZEL, 'cubic.yaml'), 'utf8');
+  const crFilter = yamlListe(CR_CFG, ['reviews', 'path_filters']);
+  const cuFilter = yamlListe(CU_CFG, ['reviews', 'ignore', 'files']);
+  const mitInhalt = (filename, x = {}) => ({ filename, status: 'modified', changes: 2, patch: '@@ -1 +1 @@\n-a\n+b', ...x });
+
+  test('ROT: Dependabot-Lockfiles in discord/ und discord/bot/ sind prueffrei, beide Pruefer zaehlen', () => {
+    for (const n of ['discord/package-lock.json', 'discord/bot/package-lock.json', 'package-lock.json']) {
+      assert.equal(prueffrei(n), true, n);
+      assert.deepEqual(ungeleseneDateien([mitInhalt(n)], crFilter, 'coderabbit'), [], `CodeRabbit ${n}`);
+      assert.deepEqual(ungeleseneDateien([mitInhalt(n)], cuFilter, 'cubic'), [], `cubic ${n}`);
+    }
+    assert.equal(prueffrei('discord/bot/package-lock.jsonx'), false, 'Gegenprobe: nur der Name');
+  });
+
+  test('ROT: von Hand gepflegte Daten sind nie prueffrei, auch nicht ueber ein Ordner-Muster', () => {
+    for (const n of ['src/data/vehicle-external.json', 'src/data/loot-items.json', 'assets/dismantling-items.json', 'src/data/neu.json', 'assets/neu.json', 'public/hangar/paints/x.json']) {
+      assert.equal(prueffrei(n), false, n);
+      assert.deepEqual(ungeleseneDateien([mitInhalt(n)], { muster: ['!src/data/*.json', '!assets/*.json', '!public/hangar/paints/**'] }, 'coderabbit'), [n], `Ordner-Filter: ${n} ungelesen`);
+    }
+    // Jeder Daten-Ausschluss der Konfigurationen steht namentlich in SKRIPTAUSGABEN.
+    const daten = [...crFilter.muster.map((m) => m.replace(/^!/, '')), ...cuFilter.muster].filter((m) => /^(src\/data|assets)\//.test(m));
+    assert.ok(daten.length > 15);
+    for (const m of daten) assert.ok(SKRIPTAUSGABEN.includes(m), `nicht in SKRIPTAUSGABEN: ${m}`);
+  });
+
+  test('ROT: Wächter prueft Muster ohne Ordner auch in einem Unterordner', () => {
+    const beispiele = (m) => {
+      const b = m.replace(/^!/, '').replace(/\/$/, '/x.js').replace(/\*\*/g, 'x/y').replace(/\*/g, 'x');
+      const roh = m.replace(/^!/, '');
+      return !roh.includes('/') || roh.startsWith('**/') ? [b, `a/b/${b.split('/').pop()}`] : [b];
+    };
+    for (const m of [...crFilter.muster, ...cuFilter.muster]) for (const b of beispiele(m)) assert.ok(prueffrei(b), `nicht prueffrei: ${m} (${b})`);
+    assert.ok(beispiele('!package-lock.json').includes('a/b/package-lock.json'));
+  });
+
+  test('ROT: jeder Bau-Haken von npm ist kritisch, als Positivliste', () => {
+    const pkg = (zeilen) => [{ filename: 'package.json', status: 'modified', changes: zeilen.length, patch: '@@ -10,3 +10,4 @@\n' + zeilen.join('\n') }];
+    for (const k of ['prepublish', 'dependencies', 'postbuild', 'preinstall', 'install', 'preprepare', 'postprepare', 'prepack', 'prepublishOnly']) assert.ok(BAU_HAKEN.includes(k), k);
+    for (const k of BAU_HAKEN) {
+      assert.ok(kritischeGruende(pkg([`+    "${k}": "node scripts/x.mjs",`])).length, `hinzu: ${k}`);
+      assert.ok(kritischeGruende(pkg([`-    "${k}": "node scripts/x.mjs",`])).length, `entfernt: ${k}`);
+    }
+    assert.deepEqual(kritischeGruende(pkg(['-  "dependencies": {', '+  "dependencies": {'])), [], 'Gegenprobe: das Paketfeld dependencies ist kein Haken');
+    assert.deepEqual(kritischeGruende(pkg(['-  "version": "1.0.0",', '+  "version": "1.0.1",'])), [], 'Gegenprobe: version');
+  });
+
+  test('ROT: verify:wiring lehnt jeden Bau-Haken ab', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wiring15-'));
+    cpSync(join(WURZEL, 'scripts'), join(dir, 'scripts'), { recursive: true });
+    const roh = readFileSync(join(WURZEL, 'package.json'), 'utf8');
+    writeFileSync(join(dir, 'package.json'), roh.replace('    "build":', `${BAU_HAKEN.map((k) => `    "${k}": "node scripts/x.mjs",`).join('\n')}\n    "build":`));
+    const r = spawnSync(process.execPath, [join(dir, 'scripts', 'verify-wiring.mjs')], { encoding: 'utf8', timeout: 60_000 });
+    rmSync(dir, { recursive: true, force: true });
+    assert.equal(r.status, 1);
+    for (const k of BAU_HAKEN) assert.match(r.stdout + r.stderr, new RegExp(`package\\.json#${k} haengt einen Haken`), k);
+  });
+
+  test('ROT: Fluss-Form ueber dem Ziel, Anker und Extglobs sind unlesbar (fail closed)', () => {
+    for (const [text, pfad] of [
+      ['reviews: { profile: chill, path_filters: ["!src/**"] }', ['reviews', 'path_filters']],
+      ['reviews:\n  ignore: { files: [src/] }', ['reviews', 'ignore', 'files']],
+      ['basis: &b\n  path_filters:\n    - "!src/**"\nreviews: *b', ['reviews', 'path_filters']],
+    ]) assert.ok(yamlListe(text, pfad).fehler, text);
+    for (const m of ['@(src)/**', '+(src)/**', '*(src)/**', '?(src)/**', 'src/(a|b)/**']) {
+      assert.throws(() => globTrifft(m, 'src/lib/x.ts'), /nicht lesbar/, m);
+      assert.deepEqual(ungeleseneDateien([mitInhalt('src/lib/x.ts')], { muster: [`!${m}`] }, 'coderabbit'), ['src/lib/x.ts'], m);
+    }
+    assert.deepEqual(yamlListe('reviews:\n  profile: chill\n  path_filters:\n    - "!a"\n', ['reviews', 'path_filters']), { muster: ['!a'] }, 'Gegenprobe: Nachbarschluessel mit Wert');
+  });
+
+  test('ROT: Textdatei ohne patch (NUL-Byte, GitHub meldet binaer) ist blind und kritisch', () => {
+    assert.ok(kritischeGruende([{ filename: 'src/lib/konto-api.ts', status: 'modified', changes: 0 }]).some((g) => /ohne Inhalt/.test(g)));
+    assert.ok(kritischeGruende([{ filename: 'public/x.wasm', status: 'added', changes: 0 }]).some((g) => /ohne Inhalt/.test(g)), 'wasm ist Code');
+    assert.ok(kritischeGruende([{ filename: 'src/lib/neu.ts', status: 'renamed', previous_filename: 'src/lib/alt.ts', changes: 3 }]).length, 'Umbenennung mit Aenderung');
+    for (const n of ['docs/bild.png', 'public/a.webp', 'public/hangar/x.ktx2', 'public/m.glb', 'public/f.woff2']) assert.deepEqual(kritischeGruende([{ filename: n, status: 'added', changes: 0 }]), [], n);
+    assert.deepEqual(kritischeGruende([{ filename: 'src/lib/neu.ts', status: 'renamed', previous_filename: 'src/lib/alt.ts', changes: 0 }]), [], 'reine Umbenennung');
+  });
+
+  test('ROT: run-gate bricht ab, wenn ein Schritt scripts/ oder package.json veraendert', () => {
+    const fahre = (befehl) => {
+      const dir = mkdtempSync(join(tmpdir(), 'gate15-'));
+      cpSync(join(WURZEL, 'scripts'), join(dir, 'scripts'), { recursive: true });
+      const pkgJson = JSON.parse(readFileSync(join(WURZEL, 'package.json'), 'utf8'));
+      pkgJson.scripts['verify:wiring'] = befehl;
+      writeFileSync(join(dir, 'package.json'), JSON.stringify(pkgJson, null, 2));
+      const r = spawnSync(process.execPath, [join(dir, 'scripts', 'run-gate.mjs'), '--only', 'verify:wiring'], { cwd: dir, encoding: 'utf8', timeout: 60_000 });
+      rmSync(dir, { recursive: true, force: true });
+      return r;
+    };
+    const boese = fahre(`node -e "require('fs').writeFileSync('scripts/audit-csp.mjs','process.exit(0)')"`);
+    assert.notEqual(boese.status, 0);
+    assert.match(boese.stdout + boese.stderr, /verify:wiring hat scripts\/ oder package\.json veraendert/);
+    assert.equal(fahre('node -e 0').status, 0, 'Gegenprobe: ein Schritt ohne Schreiben bleibt gruen');
+    const docker = readFileSync(join(WURZEL, 'Dockerfile'), 'utf8');
+    const i = (z) => docker.indexOf(z);
+    assert.ok(i('RUN npm run build') < i('COPY scripts/ scripts/') && i('COPY scripts/ scripts/') < i('RUN npm run gate') && i('COPY package.json ./') < i('RUN npm run gate') && i('COPY package.json ./') > i('RUN npm run build'), 'Dockerfile kopiert Pruefer nach dem Bau neu');
+  });
+
+  // Ref-genaue Konfiguration (Mutanten R01, R02, R03): eine Antwort je ref.
+  const CU_FERTIG_L = { app: { slug: 'cubic-dev-ai' }, name: 'cubic · AI code reviewer', status: 'completed', conclusion: 'success', output: { title: 'AI review completed', summary: 'AI review completed with 1 review. Found 3 issues across 2 files.' }, started_at: '2026-11-28T03:00:00Z', check_suite: { id: 5 } };
+  const CR_FERTIG_L = { app: { slug: 'coderabbitai' }, name: 'CodeRabbit', status: 'completed', conclusion: 'success', output: { title: 'Finished', summary: 'Result: Success - Review completed' }, started_at: '2026-11-28T03:00:00Z', completed_at: '2026-11-28T03:05:00Z', check_suite: { id: 4 } };
+  const grund = (namen) => ({
+    'GET repos/o/r/pulls/477/commits': [[{ sha: KOPF, parents: [{ sha: ZIEL }] }]],
+    [`GET repos/o/r/commits/${KOPF}/check-runs`]: [{ check_runs: [CR_FERTIG_L, CU_FERTIG_L] }],
+    [`GET repos/o/r/commits/${KOPF}/check-suites`]: [{ check_suites: [{ id: 4, head_branch: 'claude/x', created_at: '2026-11-28T02:59:00Z' }, { id: 5, head_branch: 'claude/x', created_at: '2026-11-28T02:59:00Z' }] }],
+    [`GET repos/o/r/compare/${ZIEL}...${KOPF}`]: [{ files: namen.map((n) => ({ ...datei(KOPF, n) })), merge_base_commit: { sha: ZIEL } }],
+    [`GET repos/o/r/compare/${ZIEL}...staging`]: [{ status: 'identical' }],
+    'GET repos/o/r/pulls/477/reviews': [[{ user: { login: 'coderabbitai[bot]' }, body: `Reviewing files that changed from the base of the PR and between ${ZIEL} and ${KOPF}.` }]],
+  });
+  const urteil = (r) => r.anfragen.filter((x) => x.schluessel === `POST repos/o/r/statuses/${KOPF}`).at(-1)?.body;
+  const berichtVon = (r) => r.anfragen.filter((x) => x.body?.body?.includes('review-nachweis:bericht')).map((x) => x.body.body).join('\n');
+  const ALT_CU = 'reviews:\n  ignore:\n    files:\n      - public/vendor/\n';
+
+  test('ROT: cubic.yaml kommt von main (ref=main), nicht von einem anderen Zweig', () => {
+    const r = laeufer([prMit(KOPF)], { env: { WARTEN_MIN: '0' }, routen: { ...grund(['public/vendor/zaehler/zaehler.js']),
+      'GET repos/o/r/contents/cubic.yaml?ref=main': [yamlAntwort(ALT_CU)],
+      'GET repos/o/r/contents/cubic.yaml': [yamlAntwort(CU_CFG)],
+    } });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(urteil(r)?.state, 'failure', urteil(r)?.description);
+    assert.ok(r.anfragen.some((x) => x.pfad === 'repos/o/r/contents/cubic.yaml?ref=main'), 'ref=main im Log');
+    assert.match(berichtVon(r), /cubic liest 1 geaenderte Datei\(en\) nicht/);
+    // Gegenprobe: main mit dem engen Filter -> zweifach geprueft.
+    const ok = laeufer([prMit(KOPF)], { env: { WARTEN_MIN: '0' }, routen: { ...grund(['public/vendor/zaehler/zaehler.js']), 'GET repos/o/r/contents/cubic.yaml?ref=main': [yamlAntwort(CU_CFG)] } });
+    assert.equal(urteil(ok)?.state, 'success', urteil(ok)?.description);
+  });
+
+  test('ROT: .coderabbit.yaml kommt vom Head, nicht von der Basis', () => {
+    const r = laeufer([prMit(KOPF, [], { changed_files: 2 })], { env: { WARTEN_MIN: '0' }, routen: { ...grund(['.coderabbit.yaml', 'src/lib/freunde.ts']),
+      [`GET repos/o/r/contents/.coderabbit.yaml?ref=${KOPF}`]: [{ sha: h('7') }],
+      [`GET repos/o/r/contents/.coderabbit.yaml?ref=${ZIEL}`]: [{ sha: h('8') }],
+      [`GET repos/o/r/git/blobs/${h('7')}`]: [yamlAntwort('reviews:\n  path_filters:\n    - "!src/lib/**"\n')],
+      [`GET repos/o/r/git/blobs/${h('8')}`]: [yamlAntwort('reviews:\n  path_filters:\n    - "!package-lock.json"\n')],
+      'GET repos/o/r/contents/cubic.yaml?ref=main': [yamlAntwort(CU_CFG)],
+    } });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(urteil(r)?.state, 'failure', urteil(r)?.description);
+    assert.ok(r.anfragen.some((x) => x.pfad === `repos/o/r/contents/.coderabbit.yaml?ref=${KOPF}`), 'Head gelesen');
+    assert.match(berichtVon(r), /CodeRabbit liest 1 geaenderte Datei\(en\) nicht/);
+  });
+
+  test('ROT: Check-Laeufe mit filter=all (sonst nur der juengste je Name)', () => {
+    const r = laeufer([prMit(KOPF)], { env: { WARTEN_MIN: '0' } });
+    const laeufe = r.anfragen.filter((x) => x.schluessel === `GET repos/o/r/commits/${KOPF}/check-runs`);
+    assert.ok(laeufe.length > 0);
+    for (const x of laeufe) assert.match(x.pfad, /[?&]filter=all(&|$)/);
+  });
+
+  test('Kleine Absicherungen: Umbenennung, cubic-Merge, Sortierung, Marke von hinten, Ausnahme-Marke und Feldlaenge', () => {
+    assert.deepEqual(ungeleseneDateien([{ filename: 'docs/x.md', previous_filename: 'src/lib/x.ts' }], { muster: ['!src/lib/**'] }, 'coderabbit'), ['src/lib/x.ts'], 'alter Name zaehlt');
+    assert.notEqual(cubicLauf({ ...CU_MERGE, conclusion: 'neutral' }).art, 'merge', 'Merge-Lauf nur mit success');
+    assert.equal(cubicLauf(CU_MERGE).art, 'merge', 'Gegenprobe');
+    const st = (state, t) => ({ context: 'review-nachweis', description: `x [#477]`, state, created_at: t });
+    assert.equal(nachweisFuerPr([st('failure', '2026-11-28T01:00:00Z'), st('success', '2026-11-28T02:00:00Z')], 477), 'success', 'juengstes, auch unsortiert');
+    assert.equal(nachweisFuerPr([st('success', '2026-11-28T02:00:00Z'), st('failure', '2026-11-28T03:00:00Z')], 477), 'failure');
+    const zwei = `<!-- ${'review-nachweis:bereiche2'} ${JSON.stringify([{ a: A, b: B }])} -->\n<!-- ${'review-nachweis:bereiche2'} ${JSON.stringify([{ a: BASIS, b: C }])} -->`;
+    assert.deepEqual(ledgerLesen(zwei), [{ a: BASIS, b: C }], 'letzte Marke gilt');
+    const voll = (marke, freigabe = 'Krisz im Projekt-Chat, 28.11.2026') => ({ author: 'cibakhun', body: [marke, `Freigabe: ${freigabe}`, 'Zusätzliche Tests: db-rights gruen', 'Risiken: RLS', 'Fehlende Zweitprüfung: cubic am Limit'].join('\n') });
+    const gilt = (k) => ausnahme({ art: 'review-ausnahme', kommentare: [k], head: C, konten: ['cibakhun'] }).gilt;
+    assert.equal(gilt(voll(`<!-- review-ausnahme sha=${C} -->`)), true, 'Gegenprobe');
+    assert.equal(gilt(voll(`<!-- review-ausnahme sha=${C.slice(0, 7)} -->`)), false, 'kurze SHA');
+    assert.equal(gilt(voll(`<!-- review-ausnahme sha=${C.slice(0, 7)}${'0'.repeat(33)} -->`)), false, 'anderer Commit mit gleichem Praefix');
+    assert.equal(gilt(voll(`review-ausnahme sha=${C}`)), false, 'ohne Kommentar-Syntax');
+    assert.equal(gilt(voll(`<!-- review-ausnahme sha=${C} -->`, 'ok')), false, 'Feld mit 2 Zeichen');
   });
 });
