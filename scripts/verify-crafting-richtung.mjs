@@ -318,7 +318,7 @@ if (werkbankSeiten < KLINKE.werkbankSeiten) fehler.push(`${werkbankSeiten} Seite
 /* ---------- [7] Bauplan-Blaetter ---------- */
 // Zahl aus einer Zelle: „−40 %", „+40%", „±0", „−1,5 %" (de) / „-1.5%" (en)
 function zellZahl(t, lang) {
-  const s = t.replace(/\s|&nbsp;|&#8239;| /g, '').replace('%', '');
+  const s = t.replace(/\s|&nbsp;|&#8239;| /g, '').replace(/%/g, '');
   const zeichen = /^[−-]/.test(s) ? -1 : 1;
   let z = s.replace(/^[+−±-]/, '');
   z = lang === 'de' ? z.replace(/\./g, '').replace(',', '.') : z.replace(/,/g, '');
