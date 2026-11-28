@@ -607,6 +607,26 @@ for (const it of built) {
   e.all.push(it);
   if (score(it) > score(e.best)) e.best = it;
 }
+// Nachmessen der Geschwister-Regel: `--geschwister <datei>` schreibt jede
+// Namensgruppe mit mehr als einem Record samt allem, worin sich ihre Records
+// unterscheiden koennen — VOR dem Dedupe, der `best` unten umschreibt.
+const GESCHWISTER_OUT = argOf('--geschwister');
+if (GESCHWISTER_OUT) {
+  const gruppen = [...byName.values()].filter((e) => e.all.length > 1).map((e) => ({
+    name: e.best.name,
+    best: e.best.id,
+    all: e.all.map((x) => ({
+      id: x.id, file: x.file, junk: JUNK_FILE.test(x.file) || undefined,
+      gameType: x.gameType, subType: x.subType, category: x.category,
+      size: x.size, grade: x.grade, class: x.class,
+      manufacturerCode: x.manufacturerCode, manufacturer: x.manufacturer,
+      volumeScu: x.volumeScu, stats: x.stats, desc: x.desc, descDe: x.descDe, nameDe: x.nameDe,
+      score: score(x),
+    })),
+  }));
+  writeFileSync(GESCHWISTER_OUT, JSON.stringify(gruppen, null, 1));
+  console.log(`Geschwister-Protokoll: ${gruppen.length} Namensgruppen -> ${GESCHWISTER_OUT}`);
+}
 
 let variantNames = 0;
 for (const { best, all } of byName.values()) {
