@@ -2607,10 +2607,11 @@
   // lauscht am document und laesst die Taste, wenn sie schon vergeben ist
   // (defaultPrevented); deshalb in der Einfangphase am window, vor ihr.
   // Das Feld „Über diese Seite“ (#wz-info, Popover der Fusszeile) liegt
-  // ueber allem; solange es offen ist, gehoeren ihm die Tasten.
-  var INFO = document.getElementById('wz-info');
+  // ueber allem; solange es offen ist, gehoeren ihm die Tasten. Es steht
+  // hinter <main>, also erst beim Druck suchen, nicht beim Start.
   function infoOffen() {
-    try { return !!(INFO && INFO.matches(':popover-open')); } catch (x) { return false; }
+    var f = document.getElementById('wz-info');
+    try { return !!(f && f.matches(':popover-open')); } catch (x) { return false; }
   }
   window.addEventListener('keydown', function (e) {
     var t = e.target;
