@@ -1126,9 +1126,6 @@ export function boot(doc) {
     const cmpChanged = prev.cmp.join() !== state.cmp.join();
     if (prev.ship !== state.ship) rememberPlace();
     if (prev.lo !== state.lo || prev.ship !== state.ship || prev.tab !== state.tab || prev.hp !== state.hp || prev.station !== state.station || prev.flat !== state.flat || prev.ort !== state.ort) paintStation();
-    // Faellt die Werkstatt weg (andere Station, „Als Tafel“), verliert ein hp,
-    // das nur sie kannte, seinen Halt; paintStation hat st3d schon gesetzt.
-    if (prev.ship === state.ship && (prev.station !== state.station || prev.flat !== state.flat)) applyHp();
     else if (cmpChanged) paintHolo();
     // Bei einem Wechsel des Schiffs holt die Buehne die Kamera selbst zurueck (viewer.show)
     if (prev.ort !== state.ort && prev.ship === state.ship) applyOrt();
@@ -2370,6 +2367,8 @@ export function boot(doc) {
   // Leitstand dann fuer den alten Ort: Die Erklaerung bliebe ueber dem Monitor
   // offen (gesehen 15.11.2026 in der echten Halle).
   let ortGemalt;
+  // ob die zuletzt gemalte Station die Werkstatt zeigte (Station Loadout oder Tafel in 3D)
+  let shopGemalt = false;
   function paintStation() {
     main.dataset.station = state.station;
     const holo = holoOn(), orte = canOrte(), at = placeNow(), leit = at === 'leit';
@@ -2409,6 +2408,12 @@ export function boot(doc) {
       workshopLoad.then(() => { workshop.render(state); paintHolo(); }, () => { workshopLoad = null; });
     }
     paintHolo();
+    // Verschwindet die Werkstatt (andere Station, „Als Tafel“, Einsteigen,
+    // Buehne weg), verliert ein hp, das nur sie kannte, seinen Halt.
+    const shop = state.station === 'loadout' || holo;
+    const shopWar = shopGemalt;
+    shopGemalt = shop;
+    if (shopWar && !shop) applyHp();
   }
   stBtns[0]?.parentElement.addEventListener('click', (e) => {
     const b = e.target.closest('[data-station]');
