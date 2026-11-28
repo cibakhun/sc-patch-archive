@@ -1207,7 +1207,11 @@ describe('Was sonst nur das Datenblatt wusste', () => {
     // selbst und kennt keine Einfangphase: hier steigt es daher auf.
     // Im Browser steigt es nicht auf: der Lauscher muss in der Einfangphase
     // stehen, sonst merkt sich die Seite dort nichts.
-    assert.match(QUELLE, /el\.inh\.addEventListener\('toggle', function \(e\) \{[\s\S]*?details\.wzb-ab\[data-ab\][\s\S]*?\n {2}\}, true\);/);
+    const ab0 = QUELLE.indexOf("el.inh.addEventListener('toggle'");
+    const ab1 = QUELLE.indexOf('\n  }', ab0);
+    assert.ok(ab0 > 0 && ab1 > ab0, 'Lauscher fuer „toggle“ am Blatt nicht gefunden');
+    assert.match(QUELLE.slice(ab0, ab1), /details\.wzb-ab\[data-ab\]/);
+    assert.ok(QUELLE.startsWith('\n  }, true);', ab1), 'der Lauscher fuer „toggle“ steht nicht in der Einfangphase');
     const werte = s.blatt().querySelector('details[data-ab="werte"]');
     werte.open = true;
     werte.dispatchEvent(new s.p.window.Event('toggle', { bubbles: true }));
@@ -1312,6 +1316,33 @@ describe('Was sonst nur das Datenblatt wusste', () => {
     loese2(JSON.stringify(makeWege(makeDb())));
     await t.p.settle(300);
     assert.strictEqual(t.blatt().querySelector('[data-wegpanel="herstellen"]').hidden, false);
+  });
+
+  test('99. Ein gewaehltes System bleibt nach dem Nachladen, auch ohne Speicher', async () => {
+    // Review Runde 6: bestaetigte Fundorte tragen ihr System schon vor der
+    // Wege-Datei; die Wahl darf das Neuzeichnen nicht zuruecksetzen.
+    const db = makeDb();
+    db.fundorte = {
+      systeme: { Stanton: 'Stanton', Pyro: 'Pyro' },
+      arten: { bunker: { en: 'Bunker', de: 'Bunker' }, kiste: { en: 'Crate', de: 'Kiste' } },
+      profile: [[['bunker', { Stanton: ['Hurston'] }], ['kiste', { Pyro: ['Bloom'] }]]],
+    };
+    db.items.find((x) => x.id === 'gamma-jacket').fund = 0;
+    let loese;
+    const s = await seite({ db, wege: new Promise((r) => { loese = r; }) });
+    await s.klick(s.kachel('gamma-jacket'));
+    await s.klick(s.blatt().querySelector('[data-wegknopf="finden"]'));
+    const leiste = s.blatt().querySelector('[data-wegpanel="finden"] [data-sysfilter]');
+    assert.ok(leiste && !leiste.hidden, 'keine System-Knoepfe vor der Wege-Datei');
+    await s.klick(leiste.querySelector('button[data-sys="pyro"]'));
+    s.p.window.localStorage.clear();
+    loese(JSON.stringify(makeWege(db)));
+    await s.p.settle(300);
+    const p = s.blatt().querySelector('[data-wegpanel="finden"]');
+    assert.strictEqual(p.querySelector('button[data-sys="pyro"]').getAttribute('aria-pressed'), 'true');
+    const sichtbar = [...p.querySelectorAll('.wzb-q li[data-z]')].filter((li) => !li.hidden).map((li) => li.textContent);
+    assert.strictEqual(sichtbar.length, 1);
+    assert.match(sichtbar[0], /Kiste/);
   });
 
   test('70. Ortsarten ohne bestaetigten Ort stehen in der Sprache der Seite', async () => {

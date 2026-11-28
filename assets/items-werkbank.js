@@ -1846,7 +1846,13 @@
     Array.prototype.forEach.call(oben.querySelectorAll('ul.wzb-q[data-liste]'), function (u) {
       if (u.querySelector('li[data-n="' + GRENZE + '"]') && !u.querySelector('li[hidden]')) ganz.push(u.getAttribute('data-liste'));
     });
-    return { weg: offen ? offen.getAttribute('data-wegknopf') : '', fokus: fokus, ganz: ganz };
+    // Das gewaehlte System, falls sich die Seite nichts merken kann.
+    var sb = null;
+    Array.prototype.forEach.call(oben.querySelectorAll('[data-sysfilter]'), function (l) {
+      var b = !l.hidden && l.querySelector('button[data-sys][aria-pressed="true"]');
+      if (!sb && b && b.getAttribute('data-sys')) sb = b.getAttribute('data-sys');
+    });
+    return { weg: offen ? offen.getAttribute('data-wegknopf') : '', fokus: fokus, ganz: ganz, sys: sb };
   }
   function wegZustandZurueck(oben, z) {
     if (!z) return;
@@ -1854,6 +1860,7 @@
     // was wegeHtml() aus dem Gemerkten zeichnet (auch ein Weg, den erst die
     // Datei bringt, etwa Herstellen).
     if (z.weg && oben.querySelector('[data-wegpanel="' + cssEsc(z.weg) + '"]')) zeigeWeg(oben, z.weg);
+    if (z.sys) zeigeSystem(oben, z.sys);
     z.ganz.forEach(function (art) {
       var u = oben.querySelector('ul.wzb-q[data-liste="' + cssEsc(art) + '"]');
       if (!u) return;
@@ -2613,6 +2620,29 @@
     var f = document.getElementById('wz-info');
     try { return !!(f && f.matches(':popover-open')); } catch (x) { return false; }
   }
+  // Offen ist es ein Dialog: es bekommt Rolle und Namen, der Fokus geht
+  // hinein. Geht der Fokus woanders hin (Umschalt+Tab zurueck in die
+  // Werkbank, Strg+K in die Seitensuche), klappt es zu, statt verdeckt
+  // offen zu bleiben. „toggle“ steigt nicht auf: Einfangphase am document.
+  document.addEventListener('toggle', function (e) {
+    var f = e.target;
+    if (!f || f.id !== 'wz-info') return;
+    if (e.newState === 'open') {
+      f.setAttribute('role', 'dialog');
+      var zu = f.querySelector('.wz-info__zu');
+      f.setAttribute('aria-label', f.getAttribute('data-name') || '');
+      if (zu) { try { zu.focus({ preventScroll: true }); } catch (x) { /* alter Browser: ohne Fokus */ } }
+    } else {
+      f.removeAttribute('role');
+      f.removeAttribute('aria-label');
+    }
+  }, true);
+  document.addEventListener('focusin', function (e) {
+    if (!infoOffen()) return;
+    var f = document.getElementById('wz-info'), t = e.target;
+    if (f.contains(t) || (t && t.getAttribute && t.getAttribute('popovertarget') === 'wz-info')) return;
+    try { f.hidePopover(); } catch (x) { /* ohne Popover-API gibt es kein offenes Feld */ }
+  });
   window.addEventListener('keydown', function (e) {
     var t = e.target;
     var tipp = t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable);

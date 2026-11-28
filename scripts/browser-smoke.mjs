@@ -337,17 +337,25 @@ async function probeItems(page) {
   const feld = await mitSichtbar(page, (_, da) => {
     const f = document.getElementById('wz-info');
     const imFeld = (sel) => { const x = f && f.querySelector(sel); return !!x && da(x); };
-    return { offen: !!f && f.matches(':popover-open'), about: imFeld('.wz-about'), fuss: imFeld('footer.site-attr') };
+    return {
+      offen: !!f && f.matches(':popover-open'), about: imFeld('.wz-about'), fuss: imFeld('footer.site-attr'),
+      dialog: !!f && f.getAttribute('role') === 'dialog' && !!f.getAttribute('aria-label'), fokus: !!f && f.contains(document.activeElement),
+    };
   });
   // Die Tasten gehoeren dem offenen Feld (Review zu PR #496): ein Pfeil
-  // ohne Fokus darf dahinter kein Item aufschlagen.
+  // ohne Fokus darf dahinter kein Item aufschlagen. Geht der Fokus aus dem
+  // Feld in die Seite, klappt es zu, statt verdeckt offen zu bleiben.
   const blattVor = await page.evaluate(() => { document.activeElement?.blur?.(); return location.search; });
   await page.keyboard.press('ArrowDown');
   await page.waitForTimeout(300);
   const blattNach = await page.evaluate(() => location.search);
-  await page.keyboard.press('Escape');
+  await page.focus('#wz-q');
+  const nochOffen = await page.evaluate(() => !!document.getElementById('wz-info')?.matches(':popover-open'));
+  if (nochOffen) await page.keyboard.press('Escape');
   if (!feld.offen) return '„Über diese Seite“ in der Fusszeile oeffnet das Feld #wz-info nicht';
+  if (!feld.dialog || !feld.fokus) return `das offene Feld „Über diese Seite“ ${feld.dialog ? '' : 'traegt keine Rolle dialog mit Namen'}${!feld.dialog && !feld.fokus ? ' und ' : ''}${feld.fokus ? '' : 'bekommt den Fokus nicht'}`;
   if (blattNach !== blattVor) return `ein Pfeil bei offenem Feld „Über diese Seite“ schlug dahinter ein Item auf (${blattVor || 'ohne Item'} -> ${blattNach})`;
+  if (nochOffen) return 'das Feld „Über diese Seite“ bleibt offen, wenn der Fokus in die Seite dahinter geht';
   if (!feld.about || !feld.fuss) return `das Feld „Über diese Seite“ zeigt ${feld.about ? '' : 'die Einleitung (.wz-about)'}${!feld.about && !feld.fuss ? ' und ' : ''}${feld.fuss ? '' : 'den Seitenfuss'} nicht`;
   const zaehler = page.locator('#wz-n');
   const vorher = (await zaehler.textContent().catch(() => '')) ?? '';

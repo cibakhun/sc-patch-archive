@@ -134,7 +134,7 @@ body{background:var(--bg)}
   </footer>
 </main>
 
-<div id="wz-info" class="wz-info" popover>
+<div id="wz-info" class="wz-info" popover data-name={de ? 'Über diese Seite und Datenstand' : 'About this page and data status'}>
   <div class="wz-info__kopf"><button type="button" class="wz-info__zu" popovertarget="wz-info" popovertargetaction="hide" set:text={de ? 'Schließen' : 'Close'} /></div>
   <aside class="wz-about">
     <p class="wz-about__lead">{de ? 'Jedes Item in Star Citizen an einem Ort: Spielwerte, Kaufpreise, Shop-Orte und Loot-Fundorte.' : 'Every item in Star Citizen in one place: stats, buy prices, shop locations and loot spots.'}</p>
