@@ -78,6 +78,11 @@ export const KRITISCHE_PFADE = [
      nimmt einen Pruefer still aus dem Auslieferungs-Tor (Review #477). */
   [/^scripts\/(lib\/gate-registry|run-gate|verify-wiring)\.mjs$/, 'Tor-Kette (welche Pruefer im Tor laufen)'],
   [/^scripts\/(verify-supply-chain|audit-csp|_write-csp-hashes)\.mjs$/, 'Sicherheits-Tor (Lieferkette, CSP)'],
+  // Vorlagen der Workflow-Regeln, von verify:supply-chain importiert (staging, 27.11.2026).
+  [/^scripts\/lib\/workflow-vorlagen\.mjs$/, 'Sicherheits-Tor (Lieferkette, Vorlagen der Workflow-Regeln)'],
+  /* Datenbank-Sicherung (staging, 28.11.2026): Workflow-Vorlage mit Secret,
+     Verschluesselung und Zugriff auf die Live-Datenbank. */
+  [/^scripts\/backup\//, 'Datenbank-Sicherung (Workflow-Vorlage, Verschluesselung, Datenbankzugriff)'],
   /* Opus-Review #477, Runde 9: Ausnahmeliste des Testpilot-Tors und das
      Soll der wirksamen Datenbankrechte sind Sicherheits-Tore; die
      Kontoseiten fuer MFA, Sicherheit und Uebersicht tragen Konto und MFA (V3). */
@@ -204,6 +209,9 @@ export const SKRIPTAUSGABEN = [
 export const PRUEFFREI = [
   [new RegExp(`^(${SKRIPTAUSGABEN.map((n) => n.replace(/[.]/g, '\\.')).join('|')})$`), 'Skriptausgabe (Daten)'],
   [/^public\/hangar\/ktx\//, 'Skriptausgabe (komprimierte Hangar-Bilder)'],
+  /* Bildablage des Hangars (staging, 27.11.2026): nur die Bilder, nach
+     ihrem Inhalt benannt; jede andere Datei dort wird gelesen. */
+  [/^public\/hangar\/tex\/.+\.webp$/, 'Skriptausgabe (Bildablage des Hangars)'],
   /* In jedem Ordner: Dependabot pflegt auch discord/ und discord/bot/
      (Opus-Review #477, Runde 15). */
   [/(^|\/)package-lock\.json$/, 'Lock-Datei (npm ci prueft die Integritaet)'],

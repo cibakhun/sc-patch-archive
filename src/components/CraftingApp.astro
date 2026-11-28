@@ -5,7 +5,9 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import DB from '../../assets/crafting-db.json';
 import { ICON_BLUEPRINT, ICON_DISMANTLE } from '../lib/icons';
-import { blueprints, blueprintPath, blueprintSpecs, itemForBlueprint } from '../lib/crafting';
+import { blueprints, blueprintPath, blueprintSpecs, craftPatch, itemForBlueprint } from '../lib/crafting';
+import { werkbankWege } from '../lib/bezugswege';
+import { bwT } from '../i18n/bezugswegeText';
 import { pageItemIds } from '../lib/items';
 import { mineralByMaterial, miningPath } from '../lib/miningLinks';
 import { href, useTranslations } from '../i18n/ui';
@@ -115,8 +117,7 @@ const JS_T = {
     // Rechners zeigten auf der englischen Seite den deutschen Rueckfalltext
     // des Skripts („Kategorie: … · Kaufort: …“).
     category: 'Kategorie', calcLocation: 'Kaufort',
-    openInFinder: 'Im Item Finder öffnen',
-    openItem: 'Item-Datenblatt öffnen',
+    openInFinder: 'Item ansehen',
     openInDismantle: 'Im Zerlegungs-Rechner öffnen',
     openBlueprint: 'Blueprint öffnen',
     whereToMine: 'Wo abbauen: {name}',
@@ -149,8 +150,7 @@ const JS_T = {
     calcFound: '{count} compatible items found',
     calcRareLabel: '(rare)',
     category: 'Category', calcLocation: 'Sold at',
-    openInFinder: 'Open in Item Finder',
-    openItem: 'Open item data sheet',
+    openInFinder: 'View item',
     openInDismantle: 'Open in Dismantling Calculator',
     openBlueprint: 'Open blueprint',
     whereToMine: 'Where to mine: {name}',
@@ -219,13 +219,14 @@ function fmtT(sec: number | null) {
 // Reihenfolge und Index kommen aus lib/crafting (identisch mit DB.blueprints) —
 // von dort stammt auch der Slug, damit der Kartenname auf dieselbe URL zeigt
 // wie Sitemap und Blueprint-Seite.
-// Rezept -> Item-Datenblatt fuer den Link im Rezept-Fenster (09.11.2026,
-// Skizze 016: vom Rezept zum Datenblatt statt in den Item Finder). Kompakt:
-// bei 1.551 von 1.572 Rezepten mit Datenblatt ist die Item-Adresse gleich dem
-// Rezept-Slug, den die Karte ohnehin verlinkt; mitgeschickt werden nur die
-// Abweichungen und die Rezepte ohne Datenblatt (dort bleibt der Finder).
+// Rezept -> Item in der Items-Werkbank fuer den Link im Rezept-Fenster
+// (Krisz 27.11.2026: „statt item-datenblatt soll es zum neuen item seite
+// leiten“; bis dahin das Datenblatt, Skizze 016 vom 09.11.2026). Kompakt: bei
+// 1.551 von 1.572 Rezepten mit Item ist die Item-Id gleich dem Rezept-Slug,
+// den die Karte ohnehin verlinkt; mitgeschickt werden nur die Abweichungen und
+// die Rezepte ohne Item-Seite (dort sucht die Werkbank beim Namen).
 const itemLinks: { base: string; diff: Record<number, string>; none: number[] } = {
-  base: href('/items/', lang),
+  base: href('/items.html', lang),
   diff: {},
   none: [],
 };
@@ -256,8 +257,8 @@ const cardsData = blueprints.map((b) => {
 
 // -- Groesse/Grade fuer die Filtergruppen: aus cardsData abgeleitet, keine
 // feste Liste — damit ein kuenftiger Patch keine Groesse anbietet, die es
-// nicht mehr gibt (gleiches Verfahren wie renderSizeChips() im Item Finder,
-// assets/item-finder-app.js:298-322). Die Trefferzahl je Wert steht gleich
+// nicht mehr gibt (gleiches Verfahren wie renderSizeChips() im Item Finder
+// bis 26.11.2026). Die Trefferzahl je Wert steht gleich
 // mit dabei, damit die Filterleiste dieselbe <em>-Zahl zeigt wie die
 // Kategorie-Gruppe.
 const sizeCounts: Record<number, number> = {};
@@ -313,11 +314,34 @@ const WB = lang === 'de'
 // Namen der Planer-Knoepfe fuer Vorleser).
 const WB_JS = lang === 'de'
   ? { missions: 'Missionen', more: 'Eins mehr', less: 'Eins weniger', remove: 'Aus dem Planer nehmen', planCount: 'Stück im Planer',
-      itemSheet: 'Item-Datenblatt', dismantle: 'Zerlege-Rechner', show: '{n} anzeigen', showNone: 'Keine Treffer',
+      itemPage: 'Item ansehen', dismantle: 'Zerlege-Rechner', show: '{n} anzeigen', showNone: 'Keine Treffer',
       poolTitle: 'Blueprints dieser Mission', poolHint: 'Ein Klick öffnet das Rezept.', minQ: 'ab Qualität' }
   : { missions: 'Missions', more: 'One more', less: 'One less', remove: 'Remove from planner', planCount: 'items in the planner',
-      itemSheet: 'Item data sheet', dismantle: 'Dismantle calculator', show: 'Show {n}', showNone: 'No matches',
+      itemPage: 'View item', dismantle: 'Dismantle calculator', show: 'Show {n}', showNone: 'No matches',
       poolTitle: 'Blueprints from this mission', poolHint: 'Click one to open its recipe.', minQ: 'quality from' };
+// Werkbank: woher der Bauplan kommt, wie auf dem Bauplan-Blatt (Krisz
+// 27.11.2026 im Bericht „Datenblätter und Werkbänke“: „hier soll
+// craftingwerkbank wie datenblatt funktionieren“). Wege je Material bekommt
+// die Werkbank nicht mehr: der Materialname im Rezept fuehrt zu den Fundorten
+// (Krisz 27.11.2026). Daten aus src/lib/bezugswege.ts (werkbankWege), Texte
+// dieselben wie auf dem Blatt (src/i18n/bezugswegeText.ts).
+const bwt = bwT(lang);
+const WEGE = werkbank
+  ? {
+      ...werkbankWege(),
+      patch: craftPatch,
+      wikelo: href('/topics/wikelo-emporium.html', lang),
+      melden: href('/feedback.html', lang),
+      items: href('/items.html', lang),
+    }
+  : undefined;
+const WEGE_T = werkbank
+  ? Object.fromEntries(
+      (['bpSourceTitle', 'bpSourceUnknown', 'bpSourceUnknownText', 'bpSourceWikelo', 'bpSourceWikeloText',
+        'bpNextTitle', 'bpNextItem', 'bpNextItemBuy', 'bpNextItemFind', 'bpNextItemStock', 'bpNextItemWikelo',
+        'bpNextItemOpen', 'bpNextReport', 'report'] as const).map((k) => [k, bwt(k)]),
+    )
+  : undefined;
 const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
 ---
 
@@ -1106,6 +1130,8 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
   items: itemLinks,
   werkbank,
   wbT: werkbank ? WB_JS : undefined,
+  wege: WEGE,
+  wegeT: WEGE_T,
   t: JS_T,
   // Wertnamen und Pfadglieder nur auf DE (src/i18n/craftingWerte.ts).
   werte: lang === 'de' ? WERTNAMEN_DE : undefined,

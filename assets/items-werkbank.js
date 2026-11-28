@@ -112,6 +112,8 @@
   function obtainText(o) {
     if (o.kind === 'exclusive') return exclusiveLabel(o.reason);
     if (o.ort) return DE ? (o.locDe || o.loc) : o.loc;
+    // Ortsart ohne bestaetigten Ort: eigener Text, in der Sprache der Seite.
+    if (o.kind === 'loot' && C.lootOrte && Object.prototype.hasOwnProperty.call(C.lootOrte, o.loc)) return C.lootOrte[o.loc];
     return o.loc;
   }
   // Zwilling von woText() in src/lib/items.ts.
@@ -238,6 +240,13 @@
     if (s.shieldHp) out.push([tr('statShieldHp', 'Schild-HP'), fmt(s.shieldHp)]);
     if (s.regen) out.push([tr('statRegen', 'Schild-Regen'), fmt(s.regen) + '/s']);
     if (s.driveSpeed) out.push([tr('statQtSpeed', 'QT-Geschwindigkeit'), fmt(Math.round(s.driveSpeed / 1e6)) + ' Mm/s']);
+    // Flugblaetter: dieselben Flugwerte wie das Datenblatt (statRows).
+    if (s.scmSpeed) out.push([tr('statScm', 'SCM-Geschwindigkeit'), fmt(s.scmSpeed) + ' m/s']);
+    if (s.maxSpeed) out.push([tr('statMaxSpeed', 'Höchstgeschwindigkeit'), fmt(s.maxSpeed) + ' m/s']);
+    if (s.boostForward) out.push([tr('statBoost', 'Boost vorwärts'), fmt(s.boostForward) + ' m/s']);
+    if (s.pitch) out.push([tr('statPitch', 'Nicken'), fmt(s.pitch) + ' °/s']);
+    if (s.yaw) out.push([tr('statYaw', 'Gieren'), fmt(s.yaw) + ' °/s']);
+    if (s.roll) out.push([tr('statRoll', 'Rollen'), fmt(s.roll) + ' °/s']);
     if (s.cooldown) out.push([tr('statCooldown', 'Abklingzeit'), fmt(s.cooldown) + ' s']);
     if (s.coolingRate) out.push([tr('statCooling', 'Kühlleistung'), fmt(s.coolingRate)]);
     if (s.powerOutput) out.push([tr('statPower', 'Leistung'), fmt(s.powerOutput)]);
@@ -311,7 +320,9 @@
     SETS = karte();
     SETLISTE = db.sets || [];
     SETLISTE.forEach(function (s) { s.manufacturer = setHersteller(s.manufacturer); SETS[s.id] = s; });
-    ITEMS.forEach(function (it) {
+    ITEMS.forEach(function (it, pos) {
+      // Position im Katalog: /items-wege.json zaehlt Items so (WEGE.i).
+      it._i = pos;
       if (FUNDORTE) lootZeilen(it);
       var g = it.game || null;
       it._root = rootOf(it.category);
@@ -362,6 +373,7 @@
       return COLL.compare(a._basis, b._basis) || a._var - b._var || COLL.compare(a._n, b._n) || (a.id < b.id ? -1 : 1);
     });
     ord.forEach(function (it, i) { it._o = i; });
+    if (SU) sucheAn();
     SETLISTE.forEach(function (s) { s._h = [s.name, s.manufacturer, s.weight].filter(Boolean).join('\n').toLowerCase(); });
     SETLISTE.sort(function (a, b) { return COLL.compare(a.name, b.name); });
   }
@@ -377,6 +389,244 @@
   var STAPEL = [];      // Zurueck-Weg im Blatt
   var erstesBild = true;
 
+  /* ---------- Smart Search (Suchkern wie im Schiffsfinder) ---------- */
+  // Derselbe Kern wie die Suche im Hangar (assets/smart-suche.js): Begriffe,
+  // die das Vokabular kennt (C.suche, Hersteller aus dem Katalog), werden
+  // Eingrenzungen und stehen als Chips ueber den Treffern; der Rest sind
+  // freie Woerter mit Rangfolge (Name vor Hersteller vor Kategorie; ganzes
+  // Wort vor Anfang vor Teilstueck vor Tippfehler). Ein erkannter Begriff
+  // zaehlt auch, wenn er im Namen steht („pyro“ findet das Pyro-Werkzeug).
+  // Laedt der Kern nicht, sucht die Werkbank wie zuvor nach Teilstuecken.
+  var SU = null;          // der Suchkern, sobald geladen
+  var VOK = null;         // Vokabular samt Herstellern
+  var KAT_C = karte();    // kat-Schluessel -> Kategorien dahinter
+  var P = null;           // gelesene Suche { hits, words, arten }
+  var PG = 0;             // Generation der Suche (Merker an den Items)
+  var TYPO = [];          // je freiem Wort: Tippfehler zaehlen?
+  var HLW = [];           // Woerter zum Hervorheben
+  var wegeWarten = 0;     // letzter Aufruf, der auf die Wege wartet
+  var BEGRIFF_WORTE = karte(); // Art|Schluessel -> einzelne Woerter des Begriffs
+  var ARTEN = ['kat', 'grp', 'art', 'pk', 'sel', 'sys', 'maker'];
+  // „s3“, „S 3“, „size 3“, „Größe 3“: Groesse 0 bis 12.
+  var GROESSE = { kind: 'size', re: /\s(?:s|size|grosse|groesse|gr\.?)\s*(\d|1[0-2])(?=\s)/g, key: function (n) { return Number(n); } };
+  var MUSTER = [];
+  var SYS_NAME = { stanton: 'Stanton', pyro: 'Pyro', nyx: 'Nyx' };
+
+  function ladeSuche() {
+    if (!C.sucheUrl) return Promise.resolve();
+    return import(C.sucheUrl).then(function (m) {
+      if (SU) return;
+      SU = m;
+      MUSTER = [GROESSE, m.preisMuster()];
+      // Kam der Kern erst nach dem Katalog (Frist in ladeKatalog), greift
+      // die Smart-Suche jetzt, mit dem, was schon im Suchfeld steht.
+      if (bereit && !ladeFehler) { sucheAn(); anwenden({ ohneUrl: true }); }
+    }).catch(function (e) {
+      console.warn('Items-Werkbank: Suchkern nicht geladen, Suche ohne Erkennung.', e);
+      SU = null;
+    });
+  }
+  function sucheAn() {
+    ITEMS.forEach(function (it) { it._mk = mfrName(it.game && it.game.manufacturer); suchFelder(it); });
+    bauVokabular();
+  }
+  // Was ein freies Wort an einem Item trifft (wortWert in smart-suche.js).
+  function suchFelder(it) {
+    var g = it.game || {};
+    var roh = SU.fold(it._n + (it._alt ? ' ' + it._alt : '')).split(' ').filter(Boolean);
+    var name = roh.slice();
+    roh.forEach(function (w) { w.split(/[-/.]/).forEach(function (x) { if (x && name.indexOf(x) < 0) name.push(x); }); });
+    var st = setOf(it);
+    var tags = SU.fold([it._gr ? it._gr.n : '', it._b ? it._b.n : '', g.class, g.subType, st && st.name].filter(Boolean).join(' ')).split(' ').filter(Boolean);
+    var mk = it._mk ? SU.fold(it._mk).split(' ') : [];
+    var voll = SU.fold(it._h);
+    it._sw = { name: name, f: [[name, 100, 80, 35], [mk, 60, 45, 20], [tags, 40, 30, 15]], voll: voll, kurz: ' ' + voll.replace(/[^a-z0-9]+/g, ' ') + ' ' };
+  }
+  // Wie wortWert, dazu kurze Woerter („18“ in „Area 18“) als ganzes Wort im
+  // ganzen Text: wortWert nimmt dort erst ab drei Zeichen Teilstuecke.
+  function wortTrifft(wort, it, typos) {
+    var v = SU.wortWert(wort, it._sw.f, it._sw.voll, typos);
+    if (!v && wort.length < 3 && it._sw.kurz.indexOf(' ' + wort + ' ') >= 0) v = 40;
+    return v;
+  }
+  function bauVokabular() {
+    var V = C.suche || {};
+    VOK = { maker: [], nick: {} };
+    ['kat', 'grp', 'art', 'pk', 'sel', 'sys'].forEach(function (k) { VOK[k] = V[k] || []; });
+    VOK.kat.forEach(function (e) { KAT_C[e.k] = e.c || [e.k]; });
+    // Deutsche Woerter fuer englische Namensteile („gewehr“ -> „rifle“).
+    Object.keys(V.nick || {}).forEach(function (k) { VOK.nick[SU.fold(k)] = V.nick[k]; });
+    // Hersteller mit vollem Namen; das erste Wort allein nur, wenn es eindeutig
+    // ist und weder Ort („Hurston“) noch schon ein Begriff.
+    var schon = karte(), orte = karte(), zahl = karte(), erst = karte();
+    ARTEN.forEach(function (k) { (VOK[k] || []).forEach(function (e) { e.w.forEach(function (w) { schon[SU.fold(w)] = 1; }); }); });
+    ITEMS.forEach(function (it) {
+      it.obtain.forEach(function (o) { SU.fold(o.loc).split(/[\s\-–,()]+/).forEach(function (w) { if (w) orte[w] = 1; }); });
+      if (it._mk) zahl[it._mk] = (zahl[it._mk] || 0) + 1;
+    });
+    var namen = Object.keys(zahl).filter(function (n) { return /[a-z]/.test(n); });
+    namen.forEach(function (n) { var e = SU.fold(n).split(' ')[0]; erst[e] = (erst[e] || 0) + 1; });
+    namen.forEach(function (n) {
+      var f = SU.fold(n), e = f.split(' ')[0], wl = [f];
+      if (e !== f && e.length >= 4 && erst[e] === 1 && !orte[e] && !schon[e]) wl.push(e);
+      VOK.maker.push({ k: n, w: wl });
+    });
+    // „Helm“ und „helmet“ meinen dasselbe; steht eines davon im Namen, ist
+    // das Item benannt, gleich in welcher Sprache gesucht wurde.
+    ARTEN.forEach(function (k) {
+      (VOK[k] || []).forEach(function (e) {
+        var ws = BEGRIFF_WORTE[k + '|' + e.k] || (BEGRIFF_WORTE[k + '|' + e.k] = []);
+        e.w.forEach(function (w) { var f = SU.fold(w); if (f.indexOf(' ') < 0 && ws.indexOf(f) < 0) ws.push(f); });
+      });
+    });
+  }
+  function liesSuche() {
+    P = null; HLW = QW;
+    if (!SU || !VOK || !S.q) return;
+    var r = SU.erkenne(S.q, VOK, ARTEN, MUSTER);
+    // Chips in der Folge, in der die Begriffe in der Suche stehen.
+    var fq = ' ' + SU.fold(S.q) + ' ';
+    r.hits.sort(function (a, b) { return fq.indexOf(' ' + a.t + ' ') - fq.indexOf(' ' + b.t + ' '); });
+    var arten = karte(), folge = [];
+    r.hits.forEach(function (h) {
+      if (!arten[h.kind]) { arten[h.kind] = []; folge.push(arten[h.kind]); }
+      arten[h.kind].push(h);
+    });
+    P = { hits: r.hits, words: r.words, arten: folge, kauf: null };
+    // „Pyro unter 10k“: in Pyro fuer hoechstens 10k kaufen, nicht irgendwo
+    // unter 10k und in Pyro zu finden. Mehrere Grenzen gelten wie in
+    // trefferWert als „oder“, es zaehlt also die hoechste.
+    if (arten.sys && arten.price) {
+      P.kauf = {
+        sys: arten.sys.map(function (h) { return h.key; }),
+        max: Math.max.apply(null, arten.price.map(function (h) { return h.key; }))
+      };
+    }
+    PG++;
+    // Tippfehler nur fuer ein Wort, das ohne sie kein Item trifft (sonst
+    // faende „helm“ auch „holm“), wie im Schiffsfinder.
+    TYPO = r.words.map(function (w) {
+      for (var i = 0; i < ITEMS.length; i++) if (wortTrifft(w, ITEMS[i], false)) return false;
+      return true;
+    });
+    HLW = r.words.slice();
+    r.hits.forEach(function (h) { if (h.kind !== 'price' && h.kind !== 'size') h.t.split(' ').forEach(function (x) { HLW.push(x); }); });
+  }
+  function imSystem(it, sys) {
+    for (var i = 0; i < it.obtain.length; i++) {
+      var ss = zeilenSysteme(it.obtain[i]);
+      for (var k = 0; k < ss.length; k++) if (ss[k].toLowerCase() === sys) return true;
+    }
+    return false;
+  }
+  function erfuellt(it, h) {
+    var g = it.game || {};
+    switch (h.kind) {
+      case 'kat': return (KAT_C[h.key] || []).indexOf(it.category) >= 0;
+      case 'grp': return it._root === h.key;
+      case 'art': return hasKind(it, h.key);
+      case 'pk': return g.weight === h.key;
+      case 'sel': return g.rarity === h.key;
+      case 'sys': return imSystem(it, h.key);
+      case 'maker': return it._mk === h.key;
+      case 'size': return it._sz.indexOf(h.key) >= 0;
+      case 'price': return it._p != null && it._p <= h.key;
+    }
+    return false;
+  }
+  // Ein Laden im gesuchten System verkauft es hoechstens zum Preis. Traegt
+  // das Item das System im Namen („Pyro“-Werkzeug), zaehlt der Preis allein.
+  function kaufbarIn(it, k) {
+    for (var i = 0; i < P.hits.length; i++) if (P.hits[i].kind === 'sys' && benannt(it, P.hits[i])) return it._p != null && it._p <= k.max;
+    return it.obtain.some(function (o) {
+      if (o.price == null || !(o.price > 0) || o.price > k.max) return false;
+      var ss = zeilenSysteme(o);
+      for (var j = 0; j < ss.length; j++) if (k.sys.indexOf(ss[j].toLowerCase()) >= 0) return true;
+      return false;
+    });
+  }
+  // Sucht der Besucher ein System („Helm Pyro unter 10k“), zeigt die Karte
+  // die Bezugszeile dort (die guenstigste, mit Preisgrenze nur bis dahin)
+  // statt der ersten. null: keine Systemsuche, oder das System steht im Namen.
+  function suchZeile(it) {
+    if (!P || !P.hits) return null;
+    var sys = [], i;
+    for (i = 0; i < P.hits.length; i++) {
+      if (P.hits[i].kind !== 'sys') continue;
+      if (benannt(it, P.hits[i])) return null;
+      sys.push(String(P.hits[i].key).toLowerCase());
+    }
+    if (!sys.length) return null;
+    var best = null;
+    it.obtain.forEach(function (o) {
+      var ss = zeilenSysteme(o), drin = false;
+      for (var j = 0; j < ss.length; j++) if (sys.indexOf(ss[j].toLowerCase()) >= 0) drin = true;
+      if (!drin) return;
+      var pr = o.price > 0 ? o.price : null;
+      if (P.kauf && (pr == null || pr > P.kauf.max)) return;
+      var bp = best && best.price > 0 ? best.price : null;
+      if (!best || (pr != null && (bp == null || pr < bp))) best = o;
+    });
+    return best;
+  }
+  // Was die Karte bei einer Systemsuche zeigt und wonach „Preis“ sortiert:
+  // die Zeile dort, ohne Preis keiner (kein auswaertiger neben einem Ort
+  // dort); ohne Systemsuche der guenstigste Preis ueberhaupt.
+  function kartenZeile(it) {
+    if (!P || !it.obtain.length) return null;
+    if (it._zg !== PG) { it._zg = PG; it._zz = suchZeile(it); }
+    return it._zz;
+  }
+  function kartenPreis(it) {
+    var zz = kartenZeile(it);
+    return zz ? (zz.price > 0 ? zz.price : null) : it._p;
+  }
+  function benannt(it, h) {
+    if (h.kind === 'price' || h.kind === 'size') return false;
+    var ws = h.t.split(' '), i;
+    for (i = 0; i < ws.length && it._sw.name.indexOf(ws[i]) >= 0; i++);
+    if (i === ws.length) return true;
+    var alle = BEGRIFF_WORTE[h.kind + '|' + h.key] || [];
+    for (i = 0; i < alle.length; i++) if (it._sw.name.indexOf(alle[i]) >= 0) return true;
+    return false;
+  }
+  // Guete eines Items fuer die Suche, 0 = kein Treffer. Begriffe einer Art
+  // gelten als „oder“ („helm rucksack“), verschiedene Arten als „und“; jedes
+  // freie Wort muss treffen.
+  function trefferWert(it) {
+    if (it._pg === PG) return it._pw;
+    var sum = 0, i, j;
+    for (i = 0; i < P.arten.length && sum >= 0; i++) {
+      var best = 0, gr = P.arten[i];
+      for (j = 0; j < gr.length; j++) best = Math.max(best, benannt(it, gr[j]) ? 100 : erfuellt(it, gr[j]) ? 10 : 0);
+      sum = best ? sum + best : -1;
+    }
+    for (i = 0; i < P.words.length && sum >= 0; i++) {
+      var v = wortTrifft(P.words[i], it, TYPO[i]);
+      sum = v ? sum + v : -1;
+    }
+    if (sum > 0 && P.kauf && !kaufbarIn(it, P.kauf)) sum = 0;
+    it._pg = PG; it._pw = sum > 0 ? sum : 0;
+    return it._pw;
+  }
+  function begriffText(h) {
+    if (h.kind === 'kat') { var b = B_CAT[(KAT_C[h.key] || [])[0]]; return b ? b.n : h.t; }
+    if (h.kind === 'grp') return G_ROOT[h.key] ? G_ROOT[h.key].n : h.t;
+    if (h.kind === 'art') return artLabel(h.key);
+    if (h.kind === 'pk') return weightLabel(h.key);
+    if (h.kind === 'sel') return rarityLabel(h.key);
+    if (h.kind === 'sys') return SYS_NAME[h.key] || h.t;
+    if (h.kind === 'maker') return h.key;
+    if (h.kind === 'size') return 'S' + h.key;
+    if (h.kind === 'price') return w('qPreis').replace('{n}', fmt(h.key));
+    return h.t;
+  }
+  function begriffFarbe(h) {
+    if (h.kind === 'kat') { var b = B_CAT[(KAT_C[h.key] || [])[0]]; return b ? b.gr.f : null; }
+    if (h.kind === 'grp') return G_ROOT[h.key] ? G_ROOT[h.key].f : null;
+    return null;
+  }
+
   function trifft(h) {
     for (var i = 0; i < QW.length; i++) if (h.indexOf(QW[i]) < 0) return false;
     return true;
@@ -389,7 +639,8 @@
     if (ohne !== 'pk' && S.pk && !(it.game && it.game.weight === S.pk)) return false;
     if (ohne !== 'sel' && S.sel && !(it.game && it.game.rarity === S.sel)) return false;
     if (S.set && !(it.game && it.game.setId === S.set)) return false;
-    if (QW.length && !trifft(it._h)) return false;
+    if (P) { if (!trefferWert(it)) return false; }
+    else if (QW.length && !trifft(it._h)) return false;
     return true;
   }
   // Wie gut trifft der Name (oder der Zweitname) die Suche? 0 genau, 1 beginnt damit, 2 alle
@@ -413,6 +664,7 @@
   function sortiere(list) {
     var s = S.sort;
     if (s === 'relevanz') {
+      if (P) return list.sort(function (a, b) { return trefferWert(b) - trefferWert(a) || a._r - b._r || a._o - b._o; });
       if (QW.length) list.forEach(function (it) { it._sr = suchRang(it); });
       return list.sort(function (a, b) {
         return (QW.length ? a._sr - b._sr : 0) || a._r - b._r || a._o - b._o;
@@ -428,11 +680,12 @@
       return nb - na || a._o - b._o;
     });
     var auf = s === 'preis';
+    list.forEach(function (it) { it._sp = kartenPreis(it); });
     return list.sort(function (a, b) {
-      if (a._p == null && b._p == null) return a._o - b._o;
-      if (a._p == null) return 1;
-      if (b._p == null) return -1;
-      return (auf ? a._p - b._p : b._p - a._p) || a._o - b._o;
+      if (a._sp == null && b._sp == null) return a._o - b._o;
+      if (a._sp == null) return 1;
+      if (b._sp == null) return -1;
+      return (auf ? a._sp - b._sp : b._sp - a._sp) || a._o - b._o;
     });
   }
   function setPasst(s) {
@@ -474,6 +727,17 @@
     // noch eine geleerte Trefferliste, solange er laedt, und beim Ladefehler
     // bleibt der Fehler stehen. Der Stand S gilt, sobald der Katalog da ist.
     if (!bereit) { if (ladeFehler) zeigeLadefehler(); return; }
+    liesSuche();
+    // Ein System („pyro“) braucht die Zuordnung der Verkaufsstellen
+    // (/items-wege.json); bis sie da ist, bleibt die Liste, wie sie war.
+    // Danach zeichnet nur der letzte wartende Aufruf, einmal, auch wenn der
+    // Abruf scheiterte; die naechste Suche versucht es dann erneut.
+    if (P && !WEGE && C.wegeUrl && !opt.nachWege && P.hits.some(function (h) { return h.kind === 'sys'; })) {
+      var nr = ++wegeWarten, weiter = { nachWege: true };
+      Object.keys(opt).forEach(function (k) { if (!(k in weiter)) weiter[k] = opt[k]; });
+      ladeWege().then(function () { if (nr === wegeWarten) anwenden(weiter); });
+      return;
+    }
     sortWahl();
     if (S.tab === 'sets') {
       TREFFER = SETLISTE.filter(setPasst);
@@ -491,9 +755,9 @@
 
   function hl(text) {
     var t = String(text);
-    if (!QW.length) return esc(t);
+    if (!HLW.length) return esc(t);
     var low = t.toLowerCase(), marks = [];
-    QW.forEach(function (q) {
+    HLW.forEach(function (q) {
       var i = low.indexOf(q);
       if (i >= 0) marks.push([i, i + q.length]);
     });
@@ -530,7 +794,12 @@
     var st = setOf(it);
     if (st && st.id !== S.set) tags += '<li><button type="button" class="wz-tag" data-set="' + esc(st.id) + '" title="' + esc(tr('facetSet', 'Set')) + '"><span class="wi wi--layers" aria-hidden="true"></span>' + esc(st.name) + '</button></li>';
     var preis, ort, erz;
-    if (it._p != null) {
+    var zz = kartenZeile(it);
+    if (zz) {
+      preis = zz.price > 0
+        ? '<span class="wz-k__preis">' + esc(auec(zz.price)) + '</span>'
+        : '<span class="wz-k__preis is-still">' + esc(kindLabel(zz.kind)) + '</span>';
+    } else if (it._p != null) {
       preis = '<span class="wz-k__preis">' + (it.obtain.length > 1 ? esc(tr('priceFrom', 'ab')) + ' ' : '') + esc(auec(it._p)) + '</span>';
     } else if (it.obtain.length) {
       var nurEx = it.obtain.every(function (o) { return o.kind === 'exclusive'; });
@@ -539,8 +808,8 @@
       preis = '<span class="wz-k__preis is-still">' + esc(tr('noTradeData', 'Keine Handelsdaten')) + '</span>';
     }
     if (it.obtain.length) {
-      var extra = it.obtain.length - 1;
-      ort = '<span class="wz-k__ort" title="' + esc(obtainText(it.obtain[0])) + '"><span class="wi wi--pick" aria-hidden="true"></span><span>' + esc(obtainText(it.obtain[0])) + '</span>' + (extra > 0 ? '<i>+' + extra + '</i>' : '') + '</span>';
+      var extra = it.obtain.length - 1, zeile = zz || it.obtain[0];
+      ort = '<span class="wz-k__ort" title="' + esc(obtainText(zeile)) + '"><span class="wi wi--pick" aria-hidden="true"></span><span>' + esc(obtainText(zeile)) + '</span>' + (extra > 0 ? '<i>+' + extra + '</i>' : '') + '</span>';
     } else if ((erz = erzVon(it))) {
       ort = '<span class="wz-k__ort"><span class="wi wi--mining" aria-hidden="true"></span><span>' + esc(erz.n ? tr('oreCard', 'Abbau · {n} Fundorte').replace('{n}', fmt(erz.n)) : tr('oreCardOhne', 'Abbau')) + '</span></span>';
     } else {
@@ -664,8 +933,11 @@
     el.nL.textContent = S.tab === 'sets' ? w('nSets') : w('nItems');
     // Gesetzte Eingrenzungen als Chips: ein Klick nimmt sie heraus.
     var c = [];
-    function chip(key, text, kc) {
-      c.push('<button type="button" class="wz-fchip" data-weg="' + key + '"' + (kc ? ' style="--kc:' + kc + '"' : '') + '>' + esc(text) + '<span class="wi wi--close" aria-hidden="true"></span></button>');
+    function chip(key, text, kc, t) {
+      c.push('<button type="button" class="wz-fchip' + (t != null ? ' wz-fchip--q' : '') + '" data-weg="' + key + '"' +
+        (t != null ? ' data-t="' + esc(t) + '" aria-label="' + esc(w('qWeg').replace('{name}', text)) + '"' : '') +
+        (kc ? ' style="--kc:' + kc + '"' : '') + '>' + (t != null ? '<span class="wi wi--search" aria-hidden="true"></span>' : '') +
+        esc(text) + '<span class="wi wi--close" aria-hidden="true"></span></button>');
     }
     if (S.tab === 'items') {
       if (S.blatt) chip('kat', S.blatt.gr.n + ' / ' + S.blatt.n, S.blatt.gr.f);
@@ -676,6 +948,9 @@
       if (S.sel) chip('sel', rarityLabel(S.sel));
     }
     if (S.pk) chip('pk', weightLabel(S.pk));
+    // Was die Suche erkannt hat; ein Klick nimmt den Begriff aus der Suche.
+    // Stand der Begriff in mehreren Wortlauten da, nimmt der Chip alle heraus.
+    if (P && S.tab === 'items') P.hits.forEach(function (h) { chip('q', begriffText(h), begriffFarbe(h), (h.alle || [h.t]).join('\n')); });
     el.aktiv.innerHTML = c.join('');
     // Im Reiter Sets wirkt nur die Panzerungsklasse; nur sie zaehlt.
     var nF = S.tab === 'sets' ? (S.pk ? 1 : 0)
@@ -910,21 +1185,6 @@
     return KIND[k] || k;
   }
   var KIND_ICON = { shop: 'shop', vehicle: 'ship', loot: 'loot', exclusive: 'gem' };
-  // Kategorieliste, auf der ein Item ohne eigenes Datenblatt namentlich steht
-  // (Zwilling von kategorieSeiteVon() in src/lib/items.ts).
-  var KAT_LISTEN = null;
-  function katSeite(it) {
-    if (!it._b) return null;
-    if (!KAT_LISTEN) {
-      KAT_LISTEN = {};
-      ITEMS.forEach(function (x) { (KAT_LISTEN[x.category] || (KAT_LISTEN[x.category] = [])).push(x); });
-      Object.keys(KAT_LISTEN).forEach(function (k) { KAT_LISTEN[k].sort(function (a, b) { return a.name.localeCompare(b.name, 'en'); }); });
-    }
-    var liste = KAT_LISTEN[it.category] || [];
-    var seite = Math.floor(liste.indexOf(it) / 100) + 1;
-    return (C.katBase || '/items/category/') + it._b.s + (seite > 1 ? '-' + seite : '') + '.html';
-  }
-
   // Erze stehen im Katalog ohne Bezugsquelle, ihre Fundorte fuehrt die
   // Mining-Seite (C.erze aus erzKatalog() in src/lib/miningLinks.ts). Roh- und
   // Raffinadename zeigen auf dasselbe Mineral: „(Ore)“/„(Raw)“ fallen weg.
@@ -938,7 +1198,7 @@
   }
 
   function quellenHtml(it) {
-    var h = '<h3 class="wzb-h">' + esc(w('hQuellen')) + (it.obtain.length ? '<em>' + fmt(it.obtain.length) + '</em>' : '') + '</h3>';
+    var h = '<h3 class="wzb-h" id="wzb-quellen" tabindex="-1">' + esc(w('hQuellen')) + (it.obtain.length ? '<em>' + fmt(it.obtain.length) + '</em>' : '') + '</h3>';
     var erz = erzVon(it);
     if (erz) {
       // Der Verweis selbst steht oben bei den Handlungen (blattItem).
@@ -952,7 +1212,18 @@
     var preise = it.obtain.filter(function (o) { return o.price != null; }).sort(function (a, b) { return a.price - b.price; });
     var rest = it.obtain.filter(function (o) { return o.price == null; });
     var zeilen = preise.concat(rest);
+    // Fuer den System-Filter (wegeEinsetzen): Zeile i des Blatts ist zeilen[i].
+    it._zeilen = zeilen;
     var GRENZE = 8;
+    // Durchschnitt und Spanne wie ueber der Tabelle des Datenblatts.
+    var lo = preise.length ? preise[0].price : null, hi = preise.length ? preise[preise.length - 1].price : null;
+    var avg = avgPrice(it);
+    var pz = [];
+    if (avg != null) pz.push(esc(w('kSchnitt')) + ' <b>' + esc(auec(avg)) + '</b>');
+    if (lo != null && hi != null && hi !== lo) pz.push(esc(tr('priceRange', 'Preisspanne')) + ' <b data-spanne>' + esc(fmt(lo) + '–' + fmt(hi)) + '</b>');
+    if (pz.length) h += '<p class="wzb-preise">' + pz.join(' · ') + '</p>';
+    // „Kaufen nach System“: die Knoepfe setzt wegeEinsetzen(), es kennt die Systeme.
+    h += '<div class="wzb-sys" role="group" data-sysfilter hidden></div>';
     var li = zeilen.map(function (o, i) {
       var st = '';
       if (o.kind === 'loot') {
@@ -962,7 +1233,7 @@
       }
       var unter = [kindLabel(o.kind)];
       if (o.wo) unter.push(woText(o.wo));
-      return '<li data-art="' + esc(o.kind) + '"' + (i >= GRENZE ? ' hidden' : '') + '>' +
+      return '<li data-art="' + esc(o.kind) + '" data-z="' + i + '"' + (i >= GRENZE ? ' hidden' : '') + '>' +
         '<span class="wzb-q__z"><span class="wi wi--' + (KIND_ICON[o.kind] || 'pick') + '" aria-hidden="true"></span></span>' +
         '<span class="wzb-q__t"><b>' + esc(obtainText(o)) + '</b><small>' + esc(unter.join(' · ')) + '</small></span>' +
         '<span class="wzb-q__p">' + (o.price != null ? '<b>' + esc(auec(o.price)) + '</b>' : '') + st + '</span>' +
@@ -974,6 +1245,8 @@
         esc((DE ? 'Alle ' : 'Show all ') + fmt(zeilen.length) + (DE ? ' zeigen' : '')) + '</span><span class="wi wi--chev" aria-hidden="true"></span></button>';
     }
     var notiz = tr('volatileNote', 'Preise und Fundorte sind Patch-volatil, ingame prüfen.');
+    // Stand der Kaufpreise, wo ein Preis nicht aus dem eigenen Schnappschuss kommt (wie das Blatt).
+    if (C.preisStand && it.obtain.some(function (o) { return o.price != null && o.src !== 'schnappschuss'; })) notiz += ' ' + tr('pricesAsOf', 'Stand der Preise') + ' ' + C.preisStand + '.';
     if (it.obtain.some(function (o) { return !!o.ort; })) notiz += ' ' + tr('lootStatusNote', '');
     h += '<p class="wzb-note wzb-note--wert">' + esc(notiz) + '</p>';
     return h;
@@ -1014,23 +1287,20 @@
     // Handlungen
     h += '<div class="wzb-akt" id="wzb-akt">';
     var erzA = erzVon(it);
-    if (it._page) {
-      h += '<a class="wzb-haupt" href="' + esc(itemUrl(it)) + '"><span class="wi wi--sheet" aria-hidden="true"></span>' + esc(w('datenblatt')) + '</a>';
-    }
-    // Erze verweisen immer auf die Mining-Seite (die Quellen darunter sagen
-    // das); hat das Erz ein Datenblatt, steht der Verweis als Nebenlink.
-    if (erzA && it._page) {
-      h += '<a class="wzb-neben" href="' + esc(erzA.url) + '"><span>' + esc(tr('oreLink', 'Fundorte auf der Mining-Seite')) + '</span><span class="wi wi--arrow" aria-hidden="true"></span></a>';
-    } else if (erzA) {
+    // Kein Knopf aufs Datenblatt und keiner auf die Kategorieliste (Krisz
+    // 27.11.2026: „wofür sollte ein User den Datenblatt öffnen?“; Regel „nur
+    // Werkbänke für Menschen“ vom 26.11.2026): was das Blatt beantwortet,
+    // steht in diesem Blatt, die Kategorie filtert der Pfad oben an Ort und
+    // Stelle. Erze fuehren auf die Mining-Werkbank, die ihre Fundorte kennt.
+    if (erzA) {
       h += '<a class="wzb-haupt" href="' + esc(erzA.url) + '"><span class="wi wi--mining" aria-hidden="true"></span>' + esc(tr('oreLink', 'Fundorte auf der Mining-Seite')) + '</a>';
-    }
-    if (!it._page) {
-      var ks = katSeite(it);
-      if (ks) h += '<a class="wzb-neben" href="' + esc(ks) + '"><span>' + esc(w('kategorieListe')) + '</span><span class="wi wi--arrow" aria-hidden="true"></span></a>';
     }
     var st = setOf(it);
     if (st) h += '<button type="button" class="wzb-neben" data-satz="' + esc(st.id) + '"><span class="wi wi--layers" aria-hidden="true"></span><span>' + esc(w('setAnsehen')) + '</span><span class="wi wi--arrow" aria-hidden="true"></span></button>';
     h += '</div>';
+    // „So bekommst du es“ und gleichnamige Items: fuellt wegeEinsetzen(),
+    // sobald /items-wege.json da ist.
+    h += '<div id="wzb-wege" class="wzb-wege"></div>';
     h += quellenHtml(it);
     var werte = statEntries(it);
     if (werte.length) {
@@ -1058,6 +1328,8 @@
     if (st) h += setTeileHtml(st, it.id, true);
     if (it.guide) h += '<h3 class="wzb-h">' + esc(w('hGuide')) + '</h3><p class="wzb-guide" lang="en">' + esc(it.guide) + '</p>';
     h += '<div id="wzb-craft"></div>';
+    // Fahrzeug, ab Werk, Werkzeuge, Aehnliches, Melden: wegeEinsetzen().
+    h += '<div id="wzb-mehr"></div>';
     h += '</div></article>';
     return h;
   }
@@ -1075,8 +1347,8 @@
         '<span class="wi wi--arrow" aria-hidden="true"></span></button></li>';
     }).join('') + '</ul>';
     if (kurz) {
-      h += '<div class="wzb-akt" style="margin-top:.5rem"><button type="button" class="wzb-neben" data-setfilter="' + esc(st.id) + '"><span>' + esc(w('setTeile')) + '</span><span class="wi wi--arrow" aria-hidden="true"></span></button>' +
-        '<a class="wzb-neben" href="' + esc((C.setBase || '/armor-sets.html') + '#' + st.id) + '"><span>' + esc(w('setSeite')) + '</span><span class="wi wi--arrow" aria-hidden="true"></span></a></div>';
+      h += setPreisHtml(st.id);
+      h += '<div class="wzb-akt" style="margin-top:.5rem"><button type="button" class="wzb-neben" data-setfilter="' + esc(st.id) + '"><span>' + esc(w('setTeile')) + '</span><span class="wi wi--arrow" aria-hidden="true"></span></button></div>';
     }
     return h;
   }
@@ -1095,8 +1367,8 @@
       { l: w('kKlasse'), v: st.weight ? weightLabel(st.weight) : '—', txt: true }
     ]);
     h += '<div class="wzb-inh"><div class="wzb-akt">' +
-      '<button type="button" class="wzb-haupt" data-setfilter="' + esc(st.id) + '"><span class="wi wi--grid4" aria-hidden="true"></span>' + esc(w('setTeile')) + '</button>' +
-      '<a class="wzb-neben" href="' + esc((C.setBase || '/armor-sets.html') + '#' + st.id) + '"><span>' + esc(w('setSeite')) + '</span><span class="wi wi--arrow" aria-hidden="true"></span></a></div>';
+      '<button type="button" class="wzb-haupt" data-setfilter="' + esc(st.id) + '"><span class="wi wi--grid4" aria-hidden="true"></span>' + esc(w('setTeile')) + '</button></div>';
+    h += setPreisHtml(st.id);
     h += setTeileHtml(st, null, false);
     h += '</div></article>';
     return h;
@@ -1131,14 +1403,10 @@
           ITEMS.forEach(function (i) {
             ((i.game && i.game.variants) || []).forEach(function (v) { if (v.guid) perGuid[v.guid] = i; });
           });
-          // Slugs exakt wie src/lib/crafting.ts (gleiche Reihenfolge, „-2" bei Dubletten).
-          var used = karte();
+          // Die Stelle in der Rezeptdatei: die Crafting-Werkbank oeffnet das
+          // Rezept damit (?bpi=) auch bei gleichnamigen Bauplaenen.
           db.blueprints.forEach(function (bp, stelle) {
             if (!bp.name) return;
-            var base = String(bp.name).toLowerCase().replace(/['’"]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'blueprint';
-            var n = (used[base] || 0) + 1;
-            used[base] = n;
-            bp.__slug = n > 1 ? base + '-' + n : base;
             bp.__stelle = stelle;
             var baut = (bp.entity_guid && perGuid[bp.entity_guid]) || perName[bp.name.toLowerCase()] || null;
             if (baut && !jeItem[baut.id]) jeItem[baut.id] = bp;
@@ -1148,6 +1416,10 @@
       })
       .catch(function () { craftLaeuft = null; });
     return craftLaeuft;
+  }
+  // Die Crafting-Werkbank mit genau diesem Rezept (?bp= Name, ?bpi= Stelle).
+  function craftHref(bp) {
+    return (C.craftPage || '/topics/crafting.html') + '?bp=' + encodeURIComponent(bp.name) + '&bpi=' + bp.__stelle;
   }
   function craftEinsetzen(it, ziel) {
     if (!ziel || !ziel.isConnected) return;
@@ -1172,9 +1444,294 @@
     var akt = document.getElementById('wzb-akt');
     if (akt) {
       akt.insertAdjacentHTML('beforeend',
-        '<a class="wzb-neben" href="' + esc((C.craftPage || '/topics/crafting.html') + '?bp=' + encodeURIComponent(bp.name) + '&bpi=' + bp.__stelle) + '"><span class="wi wi--fab" aria-hidden="true"></span><span>' + esc(w('craftOeffnen')) + '</span><span class="wi wi--arrow" aria-hidden="true"></span></a>' +
-        (bp.__slug ? '<a class="wzb-neben" href="' + esc((C.craftBase || '/crafting/') + bp.__slug + '.html') + '"><span class="wg" data-g="bp" aria-hidden="true"></span><span>' + esc(w('rezeptSeite')) + '</span><span class="wi wi--arrow" aria-hidden="true"></span></a>' : ''));
+        '<a class="wzb-neben" href="' + esc(craftHref(bp)) + '"><span class="wi wi--fab" aria-hidden="true"></span><span>' + esc(w('craftOeffnen')) + '</span><span class="wi wi--arrow" aria-hidden="true"></span></a>');
     }
+  }
+
+  /* ---------- Was das Datenblatt beantwortet ---------- */
+  // Krisz 27.11.2026: „Da steht wieder ganz fett Datenblatt öffnen. Aber
+  // wofür sollte ein User den Datenblatt öffnen?“ Seither beantwortet das
+  // Blatt der Werkbank alles, was das Datenblatt beantwortet (Bericht
+  // „Datenblätter und Werkbänke“, Item-Teil): alle Wege („So bekommst du
+  // es“), die Missionen zum Bauplan, Wikelo, ab Werk, das Fahrzeug, die
+  // Werkzeuge, Aehnliches, Gleichnamiges, den Set-Preis, Kaufen nach System
+  // und Melden. Gerechnet hat der Bau, mit denselben Funktionen wie das Blatt
+  // (src/lib/itemsWerkbankWege.ts -> C.wegeUrl); hier wird nur gesetzt.
+  // verify:werkbank-items haelt jede Antwort gegen das gebaute Blatt. Links
+  // fuehren nur in Werkbaenke und Werkzeuge, nie auf ein Datenblatt.
+  var WEGE = null, wegeLaeuft = null;
+  function ladeWege() {
+    if (WEGE || !C.wegeUrl) return Promise.resolve();
+    if (wegeLaeuft) return wegeLaeuft;
+    wegeLaeuft = fetch(C.wegeUrl)
+      .then(function (r) {
+        if (!r.ok) throw new Error('items-wege http ' + r.status);
+        return r.json();
+      })
+      .then(function (d) {
+        // Positionen gelten nur fuer genau diesen Katalog.
+        if (!d || !d.i || d.i.length !== ITEMS.length) throw new Error('items-wege passt nicht zum Katalog');
+        WEGE = d;
+      })
+      .catch(function () { wegeLaeuft = null; });
+    return wegeLaeuft;
+  }
+  function bw(k) { var s = C.bw && C.bw[k]; return s == null ? k : s; }
+  function fuell(s, v) { return String(s).replace(/\{(\w+)\}/g, function (m, k) { return v[k] != null ? v[k] : m; }); }
+  function schiffHref(name) { return (C.schiffe || '/schiffe.html') + '?q=' + encodeURIComponent(name); }
+  function wikeloHref(it) { return (C.wikelo || '/topics/wikelo-emporium.html') + '?item=' + encodeURIComponent(it.name); }
+  function pfeil() { return '<span class="wi wi--arrow" aria-hidden="true"></span>'; }
+
+  var SYSTEME = ['Stanton', 'Pyro', 'Nyx'];
+  // Zwilling von zeilenSysteme() in src/lib/bezugswege.ts.
+  function zeilenSysteme(o) {
+    if (o.kind === 'exclusive') return [];
+    if (o.wo) {
+      var keys = Object.keys(o.wo).map(function (k) { return k.toLowerCase(); });
+      return SYSTEME.filter(function (s) { return keys.indexOf(s.toLowerCase()) >= 0; });
+    }
+    var s = WEGE && WEGE.sys[o.loc];
+    return s ? [s] : [];
+  }
+  // Zwilling von kaufGruppen() in src/lib/bezugswege.ts.
+  function kaufGruppen(it) {
+    var by = karte();
+    it.obtain.forEach(function (o) {
+      if ((o.kind !== 'shop' && o.kind !== 'vehicle') || o.price == null || !(o.price > 0)) return;
+      var sys = (WEGE && WEGE.sys[o.loc]) || '';
+      var g = by[sys];
+      if (g) { g.stellen++; if (o.price < g.ab) g.ab = o.price; }
+      else by[sys] = { system: sys || null, stellen: 1, ab: o.price };
+    });
+    return SYSTEME.concat(['']).map(function (s) { return by[s]; }).filter(Boolean);
+  }
+
+  // Preiszeile eines Sets, derselbe Text wie auf dem Datenblatt
+  // (setPreisText() in src/lib/setPreisText.ts). Ohne geladene Wege ein
+  // Platzhalter, den setPreisNachtragen() fuellt.
+  function setPreisHtml(id) {
+    if (!WEGE) return '<p class="wzb-setpreis" data-setpreis-platz="' + esc(id) + '"></p>';
+    var z = WEGE.sets[id];
+    if (!z) return '';
+    return '<p class="wzb-setpreis' + (z[3] ? ' is-leer' : '') + '" data-set-preis' + (z[4] ? ' title="' + esc(z[4]) + '"' : '') + '><b>' + esc(z[0]) + '</b>' +
+      (z[1] ? '<span> · ' + esc(z[1]) + '</span>' : '') + (z[2] ? '<span class="wzb-setpreis__ort"> · ' + esc(z[2]) + '</span>' : '') + '</p>';
+  }
+  function setPreisNachtragen(root) {
+    if (!WEGE || !root) return;
+    Array.prototype.forEach.call(root.querySelectorAll('[data-setpreis-platz]'), function (p) {
+      var h = setPreisHtml(p.getAttribute('data-setpreis-platz'));
+      if (h) p.insertAdjacentHTML('beforebegin', h);
+      p.remove();
+    });
+  }
+
+  // „So bekommst du es“: Zwilling von src/components/Bezugswege.astro, je
+  // Weg eine Karte mit ihrem naechsten Schritt.
+  var MISSIONEN_OFFEN = 3, STOCK_NAMEN = 2, SCHIFFE_OFFEN = 4, ORTE_OFFEN = 3, STOCK_OFFEN = 12;
+  function wegKarte(art, titel, inhalt) {
+    return '<li class="wzb-weg' + (art === 'herstellen' ? ' wzb-weg--craft' : '') + '" data-weg="' + art + '"><span class="wzb-weg__art">' + esc(titel) + '</span>' + inhalt + '</li>';
+  }
+  function sprung(ziel, text) {
+    return '<button type="button" class="wzb-weg__l" data-sprung="' + ziel + '">' + esc(text) + ' ↓</button>';
+  }
+  // Die Herstellen-Karte: Missionen zum Bauplan und die Links in die
+  // Crafting-Werkbank. Die Links brauchen die Rezeptdatei; kommt sie erst
+  // nach den Wegen, traegt herstellenNachtragen() die Karte nach.
+  function herstellenHtml(it, e) {
+    var bp = CRAFT && CRAFT[it.id];
+    var m = e.m || [0];
+    var ch = '';
+    if (m[0] > 0) {
+      ch += '<span class="wzb-weg__n">' + esc(m[0] === 1 ? bw('craftMissionsOne') : bw('craftMissions')) + '</span>';
+      ch += '<ul class="wzb-weg__z" data-missionen="' + m[0] + '">' + m.slice(1).map(function (x) {
+        return '<li><span lang="en">' + esc(x[0]) + '</span>' + (x[1] ? esc(' (' + x[1] + ')') : '') + '</li>';
+      }).join('') + '</ul>';
+      if (m[0] > MISSIONEN_OFFEN && bp) ch += '<a class="wzb-weg__l" href="' + esc(craftHref(bp)) + '">' + esc(fuell(w('craftMehr'), { n: fmt(m[0] - MISSIONEN_OFFEN) })) + ' →</a>';
+    } else if (!e.hw) {
+      ch += '<span class="wzb-weg__n" data-quelle="unbekannt">' + esc(bw('craftUnknown')) + '</span>';
+    }
+    if (e.hw) ch += '<span class="wzb-weg__n">' + esc(bw('craftWikelo')) + '</span>';
+    if (bp) ch += '<a class="wzb-weg__l" href="' + esc(craftHref(bp)) + '">' + esc(w('craftOeffnen')) + ' →</a>';
+    return ch;
+  }
+  function herstellenNachtragen(it, oben) {
+    if (!WEGE || !CRAFT || !oben || !oben.isConnected) return;
+    var e = WEGE.i[it._i] || {};
+    var k = oben.querySelector('[data-weg="herstellen"]');
+    if (!k || !e.h) return;
+    var t = document.createElement('ul');
+    t.innerHTML = wegKarte('herstellen', bw('craft'), herstellenHtml(it, e));
+    k.parentNode.replaceChild(t.firstChild, k);
+  }
+  function wegeHtml(it, e) {
+    var karten = [];
+    var gruppen = kaufGruppen(it);
+    if (gruppen.length && it._p != null) {
+      var stellen = gruppen.reduce(function (n, g) { return n + g.stellen; }, 0);
+      var h = '<strong class="wzb-weg__h">' + esc(fuell(bw('buyFrom'), { p: auec(it._p) })) + '</strong>';
+      if (gruppen.length === 1 && gruppen[0].system) {
+        h += '<span class="wzb-weg__n" data-system="' + esc(gruppen[0].system) + '">' + esc(fuell(bw(stellen === 1 ? 'buyStelleIn' : 'buyStellenIn'), { n: fmt(stellen), sys: gruppen[0].system })) + '</span>';
+      } else {
+        h += '<span class="wzb-weg__n">' + esc(stellen === 1 ? bw('buyStelle') : fuell(bw('buyStellen'), { n: fmt(stellen) })) + '</span>';
+        h += '<ul class="wzb-weg__z">' + gruppen.map(function (g) {
+          return '<li data-system="' + esc(g.system || 'ohne') + '">' + esc(fuell(bw(g.stellen === 1 ? 'buyGroupOne' : 'buyGroup'), { sys: g.system || bw('buyNoSystem'), n: fmt(g.stellen), p: auec(g.ab) })) + '</li>';
+        }).join('') + '</ul>';
+      }
+      karten.push(wegKarte('kaufen', bw('buy'), h + sprung('wzb-quellen', bw('buyAll'))));
+    }
+    var loot = it.obtain.filter(function (o) { return o.kind === 'loot'; });
+    var best = loot.filter(function (o) { return o.ort; });
+    // Unbestaetigte Orte in der Reihenfolge des Blatts (sortedObtain: nach Name).
+    var rech = loot.filter(function (o) { return !o.ort; }).sort(function (a, b) { return a.loc.localeCompare(b.loc, 'en'); });
+    var unbekannt = !!(it.game && it.game.lootable === true && it.obtain.length === 0);
+    if (loot.length || unbekannt) {
+      var fh = '';
+      if (best.length) fh += '<strong class="wzb-weg__h">' + esc(best.length === 1 ? bw('findConfirmedOne') : fuell(bw('findConfirmed'), { n: fmt(best.length) })) + '</strong>';
+      else if (rech.length) fh += '<strong class="wzb-weg__h">' + esc(rech.length === 1 ? bw('findResearchOne') : fuell(bw('findResearch'), { n: fmt(rech.length) })) + '</strong>';
+      var nq = best.length ? best : rech;
+      if (nq.length) fh += '<span class="wzb-weg__n">' + esc(nq.slice(0, ORTE_OFFEN).map(obtainText).join(', ') + (nq.length > ORTE_OFFEN ? ' …' : '')) + '</span>';
+      if (best.length && rech.length) fh += '<span class="wzb-weg__n" data-fund="recherche">' + esc(rech.length === 1 ? bw('findResearchOne') : fuell(bw('findResearch'), { n: fmt(rech.length) })) + '</span>';
+      if (unbekannt) fh += '<span class="wzb-weg__n">' + esc(bw('findUnknown')) + '</span>';
+      if (loot.length) fh += sprung('wzb-quellen', bw('findAll'));
+      karten.push(wegKarte('finden', bw('find'), fh));
+    }
+    if (e.h) karten.push(wegKarte('herstellen', bw('craft'), herstellenHtml(it, e)));
+    if (e.w) {
+      karten.push(wegKarte('wikelo', bw('wikelo'), '<span class="wzb-weg__n">' + esc(e.w === 1 ? bw('wikeloOne') : fuell(bw('wikeloMany'), { n: fmt(e.w) })) + '</span>' +
+        '<a class="wzb-weg__l" href="' + esc(wikeloHref(it)) + '">' + esc(bw('wikeloOpen')) + ' →</a>'));
+    }
+    if (e.s && e.s.length) {
+      var st = e.s.length === 1 ? fuell(bw('stockOne'), { name: e.s[0][0] })
+        : fuell(bw('stockMany'), { n: fmt(e.s.length), names: e.s.slice(0, STOCK_NAMEN).map(function (x) { return x[0]; }).join(', ') });
+      karten.push(wegKarte('ab-werk', bw('stock'), '<span class="wzb-weg__n">' + esc(st) + '</span>' + sprung('wzb-serie', bw('stockAll'))));
+    }
+    if (e.sp && e.sp.length) {
+      var sh = '<span class="wzb-weg__n">' + esc(e.sp.length === 1 ? bw('shipPartOne') : fuell(bw('shipPartMany'), { n: fmt(e.sp.length) })) + '</span><ul class="wzb-weg__z">' +
+        e.sp.slice(0, SCHIFFE_OFFEN).map(function (n) { return '<li><a href="' + esc(schiffHref(n)) + '">' + esc(n) + '</a></li>'; }).join('');
+      if (e.sp.length > SCHIFFE_OFFEN) sh += '<li>' + esc(fuell(bw('shipPartMore'), { n: fmt(e.sp.length - SCHIFFE_OFFEN), names: e.sp.slice(SCHIFFE_OFFEN).join(', ') })) + '</li>';
+      karten.push(wegKarte('schiffsteil', bw('shipPart'), sh + '</ul>'));
+    }
+    var sonder = [];
+    it.obtain.forEach(function (o) { if (o.kind === 'exclusive') { var l = obtainText(o); if (sonder.indexOf(l) < 0) sonder.push(l); } });
+    if (sonder.length) karten.push(wegKarte('sonderweg', bw('special'), '<span class="wzb-weg__n">' + esc(sonder.join(' · ')) + '</span>'));
+
+    var h2 = '<h3 class="wzb-h">' + esc(bw('title')) + '</h3>';
+    if (!karten.length) {
+      return h2 + '<p class="wzb-note" data-wege="0">' + esc(bw('none') + ' ' + bw('tip')) + ' <a href="' + esc(meldenHref(it)) + '" rel="nofollow">' + esc(bw('report')) + '</a></p>';
+    }
+    return h2 + '<ul class="wzb-wl" data-wege="' + karten.length + '">' + karten.join('') + '</ul>';
+  }
+  // Gleichnamige Items (D7): welches dieses ist und wo die anderen stehen.
+  function zwillingHtml(e) {
+    if (!e.z || !e.z.length) return '';
+    var h = '<p class="wzb-note wzb-zw" data-zwilling="' + esc(e.zs || '') + '">';
+    if (e.zs) h += esc(bw('twinThis')) + ' <b>' + esc(e.zs) + '</b>. ';
+    h += esc(bw(e.z.length === 1 ? 'twinItem' : 'twinItems')) + ' ';
+    h += e.z.map(function (z) {
+      var x = ITEMS[z[0]];
+      return x ? '<button type="button" class="wzb-link" data-oeffne="' + esc(x.id) + '">' + esc(z[1]) + '</button>' : '';
+    }).filter(Boolean).join(', ');
+    return h + '</p>';
+  }
+  function meldenHref(it) {
+    // Kennung im Formular: der Pfad des Items, wie das Datenblatt ihn
+    // schickte (Muster SEITE_OK in FeedbackForm.astro). Ein Pfad im Wert,
+    // kein Link dorthin.
+    return (C.feedback || '/feedback.html') + '?wert=' + (C.itemBase || '/items/') + encodeURIComponent(it.id) + '.html';
+  }
+  // Unter dem Rezept: Fahrzeug, ab Werk, Werkzeuge, Aehnliches, Melden.
+  function mehrHtml(it, e) {
+    var h = '';
+    if (e.v) {
+      h += '<p class="wzb-note" data-fahrzeug>' + esc(w('fahrzeugWerte')) + '</p>' +
+        '<div class="wzb-akt" style="margin-top:.5rem"><a class="wzb-neben" href="' + esc(schiffHref(it.name)) + '"><span class="wi wi--ship" aria-hidden="true"></span><span>' + esc(w('schiffZeigen')) + '</span>' + pfeil() + '</a></div>';
+    }
+    if (e.s && e.s.length) {
+      var alle = e.s.every(function (x) { return x[1]; }), keins = e.s.every(function (x) { return !x[1]; });
+      var lead = e.s.length === 1
+        ? tr(e.s[0][1] ? 'stockOneShip' : 'stockOneVehicle', '')
+        : fuell(tr(alle ? 'stockShips' : keins ? 'stockVehicles' : 'stockMixed', ''), { n: fmt(e.s.length) });
+      var chip = function (x) { return '<li><a class="wz-tag" href="' + esc(schiffHref(x[0])) + '">' + esc(x[0]) + '</a></li>'; };
+      h += '<h3 class="wzb-h" id="wzb-serie" tabindex="-1">' + esc(w('hSerie')) + '<em>' + fmt(e.s.length) + '</em></h3>' +
+        '<p class="wzb-note" style="margin:0 0 .6rem">' + esc(lead) + '</p>' +
+        '<ul class="wzb-chips wzb-serie" data-serie="' + e.s.length + '">' + e.s.slice(0, STOCK_OFFEN).map(chip).join('') + '</ul>';
+      if (e.s.length > STOCK_OFFEN) {
+        h += '<details class="wzb-mehr"><summary>' + esc(fuell(tr('stockMore', '{n}'), { n: fmt(e.s.length - STOCK_OFFEN) })) + '</summary>' +
+          '<ul class="wzb-chips wzb-serie">' + e.s.slice(STOCK_OFFEN).map(chip).join('') + '</ul></details>';
+      }
+    }
+    var wz = [];
+    if (e.f) wz.push('<a class="wzb-neben" data-werkzeug="bruch" href="' + esc(C.bruch || '/fracturing.html') + '"><span>' + esc(tr('toolFracturing', '')) + '</span>' + pfeil() + '</a>');
+    if (e.wm) wz.push('<a class="wzb-neben" data-werkzeug="wikelo-material" href="' + esc(wikeloHref(it)) + '"><span>' + esc(e.wm === 1 ? tr('toolWikeloMaterialOne', '') : fuell(tr('toolWikeloMaterial', ''), { n: fmt(e.wm) })) + '</span>' + pfeil() + '</a>');
+    if (e.w) wz.push('<a class="wzb-neben" data-werkzeug="wikelo-belohnung" href="' + esc(wikeloHref(it)) + '"><span>' + esc(e.w === 1 ? tr('toolWikeloRewardOne', '') : fuell(tr('toolWikeloReward', ''), { n: fmt(e.w) })) + '</span>' + pfeil() + '</a>');
+    if (wz.length) h += '<h3 class="wzb-h">' + esc(w('hWerkzeuge')) + '</h3><div class="wzb-akt">' + wz.join('') + '</div>';
+    if (e.r && e.r.length) {
+      var nb = e.r.map(function (n) { return ITEMS[n]; }).filter(Boolean);
+      h += '<h3 class="wzb-h">' + esc(w('hAehnlich')) + '<em>' + fmt(nb.length) + '</em></h3><ul class="wzb-zeilen" data-aehnlich>' + nb.map(function (x) {
+        // Wie die Karte auf dem Datenblatt: Preis ab, sonst wohin es gehoert.
+        var unter = x._p != null ? tr('thFrom', 'ab') + ' ' + auec(x._p)
+          : (x._gr ? x._gr.n : x._root) + (x._b && x.category.indexOf('/') > 0 ? ' · ' + x._b.n : '');
+        return '<li data-item="' + esc(x.id) + '"><button type="button" class="wzb-zeile" data-oeffne="' + esc(x.id) + '" style="--kc:' + x._kc + '">' +
+          '<span class="wz-z" data-g="' + x._g + '" aria-hidden="true"></span><span>' + esc(x._n) + '<small>' + esc(unter) + '</small></span>' + pfeil() + '</button></li>';
+      }).join('') + '</ul>';
+    }
+    h += '<p class="wzb-melden"><a href="' + esc(meldenHref(it)) + '" rel="nofollow" data-melden>' + esc(w('melden')) + '</a></p>';
+    return h;
+  }
+
+  // Kaufen nach System: Knoepfe ueber der Liste, wie die Bezugsquellen-Tabelle
+  // des Datenblatts; die Wahl teilt sich der Schluessel mit dem Blatt.
+  var SYS_SCHLUESSEL = 'vb-system';
+  function sysFilterEinsetzen(it, root) {
+    var leiste = root.querySelector('[data-sysfilter]');
+    var zeilen = it._zeilen;
+    if (!leiste || !zeilen) return;
+    var hat = karte(), ohne = false;
+    Array.prototype.forEach.call(root.querySelectorAll('.wzb-q li[data-z]'), function (li) {
+      var o = zeilen[+li.getAttribute('data-z')];
+      var ss = o ? zeilenSysteme(o) : [];
+      li.setAttribute('data-sys', ss.length ? ss.join(' ').toLowerCase() : 'ohne');
+      if (!ss.length) ohne = true;
+      ss.forEach(function (s) { hat[s] = 1; });
+    });
+    var knoepfe = SYSTEME.filter(function (s) { return hat[s]; }).map(function (s) { return [s.toLowerCase(), s]; });
+    if (ohne) knoepfe.push(['ohne', bw('buyNoSystem')]);
+    if (knoepfe.length < 2) return;
+    leiste.setAttribute('aria-label', bw('sysFilter'));
+    leiste.innerHTML = '<button type="button" class="wzb-sysb" aria-pressed="true" data-sys="">' + esc(bw('sysAll')) + '</button>' +
+      knoepfe.map(function (k) { return '<button type="button" class="wzb-sysb" aria-pressed="false" data-sys="' + k[0] + '">' + esc(k[1]) + '</button>'; }).join('');
+    leiste.hidden = false;
+    var gemerkt = '';
+    try { gemerkt = localStorage.getItem(SYS_SCHLUESSEL) || ''; } catch (e) { /* privat */ }
+    if (gemerkt && knoepfe.some(function (k) { return k[0] === gemerkt; })) zeigeSystem(root, gemerkt);
+  }
+  function zeigeSystem(root, sys) {
+    // Mit einem System stehen alle seine Zeilen da: „Alle zeigen“ entfaellt.
+    var alle = root.querySelector('[data-alle-quellen]');
+    if (alle && sys) alle.remove();
+    Array.prototype.forEach.call(root.querySelectorAll('[data-sysfilter] button[data-sys]'), function (b) {
+      b.setAttribute('aria-pressed', String(b.getAttribute('data-sys') === sys));
+    });
+    Array.prototype.forEach.call(root.querySelectorAll('.wzb-q li[data-z]'), function (li) {
+      if (!sys) { if (!alle || +li.getAttribute('data-z') < 8) li.hidden = false; return; }
+      li.hidden = (li.getAttribute('data-sys') || '').split(' ').indexOf(sys) < 0;
+    });
+  }
+
+  function wegeEinsetzen(it, oben, unten) {
+    if (!WEGE) {
+      // Ohne die Datei fehlen nur die Wege; „Falschen Wert melden“ bleibt.
+      if (oben) oben.remove();
+      if (unten && unten.isConnected) unten.innerHTML = mehrHtml(it, {});
+      return;
+    }
+    var e = WEGE.i[it._i] || {};
+    if (oben && oben.isConnected) {
+      oben.innerHTML = zwillingHtml(e) + wegeHtml(it, e);
+      var root = oben.parentNode;
+      if (root) { sysFilterEinsetzen(it, root); setPreisNachtragen(root); }
+    }
+    if (unten && unten.isConnected) unten.innerHTML = mehrHtml(it, e);
   }
 
   // „In 3D ansehen“ (nur Vorschau-Bau, src/lib/item3d.ts): der Dialog steht
@@ -1207,8 +1764,8 @@
       .catch(function () { i3dLaeuft = null; });
     return i3dLaeuft;
   }
-  // Knopf ins Blatt des Items, wenn es ein Modell hat: direkt hinter
-  // „Datenblatt oeffnen“, sonst an den Anfang der Handlungen. Nur in genau
+  // Knopf ins Blatt des Items, wenn es ein Modell hat: hinter dem Hauptknopf
+  // (bei Erzen die Mining-Seite), sonst an den Anfang der Handlungen. Nur in genau
   // das Blatt, fuer das er bestellt wurde (der Rueckruf kommt spaeter).
   function i3dEinsetzen(it, akt) {
     if (!I3D || !I3D[it.id] || !akt || !akt.isConnected || akt.querySelector('[data-i3d-zeige]')) return;
@@ -1218,28 +1775,168 @@
     if (haupt) haupt.insertAdjacentHTML('afterend', h);
     else akt.insertAdjacentHTML('afterbegin', h);
   }
-  function zeigeI3d(id) {
-    var m = I3D && I3D[id], it = BYID[id], d = I3D_DLG;
-    if (!m || !it || !d) return;
-    // Titel, Groesse und Modell wie auf der Item-Seite (Item3dDialog.astro).
-    d.dataset.i3dModel = m.url;
-    d.setAttribute('aria-label', d.dataset.title.replace('{name}', it._n));
-    d.querySelector('[data-i3d-name]').textContent = it._n;
-    d.querySelector('[data-i3d-size]').textContent = m.kb
-      ? d.dataset.size.replace('{mb}', (m.kb / 1024).toLocaleString(DE ? 'de-DE' : 'en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }))
-      : '';
+  // Auswahl unter der Buehne (Krisz 27.11.2026, wie im Prototyp): dieses
+  // Item, seine anderen Farben einzeln oder alle nebeneinander, das ganze Set
+  // getragen und dessen Einzelteile. Jede Ansicht ist eine Liste von Items
+  // und eine Art (einzeln, nebeneinander, getragen); der Betrachter liest
+  // sie aus data-i3d-modelle und data-i3d-art. Gezeigt wird nur, was ein
+  // Modell hat; bleibt ausser dem Item nichts, bleibt die Auswahl verborgen.
+  var I3D_REIHE_MAX = 6;            // nebeneinander hoechstens so viele Teile
+  var I3D_UNTERANZUG = 'tcs-4-undersuit'; // wenn das Set keinen eigenen hat
+  var I3D_STELLE = { Helmet: 'Helmet', Core: 'Torso', Torso: 'Torso', Arms: 'Arms', Legs: 'Legs', Backpack: 'Backpack', FullBody: 'Undersuit', Undersuit: 'Undersuit' };
+  var I3D_STELLE_WORT = /\b(?:armou?r|helmet|core|torso|arms|legs|backpack|undersuit|exploration|suit)\b/gi;
+  var I3D_WAHL = I3D_DLG && I3D_DLG.querySelector('[data-i3d-wahl]');
+  var i3dAnsichten = [], i3dJetzt = -1;
+  function i3dMit(it) { return !!(it && I3D && I3D[it.id]); }
+  function i3dStelle(it) {
+    var p = it.game && it.game.part;
+    if (p && I3D_STELLE[p]) return I3D_STELLE[p];
+    var m = /\b(helmet|core|torso|arms|legs|backpack|undersuit)\b/i.exec(it.name || '');
+    return m ? I3D_STELLE[m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase()] : null;
+  }
+  // Die Farbe eines Set-Teils: sein Name ohne die Woerter des Set-Namens und
+  // ohne die Stelle („Corbel Legs Raider Camo“ im Set Corbel: „Raider Camo“).
+  // Ausserhalb eines Sets der Zusatz in Anfuehrungszeichen.
+  function i3dFarbe(it, st) {
+    if (!st) { var q = /["“„]([^"“”„]+)["“”]/.exec(it._n); return q ? q[1].trim() : ''; }
+    var n = ' ' + String(it._n).replace(/["“”„]/g, ' ') + ' ';
+    String(st.name).split(/\s+/).forEach(function (wort) {
+      if (!wort) return;
+      n = n.replace(new RegExp('\\s' + wort.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?=\\s)', 'i'), ' ');
+    });
+    return n.replace(I3D_STELLE_WORT, ' ').replace(/\s+/g, ' ').trim();
+  }
+  // Der Name ohne Farbe („Corbel Legs“), fuer den Titel nebeneinander.
+  function i3dGrundname(it, st) {
+    var f = i3dFarbe(it, st);
+    if (!st) return it._basis;
+    if (!f) return it._n;
+    var i = it._n.toLowerCase().indexOf(f.toLowerCase());
+    return i < 0 ? st.name : (it._n.slice(0, i) + ' ' + it._n.slice(i + f.length)).replace(/["\u201c\u201d\u201e]/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+  function i3dOrd(a, b) { return a._o - b._o; }
+  // Andere Farben desselben Teils: im Set dieselbe Stelle, sonst dasselbe
+  // Grundmodell (Name ohne Zusatz) in derselben Kategorie.
+  function i3dFarbenVon(it) {
+    var st = setOf(it), stelle = st && i3dStelle(it);
+    var l = st && stelle
+      ? setTeile(st).filter(function (x) { return i3dStelle(x) === stelle; })
+      : ITEMS.filter(function (x) { return x._basis === it._basis && x.category === it.category; });
+    return l.filter(function (x) { return x.id !== it.id && i3dMit(x); }).sort(i3dOrd);
+  }
+  // Das ganze Set getragen: je Stelle das Teil in der Farbe des Items, sonst
+  // das Grundmodell oder das erste; ohne eigenen Unteranzug der TCS-4, damit
+  // der Koerper nicht hohl bleibt. Erst ab zwei Ruestungsteilen ein Set.
+  function i3dSetVon(it) {
+    var st = setOf(it);
+    if (!st) return null;
+    var farbe = i3dFarbe(it, st).toLowerCase(), stellen = karte(), gleich = true;
+    setTeile(st).filter(i3dMit).sort(i3dOrd).forEach(function (x) {
+      var k = i3dStelle(x);
+      if (!k) return;
+      var f = i3dFarbe(x, st).toLowerCase(), r = x.id === it.id ? 3 : f === farbe ? 2 : f === '' ? 1 : 0;
+      if (!stellen[k] || r > stellen[k].r) stellen[k] = { it: x, r: r };
+    });
+    var teile = [];
+    SLOT_ORDER.forEach(function (k) {
+      if (!stellen[k]) return;
+      if (stellen[k].r < 2) gleich = false;
+      teile.push({ it: stellen[k].it, stelle: k, eigen: stellen[k].r >= 2 });
+    });
+    var ruestung = teile.filter(function (t) { return t.stelle !== 'Undersuit'; }).length;
+    if (ruestung < 2) return null;
+    if (!stellen.Undersuit && BYID[I3D_UNTERANZUG] && i3dMit(BYID[I3D_UNTERANZUG])) teile.push({ it: BYID[I3D_UNTERANZUG], stelle: 'Undersuit', eigen: false });
+    var name = gleich && farbe ? st.name + ' ' + i3dFarbe(it, st) : st.name;
+    return { teile: teile, name: name };
+  }
+  function i3dAnsicht(items, art, titel) {
+    return { ids: items.map(function (x) { return x.id; }), art: items.length < 2 ? 'einzeln' : art, titel: titel };
+  }
+  function i3dChip(i, text, voll, zusatz) {
+    return '<button type="button" class="i3d__chip' + (zusatz || '') + '" data-i3d-ansicht="' + i + '" aria-pressed="false"' +
+      (voll && voll !== text ? ' title="' + esc(voll) + '"' : '') + '>' + esc(text) + '</button>';
+  }
+  function i3dReihe(lbl, chips) {
+    return '<div class="i3d__reihe" role="group" aria-label="' + esc(lbl) + '"><p class="i3d__lbl" aria-hidden="true">' + esc(lbl) + '</p>' + chips + '</div>';
+  }
+  function i3dWahlBauen(it) {
+    var A = [i3dAnsicht([it], 'einzeln', it._n)], h = '';
+    var st = setOf(it), farben = i3dFarbenVon(it);
+    var reihen = [i3dReihe(w('i3dDieses'), i3dChip(0, it._n))];
+    if (farben.length) {
+      var chips = farben.map(function (x) {
+        A.push(i3dAnsicht([x], 'einzeln', x._n));
+        return i3dChip(A.length - 1, i3dFarbe(x, st) || w('i3dGrund'), x._n);
+      }).join('');
+      var reihe = [it].concat(farben).slice(0, I3D_REIHE_MAX), gesamt = farben.length + 1;
+      A.push(i3dAnsicht(reihe, 'nebeneinander', i3dGrundname(it, st) + ': ' + reihe.map(function (x) { return i3dFarbe(x, st) || w('i3dGrund'); }).join(', ')));
+      chips += i3dChip(A.length - 1, gesamt > I3D_REIHE_MAX
+        ? fuell(w('i3dAuswahl'), { n: I3D_REIHE_MAX, total: gesamt })
+        : fuell(w('i3dAlle'), { n: gesamt }), '', ' i3d__chip--alle');
+      reihen.push(i3dReihe(w('i3dFarben'), chips));
+    }
+    var satz = i3dSetVon(it);
+    if (satz) {
+      var getragen = fuell(w('i3dGetragen'), { name: satz.name });
+      A.push(i3dAnsicht(satz.teile.map(function (t) { return t.it; }), 'getragen', getragen));
+      reihen.push(i3dReihe(w('i3dSet'), i3dChip(A.length - 1, getragen)));
+      var teile = satz.teile.filter(function (t) { return t.it.id !== it.id; }).map(function (t) {
+        A.push(i3dAnsicht([t.it], 'einzeln', t.it._n));
+        return i3dChip(A.length - 1, t.eigen ? tr('slot' + t.stelle, t.stelle) : t.it._n, t.it._n);
+      }).join('');
+      if (teile) reihen.push(i3dReihe(w('i3dTeile'), teile));
+    }
+    i3dAnsichten = A;
+    i3dJetzt = -1;
+    if (I3D_WAHL) {
+      h = reihen.length > 1 ? reihen.join('') : '';
+      I3D_WAHL.innerHTML = h;
+      I3D_WAHL.hidden = !h;
+    }
+  }
+  function i3dMb(kb) { return (kb / 1024).toLocaleString(NF, { minimumFractionDigits: 1, maximumFractionDigits: 1 }); }
+  // Setzt Titel, Groesse und Modelle der Ansicht an den Dialog (wie auf der
+  // Item-Seite, Item3dDialog.astro) und laesst den Betrachter laden.
+  function i3dZeigeAnsicht(i) {
+    var a = i3dAnsichten[i], d = I3D_DLG;
+    if (!a || !d) return;
+    var urls = [], kb = 0;
+    a.ids.forEach(function (id) { var m = I3D && I3D[id]; if (m) { urls.push(m.url); kb += m.kb; } });
+    if (!urls.length) return;
+    i3dJetzt = i;
+    d.dataset.i3dModel = urls[0];
+    d.dataset.i3dModelle = urls.join(' ');
+    d.dataset.i3dArt = a.art;
+    d.setAttribute('aria-label', d.dataset.title.replace('{name}', a.titel));
+    d.querySelector('[data-i3d-name]').textContent = a.titel;
+    d.querySelector('[data-i3d-size]').textContent = !kb ? ''
+      : urls.length > 1 ? fuell(w('i3dTeileGroesse'), { n: urls.length, mb: i3dMb(kb) })
+        : d.dataset.size.replace('{mb}', i3dMb(kb));
+    if (I3D_WAHL) Array.prototype.forEach.call(I3D_WAHL.querySelectorAll('[data-i3d-ansicht]'), function (b) {
+      b.setAttribute('aria-pressed', String(Number(b.getAttribute('data-i3d-ansicht')) === i));
+    });
     if (!d.open) d.showModal();
     i3dBetrachter = i3dBetrachter || import(d.dataset.src);
-    i3dBetrachter.then(function (mod) { if (d.open) mod.zeige(d); }).catch(function () {
+    i3dBetrachter.then(function (mod) { if (d.open && i3dJetzt === i) mod.zeige(d); }).catch(function () {
       i3dBetrachter = null;
       var s = d.querySelector('[data-i3d-status]');
       s.textContent = d.dataset.fail;
       s.hidden = false;
     });
   }
+  function zeigeI3d(id) {
+    var it = BYID[id];
+    if (!i3dMit(it) || !I3D_DLG) return;
+    i3dWahlBauen(it);
+    i3dZeigeAnsicht(0);
+  }
   if (I3D_DLG) {
     I3D_DLG.querySelector('[data-i3d-zu]').addEventListener('click', function () { I3D_DLG.close(); });
-    I3D_DLG.addEventListener('click', function (e) { if (e.target === I3D_DLG) I3D_DLG.close(); });
+    I3D_DLG.addEventListener('click', function (e) {
+      if (e.target === I3D_DLG) { I3D_DLG.close(); return; }
+      var b = e.target.closest && e.target.closest('[data-i3d-ansicht]');
+      if (b && I3D_WAHL && I3D_WAHL.contains(b)) i3dZeigeAnsicht(Number(b.getAttribute('data-i3d-ansicht')));
+    });
   }
 
   function zeigeBlatt(html, opt) {
@@ -1279,8 +1976,14 @@
     // anderes und wieder dieses Item, ist der alte Platzhalter weg, und nur
     // der juengste Aufruf fuellt das Blatt.
     var platz = document.getElementById('wzb-craft');
+    var oben = document.getElementById('wzb-wege'), unten = document.getElementById('wzb-mehr');
+    // Jeder Abschnitt kommt, sobald seine Datei da ist; „Falschen Wert
+    // melden“ steht sofort und wartet auf keine.
+    if (unten) unten.innerHTML = mehrHtml(it, {});
     if (CRAFT) craftEinsetzen(it, platz);
-    else ladeCraft().then(function () { craftEinsetzen(it, platz); });
+    else ladeCraft().then(function () { craftEinsetzen(it, platz); herstellenNachtragen(it, oben); });
+    if (WEGE) wegeEinsetzen(it, oben, unten);
+    else ladeWege().then(function () { wegeEinsetzen(it, oben, unten); });
     var akt = document.getElementById('wzb-akt');
     if (I3D) i3dEinsetzen(it, akt);
     else if (I3D_DLG) { var l3 = ladeI3d(); if (l3) l3.then(function () { i3dEinsetzen(it, akt); }); }
@@ -1294,6 +1997,9 @@
     S.item = null;
     zeigeBlatt(blattSatz(st));
     markiere();
+    // Die Preiszeile des Sets kommt mit /items-wege.json.
+    if (WEGE) setPreisNachtragen(el.inh);
+    else ladeWege().then(function () { setPreisNachtragen(el.inh); });
     if (!opt.still) telefonAuf();
     if (!opt.ohneUrl) schreibeUrl();
   }
@@ -1540,6 +2246,24 @@
       var b = null;
       if (gr) gr.b.forEach(function (x) { if (x.s === t.getAttribute('data-kat')) b = x; });
       if (b) { telefonZu(false); waehleKat(gr, b); }
+    } else if (t.hasAttribute('data-sys') && t.closest('[data-sysfilter]')) {
+      var sys = t.getAttribute('data-sys') || '';
+      zeigeSystem(el.inh, sys);
+      try { if (sys) localStorage.setItem(SYS_SCHLUESSEL, sys); else localStorage.removeItem(SYS_SCHLUESSEL); } catch (e3) { /* privat: nur ohne Merken */ }
+    } else if (t.hasAttribute('data-sprung')) {
+      // „Alle Verkaufsstellen ↓“ & Co.: im Blatt zum Abschnitt, Fokus dorthin.
+      var ziel = document.getElementById(t.getAttribute('data-sprung'));
+      if (ziel && el.inh.contains(ziel)) {
+        if (ziel.id === 'wzb-quellen') {
+          // „Alle“ heisst alle: auch die Zeilen hinter „Alle zeigen“ und die
+          // anderer Systeme. Die gemerkte Systemwahl bleibt fuers naechste Item.
+          var mehrQ = el.inh.querySelector('[data-alle-quellen]');
+          if (mehrQ) mehrQ.remove();
+          zeigeSystem(el.inh, '');
+        }
+        try { ziel.scrollIntoView({ block: 'start', behavior: STILL.matches ? 'auto' : 'smooth' }); } catch (e4) { ziel.scrollIntoView(); }
+        try { ziel.focus({ preventScroll: true }); } catch (e5) {}
+      }
     } else if (t.hasAttribute('data-alle-quellen')) {
       // Der Knopf verschwindet; der Fokus geht auf die erste neu gezeigte
       // Quelle, statt auf den Seitenanfang zu fallen.
@@ -1680,7 +2404,11 @@
     var fokus = c.contains(document.activeElement);
     var pos = Array.prototype.indexOf.call(el.aktiv.querySelectorAll('[data-weg]'), c);
     var k = c.getAttribute('data-weg');
-    if (k === 'kat') { S.gruppe = null; S.blatt = null; }
+    if (k === 'q') {
+      S.q = SU ? SU.ohneBegriff(S.q, c.getAttribute('data-t') || '') : S.q;
+      el.q.value = S.q;
+      el.suche.classList.toggle('hat-text', !!S.q);
+    } else if (k === 'kat') { S.gruppe = null; S.blatt = null; }
     else if (k === 'set') S.set = null;
     else if (k === 'art') S.art = 'all';
     else if (k === 'gr') S.gr = null;
@@ -1847,13 +2575,21 @@
   requestAnimationFrame(function () { document.documentElement.classList.add('wz-bereit'); });
   setTimeout(function () { wz.classList.remove('wz-auftakt'); }, Math.round(1500 * ZT));
 
+  var SUCHE_FRIST = 4000;
+  function frist(pr, ms) {
+    return new Promise(function (r) { pr.then(r, r); setTimeout(r, ms); });
+  }
   function ladeKatalog() {
     ladeFehler = false;
     el.gitter.setAttribute('aria-busy', 'true');
-    fetch(C.dbUrl || '/assets/universal-items.json').then(function (r) {
+    // Der Suchkern laedt neben dem Katalog, der aber hoechstens SUCHE_FRIST
+    // auf ihn wartet; fehlt er, sucht die Werkbank nach Teilstuecken wie
+    // zuvor, kommt er spaeter, greift er dann (ladeSuche).
+    Promise.all([fetch(C.dbUrl || '/assets/universal-items.json').then(function (r) {
       if (!r.ok) throw new Error('items db http ' + r.status);
       return r.json();
-    }).then(function (db) {
+    }), SU ? null : frist(ladeSuche(), SUCHE_FRIST)]).then(function (a) {
+      var db = a[0];
       vorbereiten(db || {});
       bereit = true;
       var it = null, st = null;

@@ -116,9 +116,13 @@ if (!BROWSER) {
    Inhalt gar nicht geladen hat. */
 const SEITEN = [
   { id: 'start', en: '/', de: '/de.html', leit: 'main', schwer: true, probe: probeSuche },
+  // Die Items-Seite ist die Items-Werkbank (seit 26.11.2026; bis dahin
+  // stand hier der Item Finder unter /item-finder.html, der jetzt dorthin
+  // umleitet). Leitelement die Kachel: das Suchfeld steht auch, wenn der
+  // Katalog nicht geladen hat.
   {
-    id: 'item-finder', en: '/item-finder.html', de: '/de/item-finder.html',
-    leit: '#uif-search-input', schwer: true, probe: probeItemFinder,
+    id: 'items', en: '/items.html', de: '/de/items.html',
+    leit: '#wz-gitter .wz-k', minAnzahl: 20, schwer: true, probe: probeItems,
   },
   {
     id: 'schiffe', en: '/schiffe.html', de: '/de/schiffe.html',
@@ -306,13 +310,13 @@ async function alteHellwahl(page) {
 /* ---------- Interaktionsproben ----------
    Wenige, dafuer scharfe: filtert das Werkzeug wirklich, oder sieht es nur
    so aus? Beides liest den Ergebniszaehler der Seite, nicht ein Textfeld. */
-async function probeItemFinder(page) {
-  const zaehler = page.locator('#uif-stats-count');
+async function probeItems(page) {
+  const zaehler = page.locator('#wz-n');
   const vorher = (await zaehler.textContent().catch(() => '')) ?? '';
-  await page.fill('#uif-search-input', 'arrow');
+  await page.fill('#wz-q', 'arrow');
   await page.waitForTimeout(600); // die Liste baut sich clientseitig neu auf
   const nachher = (await zaehler.textContent().catch(() => '')) ?? '';
-  const treffer = await page.locator('#uif-results-grid > *').count();
+  const treffer = await page.locator('#wz-gitter .wz-k').count();
   if (nachher === vorher) return `Suche "arrow" aenderte den Ergebniszaehler nicht (${vorher})`;
   if (!treffer) return 'Suche "arrow" ergab 0 gerenderte Treffer';
   return null;
@@ -1427,17 +1431,17 @@ async function probeTerminal(page) {
   if (s.inert || s.ueb) return `${wo}: nach der Kachel ist das Fenster ${s.inert ? 'nicht bedienbar (inert)' : 'bedienbar'}, der Ueberblick ${s.ueb ? 'noch zu sehen' : 'weg'}`;
   if (s.verlauf !== start.verlauf) return `${wo}: die Kachel schrieb in den Verlauf der Hangarseite (${start.verlauf} → ${s.verlauf} Eintraege)`;
 
-  // 2 · Bereich wechseln (eine schlanke Datenseite), ohne Eintrag im Verlauf
-  if (!start.bereiche.items) return `${wo}: die Leiste nennt den Bereich „items“ nicht mehr — die Probe braucht eine Datenseite`;
+  // 2 · Bereich wechseln, ohne Eintrag im Verlauf. Seit dem 26.11.2026 ist
+  // /items.html die Items-Werkbank, eine Seite mit voller Navigation: Ihre
+  // Kopfzeile (#topbar) bleibt im Fenster verborgen wie die des Startbereichs.
+  if (!start.bereiche.items) return `${wo}: die Leiste nennt den Bereich „items“ nicht mehr — die Probe braucht ihn`;
   await klick('#hgx-term a[data-term="items"]');
   if (!(await steht(start.bereiche.items))) return `${wo}: „Items“ in der Leiste brachte ${start.bereiche.items} nicht ins Fenster (dort steht ${(await stand()).pfad})`;
   s = await stand();
   if (s.marke !== 'items') return `${wo}: nach dem Wechsel ist „${s.marke}“ markiert statt „items“`;
   if (!s.zurueck) return `${wo}: nach dem Wechsel bleibt der Zurueck-Pfeil gesperrt`;
   if (s.verlauf !== start.verlauf) return `${wo}: der Wechsel im Fenster schrieb in den Verlauf der Hangarseite (${start.verlauf} → ${s.verlauf} Eintraege)`;
-  if (!s.daten) return `${wo}: ${start.bereiche.items} traegt keine Kopfleiste .dp-bar mehr`;
-  if (s.daten.start || s.daten.knopf || s.daten.sprache || !s.daten.pfad)
-    return `${wo}: Datenseite im Fenster zeigt Startlink ${s.daten.start}, Suchknopf ${s.daten.knopf}, Sprachschalter ${s.daten.sprache}, Pfad ${s.daten.pfad} — Soll: nur der Pfad`;
+  if (s.kopf) return `${wo}: die Kopfzeile von ${start.bereiche.items} (#topbar) steht im Fenster unter der Leiste des Terminals`;
   // „In eigenem Tab öffnen“ meint die Seite im Fenster, ohne dass jemand den Link schon geklickt hat:
   // Mittelklick und Kontextmenue kennen kein click (Review PR #355). Dasselbe fuer eine Adresse, die
   // die Seite aendert, ohne neu zu laden: nachgezogen wird, bevor der Link ausgeloest wird.
@@ -1452,6 +1456,26 @@ async function probeTerminal(page) {
   });
   if (anker !== '#probe') return `${wo}: „In eigenem Tab öffnen“ folgt einer Adresse nicht, die die Seite im Fenster ohne Neuladen aendert (Anker „${anker}“ statt „#probe“)`;
 
+  // 2a · eine schlanke Datenseite (Kopfleiste .dp-bar, Suche ueber
+  // data-scs-boot) im Fenster. Keine Seite der Leiste ist mehr eine; die
+  // Kategorielisten der Items sind es und gehoeren zum Bereich „items“. Die
+  // Werkbank nennt sie im Quelltext (verify:ia [3]), ein Link im Fenster
+  // bringt die erste hin.
+  const datenPfad = await page.evaluate(() => {
+    const a = document.getElementById('hgx-term-frame').contentDocument?.querySelector('a[href*="/items/category/"]');
+    return a ? new URL(a.href).pathname : null;
+  });
+  if (!datenPfad) return `${wo}: ${start.bereiche.items} nennt keine Kategorieliste (a[href*="/items/category/"]) — die Probe braucht eine schlanke Datenseite`;
+  await imFenster(datenPfad);
+  if (!(await steht(datenPfad))) return `${wo}: ein Link im Fenster brachte ${datenPfad} nicht ins Fenster (dort steht ${(await stand()).pfad})`;
+  s = await stand();
+  if (s.marke !== 'items') return `${wo}: auf ${datenPfad} ist „${s.marke}“ markiert statt „items“`;
+  if (s.verlauf !== start.verlauf) return `${wo}: der Link im Fenster schrieb in den Verlauf der Hangarseite (${start.verlauf} → ${s.verlauf} Eintraege)`;
+  if (!s.daten) return `${wo}: ${datenPfad} traegt keine Kopfleiste .dp-bar mehr`;
+  if (s.daten.start || s.daten.knopf || s.daten.sprache || !s.daten.pfad)
+    return `${wo}: Datenseite im Fenster zeigt Startlink ${s.daten.start}, Suchknopf ${s.daten.knopf}, Sprachschalter ${s.daten.sprache}, Pfad ${s.daten.pfad} — Soll: nur der Pfad`;
+  if (s.eigen !== datenPfad) return `${wo}: „In eigenem Tab öffnen“ zeigt nach dem Link auf ${s.eigen} statt auf ${datenPfad}`;
+
   // 3 · Suche auf der Datenseite (holt sie erst ueber data-scs-boot)
   await klick('#hgx-term-search');
   if (!(await warte(() => { const x = document.getElementById('hgx-term-frame').contentDocument?.getElementById('scs'); return !!x && !x.hidden; }, 20000)))
@@ -1465,12 +1489,15 @@ async function probeTerminal(page) {
   s = await stand();
   if (!s.start || s.marke || !s.inert || !s.zurueck) return `${wo}: nach „Überblick“ ist ${s.start ? '' : 'der Knopf nicht markiert, '}${s.marke ? `„${s.marke}“ noch markiert, ` : ''}das Fenster ${s.inert ? 'inert' : 'bedienbar'}, der Pfeil ${s.zurueck ? 'frei' : 'gesperrt'} — Soll: „Überblick“ markiert, Fenster inert, Pfeil frei`;
   await klick('#hgx-term-back');
-  if (!(await vorn('seite', 2000))) return `${wo}: der Pfeil vom Ueberblick zurueck zu ${start.bereiche.items} braucht laenger als 2 s — die Seite liegt schon darunter`;
+  if (!(await vorn('seite', 2000))) return `${wo}: der Pfeil vom Ueberblick zurueck zu ${datenPfad} braucht laenger als 2 s — die Seite liegt schon darunter`;
   s = await stand();
-  if (s.pfad !== start.bereiche.items || s.marke !== 'items') return `${wo}: der Pfeil vom Ueberblick zurueck zeigt ${s.pfad} („${s.marke}“) statt ${start.bereiche.items}`;
-  if (!(await page.evaluate(() => document.getElementById('hgx-term-frame').contentWindow.__probeDok === 1))) return `${wo}: der Pfeil vom Ueberblick zurueck lud ${start.bereiche.items} neu, statt die Seite darunter zu zeigen`;
+  if (s.pfad !== datenPfad || s.marke !== 'items') return `${wo}: der Pfeil vom Ueberblick zurueck zeigt ${s.pfad} („${s.marke}“) statt ${datenPfad}`;
+  if (!(await page.evaluate(() => document.getElementById('hgx-term-frame').contentWindow.__probeDok === 1))) return `${wo}: der Pfeil vom Ueberblick zurueck lud ${datenPfad} neu, statt die Seite darunter zu zeigen`;
 
-  // 4 · der Pfeil fuehrt zurueck; darunter liegt noch der Ueberblick
+  // 4 · der Pfeil fuehrt Schritt fuer Schritt zurueck: zur Werkbank, dann
+  // zum Startbereich; darunter liegt noch der Ueberblick
+  await klick('#hgx-term-back');
+  if (!(await steht(start.bereiche.items))) return `${wo}: der Zurueck-Pfeil brachte von ${datenPfad} nicht ${start.bereiche.items} zurueck (dort steht ${(await stand()).pfad})`;
   await klick('#hgx-term-back');
   if (!(await steht(start.home))) return `${wo}: der Zurueck-Pfeil brachte ${start.home} nicht zurueck (dort steht ${(await stand()).pfad})`;
   s = await stand();
@@ -2836,6 +2863,65 @@ async function probeWerkbank(page) {
   if (kopf.emblem < 28 || !kopf.bild) return `Werkbank 1280 px: der Rezeptkopf zeigt kein Emblem (${kopf.emblem} px, Bild ${kopf.bild})`;
   if (kopf.art !== kopf.karte) return `Werkbank 1280 px: das Emblem zeigt „${kopf.art}“, die gewaehlte Kachel „${kopf.karte}“`;
   if (kopf.felder < 3) return `Werkbank 1280 px: der Rezeptkopf hat nur ${kopf.felder} Kennwert-Felder`;
+  // Zutaten: der Materialname ist der Weg zu den Fundorten (Krisz 27.11.2026:
+  // „einfach auf den Namen der Material [klicken] und man kommt bei der
+  // Mining Seite raus“; eine eigene Materialwege-Liste hat die Werkbank nicht
+  // mehr). Im gezeichneten Rezept fuehrt jeder Name mit Mineral in
+  // window.__CRAFT.mine genau dorthin, keiner ohne Mineral ist ein Link.
+  // verify:bezugswege [17] haelt diese Ziele gegen „Abbauen“ auf dem Blatt;
+  // erst beides zusammen sichert den Sprung vom Rezept zum Fundort (Hinweis
+  // von CodeRabbit an #486). Vorgefuehrt rot (27.11.2026) mit je einem
+  // Eingriff in dist/assets/crafting-app.js, jeder in beiden Sprachen mit
+  // der Meldung, die ihn meint: Zutatenname als <span> statt
+  // mineNameHtml() („3 von 3 Materialnamen ... kein Link“); Item-Knopf auf
+  // /items/<id>.html („fuehrt nicht in die Items-Werkbank“); ein zusaetzlicher
+  // Datenblatt-Link im Rezept („verlinkt 1 Item-Datenblatt“). Zurueckgespielt
+  // per sha256, gruen. Nach dem Review (zweite Runde, gegen den Vorschau-Bau):
+  // EN „Iron“ ohne Mineral in mine.names und der Name ohne Mineral als
+  // gewoehnlicher Link -> „Iron (anderer Link (/items.html) statt keinem
+  // Link)“; DE items.base auf /items.html (Konfiguration und Knopf gemeinsam
+  // in der falschen Sprache) -> „... erwartet /de/items.html“. Zurueckgespielt
+  // per sha256 (64a6edb0, 84008ce5, 36abe0c6), gruen.
+  // Die Ziele haengen an der Sprache der Seite, nicht an window.__CRAFT:
+  // stuenden Konfiguration und Link gemeinsam in der falschen Sprache, saehe
+  // ein Vergleich nur untereinander nichts (Review #486).
+  const zutaten = await page.evaluate(() => {
+    const mine = window.__CRAFT?.mine || {};
+    const mining = (location.pathname.startsWith('/de/') ? '/de' : '') + '/topics/mining.html';
+    return [...document.querySelectorAll('#cdb-modal .cbm__opt')].map((o) => {
+      const el = o.querySelector('.on');
+      const n = el ? [...el.childNodes].filter((k) => k.nodeType === 3).map((k) => k.textContent).join('').trim() : '';
+      const mineral = mine.names?.[n];
+      // Jeder Link zaehlt, nicht nur a.cdb-mine: ein Name ohne Mineral darf
+      // gar keiner sein, einer mit Mineral nur der Fundort-Link (Review #486).
+      const link = !!el && (el.tagName === 'A' || !!el.closest('a') || !!el.querySelector('a'));
+      return {
+        n,
+        ist: !link ? null : el.matches('a.cdb-mine') ? el.getAttribute('href') : `anderer Link (${(el.closest('a') || el.querySelector('a') || el).getAttribute('href') || 'ohne Ziel'})`,
+        soll: mineral ? `${mining}?mineral=${encodeURIComponent(mineral)}#db` : null,
+      };
+    });
+  });
+  if (!zutaten.length) return 'Werkbank 1280 px: das Rezept zeigt keine Zutaten (#cdb-modal .cbm__opt)';
+  const zutatFalsch = zutaten.filter((z) => z.ist !== z.soll);
+  if (zutatFalsch.length) return `Werkbank 1280 px: ${zutatFalsch.length} von ${zutaten.length} Materialnamen im Rezept fuehren nicht zu ihren Fundorten — ${zutatFalsch.slice(0, 3).map((z) => `${z.n || '?'} (${z.ist || 'kein Link'} statt ${z.soll || 'keinem Link'})`).join(', ')}`;
+  if (!zutaten.some((z) => z.ist)) return `Werkbank 1280 px: keiner der ${zutaten.length} Materialnamen im Rezept ist ein Fundort-Link`;
+  // Das fertige Item oeffnet die Items-Werkbank, nicht das Datenblatt (Krisz
+  // 27.11.2026: „statt item-datenblatt soll es zum neuen item seite
+  // leiten“): der Knopf zeigt auf /items.html?item= der Sprache der Seite,
+  // und kein Link im Rezept fuehrt auf ein Item-Datenblatt (/items/<id>.html).
+  const itemZiel = await page.evaluate(() => {
+    const a = document.querySelector('#cdb-modal a[data-item-link]');
+    return {
+      href: a ? a.getAttribute('href') : null,
+      base: window.__CRAFT?.items?.base || '',
+      soll: (location.pathname.startsWith('/de/') ? '/de' : '') + '/items.html',
+      blaetter: [...document.querySelectorAll('#cdb-modal a[href]')].map((x) => x.getAttribute('href')).filter((h) => /\/items\/[^/?#]+\.html(?:[?#]|$)/.test(h)),
+    };
+  });
+  if (itemZiel.base !== itemZiel.soll || !itemZiel.href || !itemZiel.href.startsWith(itemZiel.soll + '?item='))
+    return `Werkbank 1280 px: der Item-Knopf im Rezept fuehrt nicht in die Items-Werkbank dieser Sprache (${itemZiel.href || 'kein Knopf'}, Werkbank-Adresse „${itemZiel.base}“, erwartet ${itemZiel.soll})`;
+  if (itemZiel.blaetter.length) return `Werkbank 1280 px: das Rezept verlinkt ${itemZiel.blaetter.length} Item-Datenblatt/-blaetter statt der Items-Werkbank — ${itemZiel.blaetter.slice(0, 3).join(', ')}`;
   // Der Regler bewegt Wert und Balken, und die Zeile bleibt dabei dieselbe
   // (ein neu geschriebener Balken spraenge, statt zu gleiten). Hat dieses
   // Rezept keinen Regler, nimmt die Probe das naechste mit einem.

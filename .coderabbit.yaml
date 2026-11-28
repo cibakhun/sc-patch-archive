@@ -71,6 +71,11 @@ reviews:
     - "!assets/crafting-db.json"           # datamine-crafting
     - "!assets/mining-model.json"          # build-mining-model
     - "!public/hangar/ktx/**"              # build-hangar-ktx (komprimierte Zwillinge der Hangar-Bilder)
+    # Bildablage des Hangars (build-hangar-assets, pool-hangar-textures):
+    # Dateien nach ihrem Inhalt benannt, #484 brachte 249 davon und riss so
+    # die Grenze von 100 Dateien. Nur die Bilder: jede andere Datei dort
+    # liest CodeRabbit (PRUEFFREI in review-nachweis nimmt nur .webp aus).
+    - "!public/hangar/tex/**/*.webp"
     # Nur die fremde three.js-Kopie (bitgleich, verify:vendor-three). Das
     # Zaehlskript unter public/vendor/zaehler/ ist eigener Code und wird
     # gelesen; review-nachweis zaehlt einen Pruefer nur, wenn er jede

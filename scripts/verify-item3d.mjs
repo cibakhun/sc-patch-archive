@@ -21,11 +21,13 @@
            Ergebnis-Item (data-bp-item) ein Modell hat, und zwar mit genau
            dieser Datei
        [5] der Betrachter und sein Umgebungslicht liegen in dist/
-       [6] Items-Werkbank (Krisz 26.11.2026): jede ihrer Seiten traegt genau
-           einen Dialog ohne festes Modell, der auf die Modell-Liste zeigt
-           (data-i3d-liste, ebenso die Seiten-Einstellung i3dListe), und
-           sonst keine Seite; dist/hangar-item3d.json ist genau die Liste
-           mit der Ablage dieses Baus, und ihre Kennung ?v= passt zum Inhalt
+       [6] Items-Werkbank (/items.html, Krisz 26.11.2026): jede ihrer
+           Seiten traegt genau einen Dialog ohne festes Modell, der auf die
+           Modell-Liste zeigt (data-i3d-liste, ebenso die Seiten-Einstellung
+           i3dListe), und sonst keine Seite; dist/hangar-item3d.json ist genau die Liste
+           mit der Ablage dieses Baus, und ihre Kennung ?v= passt zum Inhalt;
+           der Dialog der Werkbank traegt die Auswahl (data-i3d-wahl: andere
+           Farben, Set getragen, Einzelteile; Krisz 27.11.2026)
      Im Live-Bau gehoert auch die Modell-Liste nicht in dist/ ([1]).
 
    Selbstauskunft: wie viele Seiten gelesen und wie viele mit Dialog
@@ -38,7 +40,6 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve, dirname, join, basename, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
-import { VORSCHAU_DIST_FILES } from './lib/vorschau-seiten.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (n) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : null; };
@@ -47,17 +48,17 @@ const LISTE = resolve(ROOT, 'src/data/item-3d.json');
 
 // Klinken (nur nach oben; nach unten nur per Commit mit Ursache).
 const MIN_ITEMSEITEN = 11000; // gelesene Item-Seiten EN+DE (22.11.2026: 11 642)
-const MIN_MODELLE = 2900;      // Eintraege der Liste (23.11.2026: 2 422 Ruestungsteile; mit Waffen und Aufsaetzen 2 971)
+const MIN_MODELLE = 6000;      // Eintraege der Liste (23.11.2026: 2 422 Ruestungsteile; mit Waffen und Aufsaetzen 2 971; 27.11.2026 ganzer Katalog 6 128)
 const MIN_SEITEN = 18500;      // HTML-Seiten im Vorschau-Bau ausser der Werkbank, die [6] durchsucht (26.11.2026: 19 044)
 // Blueprint-Seiten EN+DE, die ihr Ergebnis-Item nennen (23.11.2026: 3 246 von
 // 3 252; ohne Item nur Scraper-Module und ein Antrieb ohne eigene Item-Seite).
 // Attribut und Dialog haengen am selben linkedItem in BlueprintDetail.astro;
 // verliert eine Seite ihr Item, faellt sie hier auf statt still durchzugehen.
 const MIN_BP_MIT_ITEM = 3200;
-// Seiten der Items-Werkbank (EN und DE). Zieht sie nach der Abnahme nach
-// /items.html um, faellt sie aus der Vorschau-Liste, und [6] reisst, bis
-// diese Stelle die neuen Seiten nennt.
-const WERKBANK_SEITEN = VORSCHAU_DIST_FILES.filter((f) => /(?:^|\/)items-werkbank\.html$/.test(f));
+// Seiten der Items-Werkbank (EN und DE): seit dem 26.11.2026 /items.html
+// (vorher der Prototyp /items-werkbank.html). Zieht sie um, reisst [6] an
+// „fehlt“, bis diese Stelle die neuen Seiten nennt.
+const WERKBANK_SEITEN = ['items.html', 'de/items.html'];
 const LISTE_DATEI = 'hangar-item3d.json';
 
 const fehler = [];
@@ -230,6 +231,23 @@ if (!vorschau) {
     }
   }
   const LISTE_ATTR = /\sdata-i3d-liste="([^"]*)"/;
+  // Die Auswahl muss im Dialog stehen, und ein auskommentierter Container
+  // zaehlt nicht. Ein Durchgang findet Kommentare, Anfang und Ende des
+  // Dialogs und den Container zugleich; Treffer, die mit "<!--" beginnen,
+  // werden uebersprungen (nichts wird aus dem HTML entfernt, wie in
+  // verify:sprachweiche).
+  const WAHL_LESEN = /<!--[\s\S]*?(?:-->|$)|<dialog\b[^>]*\bdata-i3d\b[^>]*>|<\/dialog>|<[a-z]+\b[^>]*\sdata-i3d-wahl[\s>=]/g;
+  const dialogMitWahl = (html) => {
+    let imDialog = false;
+    for (const [t] of html.matchAll(WAHL_LESEN)) {
+      if (t.startsWith('<!--')) continue;
+      if (t.startsWith('</dialog')) { if (imDialog) return false; continue; }
+      if (t.startsWith('<dialog')) { imDialog = true; continue; }
+      if (imDialog) return true;
+    }
+    return false;
+  };
+  let werkbankMitWahl = 0;
   const CFG_LISTE = /"i3dListe":"([^"]*)"/;
   let werkbankMitDialog = 0;
   for (const s of WERKBANK_SEITEN) {
@@ -246,6 +264,8 @@ if (!vorschau) {
     const cfg = CFG_LISTE.exec(html)?.[1];
     if (cfg !== url) fail(`[6] ${s}: Seiten-Einstellung i3dListe=${cfg ?? '(fehlt)'} passt nicht zum Dialog (${url ?? '(nichts)'})`);
     if (url && cfg === url) werkbankMitDialog++;
+    if (dialogMitWahl(html)) werkbankMitWahl++;
+    else fail(`[6] ${s}: Dialog ohne Auswahl (data-i3d-wahl) — andere Farben, Set und Einzelteile faenden keinen Platz`);
   }
   // Sonst traegt keine Seite in dist/ die Liste, auch keine in Unterordnern
   // (Item-, Blueprint-Seiten und alle uebrigen).
@@ -261,8 +281,7 @@ if (!vorschau) {
   for (const s of fremd.slice(0, 5)) fail(`[6] ${s}: Dialog mit Modell-Liste ausserhalb der Werkbank`);
   if (fremd.length > 5) fail(`[6] … und ${fremd.length - 5} weitere Seiten mit Modell-Liste`);
   if (durchsucht < MIN_SEITEN) fail(`[6] nur ${durchsucht} andere Seiten durchsucht, Klinke ${MIN_SEITEN} — dist/ unvollstaendig?`);
-  if (!WERKBANK_SEITEN.length) fail('[6] keine Werkbank-Seite in scripts/lib/vorschau-seiten.mjs — umgezogen? Dann hier die neuen Seiten nennen');
-  console.log(`  [6] ${WERKBANK_SEITEN.length} Werkbank-Seiten gelesen: ${werkbankMitDialog} mit 3D-Dialog und Modell-Liste (Soll ${WERKBANK_SEITEN.length}), Liste ${listeKennung ? `?v=${listeKennung}` : 'fehlt'}; ${durchsucht} andere Seiten durchsucht, ${fremd.length} davon mit Liste`);
+  console.log(`  [6] ${WERKBANK_SEITEN.length} Werkbank-Seiten gelesen: ${werkbankMitDialog} mit 3D-Dialog und Modell-Liste, ${werkbankMitWahl} mit Auswahl (Soll je ${WERKBANK_SEITEN.length}), Liste ${listeKennung ? `?v=${listeKennung}` : 'fehlt'}; ${durchsucht} andere Seiten durchsucht, ${fremd.length} davon mit Liste`);
 
   if (eintraege.length < MIN_MODELLE) fail(`Liste: ${eintraege.length} Modelle, Klinke ${MIN_MODELLE}`);
 }

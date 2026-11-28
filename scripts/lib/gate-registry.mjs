@@ -307,7 +307,7 @@ export const CHECKS = [
     script: 'scripts/verify-item3d.mjs',
     rail: 'A',
     checks:
-      '„In 3D ansehen“ steht genau im Vorschau-Bau: live keine Seite mit 3D-Dialog oder Modell-Ablage; in der Vorschau eine wohlgeformte Modell-Liste (Dateiname = Id des Items oder eine fruehere, die nginx/umzuege.conf auf das Item umleitet), auf jeder Item-Seite (EN und DE) eines gelisteten Items genau ein Dialog mit genau dieser Datei und auf keiner anderen, Blueprint-Seiten genau mit dem Modell ihres Ergebnis-Items (data-bp-item) oder ohne Dialog, Betrachter und Umgebungslicht in dist/; die Items-Werkbank (EN und DE) mit genau einem Dialog ohne festes Modell, der wie ihre Seiten-Einstellung auf die Modell-Liste dist/hangar-item3d.json zeigt (Kennung passt zum Inhalt, Inhalt = src/data/item-3d.json mit der Ablage des Baus), keine andere Seite mit Liste, live keine Liste; Klinken fuer Item-Seiten, Blueprint-Seiten mit Ergebnis-Item und Modelle',
+      '„In 3D ansehen“ steht genau im Vorschau-Bau: live keine Seite mit 3D-Dialog oder Modell-Ablage; in der Vorschau eine wohlgeformte Modell-Liste (Dateiname = Id des Items oder eine fruehere, die nginx/umzuege.conf auf das Item umleitet), auf jeder Item-Seite (EN und DE) eines gelisteten Items genau ein Dialog mit genau dieser Datei und auf keiner anderen, Blueprint-Seiten genau mit dem Modell ihres Ergebnis-Items (data-bp-item) oder ohne Dialog, Betrachter und Umgebungslicht in dist/; die Items-Werkbank (EN und DE) mit genau einem Dialog ohne festes Modell, der wie ihre Seiten-Einstellung auf die Modell-Liste dist/hangar-item3d.json zeigt (Kennung passt zum Inhalt, Inhalt = src/data/item-3d.json mit der Ablage des Baus), der Dialog der Werkbank mit der Auswahl (data-i3d-wahl), keine andere Seite mit Liste, live keine Liste; Klinken fuer Item-Seiten, Blueprint-Seiten mit Ergebnis-Item und Modelle',
     // [2] seit IA C8 (24.11.2026): ein Modell darf die fruehere Id seines
     // Items im Dateinamen tragen, wenn nginx/umzuege.conf genau diese Adresse
     // auf das Item umleitet (6 nach dem Zusammenlegen, z. B. lynx-legs ->
@@ -328,6 +328,20 @@ export const CHECKS = [
     // camo.html gesetzt -> 1 FEHLER [6], exit 1; die Fassung davor blieb am
     // selben Stand gruen. Zurueckgespielt, sha256 wie vorher. Gruen: 19.044
     // andere Seiten durchsucht (Klinke 18.500), 0 mit Liste.
+    // Seit dem 27.11.2026 verlangt [6] die Auswahl im Dialog der Werkbank
+    // (andere Farben, Set getragen, Einzelteile). VORGEFUEHRT ROT im
+    // Vorschau-Bau derselben Lieferung: data-i3d-wahl in items.html und
+    // de/items.html entfernt -> 2 FEHLER [6] („Dialog ohne Auswahl“), exit 1;
+    // zurueckgespielt, sha256 wie vorher. Gruen: 2 Werkbank-Seiten mit
+    // Auswahl (Soll je 2).
+    // Nach Review #490 zaehlt ein auskommentierter Container nicht mehr:
+    // in beiden Seiten <!-- … --> um den Container gesetzt -> die Fassung
+    // davor blieb gruen („2 mit Auswahl“), die neue gibt 2 FEHLER [6], exit 1;
+    // zurueckgespielt, sha256 wie vorher, wieder gruen. Danach liest [6]
+    // Kommentare beim Durchgang mit, statt sie herauszuschneiden (Hinweis
+    // der Code-Analyse auf #490, wie verify:sprachweiche): auskommentiert
+    // und hinter </dialog> verschoben je 2 FEHLER [6], exit 1; ein
+    // Kommentar mit </dialog> vor dem Container bleibt gruen.
   },
   {
     // Neuzugang (24.11.2026): Items in 3D, die Modelle selbst. Anlass: ein
@@ -340,7 +354,7 @@ export const CHECKS = [
     script: 'scripts/verify-item3d-befunde.mjs',
     rail: 'A',
     checks:
-      'jedes Modell der 3D-Liste hat Befunde aus dem Massenlauf (src/data/item-3d-befunde.json) und keins steht zugleich unter „angehalten“; kein gelistetes Item traegt ein Spielmaterial-Merkmal, das die Tabelle scripts/lib/item3d-merkmale.mjs nicht kennt oder als Fehler fuehrt; jedes Merkmal ist heute so eingeordnet wie beim Lauf (sonst neu backen); jede benannte Ausnahme haengt an mindestens einem gelisteten Item; Klinke fuer gepruefte Modelle',
+      'jedes Modell der 3D-Liste hat Befunde aus dem Massenlauf (src/data/item-3d-befunde.json) und keins steht zugleich unter „angehalten“; kein gelistetes Item traegt ein Spielmaterial-Merkmal, das die Tabelle scripts/lib/item3d-merkmale.mjs nicht kennt oder als Fehler fuehrt; jedes Merkmal ist heute so eingeordnet wie beim Lauf (sonst neu backen); jede benannte Ausnahme haengt an mindestens einem gelisteten Item; jedes Item des Katalogs (assets/universal-items.json) hat genau ein Schicksal (Liste, angehalten oder Luecke mit Grund), Katalog seit dem Lauf geaendert nur WARNUNG; Klinke fuer gepruefte Modelle und je Katalog-Bereich, gezaehlt nach den Bereichen des Laufs (bei gleichem Katalog muessen sie den heutigen gleichen)',
   },
   {
     // Neuzugang (04.11.2026, Plan Supabase-Trennung, Phase 3): direkt nach
@@ -472,7 +486,7 @@ export const CHECKS = [
     script: 'scripts/verify-hangar-hallen.mjs',
     rail: 'A',
     checks:
-      'Hallen fester Groesse: jede Halle, die beide Hangarseiten fuer eine Hangargroesse ausliefern, ist die, die der Viewer fuer diese Stufe nennt (HALL_FEST), in beiden Sprachen gleich, mit Modell, Lampen und Bahnen des Aufzugs in dist/ und so gross, wie die Seite sagt (Klinke Hallen); der Boden der Seite ist der, den das Lot des Builds am ausgelieferten Modell trifft, die Plattform liegt auf dieser Hoehe, die Landeflaeche mitten im Feld des Aufzugs und im Raum, die Buehne setzt die Halle dorthin (hallOrigin), und jede Bahn des Aufzugs hat ihren Knoten im Modell; jede Halle hat ihr Grundlicht (hallGrund im Viewer, am Boden ueber der Klinke je Halle, unter der Decke und an Unterseiten nicht null), und es steht im Lichtgitter: mit hallGitter des Viewers ohne Lampen nachgerechnet und in jeder Zelle zurueckgelesen (sechs Richtungen und die Lichtfarbe, ohne den Namen der Halle dunkel, mit den Lampen der ausgelieferten Datei die Summe aus beidem), und die Buehne rechnet ihr Gitter mit derselben Funktion und ihrer Halle (dass sie das Gerechnete auch laedt, liest das Tor am Syntaxbaum nur als fruehe Warnung: Feldzugriffe, die nur Ziel sind oder deren Wert an Ort und Stelle wegfaellt, zaehlen nicht als gelesen; gemessen wird es an der laufenden Buehne, check:hangar-shader, mit gitterDunkel des Viewers, das hier am selben Gitter dessen dunkelste Stelle nennen muss); die Schrift der Schilder traegt ihre Dreiecke (Klinke je Halle) und wird nie deckend oder ohne Farbkarte gezeichnet, die ausgeschalteten Schirme tragen ihre Dreiecke (Klinke je Halle), kein Schirm ohne Bild ist hell; die ausgelieferte Lampendatei traegt so viele Lampen, wie das Manifest nennt, jede vollstaendig (Fassung, Art, Ort, Staerke), und was die Buehne davon nach ihrer eigenen Regel setzt (hallLampeGilt aus dem ausgelieferten Viewer), liegt ueber der Klinke; jede gedaempfte Lichtgruppe (HALL_FEST.daempf) nennt einen Faktor zwischen 0 und 1 und Lampen, die die ausgelieferte Datei wirklich traegt, und der Viewer gibt fuer sie die Staerke der Halle mal diesen Faktor zurueck, fuer alle anderen die Staerke der Halle (hallLampenStaerke), die Zahl der so gedaempften Lampen liegt ueber der Klinke, und eine Halle, die daempft, traegt diese Klinke (dass die Buehne ihre Lampen damit hebt, misst check:hangar-shader an der Zahl der gedaempften, die sie in ihrer Zeile nennt); nennt eine Halle Hauptstrahler (HALL_FEST.strahler: Schwelle ab, Anteil weiss, Faktoren der beiden Seiten der Landeflaeche), traegt die ausgelieferte Lampendatei Lampen ab dieser Staerke auf beiden Seiten, der Viewer gibt fuer jede den Faktor ihrer Seite und die zu Weiss gemischte Farbe zurueck und fuer jede andere Lampe nichts (hallStrahler), die Buehne stellt ihre Lampen damit und reiht die Hauptstrahler vor alle anderen, und ihre Zahl liegt ueber der Klinke (dass die Buehne sie stellt, misst check:hangar-shader an der Zahl in ihrer Zeile); nennt eine Halle einen Faktor fuer das Lampenlicht im Lichtgitter (HALL_FEST.gitter), hebt der Viewer damit jede Lampe ausser den Hauptstrahlern, ohne die uebergebene Liste zu aendern (hallGitterLampen), und die Buehne reicht ihrem Gitter die Lampen durch diese Funktion; die Flaechenlichter der Lampendatei strahlen entlang ihrer eigenen Achse (die Datei nennt die Lesart achse, jedes traegt eine Richtung der Laenge 1 und keinen Abstand zu einer Flaeche, Klinke je Halle); die Lampendatei nennt, welche Lampen im Spiel in Ruhe dunkel sind und deshalb wegblieben (ruhe: Zahl und je Lichtgruppe die Stellen), keine ihrer Lampen traegt einen dieser Namen, Datei und Manifest nennen dieselbe Zahl, und sie liegt ueber der Klinke (dass die Liste die richtigen Lampen nennt, haelt der Extraktor am PC gegen das Protokoll seines Exports); Bodentor, Schirme, Logo-Tafeln, Aufkleber, geholte Schilder und eingehaengte Kind-Container (Frachtaufzuege, Tueren) des Manifests ueber ihren Klinken, Dreiecke, Bytes, Texturen und offene Blickstrahlen unter ihren Obergrenzen; keine ungenutzte Einrichtungs-, Telefon- oder zweite Stufe einer solchen Halle in dist/',
+      'Hallen fester Groesse: jede Halle, die beide Hangarseiten fuer eine Hangargroesse ausliefern, ist die, die der Viewer fuer diese Stufe nennt (HALL_FEST), in beiden Sprachen gleich, mit Modell, Lampen und Bahnen des Aufzugs in dist/ und so gross, wie die Seite sagt (Klinke Hallen); der Boden der Seite ist der, den das Lot des Builds am ausgelieferten Modell trifft, die Plattform liegt auf dieser Hoehe, die Landeflaeche mitten im Feld des Aufzugs und im Raum, die Buehne setzt die Halle dorthin (hallOrigin), und jede Bahn des Aufzugs hat ihren Knoten im Modell; jede Halle hat ihr Grundlicht (hallGrund im Viewer, am Boden ueber der Klinke je Halle, unter der Decke und an Unterseiten nicht null), und es steht im Lichtgitter: mit hallGitter des Viewers ohne Lampen nachgerechnet und in jeder Zelle zurueckgelesen (sechs Richtungen und die Lichtfarbe, ohne den Namen der Halle dunkel, mit den Lampen der ausgelieferten Datei die Summe aus beidem), und die Buehne rechnet ihr Gitter mit derselben Funktion und ihrer Halle (dass sie das Gerechnete auch laedt, liest das Tor am Syntaxbaum nur als fruehe Warnung: Feldzugriffe, die nur Ziel sind oder deren Wert an Ort und Stelle wegfaellt, zaehlen nicht als gelesen; gemessen wird es an der laufenden Buehne, check:hangar-shader, mit gitterDunkel des Viewers, das hier am selben Gitter dessen dunkelste Stelle nennen muss); die Schrift der Schilder traegt ihre Dreiecke (Klinke je Halle) und wird nie deckend oder ohne Farbkarte gezeichnet, die ausgeschalteten Schirme tragen ihre Dreiecke (Klinke je Halle), kein Schirm ohne Bild ist hell; die ausgelieferte Lampendatei traegt so viele Lampen, wie das Manifest nennt, jede vollstaendig (Fassung, Art, Ort, Staerke), und was die Buehne davon nach ihrer eigenen Regel setzt (hallLampeGilt aus dem ausgelieferten Viewer), liegt ueber der Klinke; jede gedaempfte Lichtgruppe (HALL_FEST.daempf) nennt einen Faktor zwischen 0 und 1 und Lampen, die die ausgelieferte Datei wirklich traegt, und der Viewer gibt fuer sie die Staerke der Halle mal diesen Faktor zurueck, fuer alle anderen die Staerke der Halle (hallLampenStaerke), die Zahl der so gedaempften Lampen liegt ueber der Klinke, und eine Halle, die daempft, traegt diese Klinke (dass die Buehne ihre Lampen damit hebt, misst check:hangar-shader an der Zahl der gedaempften, die sie in ihrer Zeile nennt); nennt eine Halle Hauptstrahler (HALL_FEST.strahler: Schwelle ab, Anteil weiss, Faktoren der beiden Seiten der Landeflaeche), traegt die ausgelieferte Lampendatei Lampen ab dieser Staerke auf beiden Seiten, der Viewer gibt fuer jede den Faktor ihrer Seite und die zu Weiss gemischte Farbe zurueck und fuer jede andere Lampe nichts (hallStrahler), die Buehne stellt ihre Lampen damit und reiht die Hauptstrahler vor alle anderen, und ihre Zahl liegt ueber der Klinke (dass die Buehne sie stellt, misst check:hangar-shader an der Zahl in ihrer Zeile); nennt eine Halle einen Faktor fuer das Lampenlicht im Lichtgitter (HALL_FEST.gitter), hebt der Viewer damit jede Lampe ausser den Hauptstrahlern, ohne die uebergebene Liste zu aendern (hallGitterLampen), und die Buehne reicht ihrem Gitter die Lampen durch diese Funktion; die Flaechenlichter der Lampendatei strahlen entlang ihrer eigenen Achse (die Datei nennt die Lesart achse, jedes traegt eine Richtung der Laenge 1 und keinen Abstand zu einer Flaeche, Klinke je Halle); die Lampendatei nennt, welche Lampen im Spiel in Ruhe dunkel sind und deshalb wegblieben (ruhe: Zahl und je Lichtgruppe die Stellen), keine ihrer Lampen traegt einen dieser Namen, Datei und Manifest nennen dieselbe Zahl, und sie liegt ueber der Klinke (dass die Liste die richtigen Lampen nennt, haelt der Extraktor am PC gegen das Protokoll seines Exports); Bodentor, Schirme, Logo-Tafeln, Aufkleber, geholte Schilder und eingehaengte Kind-Container (Frachtaufzuege, Tueren) des Manifests ueber ihren Klinken, Dreiecke, Bytes, Texturen und offene Blickstrahlen unter ihren Obergrenzen; keine ungenutzte Einrichtungs-, Telefon- oder zweite Stufe einer solchen Halle in dist/; jede solche Halle traegt keine Bilder mehr selbst, jeder Verweis liegt in dist/hangar/tex unter dem Namen seines Inhalts, und beide Seiten nennen dem Ladebalken dieselbe Summe ihrer Bytes (opts.texBytes, Klinke Ablage)',
   },
   {
     // Neuzugang (25.10.2026), vor dem langen audit:site: dekodiert die
@@ -813,7 +827,7 @@ export const CHECKS = [
     script: 'scripts/verify-bezugswege.mjs',
     rail: 'A',
     checks:
-      'jedes Item-Blatt beider Sprachen zeigt „So bekommst du es" mit mindestens einem Weg oder Hinweis-Link; verlinkt der Block einen Bauplan, dessen Seite Missionen verlinkt, nennt er selbst mindestens eine Mission; jede Bauplan-Seite verlinkt Missionen oder sagt ihre Quelle ehrlich (data-quelle) mit Hinweis-Link auf genau diese Seite, die alte Vermutung „evtl. über Shop oder Reputation" steht nirgends; kein Blatt zeigt Feuerrate oder Magazin als Kennzahl und noch einmal im Beschreibungstext; assets/ und dist/assets/universal-items.json stehen auf dem Stand der Regel in scripts/lib/hersteller-zeilen.mjs und tragen dieselbe Feuerrate und dasselbe Magazin je Item; jedes Fahrzeug-Itemblatt verlinkt sichtbar sein eigenes Schiffsblatt (gleiche Ueberschrift wie src/lib/vehicleItems.ts zuordnet), und sein Abschnitt „Technische Daten“ sagt, dass die Werte dort stehen, und verlinkt dasselbe Schiffsblatt (IA C8); Klinken fuer Item-Blaetter, Item-Blaetter mit Missionslink, Bauplan-Seiten, Fahrzeug-Itemblaetter und Katalog-Items; zweite Stufe: [7] jede Zeile der Missionstabelle eines Bauplans nennt ihren Pool (data-pool), keine Zelle sagt nur „100 %“, und jede Zahl der Spalte (auch jedes Ende einer Spanne) ist die Groesse eines Pools genau dieser Mission, gezaehlt als verschiedene Bauplaene (src/data/missions.json), nicht die Summe der Familie und nicht die Zahl ihrer Bauplan-Seiten, und Zeile fuer Zeile im Tabellenkoerper (jede traegt data-mission, auch ohne Link, und die Mission hat Pool-Daten; geprueft = Zeilen der Tabellen) sagt der sichtbare Text der Zelle („1 von 8“, „1 von 5–8“, „nur dieser“) dieselbe Zahl wie data-pool/data-pool-min, und eine Spanne steigt auf; [8] der Planer-Knopf steht je Bauplan- und Crafting-Kategorieseite hoechstens einmal; [9] kein Seitentitel doppelt unter den Item- und Bauplan-Seiten einer Sprache; gleichnamige Seiten (aus der Ueberschrift ermittelt, nicht aus dem Hinweis) tragen alle den Hinweis data-zwilling und verlinken alle anderen, keine Seite ohne Zwilling traegt ihn; [10] Schiffsteile verlinken ihr Schiff, Decke fuer Item-Blaetter ganz ohne Weg; [11] Bezugsquellen ohne Ø-Preis je Zeile, Preisspalte nur mit Preis, keine Zelle nur mit „—“, Systemfilter genau dann, wenn die Zeilen mehr als ein System (oder „ohne“) nennen; [12] Bauplan-Seiten nennen fuer JEDES Material Abbau und Kauf, jeden fuer sich (als Weg data-mat-weg oder ausdrueckliches „nein“/„unbekannt“ data-mat-ohne; Zerlegen ersetzt keinen der beiden) und schlagen nie vor, das herzustellende Item selbst zu zerlegen; Klinken fuer Pool-Tabellen, Material-Seiten, Schiffsteile und Bezugstabellen; [13] Blueprint-Verzeichnis und Werkbank nennen je Sprache dieselbe Zahl wie die Bauplan-Seiten, gezeigt + ohne Item ergibt den Spielbestand in crafting-db.json, und die ausgelieferte Crafting-Datenbank zeigt Mengen in SCU, nirgends als cSCU; [14] „Ähnliche Items“ einer Handwaffe: gleiche Waffenart (scripts/lib/waffen-art.mjs) vor jeder anderen, erste Karte mit dieser Art, sobald die Kategorie eine zweite Waffe dieser Art kennt, hoechstens drei Ausfuehrungen je Modell, Klinke fuer Handwaffen-Blaetter; [15] jeder Link auf eine Missionsseite in der Missionstabelle eines Bauplans und im Block „So bekommst du es“ traegt denselben Namen wie die Missionsseite (ihr <title> vor „ — “: Titel samt unterscheidendem Zusatz), Klinke fuer die Zahl der Missionslinks; [16] jedes Item-Blatt beider Sprachen traegt den Abschnitt „Technische Daten“ (#technische-daten), und er ist nicht leer: Werte, Angaben (Hersteller, Beschreibung), der Link aufs Schiffsblatt oder ein benannter Hinweis „keine Leistungswerte“ (data-specs-ohne-werte) bzw. „kein Item dieses Namens im Spiel“ (data-specs-nicht-im-spiel) im Wortlaut von src/i18n/itemText.ts, genau wo der Katalog game.ohneWerte bzw. nichtImSpiel setzt (IA C8), Klinke fuer Flugblatt-Seiten mit Flugwerten, Decke fuer Blaetter „nicht im Spiel“; Kaufzeilen ohne Systemangabe nur als Selbstauskunft',
+      'jedes Item-Blatt beider Sprachen zeigt „So bekommst du es" mit mindestens einem Weg oder Hinweis-Link; verlinkt der Block einen Bauplan, dessen Seite Missionen verlinkt, nennt er selbst mindestens eine Mission; jede Bauplan-Seite verlinkt Missionen oder sagt ihre Quelle ehrlich (data-quelle) mit Hinweis-Link auf genau diese Seite, die alte Vermutung „evtl. über Shop oder Reputation" steht nirgends; kein Blatt zeigt Feuerrate oder Magazin als Kennzahl und noch einmal im Beschreibungstext; assets/ und dist/assets/universal-items.json stehen auf dem Stand der Regel in scripts/lib/hersteller-zeilen.mjs und tragen dieselbe Feuerrate und dasselbe Magazin je Item; jedes Fahrzeug-Itemblatt verlinkt sichtbar sein eigenes Schiffsblatt (gleiche Ueberschrift wie src/lib/vehicleItems.ts zuordnet), und sein Abschnitt „Technische Daten“ sagt, dass die Werte dort stehen, und verlinkt dasselbe Schiffsblatt (IA C8); Klinken fuer Item-Blaetter, Item-Blaetter mit Missionslink, Bauplan-Seiten, Fahrzeug-Itemblaetter und Katalog-Items; zweite Stufe: [7] jede Zeile der Missionstabelle eines Bauplans nennt ihren Pool (data-pool), keine Zelle sagt nur „100 %“, und jede Zahl der Spalte (auch jedes Ende einer Spanne) ist die Groesse eines Pools genau dieser Mission, gezaehlt als verschiedene Bauplaene (src/data/missions.json), nicht die Summe der Familie und nicht die Zahl ihrer Bauplan-Seiten, und Zeile fuer Zeile im Tabellenkoerper (jede traegt data-mission, auch ohne Link, und die Mission hat Pool-Daten; geprueft = Zeilen der Tabellen) sagt der sichtbare Text der Zelle („1 von 8“, „1 von 5–8“, „nur dieser“) dieselbe Zahl wie data-pool/data-pool-min, und eine Spanne steigt auf; [8] der Planer-Knopf steht je Bauplan- und Crafting-Kategorieseite hoechstens einmal; [9] kein Seitentitel doppelt unter den Item- und Bauplan-Seiten einer Sprache; gleichnamige Seiten (aus der Ueberschrift ermittelt, nicht aus dem Hinweis) tragen alle den Hinweis data-zwilling und verlinken alle anderen, keine Seite ohne Zwilling traegt ihn; [10] Schiffsteile verlinken ihr Schiff, Decke fuer Item-Blaetter ganz ohne Weg; [11] Bezugsquellen ohne Ø-Preis je Zeile, Preisspalte nur mit Preis, keine Zelle nur mit „—“, Systemfilter genau dann, wenn die Zeilen mehr als ein System (oder „ohne“) nennen; [12] Bauplan-Seiten nennen fuer JEDES Material Abbau und Kauf, jeden fuer sich (als Weg data-mat-weg oder ausdrueckliches „nein“/„unbekannt“ data-mat-ohne; Zerlegen ersetzt keinen der beiden) und schlagen nie vor, das herzustellende Item selbst zu zerlegen; Klinken fuer Pool-Tabellen, Material-Seiten, Schiffsteile und Bezugstabellen; [13] Blueprint-Verzeichnis und Werkbank nennen je Sprache dieselbe Zahl wie die Bauplan-Seiten, gezeigt + ohne Item ergibt den Spielbestand in crafting-db.json, und die ausgelieferte Crafting-Datenbank zeigt Mengen in SCU, nirgends als cSCU; [14] „Ähnliche Items“ einer Handwaffe: gleiche Waffenart (scripts/lib/waffen-art.mjs) vor jeder anderen, erste Karte mit dieser Art, sobald die Kategorie eine zweite Waffe dieser Art kennt, hoechstens drei Ausfuehrungen je Modell, Klinke fuer Handwaffen-Blaetter; [15] jeder Link auf eine Missionsseite in der Missionstabelle eines Bauplans und im Block „So bekommst du es“ traegt denselben Namen wie die Missionsseite (ihr <title> vor „ — “: Titel samt unterscheidendem Zusatz), Klinke fuer die Zahl der Missionslinks; [16] jedes Item-Blatt beider Sprachen traegt den Abschnitt „Technische Daten“ (#technische-daten), und er ist nicht leer: Werte, Angaben (Hersteller, Beschreibung), der Link aufs Schiffsblatt oder ein benannter Hinweis „keine Leistungswerte“ (data-specs-ohne-werte) bzw. „kein Item dieses Namens im Spiel“ (data-specs-nicht-im-spiel) im Wortlaut von src/i18n/itemText.ts, genau wo der Katalog game.ohneWerte bzw. nichtImSpiel setzt (IA C8), Klinke fuer Flugblatt-Seiten mit Flugwerten, Decke fuer Blaetter „nicht im Spiel“; [17] in der Crafting-Werkbank (window.__CRAFT beider Sprachen) fuehrt der Name jedes Materials, das auf den Bauplan-Seiten einen Fundort hat, genau dorthin, wohin „Abbauen“ auf dem Blatt fuehrt (Mining-Seite mit diesem Mineral; eine eigene Materialwege-Liste hat die Werkbank nicht mehr), die Werkbank kennt so viele Rezepte ohne Mission mit Weg zum Item und Wikelo-Bauplaene wie die Seiten, alle Texte, und das ausgelieferte Skript zeichnet Fundort-Link und Quelle (Klinken fuer Materialien mit Fundort und Rezepte ohne Mission mit Weg); Kaufzeilen ohne Systemangabe nur als Selbstauskunft',
     // VORGEFUEHRT ROT am 24.11.2026 gegen den Bau dieser Lieferung, sieben
     // Eingriffe in dist/, je Datei zurueckgespielt und per sha256 geprueft:
     // Block auf /items/karna-rifle.html umbenannt, Missionslinks im Block von
@@ -967,6 +981,33 @@ export const CHECKS = [
     // Katalog-Marke, 127 Flugblatt-Seiten (Klinke 128), 1 Flugblatt ohne
     // Flugwerte („fehlt: Yaw“); exit 1. Zurueckgespielt, sha256 394dc47c…,
     // 6913d11d… und 9a979faf… wie vorher, gruen.
+    // [17] Crafting-Werkbank wie das Bauplan-Blatt (Krisz 27.11.2026 im
+    // Bericht „Datenblätter und Werkbänke“), VORGEFUEHRT ROT am 27.11.2026
+    // gegen den Vorschau-Bau: in /topics/crafting.html „Iron“ in
+    // window.__CRAFT.wege.mat umbenannt, Titanium auf „nicht kaufbar“,
+    // Riccite von „nie zurueck“ auf null, den ersten Eintrag von wege.ohne
+    // gestrichen, in dist/assets/crafting-app.js data-mat-zerlegen ersetzt
+    // -> 5 FEHLER, je einer pro Eingriff (Iron fehlt, Titanium Blatt ja /
+    // Werkbank nein, Riccite Blatt nie / Werkbank null, 845 statt 846
+    // Rezepte ohne Mission mit Weg, Skript zeichnet data-mat-zerlegen
+    // nicht); exit 1. Zurueckgespielt, beide Dateien per sha256 wie vorher,
+    // gruen: 36 Materialien je Sprache, 846 Rezepte ohne Mission mit Weg
+    // (Klinke 820), 1 Wikelo-Bauplan.
+    // [17] umgestellt am 27.11.2026 (Krisz: „einfach auf den Namen der
+    // Material [klicken] und man kommt bei der Mining Seite raus“): die
+    // Werkbank hat keine Materialwege-Liste mehr, das Tor prueft statt Kaufen
+    // und Zerlegen, dass der Materialname zum selben Fundort fuehrt wie
+    // „Abbauen“ auf dem Blatt. VORGEFUEHRT ROT am 27.11.2026 gegen den
+    // Live-Bau: in /topics/crafting.html window.__CRAFT.mine „Iron“ auf das
+    // Mineral Copper gesetzt, in /de/topics/crafting.html „Gold“ aus
+    // mine.names gestrichen, in dist/assets/crafting-app.js „cdb-mine“
+    // ersetzt, auf /crafting/10-series-greatsword-cannon.html den Fundort von
+    // Titanium auf Tin gesetzt -> 4 FEHLER, je einer pro Eingriff (Skript
+    // zeichnet cdb-mine nicht, Blaetter uneins bei Titanium, Iron fuehrt
+    // woanders hin, Gold ohne Fundort-Link); exit 1. Zurueckgespielt, alle
+    // vier Dateien per sha256 wie vorher (8980bf21, 0d754afb, 8aac8a14,
+    // cddb8433), gruen: 36 Materialien mit Fundort (Klinke 34), Name als
+    // Fundort-Link 36 von 36 je Sprache.
   },
   {
     // Direkt nach verify:datastand — dasselbe Thema, die andere Seite der
@@ -982,7 +1023,7 @@ export const CHECKS = [
     script: 'scripts/verify-patch-angaben.mjs',
     rail: 'A',
     checks:
-      'jede Stand-Angabe ("Star Citizen X", "Patch X", "Spielversion X") in Titel, Beschreibung, Vorschau-Tags, JSON-LD und Text der Datenseiten (Items, Crafting, Mining, Missionen, Schiffe, Refinery, Wikelo) passt zur Kennung ihrer Datendatei, jede Schiffsseite zeigt die Spielversion ihres Datensatzes, und jeder Fahrzeug-Stempel passt zum Katalogkopf; jede Datenseite (Items, Item Finder, Blueprints, Crafting-Werkzeug, Missionen, Schiffe, Refinery, Mining, Fracturing) traegt genau einen Datenstand-Baustein und keine alte Fusszeile „Daten-Stand" am Ende ihres Inhalts, dessen Zeilen nach Quelle, Art, Wert, Wertegruppe, Quellname und Link, wortgleichem Text und Etikett „älterer Stand" zur Datendatei passen (Pflichtzeilen, bedingte Zeilen genau dort, wo die Seite die Werte zeigt: Kaufpreise von UEX, Kaufpreise aus dem eigenen Shop-Schnappschuss, Fundorte, FleetYards-Teile, 3D-Hülle; jedes Item-Datenblatt markiert so viele Bezugszeilen als Shop-Schnappschuss und so viele als bestaetigten Fundort, wie der Katalog fuehrt, und jedes Item mit Fundort-Profil hat ein Datenblatt; mining-model.json und mining-db.json auf derselben Fassung; keine fremden oder doppelten Zeilen, kein ISO-Datum im Text; Alter der Fremdquellen nur genannt), und auf Item-, Blueprint-, Missions- und Schiffsseiten genau ein Link „Falschen Wert melden" im Baustein auf das Formular ihrer Sprache mit dem eigenen Pfad, auf allen anderen Datenseiten keiner; und [7] die Schiffstabelle im Patch-Dossier: jede Zeile mit eigener Schiffsseite zeigt Crew, Fracht und Pledge-Preis ihres Datensatzes in vehicles.json (formatiert wie die Schiffsseite), Zeilen ohne eigene Seite zeigen keine Werte, und die Quellenzeile darunter nennt genau die Spielversion der gezeigten Datensaetze und den Wiki-Schnappschuss (je mit Art, Wert, Text und Link) (nur wo Pledge-Preis oder Hoechstcrew dastehen), nie FleetYards; Ausnahmen benannt mit Zombie-Waechter, Klinken je Familie, je Seitengruppe, fuer Melde-Links und fuer das Dossier',
+      'jede Stand-Angabe ("Star Citizen X", "Patch X", "Spielversion X") in Titel, Beschreibung, Vorschau-Tags, JSON-LD und Text der Datenseiten (Items, Crafting, Mining, Missionen, Schiffe, Refinery, Wikelo) passt zur Kennung ihrer Datendatei, jede Schiffsseite zeigt die Spielversion ihres Datensatzes, und jeder Fahrzeug-Stempel passt zum Katalogkopf; jede Datenseite (Items-Seite, Item-Datenblaetter, Blueprints, Crafting-Werkzeug, Missionen, Schiffe, Refinery, Mining, Fracturing) traegt genau einen Datenstand-Baustein und keine alte Fusszeile „Daten-Stand" am Ende ihres Inhalts, dessen Zeilen nach Quelle, Art, Wert, Wertegruppe, Quellname und Link, wortgleichem Text und Etikett „älterer Stand" zur Datendatei passen (Pflichtzeilen, bedingte Zeilen genau dort, wo die Seite die Werte zeigt: Kaufpreise von UEX, Kaufpreise aus dem eigenen Shop-Schnappschuss, Fundorte, FleetYards-Teile, 3D-Hülle; jedes Item-Datenblatt markiert so viele Bezugszeilen als Shop-Schnappschuss und so viele als bestaetigten Fundort, wie der Katalog fuehrt, und jedes Item mit Fundort-Profil hat ein Datenblatt; mining-model.json und mining-db.json auf derselben Fassung; keine fremden oder doppelten Zeilen, kein ISO-Datum im Text; Alter der Fremdquellen nur genannt), und auf Item-, Blueprint-, Missions- und Schiffsseiten genau ein Link „Falschen Wert melden" im Baustein auf das Formular ihrer Sprache mit dem eigenen Pfad, auf allen anderen Datenseiten keiner; und [7] die Schiffstabelle im Patch-Dossier: jede Zeile mit eigener Schiffsseite zeigt Crew, Fracht und Pledge-Preis ihres Datensatzes in vehicles.json (formatiert wie die Schiffsseite), Zeilen ohne eigene Seite zeigen keine Werte, und die Quellenzeile darunter nennt genau die Spielversion der gezeigten Datensaetze und den Wiki-Schnappschuss (je mit Art, Wert, Text und Link) (nur wo Pledge-Preis oder Hoechstcrew dastehen), nie FleetYards; Ausnahmen benannt mit Zombie-Waechter, Klinken je Familie, je Seitengruppe, fuer Melde-Links und fuer das Dossier',
     // VORGEFUEHRT ROT am 04.11.2026 gegen den ausgelieferten Stand 4f4f4ddd
     // (Live-Bau): 35 FEHLER — Mining-Titel/Beschreibung/Vorschau "4.9" und
     // JSON-LD "4.8.0" (DE+EN), Item Finder "Patch 4.9" (DE+EN), Wikelo-Titel
@@ -1066,6 +1107,11 @@ export const CHECKS = [
     // Fracturing"; de/fracturing.html umbenannt -> "nur 1 Seiten ..., Klinke
     // 2"; mining-model.json auf 4.10.1 -> "steht auf 4.10.1, mining-db.json
     // auf 4.10.2". Danach wiederhergestellt und gruen.
+    // Gruppe „Items-Seite" (26.11.2026, statt „Item-Finder": /items.html ist
+    // die Items-Werkbank) VORGEFUEHRT ROT am Vorschau-Bau desselben Abends:
+    // Zeile fundorte aus dem Datenstand von dist/de/items.html entfernt ->
+    // "[6] de/items.html: Pflichtzeile „fundorte" fehlt im Datenstand".
+    // Danach per Sicherung wiederhergestellt (sha256 gleich) und gruen.
   },
 
   {
@@ -1156,13 +1202,15 @@ export const CHECKS = [
     // git, kein Netz — fuehrt die ausgelieferten Skripte aus und liest
     // dist/; fuer die Kataloge und die Astro-Module wie verify:sprache
     // esbuild (dessen Dienst ist der einzige Kindprozess, Temp-Ordner wird
-    // geloescht). Laufzeit gut 95 s, davon 55 s der Crafting-Rechner.
+    // geloescht). Laufzeit gut 95 s, davon 55 s der Crafting-Rechner;
+    // seit der Items-Werkbank (26.11.2026) gut 230 s in der Cloud (Teil 1
+    // 62 s, Teil 2 168 s).
     id: 'verify:clienttext',
     npm: 'verify:clienttext',
     script: 'scripts/verify-clienttext.mjs',
     rail: 'A',
     checks:
-      'der Item Finder rendert aus dem ausgelieferten Skript, Katalog und Datenstand jede Karte, jedes Modal (mit Crafting-Abschnitt) und jedes Set beider Sprachen; dazu laedt der Pruefstand je Sprache eine Seite jeder Seitenart (gleiche Skripte, gleiche Inline-Form), fuehrt ihre Skripte aus und bedient Auswahllisten, Regler, Haken, Knoepfe, Reiter, Suchfelder und die Klickziele der Skripte; jeder geschriebene Text und jedes gelesene Attribut ohne Rohtext (NaN, undefined, null neben Zeichen, {Platzhalter} beider Schreibweisen, Vorlagenrest, ungerundete Zahl, "-1" als Wert), ohne Katalogtext oder deutsches Wort der anderen Sprache, mit Zahl, Dezimalzahl und Datum im eigenen Format, ohne Rohschluessel und ohne internen Bezeichner aus den Spieldaten; kein Skript bricht beim Laden oder Bedienen ab; jeder woertliche tr()-Schluessel des Item Finders und des Crafting-Rechners steht im Katalog beider Sprachen, und jeder beim Rendern gefragte (auch zusammengesetzte) Schluessel steht in beiden oder in keinem; Klinken fuer Items, Modals mit Crafting, Sets, Textstellen, Schluessel, Seitenarten, Bedienschritte, geschriebene Texte und je Werkzeug',
+      'die Items-Seite (Items-Werkbank auf /items.html, seit 26.11.2026 statt des Item Finders) rendert im Pruefstand aus dem ausgelieferten Skript, Katalog und Datenstand jede Kachel, jedes Blatt (mit Crafting-Abschnitt) und jedes Set als Kachel und Blatt beider Sprachen; dazu laedt der Pruefstand je Sprache eine Seite jeder Seitenart (gleiche Skripte, gleiche Inline-Form), fuehrt ihre Skripte aus und bedient Auswahllisten, Regler, Haken, Knoepfe, Reiter, Suchfelder und die Klickziele der Skripte; jeder geschriebene Text und jedes gelesene Attribut ohne Rohtext (NaN, undefined, null neben Zeichen, {Platzhalter} beider Schreibweisen, Vorlagenrest, ungerundete Zahl, "-1" als Wert), ohne Katalogtext oder deutsches Wort der anderen Sprache, mit Zahl, Dezimalzahl und Datum im eigenen Format, ohne Rohschluessel und ohne internen Bezeichner aus den Spieldaten; kein Skript bricht beim Laden oder Bedienen ab; jeder woertliche tr()-Schluessel der Items-Seite und des Crafting-Rechners steht im Katalog beider Sprachen, jeder woertliche oder beim Rendern gefragte w()-Schluessel im Textsatz der Werkbank beider Sprachen, und jeder beim Rendern gefragte (auch zusammengesetzte) tr()-Schluessel steht in beiden oder in keinem; Klinken fuer Items, Blaetter mit Crafting, Sets, Textstellen, Schluessel, Seitenarten, Bedienschritte, geschriebene Texte und je Werkzeug',
     // VORGEFUEHRT ROT am 04.11.2026 mit dem Skript vor dem Schild-Fix
     // (ab3ada96^:assets/item-finder-app.js) gegen den aktuellen Bau: 122
     // "Physical NaN% · Distortion NaN%" (61 Schilde je Sprache) — der Fehler
@@ -1214,6 +1262,17 @@ export const CHECKS = [
     // Kaufort: …", auch live. Teil 2 sah es nicht: die Karten entstehen erst
     // mit angekreuztem Material und geladener Rezept-DB, und keines der
     // Woerter traegt einen Umlaut. Gruen mit beiden Schluesseln im Katalog.
+    // Teil 1 an der Items-Werkbank (26.11.2026, der Item Finder ist darin
+    // aufgegangen) VORGEFUEHRT ROT am Vorschau-Bau desselben Abends mit
+    // --js auf eine Kopie von items-werkbank.js mit w('hCraftX') und
+    // tr('craftTimeX', …): 4 FEHLER, je Sprache "tr('craftTimeX') steht
+    // nicht im ausgelieferten Katalog" und "w('hCraftX') steht nicht im
+    // Textsatz der Werkbank". Gruen mit dem ausgelieferten Skript. Zwei
+    // Pruefstand-Luecken beim Umzug behoben: der IntersectionObserver-Ersatz
+    // meldete eine neu beobachtete Nachlade-Marke endlos sichtbar (jetzt
+    // hoechstens 4 Mal, tests/e2e/pruefstand.test.js, rot mit unbegrenzter
+    // Zahl: "Schub 2000"), und ohne Ernte je Blatt hielt Teil 1 alle
+    // ersetzten Blaetter fest (3,7 GB, Teil 2 kam danach nicht voran).
   },
   {
     // Neuzugang 24.11.2026 (UX-Audit Paket F1, Missionen lesbar machen).
@@ -1284,7 +1343,166 @@ export const CHECKS = [
     script: 'scripts/verify-ia.mjs',
     rail: 'A',
     checks:
-      'Informationsarchitektur: jede indexierbare Seite hat mindestens einen eingehenden Inhaltslink von einer anderen indexierbaren Seite (Menue, Leisten, Brotkrumen, Zurueck-Marke, Fuss, Skripte zaehlen nicht; Startseiten sind die Wurzel; Impressum als benannte Ausnahme mit Zombie-Waechter), im Live-Bau decken sich Indexier-Regel und robots-Marken; jede Bereichsleiste, jedes Menue, jede lokale Leiste, die Bereichs-Pillen der Startseiten und die Werkzeuge beider Suchregister zeigen genau src/lib/bereiche.ts, jede genau einmal und in ihrem Rahmen (Adresse, Name, Reihenfolge; dazu der Schluessel, wo das Markup ihn traegt: Bereichsleisten und Pillen; die markierte Seite der lokalen Leiste; Unterzeile der Suchwerkzeuge), keine Links ausserhalb der Menuegruppen, jede Seite ohne Navigation ist benannt (404, Testpiloten-Tor, Onepager, im Vorschau-Bau die Hangar-Bucht), und kein Leisten-Teil bleibt nach dem Schnitt im Inhalt stehen; Klinken fuer Seiten, Zielseiten, Inhaltslinks, Seiten mit Navigation und lokale Leisten; ein Bau ohne lesbaren Stempel (dist/build.json) wird abgelehnt',
+      'Informationsarchitektur: jede indexierbare Seite hat mindestens einen eingehenden Inhaltslink von einer anderen indexierbaren Seite (Menue, Leisten, Brotkrumen, Zurueck-Marke, Fuss, Skripte zaehlen nicht; Startseiten sind die Wurzel; Impressum als benannte Ausnahme mit Zombie-Waechter), im Live-Bau decken sich Indexier-Regel und robots-Marken; jede Bereichsleiste, jedes Menue, jede lokale Leiste, die Bereichs-Pillen der Startseiten und die Werkzeuge beider Suchregister zeigen genau src/lib/bereiche.ts, jede genau einmal und in ihrem Rahmen (Adresse, Name, Reihenfolge; dazu der Schluessel, wo das Markup ihn traegt: Bereichsleisten und Pillen; die markierte Seite der lokalen Leiste; Unterzeile der Suchwerkzeuge), keine Links ausserhalb der Menuegruppen, jede Seite ohne Navigation ist benannt (404, Testpiloten-Tor, Onepager, im Vorschau-Bau die Hangar-Bucht), und kein Leisten-Teil bleibt nach dem Schnitt im Inhalt stehen; die Items-Seite (/items.html je Sprache, seit 26.11.2026 die Items-Werkbank) ist nach der Regel indexierbar, traegt ItemPage-JSON-LD und verlinkt im Inhalt die erste Seite jeder indexierbaren Kategorieliste, im Live-Bau ohne noindex-Marke und in einer Sitemap; Klinken fuer Seiten, Zielseiten, Inhaltslinks, Seiten mit Navigation, lokale Leisten und Kategorielisten; ein Bau ohne lesbaren Stempel (dist/build.json) wird abgelehnt',
+    // [3] (Neuzugang 26.11.2026, mit der Umstellung von /items.html auf die
+    // Items-Werkbank; Zusage an Krisz: der Crawlweg zu den Kategorielisten
+    // bleibt) VORGEFUEHRT ROT am Vorschau-Bau desselben Abends: in
+    // dist/items.html den Leisten-Link auf armour-helmets entfernt und
+    // ItemPage zu WebPage gemacht -> 2 FEHLER: "[3] /items.html verlinkt 1
+    // Kategorieliste(n) nicht im Inhalt: /items/category/armour-helmets.html"
+    // und "[3] /items.html traegt kein ItemPage-JSON-LD". Danach per
+    // Sicherung wiederhergestellt (sha256 gleich) und gruen. Erster Lauf
+    // zaehlte auch die 65 Folgeseiten (-2, -3 …) als unverlinkt; geprueft
+    // wird deshalb die erste Seite jeder Liste, die Folgeseiten erreicht
+    // Seite 1, und [1] deckt sie.
+  },
+  {
+    // Neuzugang 26.11.2026 (Krisz: „braucht ja kein mensch sehen, soll auch
+    // nicht verlinkt werden. werkbank ist das einzige für menschen“, „keine
+    // verlinkung“). Fuer Menschen gibt es die Werkbaenke; das
+    // Blueprint-Verzeichnis und seine Kategorieseiten sind nur fuer Google da:
+    // gebaut, indexierbar, in der Sitemap, aber kein Link von einer Seite fuer
+    // Menschen und kein Sucheintrag fuehrt hinein. Liest nur dist/.
+    // VORGEFUEHRT ROT am 26.11.2026 (Vorschau-Bau von staging 6e0b4afa mit
+    // dieser Lieferung) mit einem Sucheintrag mit u auf
+    // /de/crafting/category/armour.html. Meldungen: [3] „de/search-index.json:
+    // … u -> /de/crafting/category/armour.html“, dazu [2] die sechs Knoepfe
+    // „Blueprint-Verzeichnis“ der Items-Seiten, die die Items-Umstellung
+    // entfernt (Stand vor deren Merge), Exit 1. (Derselbe Lauf prueft noch
+    // einen Teil [4] fuer das Blatt in der Werkbank; den hat Krisz am
+    // 27.11.2026 zurueckgenommen, „es soll nichts eingebacken werden“.)
+    // Review #482: Links werden gegen die Seite aufgeloest, auf der sie stehen
+    // (relative Ziele, „/x/../“), und das href als ganzes Attribut gelesen.
+    // VORGEFUEHRT ROT am 27.11.2026 (Live-Bau dieses Stands) mit vier Links
+    // in /topics/mining.html: title="Pool > 1" vor href="/crafting.html",
+    // "../crafting.html", "/topics/../crafting/category/ammo-ballistic.html"
+    // und ein Koeder mit href="/crafting.html" im title-Wert vor dem echten
+    // href auf die Werkbank. Meldungen: drei FEHLER [2] (/crafting.html
+    // zweimal, /crafting/category/ammo-ballistic.html), der Koeder keiner,
+    // Exit 1; Seite per Sicherung zurueck (sha256 gleich).
+    // Zweite Runde Review #482: Anker in einem Durchgang wie der
+    // HTML-Tokenizer gelesen (Kommentare nur, wo der Browser welche sieht,
+    // kein Anker aus einem Attributwert), Zeichenreferenzen im href mit dem
+    // HTML-Parser von linkedom entschluesselt (volle Tabelle benannter
+    // Referenzen, Regeln fuer Attributwerte), Verschachteltes nur einmal wie
+    // im Browser. Am echten Bau keine Aenderung (Live-Bau 1.371.856 Links,
+    // Vorschau-Bau 1.458.412, vorher wie nachher).
+    // VORGEFUEHRT ROT am 27.11.2026 (Live-Bau von 3a277d62) mit sieben
+    // Links in /topics/mining.html: href="&#47;crafting.html",
+    // href="&#x2F;de&#x2f;crafting.html", href="&bsol;crafting&period;html",
+    // title="<!--" vor href="/crafting.html" mit einem Kommentar dahinter,
+    // als Koeder ein Anker in einem echten Kommentar,
+    // href="&amp;#47;crafting.html" und ein Anker im title-Wert eines <div>.
+    // Meldungen: vier FEHLER [2] (/crafting.html dreimal, /de/crafting.html),
+    // die drei Koeder keiner, Exit 1. Der Stand vor dieser Runde meldete auf
+    // derselben Seite einen FEHLER, und zwar den falschen (den Anker im
+    // Attributwert). Seite per Sicherung zurueck (sha256 gleich).
+    // Dritte Runde Review #482: Grundsatz „nur echte Kommentare fallen weg,
+    // im Zweifel zaehlt ein Anker“. Tagnamen enden nur an Leerraum, „/“
+    // oder „>“ (<title-card> ist kein <title>), Anfuehrungszeichen schliessen
+    // nur direkt nach „=“ einen Wert ein, und Rohtext (script, style,
+    // textarea, title, xmp, iframe, noembed, noframes) wird nach Ankern
+    // durchsucht, nur nicht nach Kommentaren. Am echten Bau keine Aenderung
+    // (Vorschau-Bau 1.458.412 Links vorher wie nachher).
+    // VORGEFUEHRT ROT am 27.11.2026 (Vorschau-Bau von 02babc45) mit den
+    // sieben Links von oben und drei neuen in /topics/mining.html: ein Anker
+    // in <title-card>, ein Anker hinter <div class=a'b> (vorher verschluckt
+    // bis zum naechsten „'“) und ein Anker in <svg><title>. Meldungen:
+    // sieben FEHLER [2], die drei Koeder keiner, Exit 1. Der Stand 02babc45
+    // meldete auf derselben Seite vier und uebersah die drei neuen. Seite
+    // per Sicherung zurueck (sha256 gleich).
+    id: 'verify:nur-werkbank',
+    npm: 'verify:nur-werkbank',
+    script: 'scripts/verify-nur-werkbank.mjs',
+    rail: 'A',
+    keineSicherheit: '"Token" meint den HTML-Tokenizer beim Lesen der Anker, keinen Zugangsschluessel; die Strecke prueft Links und Sitemaps (SEO)',
+    checks:
+      'Verzeichnisse nur fuer Google: das Blueprint-Verzeichnis (/crafting.html) und seine Kategorieseiten (/crafting/category/*) sind je Sprache gebaut (Klinken 1 und 60) und stehen im Live-Bau in der Sitemap (im Vorschau-Bau sind die Sitemaps absichtlich leer, der Teil entfaellt und die Kopfzeile sagt es); kein <a href> einer anderen gebauten Seite (in einem Durchgang wie der HTML-Tokenizer gelesen: nur echte Kommentare fallen weg, keine Anker aus Attributwerten, Tagnamen ganz verglichen, Anker in Rohtext wie Skriptvorlagen mitgezaehlt; href als ganzes Attribut gelesen, Zeichenreferenzen wie im HTML-Parser entschluesselt, gegen die Seite aufgeloest und normalisiert, Pfad ohne Abfrage und Sprungmarke, eigene Domain wie ein Pfad) zeigt auf eine dieser Seiten; kein Eintrag beider Suchregister je Sprache zeigt mit u oder c hinein; Klinken fuer gepruefte Seiten, Links und Sucheintraege; ein Bau ohne lesbaren Stempel (dist/build.json) wird abgelehnt',
+  },
+  {
+    // Neuzugang 27.11.2026 (Krisz: „Da steht wieder ganz fett Datenblatt
+    // öffnen. Aber wofür sollte ein User den Datenblatt öffnen?“). Die
+    // Items-Werkbank fuehrt nicht mehr aufs Item-Datenblatt; was nur das
+    // Blatt wusste, steht im Blatt der Werkbank, aus denselben Funktionen
+    // gerechnet (/items-wege.json, src/lib/itemsWerkbankWege.ts). Dieses Tor
+    // haelt beide gegeneinander: Werkbank im Pruefstand aus dem
+    // ausgelieferten Skript, Blatt aus dist/. Kein git, kein Netz; esbuild
+    // wie verify:clienttext. Laufzeit gut 65 s in der Cloud.
+    // VORGEFUEHRT ROT am 27.11.2026 (Live-Bau dieses Stands) zweimal:
+    // (a) --js auf das Skript von origin/staging 5a85f600 (vor dieser
+    // Lieferung): 89.760 FEHLER, darunter „/items-wege.json ist nicht
+    // geladen“, [11] Datenblatt- und Kategorielisten-Links, [12] kein
+    // „Melden“, [1] [3] [4] [10] fehlende Antworten; Exit 1.
+    // (b) --js auf eine Kopie des neuen Skripts mit Missionszahl minus eins
+    // und einem Link aufs Item-Datenblatt neben „Melden“: 20.296 FEHLER =
+    // 1.372 [2] „Blatt 12, Werkbank 11“ (686 Blaetter je Sprache) und
+    // 18.924 [11] (9.462 Items je Sprache); Exit 1. Gruen mit dem
+    // ausgelieferten Skript. Erster Lauf fand einen Lesefehler des Tors
+    // selbst ([2] las auf dem Blatt nur bis zur ersten Missionszeile).
+    // (c) nach dem CodeRabbit-Review (PR #487): [10] vergleicht Paare
+    // Ort=System statt der sortierten Systeme, [11] liest jedes href (auch
+    // einfach zitiert) und loest es gegen die Seite auf. --js auf eine Kopie,
+    // die die Systeme der Bezugszeilen um eine Zeile verschiebt (gleiche
+    // Menge, falsche Zuordnung) und „items/<id>.html“ einfach zitiert neben
+    // „Melden“ setzt: 26.014 FEHLER = 7.090 [10] und 18.924 [11]; Exit 1.
+    // Der erste Lauf der Paare fand 1.057 echte FEHLER auf DE: Ortsarten
+    // ohne bestaetigten Ort standen in der Werkbank englisch, auf dem Blatt
+    // deutsch (behoben: C.lootOrte aus src/i18n/lootText.ts).
+    // (d) zweites CodeRabbit-Review (PR #487, 7196ef3c): [3] vergleicht
+    // die Schiffsnamen, neu [13] die Werte-Zeilen (Bezeichnung=Wert, auch je
+    // Variante). --js auf das ausgelieferte Skript von 7196ef3c (ohne
+    // Flugwerte): 128 FEHLER, alle [13], alle Flugblaetter (64 je Sprache,
+    // „Blatt [SCM-Geschwindigkeit=205 m/s|…], Werkbank []“); jede andere der
+    // 11.285 Wertezeilen je Sprache stimmte schon. --js auf eine Kopie, deren
+    // Chips ab Werk alle das erste Schiff nennen (Zahl gleich): 384 FEHLER,
+    // alle [3], z. B. „Blatt [Blade|Vanduul Scythe], Werkbank [Blade|Blade]“;
+    // Exit 1 beide Male, gruen mit dem neuen Skript.
+    // (e) Paarschluessel (zugesagt im CodeRabbit-Review zu PR #487): im
+    // Vorschau-Bau die Bezugszeile „Ship Weapons - HUR-L3“ auf
+    // de/items/10-series-greatsword-cannon.html ein zweites Mal, als Pyro:
+    // 2 FEHLER = [10] Paare weichen ab und [10] „Paarschluessel nicht
+    // eindeutig“; Exit 1. Blatt per Sicherung zurueck (sha1 gleich). Am
+    // echten Bau „Orte doppelt 0“ in beiden Sprachen.
+    id: 'verify:werkbank-items',
+    npm: 'verify:werkbank-items',
+    script: 'scripts/verify-werkbank-items.mjs',
+    rail: 'A',
+    checks:
+      'die Items-Werkbank beantwortet fuer jedes Item mit Datenblatt beider Sprachen, was das gebaute Blatt beantwortet: dieselben Bezugswege, dieselbe Zahl Missionen zum Bauplan, dieselben Schiffe ab Werk (Namen, mehrfache mehrfach, jedes verlinkt), dieselben aehnlichen Items in derselben Reihenfolge, dieselben gleichnamigen Items, derselbe Set-Preis-Text, gleich viele Wege in die Werkzeuge, der Fahrzeug-Hinweis, dieselbe Preisspanne, je Bezugszeile (gepaart ueber ihren Ort) dasselbe Sternsystem, ein Ort mit zwei Systemen auf einem Blatt als eigener FEHLER, und dieselben technischen Daten (Bezeichnung und Wert in Folge, Varianten eingeschlossen); kein Blatt der Werkbank (jedes Item, jedes Set) verlinkt ein Item-, Schiffs-, Missions- oder Bauplan-Datenblatt, eine Kategorieliste oder ein Verzeichnis, gleich wie das href zitiert ist und aufgeloest gegen die Werkbank-Seite; jedes Item-Blatt der Werkbank traegt „Falschen Wert melden“; /items-wege.json passt zum Katalog; Klinken je Sprache fuer Items, Blaetter, Wege, Missionen, ab Werk, aehnliche, Set-Preise, Werkzeuge, Fahrzeuge, Spannen, Systemzeilen, Werte-Blaetter, Wertezeilen und Sets',
+  },
+  {
+    // Neuzugang 27.11.2026 (Krisz: „können wir bei items dieses smart search
+    // was wir bei den schiffen schon haben in der hangar?“). Schiffsfinder
+    // und Items-Werkbank teilen seitdem den Suchkern assets/smart-suche.js:
+    // der Hangar importiert ihn statisch (die Import-Map legt die
+    // Versionsadresse darueber), die Werkbank laedt ihn mit import(C.sucheUrl)
+    // und faellt still auf Teilstuecke zurueck, wenn er nicht kommt. Beides
+    // sieht kein Test im Pruefstand, nur der gebaute Stand. Kein git, kein
+    // Netz, kein Kindprozess; unter 1 s.
+    // VORGEFUEHRT ROT am 27.11.2026 (Vorschau-Bau dieses Stands, Dateien in
+    // dist/ geaendert und per Sicherung zurueck, sha1 gleich) fuenfmal:
+    // (a) Import-Map auf hangar.html ohne /assets/smart-suche.js: 1 FEHLER
+    // [1]; Exit 1. (b) dist/assets/smart-suche.js geaendert und ohneBegriff
+    // umbenannt: 5 FEHLER = 2 [1] und 2 [2] (Hash e0888421 gegen fe1b5bce),
+    // 1 [3] „Hangar und Werkbank nutzen ohneBegriff“; Exit 1. (c) Vokabular
+    // der deutschen Werkbank mit „pyro“ als Kategoriewort, einer Kategorie
+    // ausserhalb des Baums und dem Blatt „Arme“ ohne deutschen Namen: 4
+    // FEHLER [4] (Sprachen weichen ab, zwei Bedeutungen, Zombie, Name);
+    // Exit 1. (d) nach den deutschen Waffenwoertern: C.suche.nick beider
+    // Sprachen mit „pyro“ -> rifle (zugleich Systemwort) und „flammenwerfer“
+    // -> flamethrower (in keinem Item-Namen): 2 FEHLER [4]; Exit 1.
+    // (e) CodeRabbit-Review zu PR #489: [1] vergleicht das Importziel samt
+    // Abfrage. dist/assets/hangar-overview.js mit
+    // from './smart-suche.js?v=00000000': 4 FEHLER = 2 [1] „mit fester
+    // Abfrage“ (je Hangar-Seite; vorher hielt [1] die Map fuer
+    // /assets/smart-suche.js fuer passend), dazu [3] und Klinke exporte;
+    // Exit 1. Datei per Sicherung zurueck, gruen.
+    id: 'verify:smart-suche',
+    npm: 'verify:smart-suche',
+    script: 'scripts/verify-smart-suche.mjs',
+    rail: 'A',
+    checks:
+      'jeder relative Import in dist/assets/*.js (hangar-overview.js -> smart-suche.js) steht auf jeder Seite, die das importierende Skript laedt, mit seinem Ziel samt Abfrage in einer Import-Map vor dem ersten Modul mit der Versionsadresse, deren Hash zum Inhalt in dist/ passt; C.sucheUrl der Items-Werkbank beider Sprachen zeigt auf denselben Kern in dist/ mit passendem Hash; jeder Name, den Hangar und Werkbank vom Kern nutzen, ist in der gebauten Datei eine exportierte Funktion; das Vokabular der Werkbank ist in beiden Sprachen gleich, erkennt jedes Blatt des Kategoriebaums mit deutschem und englischem Namen und jede Gruppe ausser Sonstiges, meint keine Kategorie ausserhalb des Baums und gibt keinem gefalteten Wort zwei Bedeutungen; jedes deutsche Wort fuer einen englischen Namensteil (Gewehr -> rifle) ist kein Begriff des Vokabulars, und sein Ziel steht als Wort in einem Item-Namen des Katalogs; Klinken fuer Hangar-Seiten (nur Vorschau), Sprachen, genutzte Namen (Vorschau 7, live ohne Hangar 5), Eintraege, Blaetter, Gruppen, Woerter und deutsche Namenswoerter',
   },
   {
     // Neuzugang 04.11.2026, ans Ende von Schiene A: mit ~90 s die langsamste
@@ -1387,6 +1605,24 @@ export const CHECKS = [
       'jede Edge Function aus supabase/functions laeuft auf der Anlage, ihr letzter Commit ist nicht juenger als der letzte Deploy, und verify_jwt entspricht supabase/config.toml (Standard true) — sonst FEHLER; Functions nur auf der Anlage sind WARNUNG; Klinke fuer die Zahl der Functions',
     env:
       'Netz und git: fetch() gegen https://api.supabase.com (Management API, GET /v1/projects/<ref>/functions) mit SUPABASE_ACCESS_TOKEN aus der Umgebung — dasselbe persoenliche Zugriffstoken wie verify:db-rights, das es weder im Build-Container noch in CI gibt — und git log (Kindprozess per execFileSync) fuer den letzten Commit je Function-Verzeichnis; deshalb Schiene B. Ohne Token oder ohne git: Exit 2 "nicht geprueft", nie still gruen. Offline: --snapshot <datei> mit der Function-Liste als JSON.',
+  },
+
+  {
+    // Anlass: Durchsicht des oeffentlichen Repos (27.11.2026). verify:supply-chain
+    // prueft nur die Form eines Pins; ein Commit, der nur in einem Fork liegt,
+    // hat dieselbe Form. Vorgefuehrt rot (28.11.2026) mit actions/checkout auf
+    // einem Commit dieses Repos und auf dem Kopf von refs/pull/2588 dort
+    // (verify:supply-chain dabei gruen; die erste Fassung mit cat-file war
+    // fuer den PR-Commit still gruen, weil git ihn nachlud) und mit der
+    // WARNUNG am Kommentar "# v4" eines Commits von v5.0.1 (pr-check.yml).
+    id: 'verify:action-pins',
+    npm: 'verify:action-pins',
+    script: 'scripts/verify-action-pins.mjs',
+    rail: 'B',
+    checks:
+      'jeder per Commit-SHA angeheftete Action-Commit aus .github/workflows/ und den Vorlagen liegt auf einem Zweig oder Tag im Repo der Action selbst (sonst FEHLER: Fork-Commit oder geloeschter Stand); ohne Tag am Commit oder mit einer Version im Kommentar, die zu keinem seiner Tags passt, WARNUNG; Klinken fuer Pins und Repos',
+    env:
+      'git als Kindprozess (execFileSync): holt je Action-Repo alle Zweige und Tags ohne Inhalte (git fetch --filter=tree:0 von github.com/<repo>, Nachladen aus mit GIT_NO_LAZY_FETCH) in ein Zeitverzeichnis -- im Build-Container gibt es weder git noch einen Weg zu github.com, deshalb Schiene B. Den Abruf macht git selbst, das Skript spricht keine Schnittstelle direkt an. Laeuft ausserdem in .github/workflows/pr-check.yml (Job action-pins), wo beides da ist. Ohne git oder bei einem nicht abrufbaren Repo: Exit 2 "nicht geprueft", nie still gruen.',
   },
 
   // ---------------------------------------------------------------

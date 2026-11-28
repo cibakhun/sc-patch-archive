@@ -187,7 +187,8 @@ Datei liest. CodeRabbit nimmt aus, was `reviews.path_filters` in
 Filter eine geänderte Datei, die nicht in `PRUEFFREI` steht
 (Skriptausgaben namentlich aus `SKRIPTAUSGABEN`, nie ein ganzer Ordner,
 weil in `src/data/` und `assets/` auch von Hand gepflegte Daten liegen;
-`public/hangar/ktx/`, jede `package-lock.json` auch in `discord/` und
+`public/hangar/ktx/`, die Bilder (`.webp`) der Bildablage
+`public/hangar/tex/`, jede `package-lock.json` auch in `discord/` und
 `discord/bot/`, die bitgleiche three.js-Kopie unter
 `public/vendor/three/`), zählt dieser Prüfer nicht, und der Bericht nennt
 die Dateien. Lässt sich eine der beiden Dateien nicht sicher lesen

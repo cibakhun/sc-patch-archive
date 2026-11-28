@@ -1214,6 +1214,31 @@
     sortResourcesList();
     apply();
   })();
+  // Weg von einem Bauplan-Blatt (Brotkrume und Knopf der Kategorie) und aus
+  // der Suche: ?kat=<Kategorie des Bauplans>, etwa „Armour / Combat / Heavy“,
+  // setzt den Kategorie-Filter. Die Werkbank filtert zwei Stufen (oben und
+  // darunter); eine tiefere Stufe landet auf ihrer zweiten.
+  (function applyKatQuery() {
+    var want;
+    try { want = new URLSearchParams(location.search).get('kat'); } catch (e) { return; }
+    if (!want) return;
+    var teile = want.split(' / ').map(function (s) { return s.trim(); }).filter(Boolean);
+    if (!teile.length) return;
+    var top = null, sub = null;
+    $$('.cdb-cat').forEach(function (cb) { if (cb.value === teile[0]) top = cb; });
+    if (!top) return;
+    if (teile[1]) $$('.cdb-sub').forEach(function (cb) { if (cb.value === teile[0] + '||' + teile[1]) sub = cb; });
+    if (sub) {
+      sub.checked = true;
+      state.subs[sub.value] = true;
+      var det = top.closest('details');
+      if (det) det.open = true;
+    } else {
+      top.checked = true;
+      state.cats[top.value] = true;
+    }
+    apply();
+  })();
   if (resSearch) {
     resSearch.addEventListener('input', function () {
       var q = this.value.trim().toLowerCase();
@@ -1365,6 +1390,7 @@
   // Adresse ist schon die der Liste. Als Klick-Handler kommt hier ein Ereignis.
   function closeModal(ausHistorie) {
     if (!modal) return;
+    wbGehtAbbrechen();
     var von = dlgAn() ? dlgVon : null;
     dlgVon = null;
     modalStack = []; currentEntry = null;
@@ -1618,13 +1644,47 @@
   }
 
   // Navigation
+  // Werkbank: Wechsel von Rezept zu Rezept (Krisz 27.11.2026: „wenn man das
+  // erste mal ein blueprint asuwählt und wie das alles da rechts erscheint
+  // ist sehr smooth aber danach wenn man andere blueprints auswählt iwi gar
+  // nicht so“). Steht schon etwas in der Mitte, blendet es erst kurz aus
+  // (.is-geht, werkbankDesign.ts), dann baut sich das neue so auf wie das
+  // erste. Die Karte ist sofort markiert; wer schnell weiterklickt, bekommt
+  // das zuletzt Gewaehlte. Ohne Bewegung (prefers-reduced-motion) sofort.
+  var WB_GEHT_MS = 130, wbGehtTimer = 0, wbGehtZiel = null;
+  function wbGehtAbbrechen() {
+    if (wbGehtTimer) { clearTimeout(wbGehtTimer); wbGehtTimer = 0; }
+    wbGehtZiel = null;
+    if (modalBody) modalBody.classList.remove('is-geht');
+  }
+  // Wer waehrend des Ausblendens den Reiter wechselt, bekommt das gewaehlte
+  // Rezept sofort hingestellt; switchTab raeumt danach dessen is-neu ab.
+  function wbGehtSofort() {
+    var ziel = wbGehtZiel;
+    if (!wbGehtTimer) return;
+    wbGehtAbbrechen();
+    if (ziel) zeichneEintrag(ziel);
+  }
   function renderEntry(entry) {
-    // Werkbank R7: steht schon ein Rezept da, ist das ein Wechsel. Dann
-    // bleibt stehen, was gleich bleibt (Knopf, Verweise), und der Rest
-    // kommt knapper (.is-wechsel, werkbankDesign.ts). Beim ersten Rezept
-    // baut sich die Mitte ganz auf. .is-neu setzt jede Wahl neu: der
-    // Reiterwechsel raeumt es ab (switchTab), damit sich dort nichts
-    // wiederholt.
+    var wechsel = WB && modal && modalBody && !modal.classList.contains('is-leer') && !mqRuhig.matches;
+    if (!wechsel) { wbGehtAbbrechen(); zeichneEintrag(entry); return; }
+    wbGehtZiel = entry;
+    if (entry.t === 'bp') markSel(entry.i);
+    if (wbGehtTimer) return;
+    modalBody.classList.remove('is-neu', 'is-wechsel');
+    modalBody.classList.add('is-geht');
+    wbGehtTimer = setTimeout(function () {
+      var ziel = wbGehtZiel;
+      wbGehtTimer = 0; wbGehtZiel = null;
+      modalBody.classList.remove('is-geht');
+      if (ziel) zeichneEintrag(ziel);
+    }, Math.round(WB_GEHT_MS * WB_ZO));
+  }
+  function zeichneEintrag(entry) {
+    // Werkbank: steht schon ein Rezept da, ist das ein Wechsel (.is-wechsel:
+    // derselbe Aufbau wie beim ersten Rezept, im Tempo der Wiederholung).
+    // .is-neu setzt jede Wahl neu: der Reiterwechsel raeumt es ab
+    // (switchTab), damit sich dort nichts wiederholt.
     if (WB && modalBody) {
       modalBody.classList.add('is-neu');
       modalBody.classList.toggle('is-wechsel', !modal.classList.contains('is-leer'));
@@ -1674,10 +1734,18 @@
   // -0 (kleiner negativer Wert, auf 0 gerundet) zeigt toLocaleString als "-0".
   function fmtSmart(v) { var r = roundSmart(v); return (r === 0 ? 0 : r).toLocaleString(LOC, { maximumFractionDigits: 2 }); }
 
-  // Adresse des Item-Datenblatts zu Rezept i, oder null. CFG.items (aus
-  // CraftingApp.astro) traegt nur Abweichungen: sonst ist die Item-Adresse
-  // der Slug, den die Karte des Rezepts verlinkt (/crafting/<slug>.html).
+  // Das Item zu Rezept i in der Items-Werkbank (Krisz 27.11.2026: „statt
+  // item-datenblatt soll es zum neuen item seite leiten“; Datenblaetter sind
+  // nur noch fuer Suchmaschinen), oder null. CFG.items (aus CraftingApp.astro)
+  // traegt die Adresse der Items-Werkbank und nur Abweichungen der Id: sonst
+  // ist die Item-Id der Slug, den die Karte des Rezepts verlinkt
+  // (/crafting/<slug>.html).
   function itemSheetUrl(i) {
+    var id = itemSheetId(i);
+    return id ? CFG.items.base + '?item=' + encodeURIComponent(id) : null;
+  }
+  // Item-Id zu Rezept i (Schluessel ?item= der Items-Werkbank), oder null.
+  function itemSheetId(i) {
     var L = CFG.items;
     var n = +i;
     if (!L || !L.base || isNaN(n) || (L.none || []).indexOf(n) >= 0) return null;
@@ -1687,7 +1755,7 @@
       var m = card && /\/crafting\/([^\/?#]+)\.html$/.exec(card.getAttribute('href') || '');
       id = m && m[1];
     }
-    return id ? L.base + id + '.html' : null;
+    return id || null;
   }
 
   // Werkbank: Kopf des Rezepts. Eine kleine Leiste fuer das Rollen, das
@@ -1737,6 +1805,52 @@
     }, 1600);
   }
 
+  // Werkbank: woher der Bauplan kommt, wie auf dem Bauplan-Blatt (Krisz
+  // 27.11.2026 im Bericht „Datenblätter und Werkbänke“: „hier soll
+  // craftingwerkbank wie datenblatt funktionieren“). Wege je Material stehen
+  // bewusst nicht im Rezept: der Materialname ist der Sprung zu den Fundorten
+  // (Krisz 27.11.2026: „einfach auf den Namen der Material [klicken] und man
+  // kommt bei der Mining Seite raus“). Daten und Texte aus CraftingApp.astro
+  // (window.__CRAFT.wege / .wegeT, gebaut in src/lib/bezugswege.ts).
+  var WEGE = CFG.wege || null;
+  var WEGT = CFG.wegeT || {};
+  var WEGE_OHNE = {};
+  if (WEGE && WEGE.ohne) WEGE.ohne.split(';').forEach(function (e) {
+    var m = /^(\d+):(\d*)([fsw]*)$/.exec(e);
+    if (m) WEGE_OHNE[m[1]] = { ab: +m[2] || 0, f: m[3].indexOf('f') >= 0, s: m[3].indexOf('s') >= 0, w: m[3].indexOf('w') >= 0 };
+  });
+  function fuell(s, werte) { return String(s || '').replace(/\{(\w+)\}/g, function (a, k) { return werte[k] != null ? werte[k] : a; }); }
+  // Woher kommt der Bauplan: mit Mission nur der Wikelo-Tausch, falls es ihn
+  // gibt; ohne Mission ehrlich „Quelle unbekannt“ (oder Wikelo), dazu was man
+  // stattdessen tun kann: das fertige Item auf anderem Weg (Items-Werkbank)
+  // und ein Hinweis zum Bauplan.
+  function wbQuelle(b, i, mitMission) {
+    var wik = !!(WEGE && WEGE.wik && WEGE.wik.indexOf(+i) >= 0);
+    var wikBtn = wik
+      ? '<div class="cbm__meta wbq-wikelo"><a class="cbm__xlink" data-quelle-weg="wikelo" href="' + esc(WEGE.wikelo + '?item=' + encodeURIComponent(b.name + ' Blueprint')) + '"><span>' + esc(WEGT.bpSourceWikelo) + '</span>' + wi('arrow') + '</a></div>'
+      : '';
+    if (mitMission) return wikBtn;
+    var h = '<h3 class="cbm__h">' + esc(WEGT.bpSourceTitle) + '</h3>';
+    h += wik
+      ? '<p class="cbm__note wbq" data-quelle="wikelo">' + esc(fuell(WEGT.bpSourceWikeloText, { patch: WEGE.patch })) + '</p>' + wikBtn
+      : '<p class="cbm__note wbq" data-quelle="unbekannt"><b>' + esc(WEGT.bpSourceUnknown) + '</b> ' + esc(fuell(WEGT.bpSourceUnknownText, { patch: WEGE.patch })) + '</p>';
+    h += '<h3 class="cbm__h">' + esc(WEGT.bpNextTitle) + '</h3><ul class="wbq-next">';
+    var o = WEGE_OHNE[String(+i)];
+    if (o) {
+      var wege = [];
+      if (o.ab > 0) wege.push(fuell(WEGT.bpNextItemBuy, { p: fmtNum(o.ab) + ' aUEC' }));
+      if (o.f) wege.push(WEGT.bpNextItemFind);
+      if (o.s) wege.push(WEGT.bpNextItemStock);
+      if (o.w) wege.push(WEGT.bpNextItemWikelo);
+      var id = itemSheetId(i);
+      h += '<li>' + esc(fuell(WEGT.bpNextItem, { wege: wege.join(', ') })) + ' <a data-quelle-weg="item" href="' + esc(WEGE.items + '?item=' + encodeURIComponent(id || b.name)) + '">' + esc(WEGT.bpNextItemOpen) + wi('arrow') + '</a></li>';
+    }
+    var slug = SLUG_BY_I[i];
+    var melden = WEGE.melden + (slug ? '?wert=' + (CFG.lang === 'de' ? '/de' : '') + '/crafting/' + encodeURIComponent(slug) + '.html' : '');
+    h += '<li>' + esc(WEGT.bpNextReport) + ' <a data-hinweis rel="nofollow" href="' + esc(melden) + '">' + esc(WEGT.report) + wi('arrow') + '</a></li></ul>';
+    return h;
+  }
+
   function renderBlueprint(i) {
     var b = DB.blueprints[i];
     var html = '';
@@ -1754,12 +1868,11 @@
       if (b.tiers != null) html += '<span>' + tr('tier', 'Tier') + ': <b>' + b.tiers + '</b></span>';
       html += '<button class="cbm__plan" data-plan="' + i + '">＋ ' + tr('addPlan', 'Zum Planer') + '</button>';
     }
-    // Zum Item-Datenblatt, wo es eines gibt (09.11.2026, Skizze 016: Preise,
-    // Fundorte und Werte stehen dort); sonst wie bisher in den Item Finder.
-    // DE liegt unter /de/, EN im Root (ein /en/-Prefix existiert nicht).
-    var itemUrl = itemSheetUrl(i);
-    if (itemUrl) html += '<a class="cbm__xlink" href="' + esc(itemUrl) + '">' + (WB && WBT.itemSheet ? '<span>' + esc(WBT.itemSheet) + '</span>' : tr('openItem', 'Item-Datenblatt öffnen')) + pfeil + '</a>';
-    else html += '<a class="cbm__xlink" href="' + (CFG.lang === 'de' ? '/de' : '') + '/item-finder.html?item=' + encodeURIComponent(b.name) + '">' + tr('openInFinder', 'Im Item Finder öffnen') + pfeil + '</a>';
+    // Zum Item in der Items-Werkbank (Preise, Fundorte und Werte stehen dort;
+    // Krisz 27.11.2026: nicht mehr zum Datenblatt). Ohne bekannte Item-Id
+    // sucht sie das Item beim Namen. DE liegt unter /de/, EN im Root.
+    var itemUrl = itemSheetUrl(i) || ((CFG.items && CFG.items.base) || ((CFG.lang === 'de' ? '/de' : '') + '/items.html')) + '?item=' + encodeURIComponent(b.name);
+    html += '<a class="cbm__xlink" data-item-link href="' + esc(itemUrl) + '">' + (WB && WBT.itemPage ? '<span>' + esc(WBT.itemPage) + '</span>' : tr('openInFinder', 'Item ansehen')) + pfeil + '</a>';
     // Sprung zum Zerlegungs-Rechner — nur wenn ein gleichnamiges Item existiert.
     if (DISMANTLE_NAMES && DISMANTLE_NAMES[(b.name || '').toLowerCase()] != null) {
       html += '<button type="button" class="cbm__xlink" data-goto-dismantle="' + esc(b.name) + '">' + (ICONS.dis || '') + (WB && WBT.dismantle ? '<span>' + esc(WBT.dismantle) + '</span>' : tr('openInDismantle', 'Im Zerlegungs-Rechner öffnen')) + pfeil + '</button>';
@@ -1824,6 +1937,9 @@
         html += '<li><button type="button" class="cbm__mlink" data-mkey="' + esc(missionKey(m)) + '"><span>' + esc(missionName(m.name)) + '</span></button>' + (dc ? '<b' + (dc === '100%' ? ' class="is-voll"' : '') + '>' + dc + '</b>' : '') + '</li>';
       });
       html += '</ul>';
+      if (WB) html += wbQuelle(b, i, true);
+    } else if (WB && WEGE) {
+      html += wbQuelle(b, i, false);
     } else {
       html += '<p class="cbm__note">' + tr('noMission', 'Keine Missions-Quelle in den Daten — evtl. über andere Wege (Shop/Reputation) erhältlich.') + '</p>';
     }
@@ -2752,6 +2868,7 @@
     // mitten in der Bewegung des Reiters. Was hereinkommen soll, bekommt die
     // Klasse unten neu.
     if (WB && wbRoot) {
+      wbGehtSofort();
       $$('.is-neu, .is-tick, .is-puls, .is-spaet, .is-wechsel, .is-frisch', wbRoot).forEach(function (el) {
         el.classList.remove('is-neu', 'is-tick', 'is-puls', 'is-spaet', 'is-wechsel', 'is-frisch');
       });

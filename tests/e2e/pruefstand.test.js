@@ -14,7 +14,10 @@
 //     Text in ihnen schon,
 //   - Module wie die Hangar-Seiten: Import mit ?v=hash, top-level await,
 //     import() mit Laufzeit-Ziel, <dialog> (geschlossen nicht bedienbar),
-//   - Date laeuft mit der Pruefstand-Uhr, das Zeitbudget beendet erkunde().
+//   - import() aus klassischen Skripten nur mit `importe` (Items-Werkbank),
+//     sonst nimmt die Seite ihren Rueckfall,
+//   - Date laeuft mit der Pruefstand-Uhr, das Zeitbudget beendet erkunde(),
+//   - IntersectionObserver meldet „sichtbar“, je Element hoechstens 4 Mal.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -128,6 +131,46 @@ test('Module: ?v=hash, top-level await, import() zur Laufzeit, dialog', async ()
   p.schliesse();
 });
 
+test('import() aus klassischem Skript: nur mit importe, sonst Rueckfall der Seite', async () => {
+  // Die Items-Werkbank (klassisch) laedt ihren Suchkern mit import(). Ohne
+  // den Schalter bleibt es wie vor der Smart-Suche: der Aufruf scheitert,
+  // die Seite nimmt ihren Rueckfall, kein Befund. So laufen nachgeladene
+  // Module anderer Seiten (Holo-Buehne mit three.js) nicht ungefragt mit.
+  fs.writeFileSync(path.join(dist, 'assets', 'kern.js'), "export const wort = (n) => n + ' Woerter';\n");
+  fs.writeFileSync(path.join(dist, 'klassisch.html'), seite('<div id="k"></div>', `<script>
+    import('/assets/kern.js?v=9a8b').then(function (m) { document.getElementById('k').textContent = m.wort(3); },
+      function () { document.getElementById('k').textContent = 'Rueckfall'; });
+  </script>`));
+  const ohne = await oeffneSeite({ ...opts, seite: 'klassisch.html' });
+  await ohne.settle(1000);
+  assert.equal(ohne.document.getElementById('k').textContent, 'Rueckfall');
+  assert.deepEqual(ohne.fehler, []);
+  ohne.schliesse();
+  const mit = await oeffneSeite({ ...opts, seite: 'klassisch.html', importe: true });
+  await mit.settle(1000);
+  assert.equal(mit.document.getElementById('k').textContent, '3 Woerter');
+  assert.deepEqual(mit.fehler, []);
+  mit.schliesse();
+});
+
+test('import() mit relativem Ziel gilt ab dem Skript, nicht ab der Seite', async () => {
+  // Wie im Browser: /de/rel.html laedt /assets/rel.js, dessen import('./kern.js')
+  // meint /assets/kern.js, nicht /de/kern.js. Ein Inline-Skript zaehlt ab der Seite.
+  fs.mkdirSync(path.join(dist, 'de'), { recursive: true });
+  fs.writeFileSync(path.join(dist, 'assets', 'kern.js'), "export const wort = (n) => n + ' Woerter';\n");
+  fs.writeFileSync(path.join(dist, 'de', 'kern.js'), "export const wort = () => 'aus de';\n");
+  fs.writeFileSync(path.join(dist, 'assets', 'rel.js'), `import('./kern.js').then(function (m) { document.getElementById('k').textContent = m.wort(2); },
+    function (f) { document.getElementById('k').textContent = 'Rueckfall ' + f.message; });\n`);
+  fs.writeFileSync(path.join(dist, 'de', 'rel.html'), seite('<div id="k"></div><div id="i"></div>', `<script src="/assets/rel.js"></script>
+  <script>import('./kern.js').then(function (m) { document.getElementById('i').textContent = m.wort(1); });</script>`));
+  const p = await oeffneSeite({ ...opts, seite: 'de/rel.html', importe: true });
+  await p.settle(1000);
+  assert.equal(p.document.getElementById('k').textContent, '2 Woerter');
+  assert.equal(p.document.getElementById('i').textContent, 'aus de', 'inline: ab der Seite /de/');
+  assert.deepEqual(p.fehler, []);
+  p.schliesse();
+});
+
 test('Abbruch nach top-level await wird Befund', async () => {
   fs.writeFileSync(path.join(dist, 'assets', 'tla-kaputt.js'), "await Promise.resolve();\nnochEineUndefinedFunction();\n");
   fs.writeFileSync(path.join(dist, 'tla.html'), seite('', '<script type="module" src="/assets/tla-kaputt.js"></script>'));
@@ -168,4 +211,26 @@ test('seitenArten fasst gleiche Skripte zusammen', () => {
   const w = arten.find((a) => a.seite === 'werkzeug.html');
   assert.equal(w.anzahl, 2);
   assert.ok(!arten.some((a) => a.seite === 'werkzeug2.html'));
+});
+
+// Anlass 26.11.2026: die Items-Werkbank beobachtet ihre Nachlade-Marke nach
+// jedem Schub neu. Meldete der Pruefstand jedes Mal „sichtbar", legte das
+// Gitter alle 9.462 Kacheln an und der Zeitgeber kam nicht zur Ruhe.
+test('IntersectionObserver: was beobachtet wird, ist sichtbar, aber nicht endlos', async () => {
+  fs.writeFileSync(path.join(dist, 'nachladen.html'), seite('<div id="liste"></div><i id="mehr"></i>', `<script>
+    var n = 0, m = document.getElementById('mehr');
+    var io = new IntersectionObserver(function (es) {
+      if (!es[0].isIntersecting) return;
+      n++;
+      document.getElementById('liste').textContent = 'Schub ' + n;
+      io.unobserve(m); io.observe(m);
+    });
+    io.observe(m);
+  </script>`));
+  const p = await oeffneSeite({ ...opts, seite: 'nachladen.html' });
+  await p.settle(2000);
+  const texte = p.ernte().flatMap((el) => texteAus(el, p.seitenLang).map((x) => x.t));
+  assert.ok(texte.includes('Schub 4'), texte.join(' | '));
+  assert.deepEqual(p.fehler, []);
+  p.schliesse();
 });

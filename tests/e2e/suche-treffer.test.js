@@ -111,7 +111,12 @@ describe('Suchwoerter je Werkzeug (TOOL_ALIASES)', () => {
     const pfade = Object.keys(TOOL_ALIASES);
     for (const p of pfade) assert.ok(quellen(p).some((f) => fs.existsSync(f)), `${p}: keine Seite unter ${quellen(p).join(' / ')}`);
     console.log(`    Werkzeugpfade geprueft: ${pfade.length}`);
-    assert.ok(pfade.length >= 15, `nur ${pfade.length} Pfade`);
+    // 15 bis 26.11.2026; seitdem 14: der Item Finder ist in der Items-Seite
+    // aufgegangen, seine Suchwoerter stehen bei /items.html. 14 -> 13 am
+    // selben Tag: das Blueprint-Verzeichnis ist nur noch fuer Google da und
+    // kein Werkzeug der Suche mehr (Krisz „werkbank ist das einzige für
+    // menschen“, verify:nur-werkbank).
+    assert.ok(pfade.length >= 13, `nur ${pfade.length} Pfade`);
   });
 
   test('die Woerter aus dem Audit stehen drin: werkbank, raffinerie, loadout', () => {
@@ -142,7 +147,7 @@ for (const lang of ['de', 'en']) {
       const finde = (t) => alle.find((e) => e.t === t);
       assert.equal(finde('Laranite')?.u, `${pre}/topics/mining.html?mineral=Laranite#db`);
       assert.equal(finde('Quantainium')?.w, `${pre}/refinery.html?erz=Quantainium#ertrag`);
-      assert.equal(finde('Lorville')?.u, `${pre}/item-finder.html?q=Lorville`);
+      assert.equal(finde('Lorville')?.u, `${pre}/items.html?q=Lorville`);
       const daymar = finde('Daymar');
       assert.equal(daymar?.u, `${pre}/topics/mining.html?fundort=Daymar#db`);
       assert.match(daymar?.w ?? '', /\/missionen\.html\?loc=/);
@@ -151,12 +156,14 @@ for (const lang of ['de', 'en']) {
 
     test('jedes Ziel ist eine Seite, die es gibt; kein Ort doppelt', () => {
       const seite = (u) => u.replace(/^\/de\//, '/').replace(/[?#].*$/, '');
-      const bekannt = new Set(['/topics/mining.html', '/refinery.html', '/item-finder.html', '/missionen.html']);
+      // Blueprint-Listen fuehren seit 26.11.2026 in die Crafting-Werkbank mit
+      // dem Kategorie-Filter (?kat=), nicht mehr ins Blueprint-Verzeichnis.
+      const bekannt = new Set(['/topics/mining.html', '/refinery.html', '/items.html', '/missionen.html', '/topics/crafting.html']);
       for (const e of alle) {
         for (const u of [e.u, e.w].filter(Boolean)) {
           assert.ok(u.startsWith(`${pre}/`), `${e.t}: ${u} ohne Sprachpraefix`);
           const s = seite(u);
-          if (s.startsWith('/items/category/') || s.startsWith('/crafting/category/')) continue;
+          if (s.startsWith('/items/category/')) continue;
           assert.ok(bekannt.has(s), `${e.t}: unbekanntes Ziel ${u}`);
         }
         assert.equal(!!e.w, !!e.wl, `${e.t}: w und wl nur zusammen`);

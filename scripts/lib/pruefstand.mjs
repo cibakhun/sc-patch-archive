@@ -36,6 +36,9 @@ export const AUSGELASSEN = [
 /* Zeitlimit fuer jeden synchronen Lauf (Skriptstart, Ereignis, Zeitgeber):
    eine Endlosschleife ist ein Befund, kein haengendes Tor. */
 const ZEITLIMIT_MS = 5000;
+// IntersectionObserver: so oft meldet ein Element je Beobachter „sichtbar“
+// (siehe den Ersatz im Fenster unten).
+const IO_MELDUNGEN = 4;
 
 /* Dateien aus dist/ einmal je Lauf lesen: dieselben Daten (Rezepte,
    Spieldaten) laden viele Seiten. */
@@ -215,8 +218,13 @@ export const TEXT_ATTRS = ['alt', 'title', 'aria-label', 'aria-description', 'ar
 /**
  * Oeffnet `seite` (Pfad relativ zu dist/) und fuehrt ihre Skripte aus.
  * Rueckgabe: Seitenobjekt mit document, settle(), fire(), ernte(), fehler …
+ * `importe: true` laesst auch klassische Skripte import() rufen und laedt das
+ * Modul wie ein Browser (braucht esbuild). Ohne bleibt es wie zuvor: der
+ * Aufruf scheitert, die Seite nimmt ihren Rueckfall. Schalter statt Vorgabe,
+ * weil sonst jedes nachgeladene Modul jeder Seite mitliefe (die Holo-Buehne
+ * der Schiffsblaetter mit three.js scheitert hier an import.meta.url).
  */
-export async function oeffneSeite({ dist, seite, query = '', esbuild, buendel = new Map(), sprache }) {
+export async function oeffneSeite({ dist, seite, query = '', esbuild, buendel = new Map(), sprache, umbau = null, antworten = null, skripte = null, importe = false }) {
   const html = lies(join(dist, seite));
   const { window: lw, document } = parseHTML(html);
   ergaenze(lw);
@@ -282,6 +290,16 @@ export async function oeffneSeite({ dist, seite, query = '', esbuild, buendel = 
     const ziel = new URL(String(u && u.url ? u.url : u), url);
     if (ziel.origin !== url.origin) throw new TypeError('Failed to fetch (Pruefstand: kein Netz)');
     geladen.push(ziel.pathname);
+    // `antworten` (Pfad -> Text, { status, body } oder ein Versprechen darauf) ersetzt einzelne
+    // Abrufe, etwa den Item-Katalog durch ein Fixture in den Tests.
+    if (antworten && antworten.has(ziel.pathname)) {
+      let a = antworten.get(ziel.pathname);
+      // Ein Versprechen haelt die Antwort zurueck, bis der Test es einloest
+      // (eine Datei, die langsam kommt).
+      if (a && typeof a.then === 'function') a = await a;
+      if (a instanceof Error) throw a;
+      return typeof a === 'string' ? antwort(200, a) : antwort(a.status ?? 200, a.body ?? '');
+    }
     const pfad = join(dist, decodeURIComponent(ziel.pathname));
     if (!existsSync(pfad)) return antwort(404, '');
     return antwort(200, lies(pfad));
@@ -330,10 +348,20 @@ export async function oeffneSeite({ dist, seite, query = '', esbuild, buendel = 
     addEventListener: winOn, removeEventListener: winOff, dispatchEvent: winFire,
     CSS: { escape: (s) => String(s).replace(/([^\w-])/g, '\\$1'), supports: () => false },
     // Was beobachtet wird, gilt als sichtbar — sonst rendert kein Werkzeug,
-    // das erst beim Hineinscrollen baut.
+    // das erst beim Hineinscrollen baut. Hoechstens IO_MELDUNGEN Mal je
+    // Element und Beobachter: eine Nachlade-Marke, die nach jedem Schub neu
+    // beobachtet wird (Items-Seite, 26.11.2026), sah sonst einen unendlich
+    // hohen Schirm — das Gitter legte alle 9.462 Kacheln an, jeder
+    // Bedienschritt baute sie neu, und der Zeitgeber kam nicht zur Ruhe.
     IntersectionObserver: class {
-      constructor(cb) { this.cb = cb; this.els = new Set(); }
-      observe(el) { this.els.add(el); setT(() => { if (this.els.has(el)) this.cb([{ target: el, isIntersecting: true, intersectionRatio: 1, boundingClientRect: {}, rootBounds: {}, intersectionRect: {} }], this); }, 1); }
+      constructor(cb) { this.cb = cb; this.els = new Set(); this.n = new Map(); }
+      observe(el) {
+        this.els.add(el);
+        const n = (this.n.get(el) ?? 0) + 1;
+        this.n.set(el, n);
+        if (n > IO_MELDUNGEN) return;
+        setT(() => { if (this.els.has(el)) this.cb([{ target: el, isIntersecting: true, intersectionRatio: 1, boundingClientRect: {}, rootBounds: {}, intersectionRect: {} }], this); }, 1);
+      }
       unobserve(el) { this.els.delete(el); } disconnect() { this.els.clear(); } takeRecords() { return []; }
     },
     ResizeObserver: class { observe() {} unobserve() {} disconnect() {} },
@@ -397,9 +425,9 @@ export async function oeffneSeite({ dist, seite, query = '', esbuild, buendel = 
       if (z.origin !== url.origin || aus) { ausgelassen.push(z.origin === url.origin ? z.pathname : z.href); continue; }
       const pfad = join(dist, decodeURIComponent(z.pathname));
       if (!existsSync(pfad)) { fehler.push(`Skript ${z.pathname} fehlt in dist/`); continue; }
-      (modul || s.hasAttribute('defer') ? spaeter : sofort).push({ name: z.pathname, pfad, modul, el: s });
+      (modul || s.hasAttribute('defer') ? spaeter : sofort).push({ name: z.pathname, pfad, modul, el: s, basis: z.href });
     } else {
-      (modul ? spaeter : sofort).push({ name: `${seite}#inline-${alle.indexOf(s)}`, code: s.textContent, modul, el: s });
+      (modul ? spaeter : sofort).push({ name: `${seite}#inline-${alle.indexOf(s)}`, code: s.textContent, modul, el: s, basis: url.href });
     }
   }
   // Module wie im Browser aufloesen: "/assets/x.js?v=hash" ist ein Pfad in
@@ -423,8 +451,10 @@ export async function oeffneSeite({ dist, seite, query = '', esbuild, buendel = 
   // import(ausdruck) mit einem erst zur Laufzeit bekannten Ziel
   // (hangar-loadout.js: await import(root.dataset.lib)) kann esbuild nicht
   // mitbuendeln, und ein vm-Skript kann es nicht ausfuehren — der Pruefstand
-  // laedt es selbst nach (__pruefstandImport, unten).
+  // laedt es selbst nach (__pruefstandImportAus, unten). Ein relatives Ziel
+  // gilt wie im Browser ab dem Skript, das importiert, nicht ab der Seite.
   const LAUFZEIT_IMPORT = /(?<![\w$.])import\(/g;
+  const mitBasis = (c, basis) => c.replace(LAUFZEIT_IMPORT, `__pruefstandImportAus(${JSON.stringify(basis)})(`);
   const codeVon = async (e) => {
     if (!e.modul) return e.code ?? lies(e.pfad);
     const key = e.pfad || e.code;
@@ -438,7 +468,7 @@ export async function oeffneSeite({ dist, seite, query = '', esbuild, buendel = 
         const esm = (await baue(e, 'esm')).replace(/\nexport\s*\{[^}]*\};?\s*$/, '\n');
         c = `(async () => {\n${esm}\n})().catch((f) => __pruefstandAbbruch(f, ${JSON.stringify(`Skript ${e.name}`)}));`;
       }
-      buendel.set(key, c.replace(LAUFZEIT_IMPORT, '__pruefstandImport('));
+      buendel.set(key, c);
     }
     return buendel.get(key);
   };
@@ -447,20 +477,21 @@ export async function oeffneSeite({ dist, seite, query = '', esbuild, buendel = 
   // Nachladen buendelt im esbuild-Dienst (echte Wartezeit, keine Seitenzeit):
   // settle() wartet darauf, bevor es die Uhr weiterdreht.
   const offen = new Set();
-  ctx.__pruefstandImport = (spec) => {
-    const pr = ladeModul(spec);
+  ctx.__pruefstandImportAus = (basis) => (spec) => {
+    const pr = ladeModul(spec, basis);
     offen.add(pr);
     pr.finally(() => offen.delete(pr)).catch(() => {});
     return pr;
   };
-  const ladeModul = async (spec) => {
-    const z = new URL(String(spec), url);
+  const ladeModul = async (spec, basis) => {
+    const z = new URL(String(spec), basis);
     const pfad = join(dist, decodeURIComponent(z.pathname));
     if (z.origin !== url.origin || !existsSync(pfad)) throw new TypeError(`Failed to fetch dynamically imported module: ${z.href}`);
+    if (!esbuild) throw new Error(`Pruefstand: import(${z.pathname}) braucht esbuild, oeffneSeite({ esbuild })`);
     if (!module.has(pfad)) {
       const key = 'import|' + pfad;
-      if (!buendel.has(key)) buendel.set(key, (await baue({ pfad }, 'iife', { globalName: '__pruefstandModul' })).replace(LAUFZEIT_IMPORT, '__pruefstandImport('));
-      const c = buendel.get(key);
+      if (!buendel.has(key)) buendel.set(key, await baue({ pfad }, 'iife', { globalName: '__pruefstandModul' }));
+      const c = mitBasis(buendel.get(key), z.href);
       quellen.push(c);
       let m;
       imKontext(() => { vm.runInContext(c, ctx, { filename: z.pathname }); m = ctx.__pruefstandModul; }, `Skript ${z.pathname}`);
@@ -471,8 +502,20 @@ export async function oeffneSeite({ dist, seite, query = '', esbuild, buendel = 
   st.laeuft = true;
   // document.currentScript wie im Browser: das laufende klassische Skript,
   // bei Modulen null (support.html liest seine Texte aus data-* am Tag).
+  // `umbau(name, code)` darf den Code eines Skripts vor dem Lauf ersetzen
+  // (verify:clienttext setzt so seine Pruefnaht in die Items-Werkbank, nur
+  // in die geladene Kopie). `skripte({ name, code, modul })` waehlt aus,
+  // welche Skripte ueberhaupt laufen (die Werkbank-Tests laden nur ihr
+  // eigenes). Ohne beides laeuft, was dist/ ausliefert.
   const fuehreAus = async (e) => {
-    const c = await codeVon(e);
+    if (skripte && !skripte({ name: e.name, code: e.code ?? null, modul: e.modul })) return;
+    const roh = await codeVon(e);
+    const u = umbau ? umbau(e.name, roh) : roh;
+    // Mit `importe` darf auch ein klassisches Skript import() rufen (die
+    // Items-Werkbank laedt so den Suchkern, assets/smart-suche.js); vm kann
+    // es dort ebenso wenig. Nach umbau, damit auch eine eingesetzte Fassung
+    // es darf.
+    const c = e.modul || importe ? mitBasis(u, e.basis) : u;
     quellen.push(c);
     aktuellesSkript = e.modul ? null : e.el;
     imKontext(() => vm.runInContext(c, ctx, { filename: e.name }), `Skript ${e.name}`);
