@@ -334,6 +334,12 @@ async function probeItems(page) {
   if (fest.ueber > 1) return `die Items-Seite ragt am Schreibtisch ${fest.ueber} px unter das Fenster und rollt als Ganzes; nur Liste, Leiste und Blatt sollen rollen`;
   if (fest.fehlt.length) return `am Schreibtisch steht ${fest.fehlt.join(' und ')} nicht sichtbar im Fenster (Fusszeile .wz-fuss)`;
   await page.click('.wz-fuss button[popovertarget="wz-info"]');
+  // Rolle und Fokus setzt das Skript beim „toggle“, und das kommt erst im
+  // naechsten Takt nach dem Oeffnen: kurz darauf warten, nicht raten.
+  await page.waitForFunction(() => {
+    const f = document.getElementById('wz-info');
+    return !!f && f.matches(':popover-open') && f.getAttribute('role') === 'dialog' && f.contains(document.activeElement);
+  }, null, { timeout: 2000 }).catch(() => {});
   const feld = await mitSichtbar(page, (_, da) => {
     const f = document.getElementById('wz-info');
     const imFeld = (sel) => { const x = f && f.querySelector(sel); return !!x && da(x); };
