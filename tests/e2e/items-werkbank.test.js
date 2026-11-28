@@ -1264,6 +1264,21 @@ describe('Was sonst nur das Datenblatt wusste', () => {
     assert.strictEqual(b.querySelector('[data-wegpanel="kaufen"] [data-alle-quellen]'), null);
   });
 
+  test('97. Ein gemerkter Weg, den erst die Wege-Datei bringt, steht nach dem Laden offen', async () => {
+    // Review: beim ersten Blatt nach dem Laden der Seite fehlt Herstellen,
+    // bis die Datei da ist; danach muss der gemerkte Weg offen stehen.
+    const db = makeDb();
+    let loese;
+    const s = await seite({ db, wege: new Promise((r) => { loese = r; }) });
+    s.p.window.localStorage.setItem('vb-wzb-weg', 'herstellen');
+    await s.klick(s.kachel('alpha-rifle'));
+    assert.strictEqual(s.blatt().querySelector('[data-wegpanel="herstellen"]'), null);
+    loese(JSON.stringify(makeWege(db)));
+    await s.p.settle(300);
+    assert.strictEqual(s.blatt().querySelector('[data-wegknopf="herstellen"]').getAttribute('aria-expanded'), 'true');
+    assert.strictEqual(s.blatt().querySelector('[data-wegpanel="herstellen"]').hidden, false);
+  });
+
   test('70. Ortsarten ohne bestaetigten Ort stehen in der Sprache der Seite', async () => {
     const neu = () => {
       const db = makeDb();

@@ -1848,7 +1848,10 @@
   }
   function wegZustandZurueck(oben, z) {
     if (!z) return;
-    zeigeWeg(oben, oben.querySelector('[data-wegpanel="' + cssEsc(z.weg) + '"]') ? z.weg : '');
+    // Nur einen offenen Weg zurueckholen: war keiner offen, stimmt schon,
+    // was wegeHtml() aus dem Gemerkten zeichnet (auch ein Weg, den erst die
+    // Datei bringt, etwa Herstellen).
+    if (z.weg && oben.querySelector('[data-wegpanel="' + cssEsc(z.weg) + '"]')) zeigeWeg(oben, z.weg);
     z.ganz.forEach(function (art) {
       var u = oben.querySelector('ul.wzb-q[data-liste="' + cssEsc(art) + '"]');
       if (!u) return;
@@ -1878,7 +1881,14 @@
         setPreisNachtragen(inh);
         // Mit dem Herstellen-Weg steht das Rezept dort, nicht noch einmal unten.
         var cr = inh.querySelector('#wzb-craft');
-        if (cr && CRAFT && CRAFT[it.id] && oben.querySelector('[data-wegpanel="herstellen"]')) cr.remove();
+        if (cr && CRAFT && CRAFT[it.id] && oben.querySelector('[data-wegpanel="herstellen"]')) {
+          // Stand das Rezept schon offen oder im Fokus, geht es offen mit.
+          var mit = cr.querySelector('details[open]'), fok = cr.contains(document.activeElement);
+          cr.remove();
+          if (mit || fok) zeigeWeg(oben, 'herstellen');
+          var hk = fok && oben.querySelector('[data-wegknopf="herstellen"]');
+          if (hk) { try { hk.focus({ preventScroll: true }); } catch (x) { /* alter Browser: ohne Fokus */ } }
+        }
       }
     }
     if (unten && unten.isConnected) unten.innerHTML = mehrHtml(it, e);
