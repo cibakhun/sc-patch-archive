@@ -227,13 +227,23 @@ Der Nachweis ist deshalb erst grün, wenn die Runden zusammen **jede
   Review: „Files skipped from review as they are similar to previous
   changes: N“ (gemessen #440 bis #491: 14 von 78 Reviews, darunter neue
   Zeilen im Workflow dieses Gates). Jede solche Liste (alles außer „Files
-  selected for processing“, auch „Files with no reviewable changes“) gilt
-  als ungelesen, dazu was der Pfadfilter am Ziel der Runde ausnahm. Steht
-  eine dieser Dateien im PR und nicht in `PRUEFFREI`, ist die Runde kein
-  Glied der Kette; der Bericht nennt sie, und es braucht `@coderabbitai
-  full review`. Ob sich die Datei gerade in dieser Runde änderte, prüft der
-  Nachweis nicht (im Zweifel ungelesen). Passt die Zahl im Kopf nicht zur
-  Liste oder hat der Kopf eine unbekannte Form, zählt die Runde gar nicht.
+  selected for processing“) gilt als ungelesen, dazu was der Pfadfilter am
+  Ziel der Runde ausnahm. Steht eine dieser Dateien im PR und nicht in
+  `PRUEFFREI`, ist die Runde kein Glied der Kette; der Bericht nennt sie,
+  und es braucht `@coderabbitai full review`. Ob sich die Datei gerade in
+  dieser Runde änderte, prüft der Nachweis nicht (im Zweifel ungelesen).
+  Passt die Zahl im Kopf nicht zur Liste oder hat der Kopf eine unbekannte
+  Form (auch jeder andere Kopf „Files …“ in einer `<summary>`), zählt die
+  Runde gar nicht. Einträge der Pfadfilter-Liste haben die Form
+  „`` `datei` is excluded by `muster` ``“.
+- **„Files with no reviewable changes“** nennt CodeRabbit für Dateien, die
+  nur Zeilen verlieren, schon im ersten vollen Durchgang, und ein `full
+  review` nennt sie wieder (#480). Eine solche Datei gilt als gelesen, wenn
+  sie im PR-Diff am heutigen Stand keine Zeile hinzubekommt (gelöscht oder
+  nur gekürzt): ein Review hätte dort nur Löschungen gesehen. Was eine
+  Löschung an Sicherheit wegnimmt, fangen die Regeln für kritische
+  Änderungen, die auch entfernte Zeilen lesen. Bekommt die Datei später
+  Zeilen dazu, ist sie für diese Runde wieder ungelesen.
 - CodeRabbit überschreibt seine Zusammenfassung bei jeder Runde. Damit eine
   Runde ohne Kommentare ihren Bereich nicht verliert, hält der
   Bericht-Kommentar jeden belegten Bereich fest (verborgenes Ledger); ein
@@ -307,10 +317,20 @@ maßgebliche Liste steht in `KRITISCHE_PFADE` und `KRITISCHE_SIGNALE`.
   `.astro/`, `node_modules/.astro/` und `node_modules/.vite/` für astro
   check, den nur `verify:typen` liest). Dazu bricht `run-gate` ab, sobald ein
   Schritt den Fingerabdruck von `scripts/` oder `package.json` ändert
-  (lokal, wo das Tor mit den eigenen Rechten läuft). Grenze: was der Bau in
-  `dist/` schreibt und was `npm ci` aus dem Lockfile installiert
-  (`node_modules/`), prüft das nicht; das muss der Review sehen. Lokal
-  schützt nur der Fingerabdruck.
+  (lokal, wo das Tor mit den eigenen Rechten läuft). Ein Schritt, der durch
+  ein Signal endet (OOM, SIGKILL), ist rot; jeder Schritt läuft in eigener
+  Prozessgruppe, und was er zurücklässt, beendet `run-gate` und wertet es
+  als Fehler. Die Bauausgaben sammelt das Dockerfile ohne Wortteilung und
+  prüft sie gegen eine Positivliste ohne Symlinks; die Zwischenspeicher
+  legt die Tor-Stufe frisch an (`.cache` steht in `.dockerignore`, `chown
+  -h`). Grenze: was der Bau in `dist/` schreibt, prüft das nicht; das muss
+  der Review sehen. Was `npm ci` installiert, bindet `verify:supply-chain`:
+  jeder Lockfile-Eintrag muss genau das Tarball seines Pfads und seiner
+  Version von der Registry nennen. **Lokal** schützt nur der
+  Fingerabdruck, und der deckt nur `scripts/` und `package.json`: ein
+  früher Schritt kann dort jede andere Datei ändern, die ein späterer
+  Prüfer liest (`nginx/`, `src/`, Daten), ohne dass `run-gate` es meldet.
+  Verbindlich ist das Tor im Dockerfile.
 - **300 oder mehr geänderte Dateien:** Dann liefert der feste Vergleich
   nicht alle Dateien, und gelöschte Dateien der PR-Liste lassen sich nicht
   an den geprüften Stand binden (siehe „Warten“). Im Zweifel kritisch.
@@ -527,9 +547,13 @@ abgebrochener Lauf nimmt dem Bereich den Beleg.
   kein Merge.
 - **Kritisch-Erkennung** ist eine Heuristik; das Label `kritisch` schließt
   ihre Lücken. Neue oder geänderte Abhängigkeiten (`package.json`,
-  Lockfile) machen einen PR nicht von selbst kritisch: die Lieferkette
-  prüft `verify:supply-chain` im Tor; ob Abhängigkeits-PRs zwei Reviews
-  brauchen, ist Krisz' Entscheidung.
+  Lockfile) machen einen PR nicht von selbst kritisch. Das Lockfile ist
+  prüffrei, weil `verify:supply-chain` im Tor jeden Eintrag bindet:
+  Herkunft registry.npmjs.org, sha512, und die Adresse nennt genau das
+  Paket des Pfads in seiner Version (`<name>/-/<name>-<version>.tgz`).
+  Welche Version gewählt wird und ob ein neues Paket vertrauenswürdig ist,
+  steht in `package.json` und wird dort gelesen. Ob Abhängigkeits-PRs zwei
+  Reviews brauchen, ist Krisz' Entscheidung.
 - **cubic und Merge-Commits.** „AI review not needed for merge commit“
   hält die cubic-Abdeckung. Enthält ein Merge Konfliktlösungen oder eigene
   Änderungen, ist nicht belegt, dass cubic sie im nächsten Review mitprüft.

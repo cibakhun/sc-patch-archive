@@ -128,10 +128,10 @@ console.log(`    Schluessel in package.json#scripts: ${schluessel.length}   dopp
 need(new Set(schluessel).size === Object.keys(pkg.scripts || {}).length && schluessel.length > 0, `package.json#scripts im Rohtext nicht lesbar (${new Set(schluessel).size} Schluessel gefunden, ${Object.keys(pkg.scripts || {}).length} erwartet)`);
 for (const s of new Set(doppelteSchluessel))
   fail.push(`package.json#scripts nennt "${s}" mehrfach — der letzte Eintrag ueberschreibt den ersten still`);
-const fremdBefehl = mitNpm.filter((c) => c.script && pkg.scripts?.[c.npm] && !ruftSkript(pkg.scripts[c.npm], c.script));
+const fremdBefehl = mitNpm.filter((c) => c.script && pkg.scripts?.[c.npm] && !ruftSkript(pkg.scripts[c.npm], c.script, c.args));
 console.log(`    npm-Befehle ohne die Datei ihres Eintrags — Soll: 0   Ist: ${fremdBefehl.length}`);
 for (const c of fremdBefehl)
-  fail.push(`Strecke "${c.id}": package.json#${c.npm} ruft ${c.script} nicht auf (steht: "${pkg.scripts[c.npm]}")`);
+  fail.push(`Strecke "${c.id}": package.json#${c.npm} ruft ${c.script}${c.args ? ` ${c.args}` : ''} nicht so auf (steht: "${pkg.scripts[c.npm]}"; Argumente nur wie im Eintrag unter args)`);
 // run-gate fuehrt den pre-Haken jeder Strecke vor ihr aus, npm auch den
 // post-Haken: ein neuer Haken liefe im Tor mit und koennte die Datei eines
 // Pruefers vorher ersetzen (Opus-Review #477, Runde 13). Nur benannte Haken.

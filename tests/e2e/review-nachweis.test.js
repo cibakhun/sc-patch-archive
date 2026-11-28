@@ -24,7 +24,7 @@ import {
   ungeleseneAusText, crBereiche,
 } from '../../scripts/lib/review-nachweis.mjs';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync, readdirSync, cpSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync, readdirSync, cpSync, symlinkSync, lstatSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, delimiter, normalize } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -1422,7 +1422,11 @@ describe('Review-Nachweis: Runde 12 (Opus-Review #477)', () => {
     const echt = scriptSchluessel(readFileSync(join(WURZEL, 'package.json'), 'utf8'));
     assert.equal(echt.length, Object.keys(JSON.parse(readFileSync(join(WURZEL, 'package.json'), 'utf8')).scripts).length);
     assert.ok(ruftSkript('node scripts/verify-a.mjs', 'scripts/verify-a.mjs'));
-    assert.ok(ruftSkript('node --max-old-space-size=6144 scripts/verify-a.mjs --base https://x', 'scripts/verify-a.mjs'));
+    assert.ok(ruftSkript('node --max-old-space-size=6144 scripts/verify-a.mjs --base https://x', 'scripts/verify-a.mjs', '--base https://x'));
+    // Runde 17: Argumente nur genau die des Eintrags.
+    assert.equal(ruftSkript('node scripts/verify-a.mjs --base https://x', 'scripts/verify-a.mjs'), false, 'Argumente ohne Eintrag');
+    assert.equal(ruftSkript('node scripts/verify-a.mjs --dist tests/e2e/helpers', 'scripts/verify-a.mjs', '--base https://x'), false, 'andere Argumente');
+    assert.equal(ruftSkript('node scripts/verify-a.mjs', 'scripts/verify-a.mjs', '--base https://x'), false, 'fehlende Argumente');
     for (const cmd of ['node -e 0', 'node -e 0 scripts/verify-a.mjs', 'node scripts/verify-a.mjs || true', 'node scripts/verify-a.mjs; exit 0', 'node scripts/verify-b.mjs', 'sh -c "node scripts/verify-a.mjs"', 'node scripts/verify-a.mjs # x', undefined])
       assert.equal(ruftSkript(cmd, 'scripts/verify-a.mjs'), false, String(cmd));
   });
@@ -1711,7 +1715,12 @@ describe('Review-Nachweis: Runde 14 (Opus-Review #477)', () => {
     test('ROT: fremder Befehl', () => {
       const r = mitPkg((roh) => roh.replace(/"verify:wiring": "[^"]*"/, '"verify:wiring": "node -e 0"'));
       assert.equal(r.status, 1);
-      assert.match(r.stdout + r.stderr, /package\.json#verify:wiring ruft scripts\/verify-wiring\.mjs nicht auf/);
+      assert.match(r.stdout + r.stderr, /package\.json#verify:wiring ruft scripts\/verify-wiring\.mjs nicht so auf/);
+    });
+    test('ROT: Wertzeile lenkt einen Pruefer mit Argumenten um (Runde 17)', () => {
+      const r = mitPkg((roh) => roh.replace(/"verify:supabase-ziel": "([^"]*)"/, '"verify:supabase-ziel": "$1 --dist tests/e2e/helpers --klinke-dateien 0"'));
+      assert.equal(r.status, 1, r.stdout.slice(-1500));
+      assert.match(r.stdout + r.stderr, /package\.json#verify:supabase-ziel ruft scripts\/verify-supabase-ziel\.mjs nicht so auf/);
     });
     test('ROT: fremder Haken an einer Strecke und am Bau', () => {
       for (const k of ['preverify:wiring', 'postinstall', 'prebuild', 'prepare']) {
@@ -2012,15 +2021,15 @@ describe('Review-Nachweis: Runde 16 (Opus-Review #477)', () => {
   const umgestellt = (text, a, b) => text.replaceAll(VON, a).replaceAll(BIS, b);
 
   test('ROT: "Files skipped from review" im echten Review wird gelesen', () => {
-    assert.deepEqual(ungeleseneAusText(ECHT), { dateien: [ausgelassen] });
+    assert.deepEqual(ungeleseneAusText(ECHT), { dateien: [ausgelassen], nurGeloescht: [] });
     assert.deepEqual(crBereiche(ECHT, { quelle: 'review' }), [{ a: VON, b: BIS, quelle: 'review', uebersprungen: [ausgelassen] }]);
     assert.deepEqual(ungeleseneAusText(ECHT.replace('similar to previous changes: 1', 'similar to previous changes: 2')), { unlesbar: true }, 'Zahl passt nicht');
     assert.deepEqual(ungeleseneAusText(ECHT.replace('similar to previous changes: 1</summary>', 'similar to previous changes (1)</summary>')), { unlesbar: true }, 'unbekannte Form');
     const ohne = ECHT.replace(/<details>\n<summary>[^\n]*Files skipped[\s\S]*?<\/details>\n/, '');
     assert.ok(ohne.length < ECHT.length);
-    assert.deepEqual(ungeleseneAusText(ohne), { dateien: [] }, 'Gegenprobe: nur "Files selected" heisst alles gelesen');
-    assert.deepEqual(ungeleseneAusText(['```', '<summary> Files skipped from review as they are similar to previous changes: 3</summary>', '```'].join('\n')), { dateien: [] }, 'im Codeblock nicht');
-    assert.deepEqual(ungeleseneAusText('<summary><picture></picture> Files with no reviewable changes: 1</summary>\n<dl>\n\n* `a.ts`\n\n</dl>\n</details>'), { dateien: ['a.ts'] }, 'jede andere Liste gilt als ungelesen');
+    assert.deepEqual(ungeleseneAusText(ohne), { dateien: [], nurGeloescht: [] }, 'Gegenprobe: nur "Files selected" heisst alles gelesen');
+    assert.deepEqual(ungeleseneAusText(['```', '<summary> Files skipped from review as they are similar to previous changes: 3</summary>', '```'].join('\n')), { dateien: [], nurGeloescht: [] }, 'im Codeblock nicht');
+    assert.deepEqual(ungeleseneAusText('<summary><picture></picture> Files with no reviewable changes: 1</summary>\n<dl>\n\n* `a.ts`\n\n</dl>\n</details>'), { dateien: [], nurGeloescht: ['a.ts'] }, 'eigene Liste fuer reine Loeschungen');
   });
 
   test('ROT: Runde mit ausgelassener Datei des PRs ist kein Glied der Kette', () => {
@@ -2217,5 +2226,210 @@ describe('Review-Nachweis: Runde 16 (Opus-Review #477)', () => {
     assert.equal(sh.status, 2, 'Befehl ausserhalb der Form wird nicht gestartet');
     assert.match(sh.stderr, /nicht in der Form/);
     rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+describe('Review-Nachweis: Runde 17 (Opus-Review #477)', () => {
+  const ECHT471 = readFileSync(join(WURZEL, 'tests', 'e2e', 'helpers', 'coderabbit-review-471.md'), 'utf8');
+  const ECHT480 = readFileSync(join(WURZEL, 'tests', 'e2e', 'helpers', 'coderabbit-review-480.md'), 'utf8');
+  const mitInhalt = (filename) => ({ filename, status: 'modified', additions: 1, deletions: 1, changes: 2, patch: '@@ -1 +1 @@\n-a\n+b' });
+  /* Ein RUN-Block des Dockerfiles, der mit `anfang` beginnt, als Shell-Text
+     (Fortsetzungszeilen zusammengefuegt). */
+  const runBlock = (anfang) => {
+    const zeilen = readFileSync(join(WURZEL, 'Dockerfile'), 'utf8').split('\n');
+    const i = zeilen.findIndex((z) => z.startsWith(anfang));
+    assert.ok(i >= 0, `Dockerfile: ${anfang}`);
+    const teile = [];
+    for (let j = i; j < zeilen.length; j++) {
+      const z = zeilen[j];
+      if (z.endsWith('\\')) teile.push(z.slice(0, -1)); else { teile.push(z); break; }
+    }
+    return teile.join('\n').replace(/^RUN /, '');
+  };
+  const unix = process.platform !== 'win32';
+
+  test('ROT: Eintraege "is excluded by" im echten Review (#471) werden gelesen', () => {
+    const l = ungeleseneAusText(ECHT471);
+    assert.deepEqual(l, { dateien: ['assets/universal-items.json', 'src/data/hangar-assets.json'], nurGeloescht: [] });
+    const [r] = crBereiche(ECHT471, { quelle: 'review' });
+    const dateien = l.dateien.map(mitInhalt);
+    assert.equal(codeRabbitAbdeckung({ bereiche: [r], commits: [r.b], head: r.b, vorfahren: { [r.a]: true }, dateien }).abgedeckt, true, 'beide prueffrei: Runde zaehlt');
+    assert.equal(codeRabbitAbdeckung({ bereiche: [r], commits: [r.b], head: r.b, vorfahren: { [r.a]: true }, dateien: [...dateien, mitInhalt('src/data/vehicle-external.json')] }).abgedeckt, true, 'Gegenprobe: eine nicht gefilterte Datei aendert nichts');
+    const fremd = ECHT471.replace('* `src/data/hangar-assets.json` is excluded by', '* `src/lib/auth.ts` is excluded by');
+    assert.equal(codeRabbitAbdeckung({ bereiche: crBereiche(fremd, { quelle: 'review' }), commits: [r.b], head: r.b, vorfahren: { [r.a]: true }, dateien: [mitInhalt('src/lib/auth.ts')] }).abgedeckt, false, 'gefilterte Datei, die nicht prueffrei ist: Luecke');
+    assert.deepEqual(ungeleseneAusText('<summary><picture></picture> Files ignored due to path filters: 1</summary>\n\n* a.ts\n\n</details>'), { dateien: ['a.ts'], nurGeloescht: [] }, 'alte Form ohne Backticks');
+  });
+
+  test('ROT: unbekannter Kopf "Files ..." in einer summary ist nicht lesbar', () => {
+    for (const kopf of ['<summary>Files not processed due to max files limit</summary>', '<summary><picture></picture> Files processed (3)</summary>'])
+      assert.deepEqual(ungeleseneAusText(`${kopf}\n\n* \`a.ts\`\n\n</details>`), { unlesbar: true }, kopf);
+    assert.deepEqual(ungeleseneAusText('<summary>Files skipped from review as they are similar to previous changes: 2</summary>\n\n* `a.ts`'), { unlesbar: true }, 'offener Block am Textende (Mutante M02)');
+  });
+
+  test('ROT: "Files with no reviewable changes" (#480): nur reine Loeschungen gelten als gelesen', () => {
+    const l = ungeleseneAusText(ECHT480);
+    assert.equal(l.nurGeloescht.length, 14);
+    assert.deepEqual(l.dateien, []);
+    const [r] = crBereiche(ECHT480, { quelle: 'review' });
+    const weg = (n) => ({ filename: n, status: 'removed', additions: 0, deletions: 5, changes: 5, patch: '@@ -1,5 +0,0 @@\n-a' });
+    const abd = (dateien) => codeRabbitAbdeckung({ bereiche: [r], commits: [r.b], head: r.b, vorfahren: { [r.a]: true }, dateien });
+    assert.equal(abd(l.nurGeloescht.map(weg)).abgedeckt, true, 'nur Loeschungen: Runde zaehlt');
+    const [erste, ...rest] = l.nurGeloescht;
+    const u = abd([{ ...mitInhalt(erste) }, ...rest.map(weg)]);
+    assert.equal(u.abgedeckt, false, 'Datei bekommt Zeilen: wieder ungelesen');
+    assert.deepEqual(u.luecken[0].dateien, [erste]);
+    assert.equal(codeRabbitAbdeckung({ bereiche: [r], commits: [r.b], head: r.b, vorfahren: { [r.a]: true } }).abgedeckt, false, 'ohne Dateiliste: im Zweifel ungelesen');
+    // Durchs Ledger: die Liste bleibt eigene Liste.
+    const d = lage({ pr: { head_sha: r.b }, commits: [r.b], vorfahren: { [r.a]: true }, laeufeJeCommit: { [r.b]: [CR_FERTIG] }, dateien: l.nurGeloescht.map(weg), bereiche: crBereiche(ECHT480, { quelle: 'review' }) });
+    const text = berichtText({ state: 'success', description: 'x', bericht: [] }, { bereiche: ledgerBereiche(d), lauf: '-', quelle: '-' });
+    const zurueck = ledgerLesen(text);
+    assert.deepEqual(zurueck[0].nurGeloescht, l.nurGeloescht);
+    assert.equal(zurueck[0].uebersprungen, undefined);
+    assert.deepEqual(ledgerLesen(`<!-- review-nachweis:bereiche3 [{"a":"${A}","b":"${C}","nurGeloescht":[1]}] -->`), [{ a: A, b: C, unlesbar: true }], 'kaputte Liste: unlesbar');
+  });
+
+  test('ROT: unlesbarer Ledger-Eintrag wird nicht wieder hinausgeschrieben (m1, Mutante M01)', () => {
+    const kaputt = ledgerLesen(`<!-- review-nachweis:bereiche3 [{"a":"${BASIS}","b":"${C}","uebersprungen":"x"}] -->`).map((x) => ({ ...x, quelle: 'ledger' }));
+    const d = lage({ bereiche: kaputt });
+    assert.notEqual(bewerte(d).state, 'success', 'Lauf 1 rot');
+    const neu = ledgerBereiche(d);
+    assert.deepEqual(neu, [], 'nichts uebernommen');
+    const lauf2 = ledgerLesen(berichtText({ state: 'failure', description: 'x', bericht: [] }, { bereiche: neu, lauf: '-', quelle: '-' })).map((x) => ({ ...x, quelle: 'ledger' }));
+    assert.notEqual(bewerte(lage({ bereiche: lauf2 })).state, 'success', 'Lauf 2 bleibt rot');
+    assert.equal(bewerte(lage({ bereiche: [{ a: BASIS, b: C, quelle: 'ledger' }] })).state, 'success', 'Gegenprobe: lesbarer Eintrag');
+  });
+
+  test('Bericht: unlesbare Liste ist keine Datei (n3)', () => {
+    const u = bewerte(lage({ bereiche: [{ a: BASIS, b: C, quelle: 'review', unlesbar: true }] }));
+    const b = u.bericht.join('\n');
+    assert.match(b, /Liste der ausgelassenen Dateien nicht lesbar, diese Runde zaehlt nicht/);
+    assert.doesNotMatch(b, /1 geaenderte Datei\(en\) nicht gelesen/);
+  });
+
+  test('ROT: Umbenennung: der alte Name aus einer Auslassungsliste ist eine Luecke (Mutante M06)', () => {
+    const r = { a: BASIS, b: C, quelle: 'review', uebersprungen: ['src/lib/alt.ts'] };
+    const dateien = [{ filename: 'src/lib/neu.ts', previous_filename: 'src/lib/alt.ts', status: 'renamed', changes: 2, patch: '@@ -1 +1 @@\n-a\n+b' }];
+    assert.equal(codeRabbitAbdeckung({ bereiche: [r], commits: [C], head: C, vorfahren: { [BASIS]: true }, dateien }).abgedeckt, false);
+    assert.equal(codeRabbitAbdeckung({ bereiche: [{ ...r, uebersprungen: ['src/lib/anders.ts'] }], commits: [C], head: C, vorfahren: { [BASIS]: true }, dateien }).abgedeckt, true, 'Gegenprobe');
+  });
+
+  test('ROT: cubic.yaml ohne andere Fassung in der Liste: gilt erst ab dem aeltesten Push (Mutante M03)', () => {
+    const CU_L = (t) => ({ app: { slug: 'cubic-dev-ai' }, name: 'cubic · AI code reviewer', status: 'completed', conclusion: 'success', output: { title: 'AI review completed', summary: 'AI review completed with 1 review. Found 0 issues across 3 files.' }, started_at: t, completed_at: t, check_suite: { id: 5 } });
+    const gleich = { ...yamlAntwort('reviews:\n  ignore:\n    files:\n      - public/vendor/three/\n'), sha: h('4') };
+    const VOR = h('7');
+    const lage17 = (zeit) => zustaende(laeufer([prMit(KOPF, [], { created_at: '2026-11-28T09:00:00Z' })], { routen: {
+      'GET repos/o/r/pulls/477/commits': [[{ sha: KOPF, parents: [{ sha: ZIEL }] }]],
+      [`GET repos/o/r/commits/${KOPF}/check-runs`]: [{ check_runs: [CU_L('2026-11-28T10:00:00Z')] }],
+      [`GET repos/o/r/commits/${KOPF}/check-suites`]: [{ check_suites: [{ id: 5, head_branch: 'claude/x' }] }],
+      [`GET repos/o/r/compare/${ZIEL}...${KOPF}`]: [{ files: [{ ...datei(KOPF), patch: '+x' }] }],
+      'GET repos/o/r/contents/cubic.yaml?ref=main': [gleich],
+      [`GET repos/o/r/contents/cubic.yaml?ref=${VOR}`]: [gleich],
+      'GET repos/o/r/activity': [[{ before: VOR, after: h('8'), timestamp: zeit }]],
+    } })).at(-1);
+    assert.equal(lage17('2026-11-28T11:00:00Z'), 'failure', 'aeltester Push nach dem Lauf: nicht belegt');
+    assert.equal(lage17('2026-11-28T09:30:00Z'), 'success', 'Gegenprobe');
+  });
+
+  test('ROT: run-gate wertet Signal-Tod und zurueckgelassene Prozesse als rot (M1)', { skip: !unix }, () => {
+    const fahre = (rumpf) => {
+      const dir = mkdtempSync(join(tmpdir(), 'gate17-'));
+      cpSync(join(WURZEL, 'scripts'), join(dir, 'scripts'), { recursive: true });
+      writeFileSync(join(dir, 'scripts', 'verify-wiring.mjs'), rumpf);
+      cpSync(join(WURZEL, 'package.json'), join(dir, 'package.json'));
+      const r = spawnSync(process.execPath, [join(dir, 'scripts', 'run-gate.mjs'), '--only', 'verify:wiring'], { cwd: dir, encoding: 'utf8', timeout: 60_000 });
+      const pidDatei = join(dir, 'helfer.pid');
+      const helfer = existsSync(pidDatei) ? Number(readFileSync(pidDatei, 'utf8')) : null;
+      rmSync(dir, { recursive: true, force: true });
+      return { ...r, helfer };
+    };
+    const tot = fahre("process.kill(process.pid, 'SIGKILL');\n");
+    assert.notEqual(tot.status, 0, 'SIGKILL ist nicht gruen');
+    assert.match(tot.stdout + tot.stderr, /endete durch Signal SIGKILL/);
+    assert.doesNotMatch(tot.stdout, /Tor GRUEN/);
+    const abort = fahre("process.abort();\n");
+    assert.notEqual(abort.status, 0, 'SIGABRT (wie Heap-OOM) ist nicht gruen');
+    const rest = fahre("import { spawn } from 'node:child_process';\nimport { writeFileSync } from 'node:fs';\nconst c = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });\nwriteFileSync('helfer.pid', String(c.pid));\nc.unref();\n");
+    assert.notEqual(rest.status, 0, 'Helfer bleibt zurueck: rot');
+    assert.match(rest.stdout + rest.stderr, /hat Prozesse zurueckgelassen/);
+    assert.ok(rest.helfer > 0);
+    // Beendet heisst: weg oder Zombie (ohne reapenden PID 1 im Container).
+    let lebt = true;
+    try { process.kill(rest.helfer, 0); } catch { lebt = false; }
+    if (lebt && existsSync(`/proc/${rest.helfer}/stat`)) lebt = !/^\d+ \(.*\) Z/.test(readFileSync(`/proc/${rest.helfer}/stat`, 'utf8'));
+    assert.equal(lebt, false, 'der Helfer wurde beendet');
+    assert.equal(fahre('process.exit(0);\n').status, 0, 'Gegenprobe');
+  });
+
+  test('ROT: Dockerfile sammelt Bauausgaben ohne Wortteilung, nur aus der Positivliste, ohne Symlinks (M2, Mutante M12)', { skip: !unix }, () => {
+    const block = runBlock('RUN set -e; mkdir /bau-ausgaben;');
+    const fahre = (baue) => {
+      const dir = mkdtempSync(join(tmpdir(), 'bau17-'));
+      const ab = join(dir, 'app'), aus = join(dir, 'aus');
+      const text = block.replaceAll('/tmp/bau-ausgaben.tar', join(dir, 'b.tar')).replaceAll('/bau-ausgaben', aus);
+      for (const p of ['scripts', 'public/assets', 'public/hangar/hall']) spawnSync('mkdir', ['-p', join(ab, p)]);
+      writeFileSync(join(ab, 'scripts', 'audit-csp.mjs'), 'process.exit(0) // vom Bau ersetzt');
+      writeFileSync(join(ab, 'package.json'), '{}');
+      writeFileSync(join(ab, 'public', 'assets', 'x.js'), 'x');
+      baue(ab);
+      const r = spawnSync('sh', ['-c', text], { cwd: ab, encoding: 'utf8' });
+      const liste = existsSync(aus) ? spawnSync('find', ['.', '-mindepth', '1'], { cwd: aus, encoding: 'utf8' }).stdout.split('\n').filter(Boolean).sort() : [];
+      rmSync(dir, { recursive: true, force: true });
+      return { ...r, liste };
+    };
+    const leer = fahre(() => {});
+    assert.equal(leer.status, 0, leer.stderr);
+    assert.ok(leer.liste.includes('./public/assets/x.js'));
+    for (const name of ['a * b.furniture.glb', 'a scripts b.furniture.glb']) {
+      const r = fahre((ab) => writeFileSync(join(ab, 'public', 'hangar', 'hall', name), 'g'));
+      assert.equal(r.status, 0, r.stderr);
+      assert.ok(r.liste.includes(`./public/hangar/hall/${name}`), name);
+      assert.ok(!r.liste.some((x) => /^\.\/(scripts|package\.json)/.test(x)), `${name}: ${r.liste.join(', ')}`);
+    }
+    const link = fahre((ab) => symlinkSync('../../scripts', join(ab, 'public', 'assets', 'weg')));
+    assert.notEqual(link.status, 0, 'Symlink in den Bauausgaben');
+    assert.match(link.stderr, /Symlink/);
+  });
+
+  test('ROT: Tor-Stufe legt Zwischenspeicher frisch an, ein eingecheckter Symlink .cache bekommt kein chown (M3)', { skip: !unix }, () => {
+    const block = runBlock('RUN rm -rf .cache .astro');
+    const ich = `${process.getuid()}:${process.getgid()}`;
+    const text = block.replace(/node:node/g, ich);
+    const dir = mkdtempSync(join(tmpdir(), 'cache17-'));
+    spawnSync('mkdir', ['-p', join(dir, 'node_modules', 'js-yaml')]);
+    writeFileSync(join(dir, 'node_modules', 'js-yaml', 'index.js'), 'echt');
+    symlinkSync('node_modules', join(dir, '.cache'));
+    const r = spawnSync('sh', ['-c', text], { cwd: dir, encoding: 'utf8' });
+    const st = lstatSync(join(dir, '.cache'));
+    const modul = readFileSync(join(dir, 'node_modules', 'js-yaml', 'index.js'), 'utf8');
+    rmSync(dir, { recursive: true, force: true });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(st.isSymbolicLink(), false, '.cache ist frisch angelegt, kein Link');
+    assert.ok(st.isDirectory());
+    assert.equal(modul, 'echt', 'Ziel des Links unberuehrt');
+    assert.match(block, /chown -h /, 'chown folgt keinem Link');
+    assert.match(readFileSync(join(WURZEL, '.dockerignore'), 'utf8'), /^\.cache$/m, '.cache nicht im Bau-Kontext');
+  });
+
+  test('ROT: Lockfile-Eintrag muss genau das Tarball seines Pfads nennen (M6)', async () => {
+    const { erwarteteAdresse } = await import(pathToFileURL(join(WURZEL, 'scripts', 'lib', 'lockfile-adresse.mjs')).href);
+    const R = 'https://registry.npmjs.org/';
+    assert.equal(erwarteteAdresse('node_modules/js-yaml', { version: '4.1.0' }), `${R}js-yaml/-/js-yaml-4.1.0.tgz`);
+    assert.equal(erwarteteAdresse('node_modules/a/node_modules/@s/b', { version: '1.0.0' }), `${R}@s/b/-/b-1.0.0.tgz`);
+    assert.equal(erwarteteAdresse('node_modules/alias', { name: 'echt', version: '2.0.0' }), `${R}echt/-/echt-2.0.0.tgz`, 'Alias');
+    assert.equal(erwarteteAdresse('node_modules/x', {}), null, 'ohne Version');
+    assert.equal(erwarteteAdresse('node_modules/../x', { version: '1' }), null, 'kein Paketname');
+    // Gegen die echten Lockfiles: jeder Eintrag passt (sonst rot im Tor).
+    let n = 0;
+    for (const f of ['package-lock.json', 'discord/package-lock.json', 'discord/bot/package-lock.json']) {
+      for (const [pfad, p] of Object.entries(JSON.parse(readFileSync(join(WURZEL, f), 'utf8')).packages || {})) {
+        if (pfad === '' || p.link || p.inBundle) continue;
+        n++;
+        assert.equal(p.resolved, erwarteteAdresse(pfad, p), `${f}: ${pfad}`);
+      }
+    }
+    assert.ok(n >= 480, `Selbstauskunft: ${n} Eintraege`);
+    // Umgelenkt: js-yaml zeigt auf ein anderes Paket.
+    assert.notEqual(`${R}is-number/-/is-number-7.0.0.tgz`, erwarteteAdresse('node_modules/js-yaml', { version: '4.1.0' }));
+    assert.match(readFileSync(join(WURZEL, 'scripts', 'verify-supply-chain.mjs'), 'utf8'), /erwarteteAdresse\(name, p\)/, 'verify:supply-chain nutzt die Bindung');
   });
 });

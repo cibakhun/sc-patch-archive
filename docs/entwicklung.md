@@ -192,7 +192,8 @@ Status `review-nachweis`: Ablauf und Regeln in
 [`review-workflow.md`](review-workflow.md).
 
 Das Qualitätstor sitzt im [`Dockerfile`](../Dockerfile), nicht im Workflow:
-nach `npm run build` läuft dort `npm run gate`. Fällt eine Strecke durch,
+nach `npm run build` läuft dort in einer eigenen Stufe auf frischem Quelltext
+`node scripts/run-gate.mjs` (ohne npm, als Konto `node`). Fällt eine Strecke durch,
 entsteht kein Image, und Coolify behält den letzten guten Stand.
 
 Vor der Kante steht Cloudflare (TLS). Sicherheits-Header, Cache-Control und die

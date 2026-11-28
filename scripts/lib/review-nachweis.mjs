@@ -80,6 +80,8 @@ export const KRITISCHE_PFADE = [
   [/^scripts\/(verify-supply-chain|audit-csp|_write-csp-hashes)\.mjs$/, 'Sicherheits-Tor (Lieferkette, CSP)'],
   // Vorlagen der Workflow-Regeln, von verify:supply-chain importiert (staging, 27.11.2026).
   [/^scripts\/lib\/workflow-vorlagen\.mjs$/, 'Sicherheits-Tor (Lieferkette, Vorlagen der Workflow-Regeln)'],
+  // Bindung der Lockfile-Adressen, von verify:supply-chain importiert (Opus-Review #477, Runde 17).
+  [/^scripts\/lib\/lockfile-adresse\.mjs$/, 'Sicherheits-Tor (Lieferkette, Adressen im Lockfile)'],
   /* Datenbank-Sicherung (staging, 28.11.2026): Workflow-Vorlage mit Secret,
      Verschluesselung und Zugriff auf die Live-Datenbank. */
   [/^scripts\/backup\//, 'Datenbank-Sicherung (Workflow-Vorlage, Verschluesselung, Datenbankzugriff)'],
@@ -214,7 +216,10 @@ export const PRUEFFREI = [
   [/^public\/hangar\/tex\/.+\.webp$/, 'Skriptausgabe (Bildablage des Hangars)'],
   /* In jedem Ordner: Dependabot pflegt auch discord/ und discord/bot/
      (Opus-Review #477, Runde 15). */
-  [/(^|\/)package-lock\.json$/, 'Lock-Datei (npm ci prueft die Integritaet)'],
+  /* npm ci prueft nur den Hash, und den schreibt der PR selbst:
+     verify:supply-chain bindet deshalb jede Adresse an Pfad, Name und
+     Version des Eintrags (Opus-Review #477, Runde 17). */
+  [/(^|\/)package-lock\.json$/, 'Lock-Datei (verify:supply-chain bindet jede Adresse an Name und Version)'],
   [/^public\/vendor\/three\//, 'fremder Code, bitgleich zur Quelle (verify:vendor-three)'],
 ];
 export const prueffrei = (name) => PRUEFFREI.some(([re]) => re.test(name));
@@ -724,16 +729,21 @@ export function bereicheAusText(text) {
     keine Duplikate (gemessen #440 bis #491: 14 von 78 Reviews, darunter
     neue Zeilen im Workflow von #477; Opus-Review #477, Runde 16). Jeder
     Block "Files ...: N" ausser "Files selected for processing" gilt als
-    ungelesen (auch "Files with no reviewable changes"); welche davon den
-    PR betreffen, entscheidet codeRabbitAbdeckung. Ergebnis { dateien }
-    oder { unlesbar } (Zahl passt nicht zur Liste, unbekannte Form): dann
-    zaehlt keiner der Bereiche des Textes. */
+    ungelesen; welche davon den PR betreffen, entscheidet
+    codeRabbitAbdeckung. Eigene Liste fuer "Files with no reviewable
+    changes" (`nurGeloescht`): dort nennt CodeRabbit Dateien, die nur
+    Zeilen verlieren, schon im ersten vollen Durchgang, und ein `full
+    review` nennt sie wieder (#480; Opus-Review #477, Runde 17).
+    Ergebnis { dateien, nurGeloescht } oder { unlesbar } (Zahl passt nicht
+    zur Liste, unbekannte Form, auch ein unbekannter Kopf "Files ..."):
+    dann zaehlt keiner der Bereiche des Textes. */
 export function ungeleseneAusText(text) {
   const dateien = [];
+  const nurGeloescht = [];
   let block = null;
   const schliesse = () => {
     if (block && block.zahl !== block.dateien.length) return false;
-    if (block) dateien.push(...block.dateien);
+    if (block) (block.nurGeloescht ? nurGeloescht : dateien).push(...block.dateien);
     block = null;
     return true;
   };
@@ -741,25 +751,39 @@ export function ungeleseneAusText(text) {
     const kopf = /(?:<\/picture>|<summary>)\s*(Files\b[^<]*?):\s*(\d+)\s*<\/summary>/.exec(zeile);
     if (kopf) {
       if (!schliesse()) return { unlesbar: true };
-      if (!/^Files selected for processing$/.test(kopf[1].trim())) block = { zahl: Number(kopf[2]), dateien: [] };
+      const name = kopf[1].trim();
+      if (!/^Files selected for processing$/.test(name)) block = { zahl: Number(kopf[2]), dateien: [], nurGeloescht: /^Files with no reviewable changes$/.test(name) };
       continue;
     }
-    // Ein Kopf in anderer Form (ohne Zahl, ohne </summary>): nicht lesbar.
-    if (/\bFiles\b[^\n]*\b(skipped|ignored|excluded|not reviewed|no reviewable)\b/i.test(zeile) && !block) return { unlesbar: true };
+    /* Ein Kopf in anderer Form (ohne Zahl, ohne </summary>): nicht lesbar.
+       Ebenso jeder Kopf "<summary>... Files ...", der nicht die bekannte
+       Form hat ("Files not processed due to max files limit"): sonst
+       gaelte seine Liste als gelesen (Opus-Review #477, Runde 17). */
+    if (/\bFiles\b[^\n]*\b(skipped|ignored|excluded|not reviewed|not processed|no reviewable|limit)\b/i.test(zeile) && !block) return { unlesbar: true };
+    if (/<summary>(?:(?!<\/summary>).)*\bFiles\b/i.test(zeile)) return { unlesbar: true };
     if (!block) continue;
     if (/<\/details>/i.test(zeile)) { if (!schliesse()) return { unlesbar: true }; continue; }
-    const e = /^\s*[*-]\s+`?([^`\s][^`]*?)`?\s*$/.exec(zeile);
-    if (e) block.dateien.push(e[1]);
+    /* Eintrag `name`, ohne Backticks name, oder im Block der Pfadfilter
+       `name` is excluded by `muster` (echte Form, #471, #476, #484;
+       Opus-Review #477, Runde 17). */
+    const e = /^\s*[*-]\s+(?:`([^`]+)`(?:\s+is excluded by\s+`[^`]*`)?|([^`\s][^`]*?))\s*$/.exec(zeile);
+    if (e) block.dateien.push(e[1] ?? e[2]);
   }
   if (block) return { unlesbar: true };
-  return { dateien: [...new Set(dateien)] };
+  return { dateien: [...new Set(dateien)], nurGeloescht: [...new Set(nurGeloescht)] };
 }
 
 /** Bereiche eines CodeRabbit-Textes samt den Dateien, die es dabei
     ausliess (ungeleseneAusText). */
 export function crBereiche(text, extra = {}) {
   const l = ungeleseneAusText(text);
-  return bereicheAusText(text).map((r) => ({ ...r, ...extra, ...(l.unlesbar ? { unlesbar: true } : l.dateien.length ? { uebersprungen: l.dateien } : {}) }));
+  return bereicheAusText(text).map((r) => ({
+    ...r, ...extra,
+    ...(l.unlesbar ? { unlesbar: true } : {
+      ...(l.dateien.length ? { uebersprungen: l.dateien } : {}),
+      ...(l.nurGeloescht.length ? { nurGeloescht: l.nurGeloescht } : {}),
+    }),
+  }));
 }
 
 /* Nur CodeRabbits Zusammenfassung traegt Bereiche, keine Chat-Antwort:
@@ -834,23 +858,36 @@ export const ZUSAMMENFASSUNG_RUHE_MS = 180_000;
    fuer den Bereich (Opus-Review #477, Runde 16). Relevant ist eine Datei,
    wenn sie im PR geaendert ist (`dateien`; ohne Angabe jede) und nicht
    prueffrei. Ob sie sich gerade in a..b aendert, prueft das nicht: im
-   Zweifel ungelesen, ein `full review` heilt. */
+   Zweifel ungelesen, ein `full review` heilt.
+   Ausnahme `nurGeloescht` ("Files with no reviewable changes"): die
+   Datei gilt als gelesen, wenn sie im PR-Diff am heutigen Stand keine
+   einzige Zeile hinzubekommt (geloescht oder nur gekuerzt). Ein Review
+   haette dort nur Loeschungen gesehen; CodeRabbit nennt sie bei jedem
+   Durchgang wieder, ein `full review` heilt das nicht (#480; Opus-Review
+   #477, Runde 17). Was eine Loeschung an Sicherheit wegnimmt, fangen die
+   Regeln fuer kritische Aenderungen (sie lesen auch entfernte Zeilen).
+   Bekommt die Datei spaeter Zeilen, ist sie wieder ungelesen. */
 function lueckenJeBereich(bereiche, dateien) {
   const je = new Map();
+  const nurWeniger = new Set((dateien || []).filter((f) => f.additions === 0 && ['removed', 'modified'].includes(f.status)).map((f) => f.filename));
   for (const r of bereiche) {
     const k = `${r.a}..${r.b}`;
     const x = je.get(k) || { unlesbar: false, namen: new Set() };
     if (r.unlesbar) x.unlesbar = true;
     for (const n of r.uebersprungen || []) x.namen.add(n);
+    for (const n of r.nurGeloescht || []) if (!nurWeniger.has(n)) x.namen.add(n);
     if (r.filterAmZiel) for (const n of ungeleseneDateien(dateien || [], r.filterAmZiel, 'coderabbit')) x.namen.add(n);
     je.set(k, x);
   }
   const imPr = dateien ? new Set(dateien.flatMap((f) => [f.filename, f.previous_filename].filter(Boolean))) : null;
+  /* Eine unlesbare Liste ist eine Luecke ohne Dateinamen: der Bericht
+     nennt sie eigens, statt einen Platzhalter wie einen Namen zu zaehlen
+     (Opus-Review #477, Runde 17). */
   return (r) => {
     const x = je.get(`${r.a}..${r.b}`);
-    if (!x) return [];
-    if (x.unlesbar) return ['(Liste der uebersprungenen Dateien nicht lesbar)'];
-    return [...x.namen].filter((n) => (!imPr || imPr.has(n)) && !prueffrei(n));
+    if (!x) return { unlesbar: false, dateien: [] };
+    if (x.unlesbar) return { unlesbar: true, dateien: [] };
+    return { unlesbar: false, dateien: [...x.namen].filter((n) => (!imPr || imPr.has(n)) && !prueffrei(n)) };
   };
 }
 
@@ -873,9 +910,10 @@ export function codeRabbitAbdeckung({ bereiche, commits, head, vorfahren, laeufe
        und Quelle stimmen, die Liste ist lesbar. Gueltig fuer die Kette nur
        ohne ungelesene Datei des PRs (Opus-Review #477, Runde 16). */
     if (zielOk && quelleOk && !r.unlesbar) belegt.push(r);
-    const fehlt = zielOk && quelleOk ? ungelesen(r) : [];
-    if (fehlt.length && !luecken.some((x) => x.a === r.a && x.b === r.b)) luecken.push({ a: r.a, b: r.b, dateien: fehlt });
-    (zielOk && quelleOk && !fehlt.length ? gueltig : verworfen).push(r);
+    const fehlt = zielOk && quelleOk ? ungelesen(r) : { unlesbar: false, dateien: [] };
+    const loch = fehlt.unlesbar || fehlt.dateien.length > 0;
+    if (loch && !luecken.some((x) => x.a === r.a && x.b === r.b)) luecken.push({ a: r.a, b: r.b, dateien: fehlt.dateien, ...(fehlt.unlesbar ? { unlesbar: true } : {}) });
+    (zielOk && quelleOk && !loch ? gueltig : verworfen).push(r);
   }
   const starts = new Set(gueltig.filter((r) => !imPr.has(r.a)).map((r) => r.a));
   const erreicht = new Set(starts);
@@ -900,8 +938,9 @@ export function codeRabbitAbdeckung({ bereiche, commits, head, vorfahren, laeufe
   return { abgedeckt: erreicht.has(head), kette, verworfen, gueltig: gueltig.length, gueltigeBereiche: gueltig, belegteBereiche: belegt, luecken };
 }
 
-/** Was ins Ledger geht: das bisherige Ledger (nur Fassung 2, siehe
-    ledgerLesen) und jeder Bereich, der jetzt belegt ist. Ein unbelegter Bereich (Lauf laeuft noch oder brach ab)
+/** Was ins Ledger geht: das bisherige Ledger (nur Fassung 3, siehe
+    ledgerLesen; ohne Eintraege, die dort unlesbar waren) und jeder
+    Bereich, der jetzt belegt ist. Ein unbelegter Bereich (Lauf laeuft noch oder brach ab)
     wird nicht festgehalten, sonst wuerde er spaeter als fester Beleg
     gelesen (Review #477). */
 export function ledgerBereiche(d) {
@@ -912,12 +951,20 @@ export function ledgerBereiche(d) {
   /* Mit der Liste der ausgelassenen Dateien je Bereich, vereinigt ueber
      alle Quellen: eine Datei, die heute nicht im PR steht, kann es spaeter
      wieder sein (Opus-Review #477, Runde 16). */
-  const aus = new Map();
-  for (const r of d.bereiche || []) for (const n of r.uebersprungen || []) aus.set(`${r.a}..${r.b}`, [...new Set([...(aus.get(`${r.a}..${r.b}`) || []), n])]);
+  const sammle = (feld) => {
+    const m = new Map();
+    for (const r of d.bereiche || []) for (const n of r[feld] || []) m.set(`${r.a}..${r.b}`, [...new Set([...(m.get(`${r.a}..${r.b}`) || []), n])]);
+    return m;
+  };
+  const aus = sammle('uebersprungen');
+  const weg = sammle('nurGeloescht');
+  /* Ein unlesbarer Ledger-Eintrag wird nicht wieder hinausgeschrieben:
+     ohne seine Marke laese ihn der naechste Lauf als belegt (Opus-Review
+     #477, Runde 17). Der Bereich braucht dann einen frischen Beleg. */
   const out = new Map();
-  for (const r of [...(d.bereiche || []).filter((x) => x.quelle === 'ledger'), ...belegteBereiche]) {
+  for (const r of [...(d.bereiche || []).filter((x) => x.quelle === 'ledger' && !x.unlesbar), ...belegteBereiche]) {
     const k = `${r.a}..${r.b}`;
-    if (SHA.test(r.a) && SHA.test(r.b)) out.set(k, { a: r.a, b: r.b, ...(aus.get(k)?.length ? { uebersprungen: aus.get(k) } : {}) });
+    if (SHA.test(r.a) && SHA.test(r.b)) out.set(k, { a: r.a, b: r.b, ...(aus.get(k)?.length ? { uebersprungen: aus.get(k) } : {}), ...(weg.get(k)?.length ? { nurGeloescht: weg.get(k) } : {}) });
   }
   return [...out.values()];
 }
@@ -1063,7 +1110,9 @@ export function bewerte(d) {
   if (kritisch) for (const g of gruende.slice(0, 12)) bericht.push(`- kritisch: ${g}`);
   if (gruende.length > 12) bericht.push(`- … und ${gruende.length - 12} weitere Gruende`);
   bericht.push(`CodeRabbit am Head: ${crHead.art}${crHead.titel ? ` (${crHead.titel})` : ''}; Abdeckung: ${crAbd.abgedeckt ? 'lueckenlos' : 'NICHT belegt'}${crAbd.kette.length ? ' — ' + crAbd.kette.map((r) => `${kurz(r.a)}..${kurz(r.b)}`).join(' → ') : ''}`);
-  for (const l of crAbd.luecken.slice(0, 5)) bericht.push(`- CodeRabbit hat in der Runde ${kurz(l.a)}..${kurz(l.b)} ${l.dateien.length} geaenderte Datei(en) nicht gelesen (uebersprungen oder Pfadfilter dieses Stands): ${l.dateien.slice(0, 5).map((n) => `\`${n}\``).join(', ')}${l.dateien.length > 5 ? ' …' : ''}; diese Runde zaehlt nicht, \`@coderabbitai full review\` noetig`);
+  for (const l of crAbd.luecken.slice(0, 5)) bericht.push(l.unlesbar
+    ? `- CodeRabbit-Runde ${kurz(l.a)}..${kurz(l.b)}: Liste der ausgelassenen Dateien nicht lesbar, diese Runde zaehlt nicht (Form pruefen, siehe docs/review-workflow.md)`
+    : `- CodeRabbit hat in der Runde ${kurz(l.a)}..${kurz(l.b)} ${l.dateien.length} geaenderte Datei(en) nicht gelesen (uebersprungen oder Pfadfilter dieses Stands): ${l.dateien.slice(0, 5).map((n) => `\`${n}\``).join(', ')}${l.dateien.length > 5 ? ' …' : ''}; diese Runde zaehlt nicht, \`@coderabbitai full review\` noetig`);
   if (crAbd.verworfen.length) bericht.push(`- verworfene Bereiche (Ziel nicht im heutigen Verlauf oder ohne fertigen Review, oder Quelle nicht auf dem Zielzweig): ${crAbd.verworfen.map((r) => `${kurz(r.a)}..${kurz(r.b)}`).join(', ')}`);
   bericht.push(`cubic am Head: ${cuAbd.amHead.art}${cuAbd.amHead.titel ? ` (${cuAbd.amHead.titel})` : ''}; Abdeckung: ${cuBeleg ? 'lueckenlos' : 'NICHT belegt'}${cuAbd.spur.length ? ' — ' + cuAbd.spur.join(', ') : ''}`);
   const ungelesenText = (wer, liste, filter) => `${wer} liest ${liste.length} geaenderte Datei(en) nicht (${filter?.fehler ? `Konfiguration nicht lesbar: ${filter.fehler}` : 'Pfadfilter'}): ${liste.slice(0, 5).map((n) => `\`${n}\``).join(', ')}${liste.length > 5 ? ' …' : ''}`;
@@ -1184,10 +1233,10 @@ export function ledgerLesen(text) {
   const m = letzteMarke(text, LEDGER_MARKE);
   if (!m) return [];
   try {
+    const liste = (v) => v === undefined || (Array.isArray(v) && v.every((n) => typeof n === 'string'));
     return JSON.parse(m[1]).filter((r) => SHA.test(r?.a) && SHA.test(r?.b))
-      .map((r) => (r.uebersprungen === undefined ? { a: r.a, b: r.b }
-        : Array.isArray(r.uebersprungen) && r.uebersprungen.every((n) => typeof n === 'string') ? { a: r.a, b: r.b, uebersprungen: r.uebersprungen }
-          : { a: r.a, b: r.b, unlesbar: true }));
+      .map((r) => (!liste(r.uebersprungen) || !liste(r.nurGeloescht) ? { a: r.a, b: r.b, unlesbar: true }
+        : { a: r.a, b: r.b, ...(r.uebersprungen ? { uebersprungen: r.uebersprungen } : {}), ...(r.nurGeloescht ? { nurGeloescht: r.nurGeloescht } : {}) }));
   } catch { return []; }
 }
 
@@ -1200,7 +1249,9 @@ export function berichtText(urteil, { bereiche, runden = [], lauf, quelle }) {
   for (const r of bereiche) {
     const x = eindeutig.find((y) => y.a === r.a && y.b === r.b);
     const aus = [...new Set([...(x?.uebersprungen || []), ...(r.uebersprungen || [])])];
-    if (x) { if (aus.length) x.uebersprungen = aus; } else eindeutig.push({ a: r.a, b: r.b, ...(aus.length ? { uebersprungen: aus } : {}) });
+    const weg = [...new Set([...(x?.nurGeloescht || []), ...(r.nurGeloescht || [])])];
+    if (x) { if (aus.length) x.uebersprungen = aus; if (weg.length) x.nurGeloescht = weg; }
+    else eindeutig.push({ a: r.a, b: r.b, ...(aus.length ? { uebersprungen: aus } : {}), ...(weg.length ? { nurGeloescht: weg } : {}) });
   }
   return [
     BERICHT_MARKE,

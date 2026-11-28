@@ -85,17 +85,18 @@ for (const c of strecken) {
   }
   const pre = pkg.scripts?.[`pre${c.npm}`];
   if (pre) schritte.push({ label: `pre${c.npm}`, cmd: pre, hook: true });
-  schritte.push({ label: c.id, cmd });
+  schritte.push({ label: c.id, cmd, script: c.script, args: c.args });
 }
 /* Jeder Schritt startet ohne Shell mit genau diesem node (process.execPath):
    ein \`node\` weiter vorn in PATH, den ein frueherer Schritt dort ablegt,
    oder eine Shell aus der Umgebung liefe sonst an Stelle des Pruefers
    (Opus-Review #477, Runde 16). Deshalb nur die Form, die verify:wiring
-   ohnehin verlangt: \`node [--max-old-space-size=N] <Datei> [Argumente]\`. */
+   ohnehin verlangt: \`node [--max-old-space-size=N] <Datei> [Argumente]\`,
+   mit genau der Datei und den Argumenten des Eintrags (Runde 17). */
 for (const s of schritte) {
   const teile = s.cmd.trim().split(/\s+/);
   const datei = teile.find((x, i) => i > 0 && !/^--max-old-space-size=\d+$/.test(x));
-  if (/[*?~]/.test(s.cmd) || !datei || !/^scripts\/[\w./-]+\.m?js$/.test(datei) || !ruftSkript(s.cmd, datei)) {
+  if (/[*?~]/.test(s.cmd) || !datei || !/^scripts\/[\w./-]+\.m?js$/.test(datei) || !ruftSkript(s.cmd, s.script ?? datei, s.args)) {
     console.error(`Schritt "${s.label}": Befehl nicht in der Form "node [--max-old-space-size=N] <Datei> [Argumente]" (steht: "${s.cmd}").`);
     process.exit(2);
   }
@@ -143,9 +144,10 @@ if (LIST) {
    jedem. Im Dockerfile laeuft das Tor in einer eigenen Stufe auf frischem
    Quelltext, ohne die Rechte, ausserhalb von /tmp und dem eigenen Heim
    etwas zu schreiben (Opus-Review #477, Runde 16). Grenze: was ein Schritt
-   lokal mit den Rechten des Aufrufers aendert (node_modules/, dist/, die
-   Umgebung), prueft das nicht; was dort geaendert wird, muss der Review
-   sehen. */
+   lokal mit den Rechten des Aufrufers sonst aendert (jede andere Datei, die
+   ein spaeterer Pruefer liest: nginx/, src/, Daten, node_modules/, dist/,
+   die Umgebung), prueft das nicht; verbindlich ist das Tor im Dockerfile
+   (Runde 17). */
 function fingerabdruck() {
   const h = createHash('sha256');
   const geh = (dir) => {
@@ -161,6 +163,23 @@ function fingerabdruck() {
 }
 const ABDRUCK = fingerabdruck();
 
+/* Lebt noch ein Prozess der Gruppe? Unter Linux aus /proc, ohne Zombies:
+   ohne reapenden PID 1 (Docker-RUN) bleiben beendete Waisen als Zombie
+   stehen und hielten die Gruppe sonst scheinbar am Leben. */
+function gruppeLebt(gruppe) {
+  if (existsSync('/proc/self/stat')) {
+    for (const e of readdirSync('/proc')) {
+      if (!/^\d+$/.test(e)) continue;
+      let stat;
+      try { stat = readFileSync(`/proc/${e}/stat`, 'utf8'); } catch { continue; }
+      const f = stat.slice(stat.lastIndexOf(')') + 2).split(' '); // state ppid pgrp ...
+      if (Number(f[2]) === gruppe && f[0] !== 'Z') return true;
+    }
+    return false;
+  }
+  try { process.kill(-gruppe, 0); return true; } catch { return false; }
+}
+
 /* ---------- Ausfuehren ---------- */
 const t0 = Date.now();
 const ergebnisse = [];
@@ -170,10 +189,25 @@ for (const [i, s] of schritte.entries()) {
   const nr = `${String(i + 1).padStart(2)}/${schritte.length}`;
   console.log(`\n──────── ${nr}  ${s.label} ────────`);
   const t = Date.now();
-  const r = spawnSync(process.execPath, s.argv, { cwd: ROOT, shell: false, stdio: 'inherit' });
+  /* Eigene Prozessgruppe je Schritt: was ein Schritt an Helfern
+     zuruecklaesst, beendet run-gate danach und wertet es als Fehler. Ein
+     Helfer koennte sonst einen spaeteren Pruefer abschiessen (Opus-Review
+     #477, Runde 17). */
+  const r = spawnSync(process.execPath, s.argv, { cwd: ROOT, shell: false, stdio: 'inherit', detached: process.platform !== 'win32' });
   const sek = (Date.now() - t) / 1000;
-  let code = r.status ?? (r.error ? 1 : 0);
+  /* Endet ein Schritt durch ein Signal (OOM-Killer, Heap-OOM von V8,
+     SIGSEGV, ein Helfer mit SIGKILL), ist `status` null: das ist rot,
+     nie gruen (Opus-Review #477, Runde 17). */
+  let code = r.status ?? 1;
   if (r.error) console.error(`  Start fehlgeschlagen: ${r.error.message}`);
+  else if (r.status === null) console.error(`  FEHLER: ${s.label} endete durch Signal ${r.signal ?? '(unbekannt)'} — gilt als fehlgeschlagen.`);
+  if (r.pid && process.platform !== 'win32') {
+    if (gruppeLebt(r.pid)) {
+      try { process.kill(-r.pid, 'SIGKILL'); } catch { /* schon weg */ }
+      console.error(`  FEHLER: ${s.label} hat Prozesse zurueckgelassen (beendet) — die folgenden Pruefer liefen sonst neben ihnen.`);
+      code = code || 1;
+    }
+  }
   if (fingerabdruck() !== ABDRUCK) {
     console.error(`  FEHLER: ${s.label} hat scripts/ oder package.json veraendert — die folgenden Pruefer waeren nicht mehr die geprueften.`);
     code = code || 1;

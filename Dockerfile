@@ -30,8 +30,26 @@ RUN npm run build
 # Downloads, geschnittene Hallen-Modelle, kleine KTX-Fassungen): fuer die
 # Tor-Stufe gesammelt, dieselbe Liste wie die Bauausgaben
 # in .gitignore. Fehlt dort etwas, reisst das Tor sichtbar.
-RUN mkdir /bau-ausgaben && \
-    tar -cf - $(for p in public/assets public/downloads public/hangar/ktx-klein public/hangar/hall/*.furniture.glb public/hangar/hall/*.patch.glb; do [ -e "$p" ] && echo "$p"; done) | tar -xf - -C /bau-ausgaben
+# Die Liste ohne Wortteilung (set --): ein Dateiname mit Leerzeichen oder *
+# holte sonst scripts/ und package.json des Baus mit herueber, und die
+# ersetzten im Tor den frischen Quelltext. Danach muss alles gesammelte in
+# der Positivliste liegen und darf kein Symlink sein (Opus-Review #477,
+# Runde 17).
+RUN set -e; mkdir /bau-ausgaben; set --; \
+    for p in public/assets public/downloads public/hangar/ktx-klein public/hangar/hall/*.furniture.glb public/hangar/hall/*.patch.glb; do \
+      if [ -e "$p" ] || [ -L "$p" ]; then set -- "$@" "$p"; fi; \
+    done; \
+    if [ "$#" -gt 0 ]; then tar -cf /tmp/bau-ausgaben.tar "$@"; tar -xf /tmp/bau-ausgaben.tar -C /bau-ausgaben; rm /tmp/bau-ausgaben.tar; fi; \
+    if [ -n "$(find /bau-ausgaben -type l)" ]; then echo "Bauausgaben: Symlink gefunden" >&2; exit 1; fi; \
+    find /bau-ausgaben -mindepth 1 | while IFS= read -r f; do \
+      case "${f#/bau-ausgaben/}" in \
+        public|public/hangar|public/hangar/hall) ;; \
+        public/assets|public/assets/*|public/downloads|public/downloads/*|public/hangar/ktx-klein|public/hangar/ktx-klein/*) ;; \
+        public/hangar/hall/*/*) echo "Bauausgaben: unerwartet $f" >&2; exit 1 ;; \
+        public/hangar/hall/*.furniture.glb|public/hangar/hall/*.patch.glb) ;; \
+        *) echo "Bauausgaben: unerwartet $f" >&2; exit 1 ;; \
+      esac; \
+    done
 
 # Qualitaetstor VOR dem Auslieferungs-Image. Hier statt als eigener CI-Schritt,
 # weil dist/ an dieser Stelle schon existiert — ein Schritt in deploy-image.yml
@@ -77,8 +95,13 @@ COPY --from=build /bau-ausgaben/ ./
 # Beschreibbar bleiben nur Zwischenspeicher: .cache/ (Tests), dazu .astro/,
 # node_modules/.astro/ und node_modules/.vite/ (astro check in verify:typen
 # schreibt dort Typen und Daten neu); gelesen wird daraus nur dort.
-RUN mkdir -p .cache .astro node_modules/.astro node_modules/.vite && \
-    chown node:node .cache .astro node_modules/.astro node_modules/.vite
+# Frisch angelegt, nie uebernommen: ein eingecheckter Symlink `.cache` auf
+# node_modules/ oder /usr/local/bin/ gaebe dem Konto `node` sonst per chown
+# genau das (Opus-Review #477, Runde 17). chown -h folgt keinem Link.
+RUN rm -rf .cache .astro node_modules/.astro node_modules/.vite && \
+    mkdir .cache .astro node_modules/.astro node_modules/.vite && \
+    for p in .cache .astro node_modules/.astro node_modules/.vite; do test -d "$p" && test ! -L "$p" || exit 1; done && \
+    chown -h node:node .cache .astro node_modules/.astro node_modules/.vite
 ARG STAGING=""
 ENV STAGING=$STAGING
 ARG GIT_SHA=""

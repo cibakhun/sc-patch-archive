@@ -423,6 +423,7 @@ export const CHECKS = [
     keineSicherheit: 'prueft die Hilfe-Mechanik; ihr innerHTML-Verbot gilt nur dort und setzt keine fremden Daten ein, die site-weite Ausgabekodierung haelt verify:ausgabe',
     npm: 'verify:help',
     script: 'scripts/verify-help.mjs',
+    args: '--complete',
     rail: 'A',
     checks: 'die Hilfe-Mechanik kostet vor dem Klick nichts, setzt kein Markup per innerHTML, ist in DE und EN deckungsgleich und deckt alle elf Werkzeuge ab',
   },
@@ -1655,6 +1656,7 @@ export const CHECKS = [
     id: 'check:staging',
     npm: 'check:staging',
     script: 'scripts/check-deployed.mjs',
+    args: '--base https://staging.verse-base.com --vorschau',
     rail: 'C',
     checks:
       'die Vorschau-Domain liefert wirklich den zuletzt gebauten Stand aus (dist/build.json gegen origin/staging) und traegt einen Vorschau-Build, keinen Live-Build',
@@ -1667,6 +1669,7 @@ export const CHECKS = [
     sicherheit: 'ausgelieferte Sicherheits-Kopfzeilen',
     npm: 'check:headers',
     script: 'scripts/check-headers.mjs',
+    args: '--base https://staging.verse-base.com',
     rail: 'C',
     checks:
       'die AUSGELIEFERTEN Antworten (eine je location-Block, 200, 301, auf der Vorschau 302, live 404) tragen Strict-Transport-Security, Content-Security-Policy, X-Frame-Options, X-Content-Type-Options und Referrer-Policy; die Richtlinie steht auf Hashes statt \'unsafe-inline\' (sonst ist nginx auf den Rueckfall gefallen), ohne \'unsafe-eval\', * und reine Schema-Quellen in script-src, mit default-src, object-src \'none\' und base-uri/frame-ancestors \'self\' oder \'none\', und jedes Inline-Skript der ausgelieferten HTML-Antworten hat seinen Hash in der Richtlinie genau dieser Antwort',
@@ -1679,6 +1682,7 @@ export const CHECKS = [
     sicherheit: 'ausgelieferte Zugriffskontrolle des Testpilot-Tors',
     npm: 'check:gate',
     script: 'scripts/check-gate.mjs',
+    args: '--base https://staging.verse-base.com',
     rail: 'C',
     checks:
       'die AUSGELIEFERTE Zugriffskontrolle des Testpilot-Tors: gesperrte Stichproben aus dist/ antworten ohne Cookie mit 302 auf /gate.html mit no-store und ohne Cache-Zeit, /pilot/<handle>?probe=1 behaelt Pfad und Query als next=, jeder Eintrag der Ausnahmeliste aus nginx/default.conf antwortet mit 200, /build.json traegt eine Commit-Kennung (D-07) und /build.txt dieselbe mit Cache-Control no-cache, ein gewuerfelter Wert in der Bypass-Kopfzeile oeffnet das Tor NICHT (T-14-56/T-14-57), und mit dem echten Bypass traegt die Antwort Cache-Control private',
@@ -1802,8 +1806,13 @@ export function scriptSchluessel(roh) {
 
 /** Ruft der npm-Befehl genau die Datei seines Eintrags auf? Erlaubte Form:
     `node [--max-old-space-size=N] <script> [argument ...]`, ohne Shell-Zeichen, die
-    einen zweiten Befehl anhaengen oder den ersten ersetzen koennten. */
-export function ruftSkript(cmd, script) {
+    einen zweiten Befehl anhaengen oder den ersten ersetzen koennten.
+    Argumente nur genau die des Eintrags (`args`, sonst keine): sonst
+    lenkte eine geaenderte Wertzeile in package.json (`--dist
+    tests/e2e/helpers`) einen Pruefer auf andere Daten um, ohne dass der
+    Review-Nachweis die Zeile als kritisch saehe (Opus-Review #477,
+    Runde 17). */
+export function ruftSkript(cmd, script, args = '') {
   if (typeof cmd !== 'string' || /[;&|`$<>#\n\\(){}'"]/.test(cmd)) return false;
   const teile = cmd.trim().split(/\s+/);
   if (teile[0] !== 'node') return false;
@@ -1811,7 +1820,8 @@ export function ruftSkript(cmd, script) {
      Skript sonst gar nicht aus (Opus-Review #477, Runde 13). */
   let i = 1;
   while (i < teile.length && /^--max-old-space-size=\d+$/.test(teile[i])) i++;
-  return teile[i] === String(script).replaceAll('\\', '/');
+  if (teile[i] !== String(script).replaceAll('\\', '/')) return false;
+  return teile.slice(i + 1).join(' ') === String(args || '').trim().split(/\s+/).filter(Boolean).join(' ');
 }
 
 /** Die Strecken einer Schiene, in Laufreihenfolge. */

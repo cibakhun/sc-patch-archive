@@ -42,6 +42,7 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WORKFLOW_VORLAGEN } from './lib/workflow-vorlagen.mjs';
+import { erwarteteAdresse } from './lib/lockfile-adresse.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const rel = (p) => p.replace(ROOT + '/', '').replace(ROOT + '\\', '');
@@ -111,6 +112,10 @@ for (const f of LOCKFILES) {
       `${f}: ${name} kommt nicht von ${REGISTRY} (${p.resolved ?? 'ohne resolved'}) — Git-, Tarball- und Spiegelquellen umgehen die Registry-Signatur`);
     need(/^sha512-[A-Za-z0-9+/]+=*$/.test(p.integrity || ''),
       `${f}: ${name} ohne sha512-Integritaet (${p.integrity ?? 'fehlt'}) — npm ci koennte ein ausgetauschtes Paket nicht erkennen`);
+    // Adresse = Paket des Pfads in seiner Version (scripts/lib/lockfile-adresse.mjs, Runde 17).
+    const erwartet = erwarteteAdresse(name, p);
+    need(erwartet !== null && p.resolved === erwartet,
+      `${f}: ${name} zeigt auf ${p.resolved ?? 'nichts'}, erwartet ${erwartet ?? '(Name oder Version nicht lesbar)'} — Pfad, Name, Version und Adresse muessen dasselbe Paket nennen`);
   }
   console.log(`    ${f.padEnd(32)} ${n} Pakete`);
   zahl.pakete += n;
