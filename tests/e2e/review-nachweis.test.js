@@ -24,7 +24,7 @@ import {
   ungeleseneAusText, crBereiche,
 } from '../../scripts/lib/review-nachweis.mjs';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync, readdirSync, cpSync, symlinkSync, lstatSync, mkdirSync, chmodSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync, readdirSync, cpSync, symlinkSync, lstatSync, statSync, mkdirSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, delimiter, normalize } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -174,7 +174,9 @@ describe('Review-Nachweis: kritische Aenderungen', () => {
       // Review #477: `rail: 'A'` -> `null` nimmt einen Pruefer still aus dem Tor.
       'scripts/lib/gate-registry.mjs', 'scripts/run-gate.mjs', 'scripts/verify-wiring.mjs',
       // Runde 20: laeuft im Dockerfile als root vor npm ci, haelt OHNE_SKRIPT.
-      'scripts/pruefe-lockfile.mjs', 'scripts/lib/lockfile-pruefung.mjs']) {
+      'scripts/pruefe-lockfile.mjs', 'scripts/lib/lockfile-pruefung.mjs',
+      // Runde 21: Einstellungen und MCP-Server des Agenten, vom Pruefer geladene Helfer.
+      '.claude/settings.json', '.claude/commands/x.md', '.mcp.json', 'src/lib/safeJson.ts', 'src/lib/escape.ts']) {
       assert.ok(kritischeGruende([{ filename: f, patch: '' }]).length > 0, f);
     }
   });
@@ -1338,9 +1340,16 @@ describe('Review-Nachweis: Runde 11 (Opus-Review #477)', () => {
     const folge = (f) => {
       if (besucht.has(f)) return;
       besucht.add(f);
-      for (const m of readFileSync(join(WURZEL, f), 'utf8').matchAll(/(?:from|import)\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/g)) {
-        const z = normalize(join(dirname(f), m[1])).split('\\').join('/');
-        if (!existsSync(join(WURZEL, z))) continue;
+      const text = readFileSync(join(WURZEL, f), 'utf8');
+      /* Ein Ziel gilt relativ zur Datei und, wenn es dort fehlt, relativ zur
+         Wurzel: so buendelt verify-ausgabe './src/lib/safeJson.ts' ueber
+         esbuild-stdin (resolveDir = Wurzel) und laedt es im eigenen Prozess.
+         Ein nicht kritischer Helfer koennte dort process.exit umbiegen
+         (Opus-Review #477, Runde 21). */
+      const ziele = [...text.matchAll(/(?:from|import)\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/g)].map((m) => m[1]);
+      for (const ziel of new Set(ziele)) {
+        const z = [join(dirname(f), ziel), ziel].map((x) => normalize(x).split('\\').join('/')).find((x) => existsSync(join(WURZEL, x)) && statSync(join(WURZEL, x)).isFile());
+        if (!z) continue;
         if (!kritisch(z)) fehlt.push(`${z} (importiert von ${f})`);
         folge(z);
       }
@@ -2504,6 +2513,7 @@ describe('Review-Nachweis: Runde 17 (Opus-Review #477)', () => {
       ['rebuild wie bis Runde 19', SOLL + ' && npm rebuild esbuild sharp', /npm ci nicht genau als/],
       ['rebuild in eigener Zeile', SOLL + '\nRUN npm rebuild ./node_modules/esbuild', /Dockerfile: RUN npm rebuild \.\/node_modules\/esbuild — Pakete werden nur per/],
       ['npx', SOLL + '\nRUN npx some-tool', /Dockerfile: RUN npx some-tool/],
+      ['zweite npm-ci-Zeile', SOLL + '\nRUN npm ci', /npm ci nicht genau als .*\| RUN npm ci\)/],
     ]) {
       const r = dockerfile(zeile);
       assert.notEqual(r.status, 0, was);
@@ -2668,12 +2678,35 @@ describe('Review-Nachweis: Runde 17 (Opus-Review #477)', () => {
       l.packages['node_modules/evil-a/node_modules/esbuild'] = { version: '0.27.7', dev: true, inBundle: true, hasInstallScript: true };
     }))) {
       assert.notEqual(r.status, 0, 'gebuendelter esbuild');
-      assert.match(r.stdout + r.stderr, /node_modules\/evil-a\/node_modules\/esbuild \(gebuendelt\) hat ein Install-Skript/);
+      assert.match(r.stdout + r.stderr, /node_modules\/evil-a\/node_modules\/esbuild ist gebuendelt \(inBundle\)/);
     }
     // Ein Pfad der Liste, aber gebuendelt (ohne eigene Adresse, im Tarball des Elternpakets).
     for (const r of beide((dir) => json(dir, 'package-lock.json', (l) => { l.packages['node_modules/vite/node_modules/esbuild'] = { version: '0.25.12', dev: true, inBundle: true, hasInstallScript: true }; }))) {
       assert.notEqual(r.status, 0, 'Pfad der Liste gebuendelt');
-      assert.match(r.stdout + r.stderr, /node_modules\/vite\/node_modules\/esbuild \(gebuendelt\) hat ein Install-Skript/);
+      assert.match(r.stdout + r.stderr, /node_modules\/vite\/node_modules\/esbuild ist gebuendelt/);
+      assert.match(r.stdout + r.stderr, /node_modules\/vite\/node_modules\/esbuild \(gebuendelt\) hat ein Install-Skript/, 'auch die Liste lehnt ab');
+    }
+    // Runde 21: gebuendelt mit fremder Adresse, ohne Install-Skript, oben und verschachtelt.
+    for (const pfad of ['node_modules/js-yaml', 'node_modules/@astrojs/check/node_modules/kleur']) {
+      for (const r of beide((dir) => json(dir, 'package-lock.json', (l) => { assert.ok(l.packages[pfad], pfad); l.packages[pfad] = { ...l.packages[pfad], resolved: 'http://127.0.0.1:1/boese.tgz', inBundle: true }; }))) {
+        assert.notEqual(r.status, 0, pfad);
+        assert.match(r.stdout + r.stderr, new RegExp(`${pfad.replaceAll('/', '\\/')} ist gebuendelt \\(inBundle\\) — npm ci holte ihn von http:\\/\\/127\\.0\\.0\\.1:1\\/boese\\.tgz`), pfad);
+      }
+    }
+    // Ohne sha512 (Runde 21: Mutante ueberlebte).
+    for (const [was, integ] of [['sha1', 'sha1-AAAAAAAAAAAAAAAAAAAAAAAAAAA='], ['ohne', undefined]]) {
+      for (const r of beide((dir) => json(dir, 'package-lock.json', (l) => { const e = { ...l.packages['node_modules/js-yaml'] }; if (integ) e.integrity = integ; else delete e.integrity; l.packages['node_modules/js-yaml'] = e; }))) {
+        assert.notEqual(r.status, 0, was);
+        assert.match(r.stdout + r.stderr, /node_modules\/js-yaml ohne sha512-Integritaet/, was);
+      }
+    }
+    // os mit Verbot (["!win32"]) installiert npm auch auf Linux: Install-Skript zaehlt (Runde 21).
+    const { aufLinux } = await import(pathToFileURL(join(WURZEL, 'scripts', 'lib', 'lockfile-pruefung.mjs')).href);
+    for (const [os, soll] of [[undefined, true], [[], true], [['linux'], true], [['!win32'], true], [['darwin'], false], [['!linux'], false], [['darwin', 'linux'], true], [['!darwin', '!linux'], false]])
+      assert.equal(aufLinux({ os }), soll, JSON.stringify(os));
+    for (const r of beide((dir) => json(dir, 'package-lock.json', (l) => { l.packages['node_modules/js-yaml'] = { ...l.packages['node_modules/js-yaml'], os: ['!win32'], hasInstallScript: true }; }))) {
+      assert.notEqual(r.status, 0, '!win32');
+      assert.match(r.stdout + r.stderr, /node_modules\/js-yaml hat ein Install-Skript und steht nicht in OHNE_SKRIPT/);
     }
     // Paket mit Install-Skript unter einem Alias, dessen Name in der Liste steht, dessen Pfad aber nicht.
     for (const r of beide((dir) => {

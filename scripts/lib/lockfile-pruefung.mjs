@@ -20,6 +20,7 @@ import { aliaseAus, erwarteteAdresse, REGISTRY } from './lockfile-adresse.mjs';
 /* Eintraege mit Install-Skript, die ohne ihr Skript laufen (gemessen,
    Runde 20: esbuild-API und -Binary, sharp erzeugt ein PNG). Der Pfad ist
    genau dieser Ordner, das Paket genau dieses; kein gebuendelter Eintrag.
+   Gebuendelte Eintraege reissen ohnehin (lockfilePruefen).
    Ein neuer Eintrag mit Install-Skript reisst: sonst fehlte ihm still
    sein Skript. Die Liste aendert nur ein PR an dieser Datei, und der ist
    kritisch (KRITISCHE_PFADE). Verliert ein Eintrag seinen Anlass (Pfad
@@ -30,7 +31,15 @@ export const OHNE_SKRIPT = new Map([
   ['node_modules/sharp', 'sharp'],
 ]);
 
-const aufLinux = (p) => !Array.isArray(p.os) || p.os.includes('linux'); // etwa fsevents (nur macOS)
+/* Wie npm: `os` nennt erlaubte Systeme, `!x` verbietet eines; nur
+   Verbote (["!win32"]) heisst "alle anderen", also auch Linux (Runde 21).
+   Nicht auf Linux etwa fsevents (["darwin"]). */
+export function aufLinux(p) {
+  if (!Array.isArray(p.os) || p.os.length === 0) return true;
+  if (p.os.includes('!linux')) return false;
+  const erlaubt = p.os.filter((o) => !String(o).startsWith('!'));
+  return erlaubt.length === 0 || erlaubt.includes('linux');
+}
 
 /** Herkunft und Bindung jedes Eintrags. `pkg` ist die package.json neben
     dem Lockfile (fuer Aliase). Liefert { fehler, pakete }. */
@@ -44,8 +53,11 @@ export function lockfilePruefen(lock, pkg, datei) {
     if (name === '') continue;
     // Ein Verweis auf einen Ordner (Workspace, file:) kaeme nicht von der Registry.
     if (!need(!p.link, `${datei}: ${name} ist ein Verweis auf ${p.resolved ?? 'einen Ordner'} — lokale Quellen umgehen die Bindung`)) continue;
-    // Gebuendelt: kommt im Tarball des gebundenen Elternpakets mit (dessen sha512).
-    if (p.inBundle) continue;
+    /* Gebuendelt: npm ci holt einen solchen Eintrag trotzdem von seiner
+       `resolved`-Adresse, von jedem Server, in jeder Tiefe (Opus-Review #477,
+       Runde 21). Die Lockfiles haben heute keinen; wer einen braucht, muss
+       ihn hier erst binden. */
+    if (!need(!p.inBundle, `${datei}: ${name} ist gebuendelt (inBundle) — npm ci holte ihn von ${p.resolved ?? 'seiner Adresse'}, ohne dass ihn hier etwas bindet`)) continue;
     pakete++;
     need(typeof p.resolved === 'string' && p.resolved.startsWith(REGISTRY),
       `${datei}: ${name} kommt nicht von ${REGISTRY} (${p.resolved ?? 'ohne resolved'}) — Git-, Tarball- und Spiegelquellen umgehen die Registry-Signatur`);

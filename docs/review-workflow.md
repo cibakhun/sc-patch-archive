@@ -315,7 +315,7 @@ maßgebliche Liste steht in `KRITISCHE_PFADE` und `KRITISCHE_SIGNALE`.
   `--ignore-scripts`) als root ausgepackt wird. esbuild und sharp laufen
   ohne ihr Skript (`OHNE_SKRIPT` in `scripts/lib/lockfile-pruefung.mjs`,
   ein Test prüft es); ein neuer Eintrag mit Install-Skript reißt, auch
-  gebündelt oder unter einem Alias. Dazu frischem
+  unter einem Alias, und gebündelte Einträge reißen immer. Dazu frischem
   Quelltext, vom Bau kommen nur `dist/` und seine übrigen
   Ausgaben (Spiegel `public/assets/`, Downloads, geschnittene
   Hallen-Modelle, kleine KTX-Fassungen; dieselbe Liste wie in
@@ -354,8 +354,9 @@ maßgebliche Liste steht in `KRITISCHE_PFADE` und `KRITISCHE_SIGNALE`.
   genau das Tarball seines Pfads und seiner Version von der Registry
   nennen, Ordner-Verweise (`link`) reißen; ein abweichender `name` gilt
   nur, wenn die `package.json` daneben genau diesen Alias (`npm:<name>@…`)
-  nennt. Gebündelte Einträge kommen im Tarball ihres gebundenen
-  Elternpakets (dessen sha512) und haben keine eigene Adresse. **Lokal** schützt nur der
+  nennt. Gebündelte Einträge (`inBundle`) reißen: `npm ci` holt auch sie
+  von ihrer `resolved`-Adresse, und eine eigene Bindung haben sie nicht
+  (Opus-Review #477, Runde 21; die Lockfiles haben heute keinen). **Lokal** schützt nur der
   Fingerabdruck, und der deckt nur `scripts/` und `package.json`: ein
   früher Schritt kann dort jede andere Datei ändern, die ein späterer
   Prüfer liest (`nginx/`, `src/`, Daten), ohne dass `run-gate` es meldet.

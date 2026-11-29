@@ -85,6 +85,9 @@ export const KRITISCHE_PFADE = [
   /* Pruefung des Lockfiles, laeuft im Dockerfile als root VOR npm ci und
      haelt die Liste der Pakete ohne Install-Skript (Opus-Review #477, Runde 20). */
   [/^scripts\/(pruefe-lockfile|lib\/lockfile-pruefung)\.mjs$/, 'Sicherheits-Tor (Lieferkette, Lockfile vor npm ci)'],
+  /* Helfer, die verify-ausgabe buendelt und im eigenen Prozess laedt: eine
+     Aenderung koennte das Ergebnis des Pruefers umbiegen (Runde 21). */
+  [/^src\/lib\/(safeJson|escape)\.ts$/, 'Sicherheits-Tor (Ausgabekodierung, vom Pruefer geladen)'],
   /* Datenbank-Sicherung (staging, 28.11.2026): Workflow-Vorlage mit Secret,
      Verschluesselung und Zugriff auf die Live-Datenbank. */
   [/^scripts\/backup\//, 'Datenbank-Sicherung (Workflow-Vorlage, Verschluesselung, Datenbankzugriff)'],
@@ -125,6 +128,10 @@ export const KRITISCHE_PFADE = [
      mergen, main tabu, Ausnahmen nur mit Freigabe); docs/review-workflow.md
      haelt die Regeln und Vorlagen des Gates. */
   [/^CLAUDE\.md$/, 'Arbeitsregeln und Rechte des Agenten'],
+  /* Freigaben, Hooks, Befehle und MCP-Server des Agenten wirken wie
+     CLAUDE.md (Opus-Review #477, Runde 21). */
+  [/^\.claude\//, 'Einstellungen, Hooks und Befehle des Agenten'],
+  [/^\.mcp\.json$/, 'MCP-Server des Agenten'],
   [/^docs\/review-workflow\.md$/, 'Regeln des Review-Gates'],
 ];
 
