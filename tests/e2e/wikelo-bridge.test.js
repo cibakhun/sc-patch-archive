@@ -31,7 +31,8 @@ function namen(lang) {
   const ohne = tags.find((m) => !/\bdata-mine=/.test(m[0]));
   const mit = tags.find((m) => /\bdata-mine=/.test(m[0]));
   assert.ok(ohne && mit, `${lang}: Wikelo-Seite ohne klickbare Namen`);
-  const ent = (x) => x.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+  // &amp; zuletzt, sonst wuerde aus &amp;quot; ein Anfuehrungszeichen.
+  const ent = (x) => x.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
   return { ohne: ent(ohne[1]), mit: ent(mit[1]) };
 }
 
@@ -78,9 +79,13 @@ describe('Wikelo: Bezugsquellen-Fenster', () => {
     }
   });
 
-  test('2. Kaufzeilen zuerst, Fundorte danach', async () => {
-    const f = await fenster('de', { id: 'x', name: '', category: 'Armour', obtain: [{ kind: 'shop', loc: 'Shop A', price: 900 }], fund: 0 });
-    assert.ok(f.text.indexOf('Shop A') >= 0 && f.text.indexOf('Shop A') < f.text.indexOf('Bunker'), f.text);
+  test('2. Kaufzeilen zuerst, Fundorte danach, dann Zeilen ohne Preis (wie lootZeilen)', async () => {
+    const f = await fenster('de', {
+      id: 'x', name: '', category: 'Armour', fund: 0,
+      obtain: [{ kind: 'shop', loc: 'Haendler ohne Preis' }, { kind: 'shop', loc: 'Shop A', price: 900 }],
+    });
+    const zeilen = [...f.body.querySelectorAll('.wkb__row span')].map((x) => x.textContent.split(' · ')[0]);
+    assert.deepStrictEqual(zeilen, ['Shop A', 'Bunker', 'Verteilzentren', 'Haendler ohne Preis'], f.text);
   });
 
   test('3. Loot laut Spiel ohne Fundort: der belegte Satz mit Seltenheit, wie auf dem Datenblatt', async () => {

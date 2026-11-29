@@ -180,7 +180,8 @@
         html += '<p class="wkb__note">' + esc(tr('more', '+{n} weitere Quellen auf der Items-Seite').replace('{n}', obtain.length - shown.length)) + '</p>';
       }
     } else if (!mine && it.game && it.game.lootable === true) {
-      // Wortlaut und Seltenheit wie Datenblatt und Werkbank (findUnknown*).
+      // Wortlaut und Seltenheit wie „So bekommst du es“ auf dem Datenblatt und
+      // die Werkbank (findUnknown* in src/i18n/bezugswegeText.ts).
       var r = it.game.rarity ? tr('r' + it.game.rarity, it.game.rarity) : '';
       var satz = r ? tr('lootUnknownRarity', 'Kann laut Spiel als Beute entstehen, Seltenheitsstufe „{r}“. Ein Fundort ist nicht bekannt.').replace('{r}', r)
         : tr('lootUnknown', 'Kann laut Spiel als Beute entstehen. Ein Fundort ist nicht bekannt.');

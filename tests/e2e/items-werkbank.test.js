@@ -1454,12 +1454,18 @@ describe('Was sonst nur das Datenblatt wusste', () => {
     const db = makeDb();
     const b0 = db.items.find((x) => x.id === 'beta-helmet');
     b0.obtain.push({ kind: 'loot', loc: 'Red Bunker Crates' });
+    // Ohne jede andere Zeile: die Karte zeigte sonst den Ort als einzige Quelle.
+    db.items.find((x) => x.id === 'delta-relic').obtain = [{ kind: 'loot', loc: 'Red Bunker Crates' }];
     const s = await seite({ db });
     await s.klick(s.kachel('beta-helmet'));
     const b = s.blatt();
     assert.ok(!b.textContent.includes('Red Bunker Crates'), 'Recherche-Ort im Blatt');
     assert.strictEqual(b.querySelector('[data-wegpanel="finden"]'), null, 'Weg „Finden“ nur aus einem Ort ohne Beleg');
-    assert.ok(!s.kachel('beta-helmet').textContent.includes('Red Bunker Crates'), 'Recherche-Ort auf der Karte');
+    const karte = s.kachel('delta-relic').textContent;
+    assert.ok(!karte.includes('Red Bunker Crates') && !karte.includes(`${s.T.kindLoot}`), `Recherche-Ort auf der Karte: ${karte}`);
+    await s.klick(s.kachel('delta-relic'));
+    assert.ok(!s.blatt().textContent.includes('Red Bunker Crates'), 'Recherche-Ort im Blatt eines Items ohne andere Zeile');
+    assert.strictEqual(s.blatt().querySelector('[data-wegpanel="finden"]'), null, 'Weg „Finden“ beim Item ohne andere Zeile');
   });
 
   test('71. Der Ueberblick zeigt, was das Blatt beantwortet, keine zweite Gruppenliste', async () => {
