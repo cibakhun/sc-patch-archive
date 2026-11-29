@@ -397,12 +397,12 @@ export const LO_KURZ = LO.gh + 4 * LO.rh + 8;
 export const loKurz = (contentH) => contentH > LO_KURZ + LO.rh;
 const AMBER = '#f5a623', DOWN = '#ff9b8a', INK = '#04121d';
 // Farbton je Bauteilart: Energiewaffen blauviolett, ballistische sandhell,
-// Raketen und Bomben glutrot, Schild blau, Generator gelb, Kühler eisig,
+// Raketen, Raketenwerfer und Bomben glutrot, Schild blau, Generator gelb, Kühler eisig,
 // Quantum violett, Radar grün. Nur ein Unterton; Bernstein bleibt dem
 // Getauschten vorbehalten.
 const TINT = {
   'gun.e': '#9aa6ff', 'gun.p': '#e9dcbd', gun: '#c4d4e6',
-  missile: '#ff9d7c', torpedo: '#ff9d7c', gmissile: '#ff9d7c', bomb: '#ff9d7c',
+  missile: '#ff9d7c', torpedo: '#ff9d7c', gmissile: '#ff9d7c', bomb: '#ff9d7c', rocket: '#ff9d7c',
   shield: '#78b6ff', power: '#f0e384', cooler: '#a2ecf5', quantum: '#c8a4ff', radar: '#8fe3b3',
 };
 const tintOf = (type, dt) => TINT[`${type}.${dt}`] ?? TINT[type] ?? C.cy;
