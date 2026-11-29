@@ -2173,8 +2173,11 @@ export function holoLayer(ctx) {
           // Rad oder Nachlauf unter dem ruhenden Zeiger: Liegt das Schiff noch darunter?
           if (ZEIGER && zeiger && !gedrueckt) schiffTreffer(zeiger, pick(zeiger));
         }
-        if (now - camMoved > REST_MS && settledAt < camMoved) { retarget(now, false); settledAt = now; }
-        if (!settledAt) { retarget(now, false); settledAt = now; }
+        // Das Bild des Umzugs zählt mit (busy): Auch wenn keine Tafel gleitet
+        // (reduceMotion, nach safe()), haben sich ihre Rechtecke geändert, und
+        // der Viewer misst die Zufahrt darunter nach (zfBildGeaendert)
+        if (now - camMoved > REST_MS && settledAt < camMoved) { retarget(now, false); settledAt = now; busy = true; }
+        if (!settledAt) { retarget(now, false); settledAt = now; busy = true; }
         // Bilder weiter, bis die Tafeln nach der Fahrt ihren neuen Platz
         // haben: sonst hielt der Viewer an, bevor REST_MS um war, und die
         // Tafel blieb, wo die Drehung sie gelassen hatte (hinter dem Rumpf)

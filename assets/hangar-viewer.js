@@ -15853,7 +15853,12 @@ void main() {
       zfNach = 0;
       const p = zfZeiger;
       if (tot || !p) return;
-      // während eines Ladens (busy, etwa des nächsten Schiffs) nur zurücknehmen
+      // Während eines Ladens (busy, etwa des nächsten Schiffs) nur zurücknehmen:
+      // Ist das Schild schon aus, gibt es nichts zu messen (der Weg über
+      // schiffDavor hielte die Grafik an, während sie das Schiff hochlädt).
+      // zfBild.b fasst das Laden, damit sein Ende nachmisst, auch wenn es
+      // zwischen zwei Bildern begann und endete.
+      if (busy && !zufahrtAn) { zfBild.b = true; return; }
       const an = zufahrtTrifft(p.clientX, p.clientY);
       if (!an || !busy) zufahrtZeige(an, p);
     }, Math.max(0, ms) + 1);
@@ -15864,21 +15869,23 @@ void main() {
   // frame() über zfNachpruefen am letzten Ort des Zeigers nach: höchstens
   // einmal je Takt, und eine Messung fällt immer hinter die letzte Änderung
   // (die wartende Nachprüfung läuft erst danach). Ebenso, solange die Tafeln
-  // einer Station noch ihren Platz suchen (tafeln: stLayer.tick meldet das):
-  // Sie ziehen erst nach der Ruhe der Kamera um, und zufahrtTrifft lässt
-  // ihnen den Klick. Eine neue Größe der Bühne bei gleicher Form ändert kein
+  // einer Station noch Bilder brauchen, und im Bild ihres Umzugs (tafeln:
+  // stLayer.tick meldet beides): Sie ziehen erst nach der Ruhe der Kamera
+  // um, und zufahrtTrifft lässt ihnen den Klick. Eine neue Größe der Bühne bei gleicher Form ändert kein
   // Bild: die meldet der ResizeObserver unten. Drücken und
   // Rad löschen zfZeiger (controls 'start'). Das Bild wird jedes Mal
   // festgehalten, auch ohne Zeiger: Sonst mäße das erste Bild nach dem
   // Wiederkommen des Zeigers gegen einen alten Stand ein zweites Mal.
   const zfBild = { cam: new THREE.Matrix4(), proj: new THREE.Matrix4(), schiff: new THREE.Matrix4(), id: -1, k: 0, b: false };
-  // gleich bis auf Rundungsrauschen: OrbitControls lässt die Drehung der
-  // Kamera in manchen Ruhelagen jedes Bild um 2e-16 hin und her springen,
-  // mit equals hieße das in Ruhe alle 90 ms eine Nachprüfung. Der Stand wird
-  // nur bei einer Änderung neu gefasst, langsames Wandern fällt also auf.
+  // gleich bis auf rund ein Tausendstel Pixel: OrbitControls lässt die
+  // Drehung der Kamera in manchen Ruhelagen jedes Bild um 2e-16 hin und her
+  // springen, und der Nachlauf der Dämpfung bewegt sie noch Sekunden, wenn
+  // sich im Bild längst nichts mehr rührt. Mit equals hieße das alle 90 ms
+  // eine Nachprüfung. Der Stand wird nur bei einer Änderung neu gefasst,
+  // langsames Wandern fällt also auf.
   const zfGleich = (a, b) => {
     const x = a.elements, y = b.elements;
-    for (let i = 0; i < 16; i++) if (Math.abs(x[i] - y[i]) > 1e-9 * (1 + Math.abs(y[i]))) return false;
+    for (let i = 0; i < 16; i++) if (Math.abs(x[i] - y[i]) > 1e-6 * (1 + Math.abs(y[i]))) return false;
     return true;
   };
   function zfBildGeaendert(tafeln) {
