@@ -112,11 +112,12 @@
   // Grundwert eines Werts aus den Item-Werten des Rezepts, wo es einen gibt.
   // Sonst steht 100 fuer das Standard-Item (Index). Negiert angezeigte Werte
   // haben nie einen: ihre Zahl ist keine Groesse des Items.
+  function zahl(v) { return typeof v === 'number' && isFinite(v) ? v : null; }
   function grundwert(stat, st, anzeige) {
     if (!st || anzeige === 'negated_percent_change') return null;
-    if (stat === 'Min Temp') return st.temperature_resistance ? st.temperature_resistance.min : null;
-    if (stat === 'Max Temp') return st.temperature_resistance ? st.temperature_resistance.max : null;
-    if (stat === 'Fire Rate') return st.fire_modes && st.fire_modes[0] ? st.fire_modes[0].fire_rate : null;
+    if (stat === 'Min Temp') return st.temperature_resistance ? zahl(st.temperature_resistance.min) : null;
+    if (stat === 'Max Temp') return st.temperature_resistance ? zahl(st.temperature_resistance.max) : null;
+    if (stat === 'Fire Rate') return st.fire_modes && st.fire_modes[0] ? zahl(st.fire_modes[0].fire_rate) : null;
     return null;
   }
 
@@ -128,11 +129,12 @@
   //   basis    Grundwert oder null (dann index = true, vorher = 100)
   //   vorher, wert, prozent (mult) — wert = vorher × (1 + anteil)
   //   urteil   'besser' | 'schlechter' | 'gleich' | null
-  //   gegen    mindestens eine Wirkung wird mit mehr Qualitaet schlechter
+  //   gegen    an mindestens einer Zutat wird der Wert mit mehr Qualitaet
+  //            schlechter
   function simuliere(rezept, qualitaet) {
     var zeilen = [], nach = {};
     (rezept.ingredients || []).forEach(function (ing, gi) {
-      var q = qualitaet(gi);
+      var q = qualitaet(gi), gruppen = {}, folge = [];
       (ing.quality_effects || []).forEach(function (qe) {
         var z = nach[qe.stat];
         if (!z) {
@@ -142,12 +144,25 @@
           };
           zeilen.push(z);
         }
+        if (!gruppen[qe.stat]) { gruppen[qe.stat] = []; folge.push(qe.stat); }
+        gruppen[qe.stat].push(qe);
         // Gleichartige Anteile addieren, nicht verketten: zwei +5 % sind +10 %.
-        var b0 = beitrag(qe, qe.quality_min), b1 = beitrag(qe, qe.quality_max);
         z.anteil += beitrag(qe, q);
-        z.lo += Math.min(b0, b1);
-        z.hi += Math.max(b0, b1);
-        if (gegenRegel(qe)) z.gegen = true;
+      });
+      // Wirkungen einer Zutat auf denselben Wert teilen sich ihren Regler.
+      // Spanne und Richtung kommen deshalb aus ihrer Summe: die Grenzen der
+      // einzelnen Wirkungen waeren nie zugleich erreichbar. Die Summe ist
+      // stueckweise linear, ihre Extreme liegen an den Ankern oder den Enden.
+      folge.forEach(function (stat) {
+        var g = gruppen[stat], z = nach[stat];
+        function summe(x) { var s = 0; g.forEach(function (qe) { s += beitrag(qe, x); }); return s; }
+        var punkte = [0, 1000], lo = Infinity, hi = -Infinity;
+        g.forEach(function (qe) { punkte.push(qe.quality_min, qe.quality_max); });
+        punkte.forEach(function (x) { var s = summe(x); if (s < lo) lo = s; if (s > hi) hi = s; });
+        z.lo += lo;
+        z.hi += hi;
+        var b = BESSER[stat], d = summe(1000) - summe(0);
+        if ((b === 'hoch' || b === 'niedrig') && Math.abs(d) > 1e-12 && (d > 0) !== (b === 'hoch')) z.gegen = true;
       });
     });
     zeilen.forEach(function (z) {

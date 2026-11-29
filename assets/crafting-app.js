@@ -1973,6 +1973,13 @@
         return '';
       }
       function urteilKlasse(z) { return z.urteil === 'besser' ? ' is-besser' : z.urteil === 'schlechter' ? ' is-schlechter' : ''; }
+      // Dasselbe Urteil als Text fuer Screenreader: die Farbe allein sagt es
+      // nur, wer Rot und Blau unterscheidet.
+      function urteilText(z) {
+        return z.urteil === 'besser' ? tr('simBesser', 'besser als das Standard-Item')
+          : z.urteil === 'schlechter' ? tr('simSchlechter', 'schlechter als das Standard-Item') : '';
+      }
+      function urteilSr(z) { var t = urteilText(z); return t ? '<span class="cbm__sr">, ' + esc(t) + '</span>' : ''; }
       function prozentText(z) { return (z.prozent > 0 ? '+' : z.prozent < 0 ? '−' : '±') + Math.abs(z.prozent).toLocaleString(LOC) + '%'; }
       function zuschlagText(z) { return (roundSmart(z.wert) >= 0 ? '+' : '') + fmtSmart(z.wert); }
       var keys = zeilen.map(function (z) { return z.stat; }).join('|');
@@ -1987,7 +1994,7 @@
         if (oc.getAttribute('data-z') !== keys) {
           oc.innerHTML = zeilen.map(function (z) {
             return '<div class="wbo" data-stat="' + esc(z.stat) + '"><span class="wbo__k">' + esc(wertName(z.stat)) + (z.mult && z.index ? '<i class="cbm__idx">†</i>' : '') + zusatz(z) + '</span>' +
-              '<span class="wbo__v">' + (z.mult ? '<span class="cbm__b0"></span>' + wi('arrow') : '') + '<span class="cbm__b1"></span>' + (z.mult ? '<em></em>' : '') + '</span>' +
+              '<span class="wbo__v">' + (z.mult ? '<span class="cbm__b0"></span>' + wi('arrow') : '') + '<span class="cbm__b1"></span>' + (z.mult ? '<em></em>' : '') + '<span class="cbm__sr"></span></span>' +
               '<div class="wbo__bar" aria-hidden="true"><i class="wbo__fill"></i><i class="wbo__null"></i></div></div>';
           }).join('');
           oc.setAttribute('data-z', keys);
@@ -1998,6 +2005,8 @@
           if (z.gegen) anyGegen = true;
           el.classList.toggle('is-besser', z.urteil === 'besser');
           el.classList.toggle('is-schlechter', z.urteil === 'schlechter');
+          var sr = $('.cbm__sr', el), srT = urteilText(z);
+          sr.textContent = srT ? ', ' + srT : '';
           if (z.mult) {
             $('.cbm__b0', el).textContent = fmtSmart(z.vorher);
             $('.cbm__b1', el).textContent = fmtSmart(z.wert);
@@ -2021,10 +2030,10 @@
           if (z.index) anyIndexed = true;
           return '<div class="cbm__ostat' + urteilKlasse(z) + '" data-stat="' + esc(z.stat) + '"><span>' + esc(wertName(z.stat)) + (z.index ? '<i class="cbm__idx">†</i>' : '') + zusatz(z) + '</span>' +
             '<b><span class="cbm__b0">' + fmtSmart(z.vorher) + '</span> → <span class="cbm__b1">' + fmtSmart(z.wert) + '</span> ' +
-            '<em>(' + prozentText(z) + ')</em></b></div>';
+            '<em>(' + prozentText(z) + ')</em></b>' + urteilSr(z) + '</div>';
         }
         // additiv → Zuschlag
-        return '<div class="cbm__ostat' + urteilKlasse(z) + '" data-stat="' + esc(z.stat) + '"><span>' + esc(wertName(z.stat)) + zusatz(z) + '</span><b><span class="cbm__b1">' + zuschlagText(z) + '</span></b></div>';
+        return '<div class="cbm__ostat' + urteilKlasse(z) + '" data-stat="' + esc(z.stat) + '"><span>' + esc(wertName(z.stat)) + zusatz(z) + '</span><b><span class="cbm__b1">' + zuschlagText(z) + '</span></b>' + urteilSr(z) + '</div>';
       }).join('');
       if (noteEl) {
         noteEl.innerHTML = tr('simNote', 'Die Werte folgen der Qualität der Zutaten (0–1000), je nach Wert als Faktor auf den Grundwert oder als Zuschlag.') +

@@ -32,14 +32,19 @@
          anderen auf 500, wie die Werkbank oeffnet). Was die GEBAUTE
          crafting-qualitaet.js je Wert ausgibt (Veraenderung, Prozent, Wert,
          Grundwert), muss der Anzeige des Spiels entsprechen, die dieses Tor
-         selbst aus den Ankern rechnet (eigene Abschrift der Umrechnungen)
+         selbst aus den Ankern rechnet (eigene Abschrift der Umrechnungen);
+         jeder Wert genau einmal; Grundwert aus den Item-Werten des Rezepts
+         (eigene Abschrift); Spanne des Balkens = erreichbare Spanne, je
+         Zutat aus der Summe ihrer Wirkungen (sie teilen sich den Regler)
      [4] Richtung: ueber den Regler laeuft jeder Wert gleichsinnig, ohne
          Delle, und dorthin, wohin ihn das Spiel zeigt
      [5] Urteil: besser / schlechter / gleich je Zeile wie die Tabelle es
          verlangt. Mehr Qualitaet macht keine Zeile schlechter, ausser sie
-         traegt den Hinweis (gegen) — und jede Wirkung, die im Spiel mit
-         mehr Qualitaet schlechter wird, traegt ihn. Solche Wirkungen sind
-         WARNUNG mit Namen (Aztalan-Beinteile, Schadensminderung 9 -> 1,1).
+         traegt den Hinweis (gegen) — und jeder Wert, dessen Wirkungen an
+         einer Zutat zusammen mit mehr Qualitaet schlechter werden, traegt
+         ihn (auf dem Blatt je Wirkung, dort steht jede einzeln). Solche
+         Wirkungen sind WARNUNG mit Namen (Aztalan-Beinteile,
+         Schadensminderung 9 -> 1,1).
          Laeuft ein Wert aber in MEHR ALS DER HAELFTE seiner Rezepte gegen
          die Tabelle, ist Anzeigeart oder Tabelle falsch: FEHLER. Genau so
          saehe der Fehler vom 28.11.2026 hier aus (Glaettung als 'value':
@@ -47,9 +52,13 @@
      [6] Verdrahtung: jede Seite in dist/, die crafting-app.js laedt, laedt
          crafting-qualitaet.js davor, mit dem Hash ihres Inhalts in dist/;
          crafting-app.js ruft VBCraftQualitaet.simuliere; keine andere Datei
-         in dist/assets/*.js rechnet selbst mit den Ankern (modifier_at_*)
+         in dist/assets/*.js rechnet selbst mit den Ankern (modifier_at_*);
+         jeder Verweis einer Seite auf crafting-db.json und
+         dismantling-items.json traegt den Hash ihres Inhalts in dist/
      [7] Bauplan-Blaetter (dist/crafting/*.html, dist/de/crafting/*.html):
-         die Tabelle „Qualitaets-Effekte" zeigt je Zeile bei Q0 und Q1000
+         die Tabelle „Qualitaets-Effekte" zeigt je Zeile den Platz der
+         Zutat und den Wertnamen der Sprache (Erwartung aus
+         src/i18n/craftingWerte.ts, der Tabelle des Baus), bei Q0 und Q1000
          Zahl und Vorzeichen der Anzeige des Spiels, „weniger ist besser"
          genau bei den Werten der Tabelle mit 'niedrig' und ‡ genau bei den
          Wirkungen gegen die Regel
@@ -57,12 +66,15 @@
          Sprache oeffnet /topics/crafting.html fuer jeden Wert ein Rezept,
          zieht den Regler seiner Zutat auf 0 und auf 1000 und liest die
          Zeile im DOM: Prozent mit Vorzeichen wie das Spiel, Farbe (is-besser
-         / is-schlechter) wie das Urteil, Zusatz „weniger ist besser" bzw. ‡
+         / is-schlechter) wie das Urteil und dasselbe Urteil als Text fuer
+         Screenreader (.cbm__sr), Zusatz „weniger ist besser" bzw. ‡
 
    Selbstauskunft: Rezepte, Wirkungen, Reglerlaeufe, verglichene Zeilen,
-   Seiten, Blaetter, Blattzeilen, bediente Werte — jeweils mit Klinke.
-   Schiene A: liest nur dist/. Kein git, kein Netz; einziger Kindprozess ist
-   esbuilds Dienst, wenn der Pruefstand ein Astro-Modul der Seite buendelt.
+   Seiten, Datenverweise, Blaetter, Blattzeilen, bediente Werte — jeweils
+   mit Klinke.
+   Schiene A: liest dist/, dazu als Erwartung die Wertnamen aus
+   src/i18n/craftingWerte.ts. Kein git, kein Netz; einziger Kindprozess ist
+   esbuilds Dienst (Wertnamen-Tabelle, Astro-Module des Pruefstands).
 
      node scripts/verify-crafting-richtung.mjs [--dist <Ordner>]
    ============================================================ */
@@ -79,7 +91,8 @@ const DIST = arg('--dist') ? resolve(arg('--dist')) : resolve(ROOT, 'dist');
 // Klinken, gemessen am 28.11.2026 (Rezepte CL 13220821): 1.634 Rezepte,
 // 5.293 Wirkungen, 25 Werte, 3.748 Reglerlaeufe, 123.354 Zeilen, 2 Seiten
 // mit der Werkbank, 3.252 Blaetter (3.116 mit Tabelle), 10.560 Blattzeilen,
-// 25 bediente Werte je Sprache. Etwa 2 % Luft fuer einen Patch, der Rezepte
+// 25 bediente Werte je Sprache; 6 Datenverweise (Werkbank und Items-Werkbank
+// je Sprache). Etwa 2 % Luft fuer einen Patch, der Rezepte
 // streicht; nach oben nachziehen, nach unten nur per Commit mit Ursache.
 const KLINKE = {
   rezepte: 1600,
@@ -91,6 +104,7 @@ const KLINKE = {
   blaetter: 3180,
   blattzeilen: 10300,
   bedient: 25,
+  datenVerweise: 6,
 };
 const SCHRITTE = Array.from({ length: 11 }, (_, k) => k * 100);
 const RANG = { schlechter: 0, gleich: 1, besser: 2 };
@@ -198,15 +212,57 @@ function gegenDieRegel(qe) {
   const d = spielRichtung(qe);
   return d !== 0 && (d > 0) !== (r === 'hoch');
 }
+/* Wirkungen einer Zutat auf denselben Wert teilen sich ihren Regler. Fuer die
+   Zeile der Werkbank zaehlt deshalb ihre Summe: wird DIE mit mehr Qualitaet
+   schlechter, traegt die Zeile den Hinweis (‡). Das Blatt zeigt dagegen jede
+   Wirkung einzeln und urteilt je Wirkung (gegenDieRegel). */
+const summeBei = (gruppe, q) => gruppe.reduce((s, qe) => s + spielAnzeige(qe, q), 0);
+function gruppenGegen(ing, stat) {
+  const r = BESSER[stat];
+  if (r !== 'hoch' && r !== 'niedrig') return false;
+  const g = (ing.quality_effects ?? []).filter((qe) => qe.stat === stat);
+  if (!g.length) return false;
+  const d = summeBei(g, 1000) - summeBei(g, 0);
+  return Math.abs(d) > 1e-12 && (d > 0) !== (r === 'hoch');
+}
+const zeileGegen = (b, stat) => (b.ingredients ?? []).some((ing) => gruppenGegen(ing, stat));
+/* Spanne der angezeigten Veraenderung eines Werts ueber alle Regler: je Zutat
+   Minimum und Maximum ihrer Summe, abgetastet in ganzen Qualitaetsstufen (die
+   Anker der Rezepte sind ganze Zahlen), dann ueber die Zutaten addiert. */
+function spanneSoll(b, stat) {
+  let lo = 0, hi = 0;
+  for (const ing of b.ingredients ?? []) {
+    const g = (ing.quality_effects ?? []).filter((qe) => qe.stat === stat);
+    if (!g.length) continue;
+    let a = Infinity, z = -Infinity;
+    for (let q = 0; q <= 1000; q++) { const s = summeBei(g, q); if (s < a) a = s; if (s > z) z = s; }
+    lo += a; hi += z;
+  }
+  return { lo, hi };
+}
+/* Grundwert eines Werts aus den Item-Werten des Rezepts, eigene Abschrift:
+   Temperaturbereich und Feuerrate des ersten Modus haben eine Groesse am
+   Item, alles andere steht als Index 100. Negiert angezeigte Werte nie. */
+function grundwertSoll(stat, st, anzeige) {
+  if (!st || anzeige === 'negated_percent_change') return null;
+  const zahl = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  if (stat === 'Min Temp') return zahl(st.temperature_resistance?.min);
+  if (stat === 'Max Temp') return zahl(st.temperature_resistance?.max);
+  if (stat === 'Fire Rate') return zahl(st.fire_modes?.[0]?.fire_rate);
+  return null;
+}
 
 /* ---------- [3]-[5] Regler ueber den ganzen Bereich ---------- */
 let reglerlaeufe = 0, zeilen = 0;
 if (CQ) {
   for (const b of rezepte) {
     const ings = b.ingredients ?? [];
-    // Erwartung je Wert bei gegebener Qualitaet je Zutat
+    // Hinweis ‡ je Wert: an mindestens einer Zutat wird die Summe ihrer
+    // Wirkungen mit mehr Qualitaet schlechter
     const gegenWert = new Set();
-    for (const ing of ings) for (const qe of ing.quality_effects ?? []) if (gegenDieRegel(qe)) gegenWert.add(qe.stat);
+    for (const ing of ings) for (const qe of ing.quality_effects ?? []) if (gruppenGegen(ing, qe.stat)) gegenWert.add(qe.stat);
+    const spannen = new Map();
+    let spanneGeprueft = false;
     for (let gi = 0; gi < ings.length; gi++) {
       const eigene = ings[gi].quality_effects ?? [];
       if (!eigene.length) continue;
@@ -221,16 +277,33 @@ if (CQ) {
           for (const qe of ing.quality_effects ?? []) erwartet.set(qe.stat, (erwartet.get(qe.stat) ?? 0) + spielAnzeige(qe, qualitaet(i)));
         });
         if (out.length !== erwartet.size) melde(3, `${b.name}: ${out.length} Zeilen statt ${erwartet.size} (einer je Wert)`);
+        // Jeder Wert genau einmal: zwei Kopien desselben Werts bestuenden
+        // sonst jede Zahlenpruefung und verdeckten einen fehlenden.
+        const gesehen = new Set();
+        for (const z of out) {
+          if (gesehen.has(z.stat)) melde(3, `${b.name}: Wert „${z.stat}" steht zweimal in der Ausgabe`);
+          gesehen.add(z.stat);
+        }
+        for (const s of erwartet.keys()) if (!gesehen.has(s)) melde(3, `${b.name}: Wert „${s}" fehlt in der Ausgabe`);
         for (const z of out) {
           zeilen++;
           const wo = `${b.name} / ${ings[gi].slot ?? '?'} Q${q} / ${z.stat}`;
           if (!erwartet.has(z.stat)) { melde(3, `${wo}: Zeile fuer einen Wert, den das Rezept nicht hat`); continue; }
+          // Spanne des Balkens: haengt nicht am Regler, einmal je Rezept
+          if (!spanneGeprueft) {
+            if (!spannen.has(z.stat)) spannen.set(z.stat, spanneSoll(b, z.stat));
+            const sp = spannen.get(z.stat);
+            if (!nahe(z.lo, sp.lo) || !nahe(z.hi, sp.hi)) melde(3, `${wo}: Spanne ${z.lo}..${z.hi}, erreichbar ${sp.lo}..${sp.hi}`);
+          }
           const soll = erwartet.get(z.stat);
           if (!nahe(z.anteil, soll)) melde(3, `${wo}: Seite zeigt ${(z.anteil * (z.mult ? 100 : 1)).toFixed(3)}${z.mult ? ' %' : ''}, das Spiel ${(soll * (z.mult ? 100 : 1)).toFixed(3)}${z.mult ? ' %' : ''}`);
           if (z.mult) {
             if (z.prozent !== Math.round(soll * 1000) / 10) melde(3, `${wo}: Prozent ${z.prozent} statt ${Math.round(soll * 1000) / 10}`);
-            const basisSoll = z.anzeige === 'negated_percent_change' ? null : z.basis;
+            // Grundwert aus den Item-Werten des Rezepts, nicht aus der Ausgabe
+            const basisSoll = grundwertSoll(z.stat, b.item_stats, z.anzeige);
             if (z.anzeige === 'negated_percent_change' && z.basis != null) melde(3, `${wo}: negiert angezeigter Wert mit Grundwert ${z.basis} — seine Zahl ist keine Groesse des Items`);
+            else if (z.basis !== basisSoll) melde(3, `${wo}: Grundwert ${z.basis} statt ${basisSoll} (Item-Werte des Rezepts)`);
+            if (z.index !== (basisSoll == null)) melde(3, `${wo}: Index-Kennung ${z.index}, ${basisSoll == null ? 'ohne' : 'mit'} Grundwert`);
             const vorherSoll = basisSoll == null ? 100 : basisSoll;
             if (z.vorher !== vorherSoll) melde(3, `${wo}: Ausgangswert ${z.vorher} statt ${vorherSoll}`);
             if (!nahe(z.wert, vorherSoll * (1 + soll), 1e-9)) melde(3, `${wo}: Ergebnis ${z.wert} statt ${vorherSoll * (1 + soll)}`);
@@ -241,6 +314,7 @@ if (CQ) {
           if (!reihe.has(z.stat)) reihe.set(z.stat, []);
           reihe.get(z.stat).push({ q, anteil: z.anteil, urteil: z.urteil, gegen: z.gegen });
         }
+        spanneGeprueft = true;
       }
       // [4] gleichsinnig und in Richtung des Spiels, [5] Urteil wird nicht schlechter
       for (const [stat, r] of reihe) {
@@ -306,16 +380,49 @@ for (const f of htmlDateien(DIST)) {
   const v = /[?&]v=([^&"]+)/.exec(srcs[iCq])?.[1];
   if (v !== cqHash) melde(6, `/${rel}: crafting-qualitaet.js?v=${v}, der Inhalt in dist/ hat ${cqHash} — ein Browser behielte den alten Rechenweg`);
 }
+// Daten der Rezepte: jede Seite, die sie anfordert, haengt den Hash ihres
+// Inhalts an. Mit dem Patch-Stand als Version (bis 28.11.2026) behielte ein
+// Browser nach einem zweiten Datenlauf auf denselben Patch einen Tag lang die
+// alten Rezepte, waehrend das Markup schon neu ist.
+const DATEN = ['crafting-db.json', 'dismantling-items.json'];
+const datenHash = Object.fromEntries(DATEN.map((d) => {
+  const f = join(DIST, 'assets', d);
+  return [d, existsSync(f) ? createHash('sha1').update(readFileSync(f)).digest('hex').slice(0, 8) : null];
+}));
+let datenVerweise = 0;
+for (const f of htmlDateien(DIST)) {
+  const h = readFileSync(f, 'utf8');
+  if (!h.includes('crafting-db.json') && !h.includes('dismantling-items.json')) continue;
+  const rel = f.slice(DIST.length + 1).replace(/\\/g, '/');
+  for (const m of h.matchAll(/\/assets\/(crafting-db\.json|dismantling-items\.json)(?:\?v=([^"'&\\\s]*))?/g)) {
+    datenVerweise++;
+    const soll = datenHash[m[1]];
+    if (m[2] !== soll) melde(6, `/${rel}: /assets/${m[1]}${m[2] != null ? '?v=' + m[2] : ' ohne Version'}, der Inhalt in dist/ hat ${soll ?? '(Datei fehlt)'} — ein Browser behielte bis zu einem Tag die alten Daten`);
+  }
+}
 const appJs = join(DIST, 'assets', 'crafting-app.js');
 if (!existsSync(appJs)) melde(6, 'dist/assets/crafting-app.js fehlt');
 else if (!/VBCraftQualitaet/.test(readFileSync(appJs, 'utf8')) || !/\.simuliere\(/.test(readFileSync(appJs, 'utf8'))) melde(6, 'crafting-app.js ruft VBCraftQualitaet.simuliere nicht — die Werkbank rechnet an diesem Tor vorbei');
 const zweiteRechnung = readdirSync(join(DIST, 'assets')).filter((f) => f.endsWith('.js') && f !== 'crafting-qualitaet.js')
   .filter((f) => /modifier_at_(?:min|max)/.test(readFileSync(join(DIST, 'assets', f), 'utf8')));
 for (const f of zweiteRechnung) melde(6, `dist/assets/${f} rechnet selbst mit modifier_at_min/max — der Rechenweg gehoert nach crafting-qualitaet.js, sonst zeigt eine Stelle etwas anderes als dieses Tor prueft`);
-console.log(`  [6] ${werkbankSeiten} Seite(n) mit der Werkbank (Klinke ${KLINKE.werkbankSeiten}): ${werkbankSeitenListe.join(', ')}; Rechenweg ${cqHash ?? '—'}; ${zweiteRechnung.length} zweite Rechnung(en)`);
+console.log(`  [6] ${werkbankSeiten} Seite(n) mit der Werkbank (Klinke ${KLINKE.werkbankSeiten}): ${werkbankSeitenListe.join(', ')}; Rechenweg ${cqHash ?? '—'}; ${datenVerweise} Verweis(e) auf die Daten mit Inhaltshash (Klinke ${KLINKE.datenVerweise}); ${zweiteRechnung.length} zweite Rechnung(en)`);
+if (datenVerweise < KLINKE.datenVerweise) fehler.push(`${datenVerweise} Verweise auf crafting-db.json/dismantling-items.json, Klinke ${KLINKE.datenVerweise}`);
 if (werkbankSeiten < KLINKE.werkbankSeiten) fehler.push(`${werkbankSeiten} Seiten mit der Werkbank, Klinke ${KLINKE.werkbankSeiten}`);
 
 /* ---------- [7] Bauplan-Blaetter ---------- */
+// Wertnamen je Sprache aus der Tabelle, die die Seite beim Bauen nutzt
+// (src/i18n/craftingWerte.ts, nur ein Typ-Import: esbuild streift ihn ab).
+const esbuild = await import('esbuild');
+let wertnameSoll = (stat) => stat;
+try {
+  const quelle = readFileSync(join(ROOT, 'src', 'i18n', 'craftingWerte.ts'), 'utf8');
+  const { code } = esbuild.transformSync(quelle, { loader: 'ts', format: 'cjs' });
+  const modul = { exports: {} };
+  vm.runInNewContext(code, { module: modul, exports: modul.exports }, { filename: 'craftingWerte.ts' });
+  if (typeof modul.exports.wertname !== 'function') throw new Error('exportiert kein wertname');
+  wertnameSoll = modul.exports.wertname;
+} catch (e) { melde(7, `src/i18n/craftingWerte.ts laesst sich nicht laden — ${e.message}`); }
 // Zahl aus einer Zelle: „−40 %", „+40%", „±0", „−1,5 %" (de) / „-1.5%" (en)
 function zellZahl(t, lang) {
   const s = t.replace(/\s|&nbsp;|&#8239;| /g, '').replace(/%/g, '');
@@ -347,7 +454,7 @@ for (const [lang, ordner] of [['en', 'crafting'], ['de', 'de/crafting']]) {
     const h1 = /<h1[^>]*>([\s\S]*?)<\/h1>/.exec(h);
     const name = h1 ? ohneTags(h1[1]) : '';
     const kandidaten = rezepteNachName.get(name.toLowerCase()) ?? [];
-    const sollZeilen = (b) => (b.ingredients ?? []).flatMap((ing) => (ing.quality_effects ?? []).map((qe) => qe));
+    const sollZeilen = (b) => (b.ingredients ?? []).flatMap((ing) => (ing.quality_effects ?? []).map((qe, qi) => ({ qe, slot: qi === 0 ? (ing.slot ?? '') : '' })));
     const mitWirkung = kandidaten.filter((b) => sollZeilen(b).length);
     if (!tab) {
       if (mitWirkung.length && mitWirkung.length === kandidaten.length) melde(7, `/${ordner}/${f}: „${name}" hat Qualitaetswirkungen, das Blatt keine Tabelle`);
@@ -364,8 +471,15 @@ for (const [lang, ordner] of [['en', 'crafting'], ['de', 'de/crafting']]) {
       if (soll.length !== rows.length) { abw.push(`${rows.length} Zeilen statt ${soll.length}`); }
       else {
         rows.forEach((r, k) => {
-          const qe = soll[k];
-          const [_, wertZelle, z0, z1] = r;
+          const { qe, slot } = soll[k];
+          const [slotZelle, wertZelle, z0, z1] = r;
+          // Beschriftung: Platz der Zutat (erste Zeile der Zutat) und Wertname
+          // in der Sprache des Blatts (eigene Abschrift aus src/i18n)
+          const slotIst = ohneTags(slotZelle ?? '');
+          if (slotIst !== slot) abw.push(`Zeile ${k + 1}: Platz „${slotIst}" statt „${slot}"`);
+          const nameSoll = wertnameSoll(qe.stat, lang);
+          const nameIst = ohneTags(wertZelle ?? '');
+          if (nameIst !== nameSoll && !nameIst.startsWith(nameSoll + ' (')) abw.push(`Zeile ${k + 1}: Wert „${nameIst}" statt „${nameSoll}"`);
           for (const [zelle, q] of [[z0, qe.quality_min], [z1, qe.quality_max]]) {
             const ist = zellZahl(ohneTags(zelle), lang);
             const sp = spielAnzeige(qe, q);
@@ -395,7 +509,6 @@ if (blattzeilen < KLINKE.blattzeilen) fehler.push(`${blattzeilen} Blattzeilen, K
 let bedient = 0;
 if (CQ && werkbankSeitenListe.length) {
   const { oeffneSeite } = await import('./lib/pruefstand.mjs');
-  const esbuild = await import('esbuild');
   const buendel = new Map();
   // Je Wert ein Rezept: das erste (nach Datenreihenfolge), dessen Zutat den
   // Wert bewegt und das eine Karte in der Werkbank hat.
@@ -450,8 +563,12 @@ if (CQ && werkbankSeitenListe.length) {
         const istU = kl.contains('is-besser') ? 'besser' : kl.contains('is-schlechter') ? 'schlechter' : u === 'gleich' ? 'gleich' : null;
         if ((u === 'besser' || u === 'schlechter') && istU !== u) melde(8, `${wo}: Farbe „${istU ?? 'ohne'}" statt „${u}"`);
         if (u == null && (kl.contains('is-besser') || kl.contains('is-schlechter'))) melde(8, `${wo}: Farbe ohne Urteil (Wert „offen")`);
+        // Urteil als Text: die Farbe allein erreicht keinen Screenreader
+        const srIst = (zeile.querySelector('.cbm__sr')?.textContent ?? '').trim();
+        const srSoll = u === 'besser' ? (lang === 'de' ? 'besser als' : 'better than') : u === 'schlechter' ? (lang === 'de' ? 'schlechter als' : 'worse than') : null;
+        if (srSoll ? !srIst.includes(srSoll) : srIst !== '') melde(8, `${wo}: Urteil als Text „${srIst}" statt ${srSoll ? '„' + srSoll + ' …"' : 'keinem'}`);
         const zus = zeile.querySelector('.cbm__dir');
-        const gegen = b.ingredients.some((ing) => (ing.quality_effects ?? []).some((qe) => qe.stat === stat && gegenDieRegel(qe)));
+        const gegen = zeileGegen(b, stat);
         const sollZus = gegen ? 'gegen' : BESSER[stat] === 'niedrig' ? 'niedrig' : null;
         const istZus = zus ? (zus.classList.contains('cbm__dir--gegen') ? 'gegen' : 'niedrig') : null;
         if (sollZus !== istZus) melde(8, `${wo}: Zusatz unter dem Namen „${istZus ?? 'keiner'}" statt „${sollZus ?? 'keiner'}"`);
