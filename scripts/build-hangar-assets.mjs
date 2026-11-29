@@ -42,6 +42,8 @@ import { hallDrehen } from './lib/hall-drehen.mjs';
 import { torBahn, achsAbstand, offenImFeld } from './lib/aufzug-dreh.mjs';
 import { istHallenModell, NEBEN_EINGABEN, HALL_EINGABEN, juengerAls, hallBestand, bestandPasst } from './lib/hall-quellen.mjs';
 import { poolGlbFile, prunePool, HALL_ABLAGE } from './lib/glb-texpool.mjs';
+import { teileStuecke, TEIL_DREIECKE } from './lib/hall-teile.mjs';
+import { rasterEncoder, rasterAnmelden, gepackt } from './lib/draco-raster.mjs';
 import { bodyFiles, findBodyCopies } from './lib/hangar-huellkopie.mjs';
 import { repairSwapped } from './lib/hangar-netztausch.mjs';
 import { initGear, poseShip, underInterior, worldOf } from './lib/landing-gear.mjs';
@@ -137,7 +139,9 @@ const io = new NodeIO()
   .registerExtensions(ALL_EXTENSIONS)
   .registerDependencies({
     'draco3d.decoder': await draco3d.createDecoderModule(),
-    'draco3d.encoder': await draco3d.createEncoderModule(),
+    // mit Mantel: Teile eines geteilten Hallenstücks packen mit dessen Raster
+    // (scripts/lib/draco-raster.mjs); alles andere wie bisher
+    'draco3d.encoder': rasterEncoder(await draco3d.createEncoderModule()),
   });
 
 function countTris(root) {
@@ -2495,6 +2499,12 @@ async function buildOne(kind, name, inPath) {
     }
   }
   const uvBits = Math.max(texcoordBits(root, 'TEXCOORD_0'), texcoordBits(root, 'TEXCOORD_1'));
+  // Volle Halle: große Stücke teilen, damit der Viewer sie auf mehreren
+  // Kernen entpackt und kein Worker ein Riesenstück hält (Paket P3,
+  // scripts/lib/hall-teile.mjs). Nach Kantennormalen und UV-Inseln, damit
+  // beide das ganze Stück sehen; die leichte Stufe packt ohnehin mit einem
+  // Raster für die ganze Halle und bleibt, wie sie ist.
+  const teile = kind === 'hall' && !lite ? teileStuecke(doc) : null;
   // Dichte Hallenkopie: Nähte verschweißen und mit einem Raster für alle
   // Teile packen, sonst klaffen Paneelkanten (siehe scripts/lib/hall-seams.mjs).
   // Die Quelle zählt bis 0,1 mm als dicht, ihre Knoten tragen Rundungsrauschen.
@@ -2514,6 +2524,8 @@ async function buildOne(kind, name, inPath) {
       ...(lite ? { quantizePosition: 18, quantizationVolume: 'scene' } : { quantizePosition: kind === 'hall' || werk ? 16 : 14 }),
     }),
   );
+  // erst jetzt: draco() schweißt vorher und setzt dabei neue Accessoren ein
+  const rasterSoll = teile?.teile ? rasterAnmelden(teile.raster) : 0;
   // Nur noch das Nötige ankündigen
   doc.createExtension(KHRDracoMeshCompression).setRequired(true);
   doc.createExtension(EXTTextureWebP).setRequired(true);
@@ -2523,6 +2535,11 @@ async function buildOne(kind, name, inPath) {
   mkdirSync(new URL(`${kind}/`, OUT), { recursive: true });
   const outPath = fileURLToPath(new URL(`${kind}/${name}.glb`, OUT));
   await io.write(outPath, doc);
+  // Jede angemeldete Eigenschaft ging über den Mantel, sonst packte ein
+  // anderes gltf-transform die Teile still auf eigene Raster
+  const rasterIst = gepackt();
+  if (rasterIst !== rasterSoll) throw new Error(`${name}: ${rasterIst} von ${rasterSoll} Eigenschaften der Teile mit dem Raster ihres Stücks gepackt (scripts/lib/draco-raster.mjs greift nicht mehr)`);
+  if (teile?.teile) console.log(`    Stücke geteilt: ${teile.stuecke.length} über ${TEIL_DREIECKE.toLocaleString('de-DE')} Dreiecken (${teile.stuecke.map((t) => t.dreiecke.toLocaleString('de-DE')).join(', ')}) in ${teile.teile} Teile, größtes ${teile.groesstes.toLocaleString('de-DE')}; ${rasterIst} Eigenschaften mit dem Raster ihres Stücks gepackt`);
   // Schiffe, Komponenten und die Hallen fester Größe (HALL_ABLAGE): Bilder in
   // die gemeinsame Ablage, im GLB nur der Verweis
   const pooled = ship || kind === 'components' || (kind === 'hall' && HALL_ABLAGE.has(name)) ? poolGlbFile(outPath, SHIP_POOL) : null;
@@ -2578,6 +2595,7 @@ async function buildOne(kind, name, inPath) {
     ...(schriftVoll ? { schriftVoll } : {}),
     ...(vertexColors.length ? { vertexColors } : {}),
     ...(seams ? { seams } : {}),
+    ...(teile?.teile ? { teile: { stuecke: teile.stuecke.length, teile: teile.teile, groesstes: teile.groesstes, raster: rasterIst } } : {}),
     ...(furnitureNodes ? { furnitureNodes } : {}),
     ...(swap ? { swap: swap.ports, swapNodes: swap.nodes } : {}),
     ...(swap && (Object.keys(swap.components).length || swap.empty.length) ? { swapComp: swap.components, swapEmpty: swap.empty.length } : {}),

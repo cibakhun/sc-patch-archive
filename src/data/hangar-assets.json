@@ -23672,7 +23672,7 @@
     },
     "util-xltop": {
       "url": "/hangar/hall/util-xltop.glb",
-      "v": "8495388f",
+      "v": "e2c982ae",
       "tris": 3514537,
       "trisRaw": 714802,
       "textures": 258,
@@ -24400,6 +24400,12 @@
           "below098": 55.3
         }
       ],
+      "teile": {
+        "stuecke": 5,
+        "teile": 17,
+        "groesstes": 89887,
+        "raster": 34
+      },
       "furnitureNodes": {
         "roots": 11,
         "nodes": 11,
@@ -24429,7 +24435,7 @@
         }
       },
       "floor": 2.493,
-      "bytes": 26734416,
+      "bytes": 26839256,
       "game": "13165946",
       "room": {
         "center": [
@@ -24455,7 +24461,7 @@
       "pool": {
         "images": 258,
         "bytes": 8989610,
-        "fresh": 271618
+        "fresh": 0
       }
     }
   },
