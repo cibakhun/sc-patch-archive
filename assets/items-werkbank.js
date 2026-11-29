@@ -1732,7 +1732,8 @@
     // Ohne Weg aus dem Katalog: erst sagen, dass keiner bekannt ist, wenn
     // auch die Wege-Datei keinen kennt (sonst stuende bei einem Bauplan-Item
     // kurz „Weißt du, wie man es bekommt?“ neben dem Rezept).
-    if (!kn.length && !rest.length) return WEGE || wegeFehlt || !C.wegeUrl || erzVon(it) ? h + ohneWegHtml(it) : '';
+    // Waehrend ein neuer Versuch laeuft, steht der Hinweis noch nicht.
+    if (!kn.length && !rest.length) return WEGE || (wegeFehlt && !wegeLaeuft) || !C.wegeUrl || erzVon(it) ? h + ohneWegHtml(it) : '';
     if (kn.length) h += '<ul class="wzb-wl" data-wege="' + kn.length + '">' + kn.join('') + '</ul>' + pn.join('');
     // Zeilen ohne eigenen Weg (kommt im Katalog heute nicht vor): eingeklappt
     // unter „Bezugsquellen“, damit keine verloren geht.
@@ -1835,7 +1836,11 @@
   // Weg, ganz gezeigte Listen und der Fokus (sonst fiele er auf <body>).
   function wegZustand(oben) {
     var knopf = oben.querySelector('[data-wegknopf]');
-    if (!knopf) return null;
+    if (!knopf) {
+      // Ohne Weg-Knoepfe (nur der Hinweis mit Melde-Link): nur den Fokus.
+      var a0 = document.activeElement;
+      return a0 && a0 !== oben && oben.contains(a0) ? { weg: '', fokus: '*', genau: null, ersatz: null, ganz: [], sys: null } : null;
+    }
     var offen = oben.querySelector('[data-wegknopf][aria-expanded="true"]');
     var a = document.activeElement, fokus = null, genau = null, ersatz = null;
     if (a && a !== oben && oben.contains(a)) {
@@ -1908,11 +1913,15 @@
           // Arbeitet man gerade im Rezept (Fokus darin), geht es offen mit
           // und gilt als gewaehlter Weg. Sonst gilt, wie bei jedem weiteren
           // Item, nur der gemerkte Weg (wegeHtml), nicht der Abschnitt.
-          var fok = cr.contains(document.activeElement);
+          // Steht der Fokus nur auf dem zugeklappten Abschnitt, wandert er
+          // mit, ohne den offenen Weg zu wechseln.
+          var fok = cr.contains(document.activeElement), rOffen = !!cr.querySelector('details[open]');
           cr.remove();
           if (fok) {
-            merkSchreib(AUF_WEG, 'herstellen');
-            zeigeWeg(oben, 'herstellen');
+            if (rOffen) {
+              merkSchreib(AUF_WEG, 'herstellen');
+              zeigeWeg(oben, 'herstellen');
+            }
             var hk = oben.querySelector('[data-wegknopf="herstellen"]');
             if (hk) { try { hk.focus({ preventScroll: true }); } catch (x) { /* alter Browser: ohne Fokus */ } }
           }
@@ -2173,6 +2182,8 @@
     if (!opt.stapel) STAPEL = [];
     S.item = it.id;
     S.satz = null;
+    // Ein neuer Versuch fuer die Wege beginnt vor dem Blatt (wegeHtml).
+    if (!WEGE) ladeWege();
     zeigeBlatt(blattItem(it));
     markiere();
     // Der Rueckruf gehoert zu genau diesem Blatt: oeffnet man inzwischen ein

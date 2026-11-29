@@ -1233,10 +1233,15 @@ describe('Was sonst nur das Datenblatt wusste', () => {
     // Kachel: das Zeichen der Hauptart vor der Marke.
     assert.deepStrictEqual(arten(s.kachel('eta-pistol').querySelector('.wz-k__wert')), ['energy']);
     assert.deepStrictEqual(arten(s.kachel('delta-relic').querySelector('.wz-k__wert')), ['energy']);
+    // Vor der Zahl heisst: das Zeichen ist das erste Kind, kein Text davor.
+    const vorn = (x) => !!x.firstChild && x.firstChild.nodeType === 1 && x.firstChild.classList.contains('wz-dmg__z');
+    assert.ok(vorn(s.kachel('eta-pistol').querySelector('.wz-k__wert')), 'Zeichen nicht vor der Zahl (Kachel)');
+    assert.strictEqual(s.kachel('eta-pistol').querySelector('.wz-k__wert .wz-sr').textContent.trim(), 'Energie', 'Vorleser hoeren die Art auf der Kachel nicht');
     await s.klick(s.kachel('eta-pistol'));
     const kenn = s.blatt().querySelector('.wzb-kenn b.is-dmg');
     assert.ok(kenn, 'Kennwert Schaden ohne Zeichen');
     assert.deepStrictEqual(arten(kenn), ['energy']);
+    assert.ok([...kenn.querySelectorAll('.wz-dmg')].every(vorn), 'Zeichen nicht vor der Zahl (Kennwert)');
     assert.strictEqual(kenn.querySelector('.wz-dmg').getAttribute('title'), '18 Energie');
     // Technische Daten: Zeichen davor, der Text bleibt der des Datenblatts.
     const zeile = [...s.blatt().querySelectorAll('.wzb-wert')].find((z) => z.querySelector('span').textContent === 'Schaden');

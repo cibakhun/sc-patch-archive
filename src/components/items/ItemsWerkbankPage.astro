@@ -26,6 +26,7 @@ const lang = localeFromPath(Astro.url.pathname);
 const de = lang === 'de';
 const n = (x: number) => num(x, lang);
 const t = useTranslations(lang);
+const hinweis = de ? 'Inoffizielles Fan-Projekt, nicht mit Cloud Imperium Games verbunden' : 'Unofficial fan project, not affiliated with Cloud Imperium Games';
 const total = db.counts.items;
 const sourced = db.counts.withObtain;
 const unsourced = total - sourced;
@@ -93,9 +94,9 @@ body{background:var(--bg)}
 @supports selector(:popover-open){
   @media (min-width:821px) and (min-height:720px){
     html:has(.wz-seite--fest){overflow:hidden}
+    html:has(.wz-seite--fest){--wz-fuss-h:2.2rem}
     .wz-seite--fest .wz.wz--items{--wz-h:calc(100dvh - var(--wz-y,11rem) - .9rem - var(--wz-fuss-h))}
-    .wz-seite--fest{--wz-fuss-h:2.2rem}
-    .wz-seite--fest .wz-fuss{display:flex;align-items:center;justify-content:flex-end;gap:.3rem 1.1rem;height:var(--wz-fuss-h);padding:0 clamp(.75rem,1.6vw,1.5rem);border:0;background:none;font-size:var(--fs-4);color:var(--muted)}
+    .wz-seite--fest ~ .wz-fuss{display:flex;align-items:center;justify-content:flex-end;gap:.3rem 1.1rem;height:var(--wz-fuss-h);padding:0 clamp(.75rem,1.6vw,1.5rem);border:0;background:none;font-size:var(--fs-4);color:var(--muted)}
     .wz-fuss button{margin-right:auto;padding:0;border:0;background:none;color:var(--muted);font:inherit;cursor:pointer}
     .wz-fuss__hinweis{flex:1;min-width:0;overflow:hidden;text-align:center;white-space:nowrap;text-overflow:ellipsis}
     .wz-fuss a{color:var(--muted);text-decoration:none}
@@ -124,15 +125,15 @@ body{background:var(--bg)}
   </section>
 
   <ItemsWerkbank lang={lang} />
-
-  <footer class="wz-fuss">
-    <button type="button" popovertarget="wz-info" set:text={de ? 'Über diese Seite und Datenstand' : 'About this page and data status'} />
-    <span class="wz-fuss__hinweis" set:text={de ? 'Inoffizielles Fan-Projekt, nicht mit Cloud Imperium Games verbunden' : 'Unofficial fan project, not affiliated with Cloud Imperium Games'} />
-    <a href={href('/impressum.html', lang)} set:text={t('footer.imprint')} />
-    <a href={href('/datenschutz.html', lang)} set:text={t('footer.privacy')} />
-    <a href={feedbackHref(Astro.url.pathname, lang)} set:text={t('footer.feedback')} />
-  </footer>
 </main>
+
+<footer class="wz-fuss">
+  <button type="button" popovertarget="wz-info" set:text={de ? 'Über diese Seite und Datenstand' : 'About this page and data status'} />
+  <span class="wz-fuss__hinweis" title={hinweis} set:text={hinweis} />
+  <a href={href('/impressum.html', lang)} set:text={t('footer.imprint')} />
+  <a href={href('/datenschutz.html', lang)} set:text={t('footer.privacy')} />
+  <a href={feedbackHref(Astro.url.pathname, lang)} set:text={t('footer.feedback')} />
+</footer>
 
 <div id="wz-info" class="wz-info" popover data-name={de ? 'Über diese Seite und Datenstand' : 'About this page and data status'}>
   <div class="wz-info__kopf"><button type="button" class="wz-info__zu" popovertarget="wz-info" popovertargetaction="hide" set:text={de ? 'Schließen' : 'Close'} /></div>
