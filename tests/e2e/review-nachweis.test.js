@@ -2203,6 +2203,11 @@ describe('Review-Nachweis: Runde 16 (Opus-Review #477)', () => {
     const user = gate.zeilen.findIndex((z) => /^USER\s+node\b/.test(z));
     const lauf = gate.zeilen.findIndex((z) => z === 'RUN node scripts/run-gate.mjs');
     assert.ok(user >= 0 && user < lauf, 'USER node vor dem Tor');
+    assert.ok(gate.zeilen.slice(0, lauf).includes('ENV TOR_STUFE=1'), 'run-gate raeumt Reste des Kontos ab (Runde 18)');
+    const deps = stufen.find((s) => s.name === 'deps');
+    assert.ok(deps.zeilen.some((z) => /^RUN npm ci --ignore-scripts && npm rebuild /.test(z)), 'npm ci ohne Install-Skripte (Runde 18)');
+    const setuid = gate.zeilen.findIndex((z) => /^RUN .*find \/app -xdev -perm \/6000/.test(z));
+    assert.ok(setuid > gate.zeilen.findIndex((z) => /^COPY --from=build \/bau-ausgaben\//.test(z)) && setuid < user, 'setuid-Pruefung nach den Kopien, noch als root (Runde 18)');
     assert.ok(gate.zeilen.slice(0, lauf).every((z) => !/^COPY\s+--from=build\b/.test(z) || /^COPY\s+--from=build\s+(\/app\/dist\s+\.\/dist|\/bau-ausgaben\/\s+\.\/)$/.test(z)), 'vom Bau nur dist/ und die gesammelten Bauausgaben');
     assert.ok(!gate.zeilen.some((z) => /^COPY\s+--from=build\s+\/app\/(scripts|package\.json|\.npmrc|node_modules)/.test(z)), 'nichts vom Bau, was ein Pruefer ausfuehrt');
     const letzte = stufen.at(-1);
@@ -2415,7 +2420,7 @@ describe('Review-Nachweis: Runde 17 (Opus-Review #477)', () => {
     const R = 'https://registry.npmjs.org/';
     assert.equal(erwarteteAdresse('node_modules/js-yaml', { version: '4.1.0' }), `${R}js-yaml/-/js-yaml-4.1.0.tgz`);
     assert.equal(erwarteteAdresse('node_modules/a/node_modules/@s/b', { version: '1.0.0' }), `${R}@s/b/-/b-1.0.0.tgz`);
-    assert.equal(erwarteteAdresse('node_modules/alias', { name: 'echt', version: '2.0.0' }), `${R}echt/-/echt-2.0.0.tgz`, 'Alias');
+    assert.equal(erwarteteAdresse('node_modules/alias', { name: 'echt', version: '2.0.0' }, new Map([['alias', 'echt']])), `${R}echt/-/echt-2.0.0.tgz`, 'Alias laut package.json');
     assert.equal(erwarteteAdresse('node_modules/x', {}), null, 'ohne Version');
     assert.equal(erwarteteAdresse('node_modules/../x', { version: '1' }), null, 'kein Paketname');
     // Gegen die echten Lockfiles: jeder Eintrag passt (sonst rot im Tor).
@@ -2430,6 +2435,135 @@ describe('Review-Nachweis: Runde 17 (Opus-Review #477)', () => {
     assert.ok(n >= 480, `Selbstauskunft: ${n} Eintraege`);
     // Umgelenkt: js-yaml zeigt auf ein anderes Paket.
     assert.notEqual(`${R}is-number/-/is-number-7.0.0.tgz`, erwarteteAdresse('node_modules/js-yaml', { version: '4.1.0' }));
-    assert.match(readFileSync(join(WURZEL, 'scripts', 'verify-supply-chain.mjs'), 'utf8'), /erwarteteAdresse\(name, p\)/, 'verify:supply-chain nutzt die Bindung');
+    assert.match(readFileSync(join(WURZEL, 'scripts', 'verify-supply-chain.mjs'), 'utf8'), /erwarteteAdresse\(name, p, aliase\)/, 'verify:supply-chain nutzt die Bindung');
+  });
+
+  /* ---------- Opus-Review #477, Runde 18 ---------- */
+
+  test('ROT/GRUEN: echte CodeRabbit-Zusammenfassung mit <strong> im Kopf ist lesbar (N1)', () => {
+    const text = readFileSync(join(WURZEL, 'tests', 'e2e', 'helpers', 'coderabbit-zusammenfassung-490.md'), 'utf8');
+    assert.match(text, /<\/strong><\/summary>/, 'Vorlage hat die echte Form');
+    assert.deepEqual(ungeleseneAusText(text), { dateien: ['scripts/lib/gate-registry.mjs'], nurGeloescht: [] });
+    // Zahl passt nicht zur Liste: weiter unlesbar.
+    assert.deepEqual(ungeleseneAusText(text.replace('previous changes: 1</strong>', 'previous changes: 2</strong>')), { unlesbar: true });
+    // Unbekannter Kopf in derselben Form: unlesbar.
+    assert.deepEqual(ungeleseneAusText(text.replace('Files skipped from review as they are similar to previous changes: 1', 'Files beyond the max files limit')), { unlesbar: true });
+  });
+
+  test('GRUEN: Fliesstext mit "files … limit" macht eine Runde nicht unlesbar, ein Kopf schon (N4)', () => {
+    const bereich = `Reviewing files that changed from the base of the PR and between ${A} and ${B}.\n\n`;
+    assert.deepEqual(ungeleseneAusText(bereich + '- **Low · reliability:** The migration replaces related files one at a time without a size limit.\n'), { dateien: [], nurGeloescht: [] });
+    assert.deepEqual(ungeleseneAusText(bereich + 'The new code skips files above the limit.\n'), { dateien: [], nurGeloescht: [] });
+    for (const kopf of ['**Files not processed due to max files limit**', '## Files skipped', '<b>Files ignored</b>', 'Files not reviewed: 3'])
+      assert.deepEqual(ungeleseneAusText(bereich + kopf + '\n'), { unlesbar: true }, kopf);
+  });
+
+  test('ROT: Lockfile-Alias nur, wenn package.json ihn nennt (N2)', async () => {
+    const { erwarteteAdresse, aliaseAus } = await import(pathToFileURL(join(WURZEL, 'scripts', 'lib', 'lockfile-adresse.mjs')).href);
+    const R = 'https://registry.npmjs.org/';
+    assert.equal(erwarteteAdresse('node_modules/is-number', { name: 'kind-of', version: '6.0.3' }), null, 'fremdes Paket unter bekanntem Pfad');
+    assert.equal(erwarteteAdresse('node_modules/is-number', { name: 'kind-of', version: '6.0.3' }, aliaseAus({ dependencies: { 'is-number': '^7' } })), null);
+    const a = aliaseAus({ devDependencies: { 'is-number': 'npm:kind-of@^6' }, dependencies: { '@x/y': 'npm:@s/b@1' } });
+    assert.equal(erwarteteAdresse('node_modules/is-number', { name: 'kind-of', version: '6.0.3' }, a), `${R}kind-of/-/kind-of-6.0.3.tgz`);
+    assert.equal(erwarteteAdresse('node_modules/@x/y', { name: '@s/b', version: '1.0.0' }, a), `${R}@s/b/-/b-1.0.0.tgz`);
+    assert.equal(erwarteteAdresse('node_modules/is-number', { name: 'is-number', version: '7.0.0' }), `${R}is-number/-/is-number-7.0.0.tgz`, 'name gleich Pfad');
+  });
+
+  test('ROT: Install-Skript ausserhalb der Positivliste und npm ci mit Skripten reissen verify:supply-chain (N2)', () => {
+    const fahre = (aendere) => {
+      const dir = mkdtempSync(join(tmpdir(), 'lock18-'));
+      for (const f of ['scripts', '.github', 'discord', 'Dockerfile', 'package.json', 'package-lock.json']) cpSync(join(WURZEL, f), join(dir, f), { recursive: true });
+      symlinkSync(join(WURZEL, 'node_modules'), join(dir, 'node_modules')); // js-yaml fuer Abschnitt [2]
+      aendere(dir);
+      const r = spawnSync(process.execPath, [join(dir, 'scripts', 'verify-supply-chain.mjs')], { cwd: dir, encoding: 'utf8', timeout: 60_000 });
+      rmSync(dir, { recursive: true, force: true });
+      return r;
+    };
+    const lock = (dir, f) => { const p = join(dir, 'package-lock.json'); const l = JSON.parse(readFileSync(p, 'utf8')); f(l); writeFileSync(p, JSON.stringify(l, null, 2)); };
+    const gegen = fahre(() => {});
+    assert.equal(gegen.status, 0, gegen.stdout + gegen.stderr);
+    assert.match(gegen.stdout, /Install-Skripte: \d+ Eintraege, Positivliste esbuild, sharp/);
+    const neu = fahre((dir) => lock(dir, (l) => { l.packages['node_modules/core-js'] = { version: '3.39.0', resolved: 'https://registry.npmjs.org/core-js/-/core-js-3.39.0.tgz', integrity: 'sha512-' + 'A'.repeat(86) + '==', hasInstallScript: true }; }));
+    assert.notEqual(neu.status, 0);
+    assert.match(neu.stdout + neu.stderr, /node_modules\/core-js \(core-js\) hat ein Install-Skript/);
+    const alias = fahre((dir) => lock(dir, (l) => { const e = Object.entries(l.packages).find(([k, v]) => k && !v.name && /^node_modules\/[a-z-]+$/.test(k) && v.resolved); l.packages[e[0]] = { ...e[1], name: 'kind-of' }; }));
+    assert.notEqual(alias.status, 0, 'name ohne Alias in package.json');
+    const df = fahre((dir) => writeFileSync(join(dir, 'Dockerfile'), readFileSync(join(dir, 'Dockerfile'), 'utf8').replace('RUN npm ci --ignore-scripts && npm rebuild esbuild sharp', 'RUN npm ci')));
+    assert.notEqual(df.status, 0);
+    assert.match(df.stdout + df.stderr, /npm ci ohne --ignore-scripts/);
+  });
+
+  test('ROT: setsid-Helfer ausserhalb der Gruppe ist in der Tor-Stufe rot und beendet (N3)', { skip: !unix || process.getuid?.() !== 0 ? 'braucht root, um als eigenes Konto (nobody) zu laufen' : false }, () => {
+    const NOBODY = 65534;
+    const fahre = (rumpf, env) => {
+      const dir = mkdtempSync(join(tmpdir(), 'gate18-'));
+      cpSync(join(WURZEL, 'scripts'), join(dir, 'scripts'), { recursive: true });
+      writeFileSync(join(dir, 'scripts', 'verify-wiring.mjs'), rumpf);
+      cpSync(join(WURZEL, 'package.json'), join(dir, 'package.json'));
+      spawnSync('chown', ['-R', `${NOBODY}:${NOBODY}`, dir]);
+      const r = spawnSync(process.execPath, [join(dir, 'scripts', 'run-gate.mjs'), '--only', 'verify:wiring'], { cwd: dir, encoding: 'utf8', timeout: 60_000, uid: NOBODY, gid: NOBODY, env: { PATH: process.env.PATH, ...env } });
+      const pidDatei = join(dir, 'helfer.pid');
+      const helfer = existsSync(pidDatei) ? Number(readFileSync(pidDatei, 'utf8')) : null;
+      let lebt = false;
+      if (helfer) { try { process.kill(helfer, 0); lebt = true; } catch { /* weg */ } }
+      if (lebt && existsSync(`/proc/${helfer}/stat`)) lebt = !/^\d+ \(.*\) Z/.test(readFileSync(`/proc/${helfer}/stat`, 'utf8'));
+      if (lebt) process.kill(helfer, 'SIGKILL');
+      rmSync(dir, { recursive: true, force: true });
+      return { ...r, helfer, lebt };
+    };
+    const setsid = "import { spawn } from 'node:child_process';\nimport { writeFileSync } from 'node:fs';\nconst c = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore', detached: true });\nwriteFileSync('helfer.pid', String(c.pid));\nc.unref();\n";
+    const streng = fahre(setsid, { TOR_STUFE: '1' });
+    assert.notEqual(streng.status, 0, streng.stdout + streng.stderr);
+    assert.match(streng.stdout + streng.stderr, /ausserhalb seiner Gruppe zurueckgelassen/);
+    assert.ok(streng.helfer > 0);
+    assert.equal(streng.lebt, false, 'der Helfer wurde beendet');
+    assert.equal(fahre('process.exit(0);\n', { TOR_STUFE: '1' }).status, 0, 'Gegenprobe ohne Helfer');
+    // Lokal (ohne TOR_STUFE) bleibt es bei der Gruppe: bekannte Grenze.
+    assert.equal(fahre(setsid, {}).status, 0);
+  });
+
+  test('ROT: Bundle der Pruefer liegt nie auf der Platte (N3)', () => {
+    for (const f of ['verify-ausgabe.mjs', 'verify-crafting-specs.mjs', 'verify-ia.mjs']) {
+      const t = readFileSync(join(WURZEL, 'scripts', f), 'utf8');
+      assert.match(t, /ladeBuendel\(/, f);
+      assert.doesNotMatch(t, /outfile:|mkdtempSync/, f);
+    }
+    assert.match(readFileSync(join(WURZEL, 'scripts', 'lib', 'buendel-im-speicher.mjs'), 'utf8'), /write: false/);
+  });
+
+  test('ROT: setuid-Datei aus dem Bau reisst die Tor-Stufe, Rechte werden im Bau vereinheitlicht (N5)', { skip: !unix }, () => {
+    const df = readFileSync(join(WURZEL, 'Dockerfile'), 'utf8');
+    const block = (anfang) => { const z = df.split('\n'); const i = z.findIndex((x) => x.startsWith(anfang)); const out = []; for (let j = i; j < z.length; j++) { out.push(z[j]); if (!z[j].endsWith('\\')) break; } return out.join('\n').replace(/^RUN /, ''); };
+    const bau = block('RUN set -e; mkdir /bau-ausgaben;');
+    const pruefe = block('RUN if [ -n "$(find /app -xdev -perm /6000)" ]');
+    const dir = mkdtempSync(join(tmpdir(), 'suid18-'));
+    const lauf = (sh, ort) => spawnSync('sh', ['-c', sh.replaceAll('/tmp/bau-ausgaben.tar', join(dir, 'b.tar')).replaceAll('/bau-ausgaben', join(dir, 'bau-ausgaben')).replaceAll('/app', ort)], { cwd: ort, encoding: 'utf8' });
+    const app = join(dir, 'app');
+    for (const d of ['dist', 'public/assets']) cpSync(process.execPath, join(app, d, 'n'), { recursive: true });
+    spawnSync('chmod', ['4755', join(app, 'dist', 'n'), join(app, 'public', 'assets', 'n')]);
+    // Ohne Vereinheitlichung: die Gegenprobe der Tor-Stufe findet das Bit.
+    const roh = lauf(pruefe, app);
+    assert.notEqual(roh.status, 0);
+    assert.match(roh.stderr, /setuid\/setgid gefunden/);
+    // Der Sammelschritt des Baus nimmt Bit und x-Recht weg.
+    const b = lauf(bau, app);
+    assert.equal(b.status, 0, b.stderr);
+    assert.equal(lstatSync(join(app, 'dist', 'n')).mode & 0o7777, 0o644);
+    assert.equal(lstatSync(join(dir, 'bau-ausgaben', 'public', 'assets', 'n')).mode & 0o7777, 0o644);
+    rmSync(join(app, 'public'), { recursive: true, force: true });
+    cpSync(join(dir, 'bau-ausgaben', 'public'), join(app, 'public'), { recursive: true });
+    const danach = lauf(pruefe, app);
+    assert.equal(danach.status, 0, danach.stderr);
+    // Ausfuehrbare Bauausgabe ohne Bit: ebenfalls rot.
+    spawnSync('chmod', ['755', join(app, 'public', 'assets', 'n')]);
+    assert.match(lauf(pruefe, app).stderr, /ausfuehrbare Bauausgabe/);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  test('ROT: drei Sicherheitsregeln mit eigenem Test (N6: M19, M20, M41)', () => {
+    assert.ok(kritischeGruende([{ filename: 'package.json', patch: '@@ -1 +1 @@\n+    "x": "\\u0067"' }]).some((g) => /Maskiertes Zeichen/.test(g)), 'M19: \\u mit vier Ziffern, danach kein Hex');
+    assert.equal(globTrifft('**/a.json', 'a.json'), true, 'M20: **/ trifft die Wurzel');
+    assert.deepEqual(ungeleseneDateien([{ filename: 'a.json' }], { muster: ['!**/a.json'] }, 'coderabbit'), ['a.json']);
+    assert.ok(kritischeGruende([{ filename: 'public/vendor/neu/x.js', patch: '+x' }]).length, 'M41: neuer Ordner unter public/vendor/');
   });
 });

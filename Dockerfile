@@ -8,7 +8,13 @@
 FROM node:22-alpine@sha256:fe4f6d74e20370acb04ad889077d14d0f64a9c8ea6a42bc60cddf1e844699914 AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci
+# Ohne Install-Skripte: npm ci laeuft hier als root, und die Tor-Stufe baut
+# auf dieser Stufe auf. Ein Paket, das nur im Lockfile steht, koennte sonst
+# per postinstall `node` oder ein Modul eines Pruefers ersetzen, bevor das
+# Tor laeuft (Opus-Review #477, Runde 18). Skripte laufen nur fuer die
+# Positivliste der Pakete, die sie brauchen (Binaerdateien von esbuild und
+# sharp); verify:supply-chain prueft, dass die Liste zum Lockfile passt.
+RUN npm ci --ignore-scripts && npm rebuild esbuild sharp
 
 FROM deps AS build
 COPY . .
@@ -49,7 +55,14 @@ RUN set -e; mkdir /bau-ausgaben; set --; \
         public/hangar/hall/*.furniture.glb|public/hangar/hall/*.patch.glb) ;; \
         *) echo "Bauausgaben: unerwartet $f" >&2; exit 1 ;; \
       esac; \
+    done; \
+    for d in dist /bau-ausgaben; do \
+      if [ -d "$d" ]; then find "$d" -type d -exec chmod 0755 {} +; find "$d" -type f -exec chmod 0644 {} +; fi; \
     done
+# Rechte vereinheitlicht (letzte zwei Zeilen): der Bau laeuft als root, eine
+# Datei mit setuid-Bit in dist/ oder public/assets/ machte einen spaeteren
+# Schritt des Tors wieder zu root (Opus-Review #477, Runde 18). Ohne x-Bit
+# startet das Konto `node` auch keine Datei mit Faehigkeiten (xattr).
 
 # Qualitaetstor VOR dem Auslieferungs-Image. Hier statt als eigener CI-Schritt,
 # weil dist/ an dieser Stelle schon existiert — ein Schritt in deploy-image.yml
@@ -85,13 +98,20 @@ RUN set -e; mkdir /bau-ausgaben; set --; \
 # haben. Von dort kommt nur dist/ herueber (Opus-Review #477, Runden 15 und
 # 16). Das Tor startet ohne npm, jeden Schritt ohne Shell mit demselben node
 # (run-gate), und als Konto `node` ohne Schreibrecht ausserhalb von /tmp
-# und dem eigenen Heim: ein Test kann weder einen Pruefer noch das System
-# fuer die spaeteren Schritte aendern. Den Fingerabdruck von scripts/ und
-# package.json vergleicht run-gate trotzdem nach jedem Schritt.
+# und dem eigenen Heim, ohne setuid-Datei (Pruefung unten) und ohne einen
+# Prozess, der den Schritt ueberlebt (TOR_STUFE): ein Test kann weder einen
+# Pruefer noch das System fuer die spaeteren Schritte aendern. Den
+# Fingerabdruck von scripts/ und package.json vergleicht run-gate trotzdem
+# nach jedem Schritt.
 FROM deps AS gate
 COPY . .
 COPY --from=build /app/dist ./dist
 COPY --from=build /bau-ausgaben/ ./
+# Gegenprobe in dieser Stufe, nicht im Vertrauen auf die Baustufe: keine
+# Datei mit setuid oder setgid im App-Ordner, keine ausfuehrbare Datei unter
+# den Bauausgaben (Opus-Review #477, Runde 18).
+RUN if [ -n "$(find /app -xdev -perm /6000)" ]; then find /app -xdev -perm /6000 >&2; echo "Tor-Stufe: setuid/setgid gefunden" >&2; exit 1; fi; \
+    if [ -n "$(find dist public/assets public/downloads public/hangar -type f -perm /111 2>/dev/null)" ]; then echo "Tor-Stufe: ausfuehrbare Bauausgabe" >&2; exit 1; fi
 # Beschreibbar bleiben nur Zwischenspeicher: .cache/ (Tests), dazu .astro/,
 # node_modules/.astro/ und node_modules/.vite/ (astro check in verify:typen
 # schreibt dort Typen und Daten neu); gelesen wird daraus nur dort.
@@ -106,6 +126,10 @@ ARG STAGING=""
 ENV STAGING=$STAGING
 ARG GIT_SHA=""
 ENV GIT_SHA=$GIT_SHA
+# TOR_STUFE=1: run-gate beendet nach jedem Schritt jeden Prozess dieses
+# Kontos, der nach ihm gestartet ist, auch ausserhalb der Gruppe (setsid),
+# und wertet ihn als Fehler (Opus-Review #477, Runde 18).
+ENV TOR_STUFE=1
 USER node
 RUN node scripts/run-gate.mjs
 

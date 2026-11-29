@@ -180,6 +180,45 @@ function gruppeLebt(gruppe) {
   try { process.kill(-gruppe, 0); return true; } catch { return false; }
 }
 
+/* Prozesse desselben Kontos, die nach run-gate gestartet sind (TOR_STUFE=1,
+   nur im Dockerfile). Die Prozessgruppe allein reicht nicht: ein Helfer mit
+   setsid (`detached: true`) bekommt eine neue Sitzung und Gruppe, ueberlebt
+   den Schritt und tauscht etwa ein Buendel eines spaeteren Pruefers aus
+   (Opus-Review #477, Runde 18). In der Tor-Stufe laeuft unter diesem Konto
+   nichts ausser dem Tor, also ist jeder Fund ein Rest. Lokal nicht: dort
+   liefen Editor und Terminal unter demselben Konto. */
+const TOR_STUFE = process.env.TOR_STUFE === '1' && existsSync('/proc/self/stat');
+const statFelder = (pid) => {
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+    return stat.slice(stat.lastIndexOf(')') + 2).split(' '); // [0]=state, [19]=starttime
+  } catch { return null; }
+};
+const uidVon = (pid) => {
+  try { return /^Uid:\s+(\d+)\s+(\d+)/m.exec(readFileSync(`/proc/${pid}/status`, 'utf8'))?.slice(1).map(Number) ?? null; } catch { return null; }
+};
+const START_EIGEN = TOR_STUFE ? BigInt(statFelder('self')[19]) : 0n;
+const UID_EIGEN = TOR_STUFE ? uidVon('self')[0] : -1;
+/* Vorfahren (etwa `sh -c` des RUN) starten im selben Takt wie run-gate und
+   sind kein Rest. */
+const VORFAHREN = new Set();
+if (TOR_STUFE) for (let p = Number(statFelder('self')[1]); p > 0 && !VORFAHREN.has(p); p = Number(statFelder(p)?.[1] ?? 0)) VORFAHREN.add(p);
+function kontoReste() {
+  const reste = [];
+  for (const e of readdirSync('/proc')) {
+    if (!/^\d+$/.test(e) || Number(e) === process.pid || VORFAHREN.has(Number(e))) continue;
+    const f = statFelder(e);
+    if (!f || f[0] === 'Z' || BigInt(f[19]) < START_EIGEN) continue;
+    const u = uidVon(e);
+    if (u && (u[0] === UID_EIGEN || u[1] === UID_EIGEN)) reste.push(Number(e));
+  }
+  return reste;
+}
+if (TOR_STUFE && kontoReste().length) {
+  console.error(`FEHLER: vor dem ersten Schritt laufen schon Prozesse dieses Kontos (${kontoReste().join(', ')}).`);
+  process.exit(1);
+}
+
 /* ---------- Ausfuehren ---------- */
 const t0 = Date.now();
 const ergebnisse = [];
@@ -193,7 +232,10 @@ for (const [i, s] of schritte.entries()) {
      zuruecklaesst, beendet run-gate danach und wertet es als Fehler. Ein
      Helfer koennte sonst einen spaeteren Pruefer abschiessen (Opus-Review
      #477, Runde 17). */
-  const r = spawnSync(process.execPath, s.argv, { cwd: ROOT, shell: false, stdio: 'inherit', detached: process.platform !== 'win32' });
+  /* TOR_STUFE nicht weitergeben: ein run-gate, das ein Test startet, raeumte
+     sonst Prozesse paralleler Tests desselben Kontos ab. */
+  const { TOR_STUFE: _ts, ...schrittUmgebung } = process.env;
+  const r = spawnSync(process.execPath, s.argv, { cwd: ROOT, shell: false, stdio: 'inherit', env: schrittUmgebung, detached: process.platform !== 'win32' });
   const sek = (Date.now() - t) / 1000;
   /* Endet ein Schritt durch ein Signal (OOM-Killer, Heap-OOM von V8,
      SIGSEGV, ein Helfer mit SIGKILL), ist `status` null: das ist rot,
@@ -206,6 +248,19 @@ for (const [i, s] of schritte.entries()) {
       try { process.kill(-r.pid, 'SIGKILL'); } catch { /* schon weg */ }
       console.error(`  FEHLER: ${s.label} hat Prozesse zurueckgelassen (beendet) — die folgenden Pruefer liefen sonst neben ihnen.`);
       code = code || 1;
+    }
+  }
+  if (TOR_STUFE) {
+    let reste = kontoReste();
+    if (reste.length) {
+      console.error(`  FEHLER: ${s.label} hat Prozesse ausserhalb seiner Gruppe zurueckgelassen (${reste.join(', ')}; beendet).`);
+      code = code || 1;
+      // Mehrfach: ein Rest kann noch Kinder starten, bevor er faellt.
+      for (let n = 0; n < 50 && reste.length; n++) {
+        for (const pid of reste) { try { process.kill(pid, 'SIGKILL'); } catch { /* schon weg */ } }
+        reste = kontoReste();
+      }
+      if (reste.length) { console.error(`  FEHLER: Reste lassen sich nicht beenden (${reste.join(', ')}) — Kette abgebrochen.`); process.exit(1); }
     }
   }
   if (fingerabdruck() !== ABDRUCK) {

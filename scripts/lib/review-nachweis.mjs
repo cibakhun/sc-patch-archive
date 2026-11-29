@@ -112,6 +112,7 @@ export const KRITISCHE_PFADE = [
      Skript importiert, selbst kritisch ist. */
   [/^scripts\/lib\/(rahmen|csp-inline|hangar-switch)\.mjs$/, 'Gemeinsame Bibliothek von Sicherheits-Tor und Erzeuger (CSP, Rahmen, Tor-Plan)'],
   [/^scripts\/verify-vendor-three\.mjs$/, 'Sicherheits-Tor (Integritaet von public/vendor)'],
+  [/^scripts\/lib\/buendel-im-speicher\.mjs$/, 'Gemeinsame Bibliothek von Sicherheits-Toren (laedt die gepruefte Quelle)'],
   /* Runde 14: eigener Code unter public/vendor/ (Zaehlskript) laeuft auf
      jeder Seite vom eigenen Ursprung, also neben der Sitzung; nur three/
      ist fremd und bitgleich gebunden. */
@@ -345,6 +346,11 @@ export function kritischeGruende(dateien, labels = []) {
       if (!daten && !umbenannt && !BINAER_ENDUNG.test(name)) dazu(`Diff ohne Inhalt (zu gross oder binaer, Signale nicht pruefbar): ${name}`);
       continue;
     }
+    /* Schon ueber den Pfad kritisch: Signale aus dem Text (etwa die
+       Beschreibung der Regeln in docs/review-workflow.md) aendern nichts und
+       verdeckten im Bericht nur die echten Gruende (Opus-Review #477,
+       Runde 18). */
+    if ([f.filename, f.previous_filename].filter(Boolean).some((n) => KRITISCHE_PFADE.some(([re]) => re.test(n)))) continue;
     for (const zeile of f.patch.split('\n')) {
       if (!/^[+-]/.test(zeile) || /^(\+\+\+|---)/.test(zeile)) continue;
       const inhalt = zeile.slice(1);
@@ -737,6 +743,14 @@ export function bereicheAusText(text) {
     Ergebnis { dateien, nurGeloescht } oder { unlesbar } (Zahl passt nicht
     zur Liste, unbekannte Form, auch ein unbekannter Kopf "Files ..."):
     dann zaehlt keiner der Bereiche des Textes. */
+/** Sieht die Zeile wie ein Kopf aus (HTML-Kopf, Ueberschrift, fett am
+    Anfang, oder "…: Zahl" am Ende)? Fliesstext eines Befunds wie "replaces
+    related files … limit" ist keiner und macht eine Runde nicht unlesbar
+    (#471; Opus-Review #477, Runde 18). */
+function kopfzeile(zeile) {
+  return /<(?:summary|strong|b|h[1-6])\b/i.test(zeile) || /^\s*(?:#|>\s*#|\*\*|__)/.test(zeile) || /:\s*\d+\s*(?:<[^>]*>\s*)*$/.test(zeile);
+}
+
 export function ungeleseneAusText(text) {
   const dateien = [];
   const nurGeloescht = [];
@@ -748,7 +762,10 @@ export function ungeleseneAusText(text) {
     return true;
   };
   for (const zeile of zeilenOhneCode(text)) {
-    const kopf = /(?:<\/picture>|<summary>)\s*(Files\b[^<]*?):\s*(\d+)\s*<\/summary>/.exec(zeile);
+    /* Echte Zusammenfassungen schreiben den Kopf in <strong>:
+       "<summary><strong><picture>…</picture> Files …: 1</strong></summary>"
+       (alle 78 aus #400 bis #499; Opus-Review #477, Runde 18). */
+    const kopf = /(?:<\/picture>|<summary>)\s*(?:<strong>\s*)?(Files\b[^<]*?):\s*(\d+)\s*(?:<\/strong>\s*)?<\/summary>/.exec(zeile);
     if (kopf) {
       if (!schliesse()) return { unlesbar: true };
       const name = kopf[1].trim();
@@ -759,7 +776,7 @@ export function ungeleseneAusText(text) {
        Ebenso jeder Kopf "<summary>... Files ...", der nicht die bekannte
        Form hat ("Files not processed due to max files limit"): sonst
        gaelte seine Liste als gelesen (Opus-Review #477, Runde 17). */
-    if (/\bFiles\b[^\n]*\b(skipped|ignored|excluded|not reviewed|not processed|no reviewable|limit)\b/i.test(zeile) && !block) return { unlesbar: true };
+    if (!block && kopfzeile(zeile) && /\bFiles\b[^\n]*\b(skipped|ignored|excluded|not reviewed|not processed|no reviewable|limit)\b/i.test(zeile)) return { unlesbar: true };
     if (/<summary>(?:(?!<\/summary>).)*\bFiles\b/i.test(zeile)) return { unlesbar: true };
     if (!block) continue;
     if (/<\/details>/i.test(zeile)) { if (!schliesse()) return { unlesbar: true }; continue; }
@@ -1113,7 +1130,12 @@ export function bewerte(d) {
   for (const l of crAbd.luecken.slice(0, 5)) bericht.push(l.unlesbar
     ? `- CodeRabbit-Runde ${kurz(l.a)}..${kurz(l.b)}: Liste der ausgelassenen Dateien nicht lesbar, diese Runde zaehlt nicht (Form pruefen, siehe docs/review-workflow.md)`
     : `- CodeRabbit hat in der Runde ${kurz(l.a)}..${kurz(l.b)} ${l.dateien.length} geaenderte Datei(en) nicht gelesen (uebersprungen oder Pfadfilter dieses Stands): ${l.dateien.slice(0, 5).map((n) => `\`${n}\``).join(', ')}${l.dateien.length > 5 ? ' …' : ''}; diese Runde zaehlt nicht, \`@coderabbitai full review\` noetig`);
-  if (crAbd.verworfen.length) bericht.push(`- verworfene Bereiche (Ziel nicht im heutigen Verlauf oder ohne fertigen Review, oder Quelle nicht auf dem Zielzweig): ${crAbd.verworfen.map((r) => `${kurz(r.a)}..${kurz(r.b)}`).join(', ')}`);
+  /* Bereiche mit Luecke stehen schon oben mit ihrem Grund; je a..b einmal
+     (Opus-Review #477, Runde 18). */
+  const verworfenText = [...new Set(crAbd.verworfen
+    .filter((r) => !crAbd.luecken.some((l) => l.a === r.a && l.b === r.b))
+    .map((r) => `${kurz(r.a)}..${kurz(r.b)}`))];
+  if (verworfenText.length) bericht.push(`- verworfene Bereiche (Ziel nicht im heutigen Verlauf oder ohne fertigen Review, oder Quelle nicht auf dem Zielzweig): ${verworfenText.join(', ')}`);
   bericht.push(`cubic am Head: ${cuAbd.amHead.art}${cuAbd.amHead.titel ? ` (${cuAbd.amHead.titel})` : ''}; Abdeckung: ${cuBeleg ? 'lueckenlos' : 'NICHT belegt'}${cuAbd.spur.length ? ' — ' + cuAbd.spur.join(', ') : ''}`);
   const ungelesenText = (wer, liste, filter) => `${wer} liest ${liste.length} geaenderte Datei(en) nicht (${filter?.fehler ? `Konfiguration nicht lesbar: ${filter.fehler}` : 'Pfadfilter'}): ${liste.slice(0, 5).map((n) => `\`${n}\``).join(', ')}${liste.length > 5 ? ' …' : ''}`;
   if (crUngelesen.length) bericht.push(`- ${ungelesenText('CodeRabbit', crUngelesen, d.pfadfilter?.coderabbit)}; zaehlt nicht`);

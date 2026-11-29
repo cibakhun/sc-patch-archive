@@ -78,10 +78,10 @@
                                              (woher kommen ihre Inhaltslinks?)
    ============================================================ */
 
-import { readdirSync, readFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { ladeBuendel } from './lib/buendel-im-speicher.mjs';
 import { HANGAR_DIST_DIRS, HANGAR_DIST_FILES } from './lib/hangar-switch.mjs';
 import { VORSCHAU_PATCH_DIST_FILES } from './lib/vorschau-patches.mjs';
 import { zielImBau } from './lib/supabase-ziel.mjs';
@@ -158,12 +158,10 @@ const vorschau = stempel.staging;
 if (vorschau) process.env.STAGING = '1';
 else delete process.env.STAGING;
 
-const tmp = mkdtempSync(join(tmpdir(), 'verify-ia-'));
 let B, SEO;
 let buendelFehler = null;
 try {
-  const esbuild = await import('esbuild');
-  await esbuild.build({
+  const mod = await ladeBuendel({
     stdin: {
       contents:
         "export * as bereiche from './src/lib/bereiche.ts';\n" +
@@ -172,23 +170,15 @@ try {
       sourcefile: 'verify-ia-entry.ts',
       loader: 'ts',
     },
-    bundle: true,
-    format: 'esm',
-    platform: 'node',
-    outfile: join(tmp, 'src.mjs'),
     loader: { '.json': 'json' },
     // src/consts.ts erwartet das Supabase-Ziel wie im Bau (astro.config.mjs,
     // vite.define); die Bereichsliste braucht es nicht, nur den Import.
     define: { __VB_SUPABASE__: JSON.stringify(zielImBau()) },
-    logLevel: 'silent',
   });
-  const mod = await import(pathToFileURL(join(tmp, 'src.mjs')).href);
   B = mod.bereiche;
   SEO = { NOINDEX_PATHS: mod.NOINDEX_PATHS };
 } catch (err) {
   buendelFehler = err;
-} finally {
-  rmSync(tmp, { recursive: true, force: true });
 }
 if (buendelFehler || !B) {
   console.error('verify:ia: src/lib/bereiche.ts liess sich nicht buendeln — das Tor kann die echte Liste nicht pruefen.');

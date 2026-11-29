@@ -40,15 +40,15 @@
 
    FEHLER blockt, WARNUNG nicht. Kein git, kein Netz, kein eigener
    Kindprozess: liest src/, assets/ und dist/ als Text; zum Laden der
-   Helfer wird wie in verify-crafting-specs.mjs esbuild gebuendelt (unter
-   os.tmpdir(), danach geloescht).
+   Helfer wird mit esbuild im Speicher gebuendelt und als data:-URL
+   geladen, nie ueber eine Datei.
 
        node scripts/verify-ausgabe.mjs
    ============================================================ */
-import { readFileSync, readdirSync, statSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { resolve, dirname, join, relative } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { ladeBuendel } from './lib/buendel-im-speicher.mjs';
 import { isDeepStrictEqual } from 'node:util';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -100,11 +100,13 @@ const lineOf = (s, i) => s.slice(0, i).split('\n').length;
 
 /* ---------- [1] Die echten Helfer ---------- */
 console.log('\n[1] Helfer jsonForScript / escapeHtml (echte Quelle aus src/lib/)');
-const tmp = mkdtempSync(join(tmpdir(), 'verify-ausgabe-'));
+/* Das Buendel geht nie ueber die Platte: esbuild schreibt in den Speicher,
+   und geladen wird es als data:-URL. Ein Helfer eines frueheren Schritts
+   (gleiches Konto) koennte eine Datei in /tmp sonst zwischen Schreiben und
+   import austauschen (Opus-Review #477, Runde 18). */
 let H;
 try {
-  const esbuild = await import('esbuild');
-  await esbuild.build({
+  H = await ladeBuendel({
     stdin: {
       contents:
         "export { jsonForScript } from './src/lib/safeJson.ts';\n" +
@@ -113,20 +115,12 @@ try {
       sourcefile: 'verify-ausgabe-entry.ts',
       loader: 'ts',
     },
-    bundle: true,
-    format: 'esm',
-    platform: 'node',
-    outfile: join(tmp, 'helfer.mjs'),
-    logLevel: 'silent',
   });
-  H = await import(pathToFileURL(join(tmp, 'helfer.mjs')).href);
 } catch (err) {
   console.error('FEHLER: src/lib/safeJson.ts oder src/lib/escape.ts liess sich nicht buendeln — das Tor kann die echten Helfer nicht pruefen.');
   console.error(String(err && err.message ? err.message : err));
-  rmSync(tmp, { recursive: true, force: true });
   process.exit(1);
 }
-rmSync(tmp, { recursive: true, force: true });
 
 const LS = String.fromCharCode(0x2028);
 const PS = String.fromCharCode(0x2029);

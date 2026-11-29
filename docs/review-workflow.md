@@ -305,8 +305,11 @@ maßgebliche Liste steht in `KRITISCHE_PFADE` und `KRITISCHE_SIGNALE`.
   `test:e2e` und jede Testdatei), könnte dessen Datei ersetzen oder die
   Umgebung so ändern, dass er nicht läuft (`.npmrc` mit `script-shell`, ein
   falsches `node` weiter vorn in `PATH`). Dagegen läuft das Tor im
-  Dockerfile in einer eigenen Stufe: auf den Abhängigkeiten aus `npm ci`
-  und frischem Quelltext, vom Bau kommen nur `dist/` und seine übrigen
+  Dockerfile in einer eigenen Stufe: auf den Abhängigkeiten aus `npm ci
+  --ignore-scripts` (Install-Skripte nur für die Positivliste in `npm
+  rebuild`, heute esbuild und sharp; `verify:supply-chain` reißt bei einem
+  Lockfile-Eintrag mit Install-Skript außerhalb der Liste) und frischem
+  Quelltext, vom Bau kommen nur `dist/` und seine übrigen
   Ausgaben (Spiegel `public/assets/`, Downloads, geschnittene
   Hallen-Modelle, kleine KTX-Fassungen; dieselbe Liste wie in
   `.gitignore`). Gestartet wird es
@@ -320,13 +323,22 @@ maßgebliche Liste steht in `KRITISCHE_PFADE` und `KRITISCHE_SIGNALE`.
   (lokal, wo das Tor mit den eigenen Rechten läuft). Ein Schritt, der durch
   ein Signal endet (OOM, SIGKILL), ist rot; jeder Schritt läuft in eigener
   Prozessgruppe, und was er zurücklässt, beendet `run-gate` und wertet es
-  als Fehler. Die Bauausgaben sammelt das Dockerfile ohne Wortteilung und
+  als Fehler. In der Tor-Stufe (`TOR_STUFE=1`) gilt das für jeden Prozess
+  des Kontos, der nach `run-gate` gestartet ist, auch außerhalb der Gruppe
+  (ein Helfer mit `setsid`); lokal nur für die Gruppe, weil dort Editor und
+  Terminal unter demselben Konto laufen. Prüfer, die Quelltext bündeln,
+  laden das Bündel aus dem Speicher, nie aus einer Datei unter `/tmp`. Die Bauausgaben sammelt das Dockerfile ohne Wortteilung und
   prüft sie gegen eine Positivliste ohne Symlinks; die Zwischenspeicher
   legt die Tor-Stufe frisch an (`.cache` steht in `.dockerignore`, `chown
-  -h`). Grenze: was der Bau in `dist/` schreibt, prüft das nicht; das muss
-  der Review sehen. Was `npm ci` installiert, bindet `verify:supply-chain`:
-  jeder Lockfile-Eintrag muss genau das Tarball seines Pfads und seiner
-  Version von der Registry nennen. **Lokal** schützt nur der
+  -h`). Die Rechte der Bauausgaben setzt der Bau einheitlich (Ordner 755,
+  Dateien 644), und die Tor-Stufe lehnt als root jede Datei mit setuid oder
+  setgid im App-Ordner und jede ausführbare Bauausgabe ab: sonst würde ein
+  späterer Schritt über eine Datei aus dem Bau wieder root. Grenze: was
+  der Bau in `dist/` schreibt, prüft das nicht; das muss der Review sehen.
+  Was `npm ci` installiert, bindet `verify:supply-chain`: jeder
+  Lockfile-Eintrag muss genau das Tarball seines Pfads und seiner Version
+  von der Registry nennen; ein abweichender `name` gilt nur, wenn die
+  `package.json` daneben genau diesen Alias (`npm:<name>@…`) nennt. **Lokal** schützt nur der
   Fingerabdruck, und der deckt nur `scripts/` und `package.json`: ein
   früher Schritt kann dort jede andere Datei ändern, die ein späterer
   Prüfer liest (`nginx/`, `src/`, Daten), ohne dass `run-gate` es meldet.
@@ -548,12 +560,24 @@ abgebrochener Lauf nimmt dem Bereich den Beleg.
 - **Kritisch-Erkennung** ist eine Heuristik; das Label `kritisch` schließt
   ihre Lücken. Neue oder geänderte Abhängigkeiten (`package.json`,
   Lockfile) machen einen PR nicht von selbst kritisch. Das Lockfile ist
-  prüffrei, weil `verify:supply-chain` im Tor jeden Eintrag bindet:
-  Herkunft registry.npmjs.org, sha512, und die Adresse nennt genau das
-  Paket des Pfads in seiner Version (`<name>/-/<name>-<version>.tgz`).
-  Welche Version gewählt wird und ob ein neues Paket vertrauenswürdig ist,
-  steht in `package.json` und wird dort gelesen. Ob Abhängigkeits-PRs zwei
-  Reviews brauchen, ist Krisz' Entscheidung.
+  prüffrei; `verify:supply-chain` bindet im Tor jeden Eintrag: Herkunft
+  registry.npmjs.org, sha512, die Adresse nennt genau das Paket des Pfads
+  in seiner Version (`<name>/-/<name>-<version>.tgz`), ein Alias nur laut
+  `package.json`, und kein Install-Skript läuft außer der Positivliste.
+  Das bindet *welches* Paket kommt, nicht *ob es vertrauenswürdig* ist:
+  ein Paket, das nur im Lockfile neu auftaucht (als Abhängigkeit eines
+  vorhandenen), liest kein Prüfer, und sein Code läuft später im Bau
+  (Opus-Review #477, Runde 18). Ob Lockfile-PRs mit neuen Einträgen
+  kritisch werden, ist Krisz' offene Entscheidung.
+- **Ungetestet ohne erkennbare Folge** (Mutanten aus Runde 18): die
+  Erfolgszeile von CodeRabbit darf irgendwo im Check-Lauf stehen (nur die
+  App schreibt dort); der Befehl des Hakens `pretest:e2e` (läuft im Tor
+  nicht, `run-gate` startet ohne npm); Anführungszeichen in `ruftSkript`
+  (das Argument muss ohnehin genau passen); die Zeile
+  `public/hangar/hall/*/*` im Dockerfile (ein Ordner bliebe unter
+  `public/hangar/hall/`). Der Test für Reste außerhalb der Gruppe braucht
+  root (er läuft als eigenes Konto) und läuft deshalb nicht im Tor selbst,
+  sondern lokal und in der Cloud.
 - **cubic und Merge-Commits.** „AI review not needed for merge commit“
   hält die cubic-Abdeckung. Enthält ein Merge Konfliktlösungen oder eigene
   Änderungen, ist nicht belegt, dass cubic sie im nächsten Review mitprüft.
