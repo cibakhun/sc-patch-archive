@@ -14073,7 +14073,9 @@ void main() {
     // Die Seite nimmt das Schild an der Mündung bei jedem Wechsel mit (render
     // in hangar-overview.js): hier auch zufahrtAn, sonst stimmte die Bühne
     // nicht mehr mit der Seite überein. Bis das Laden um ist, bringt es nur
-    // ein Zug des Zeigers zurück (zfNachpruefen nimmt es sonst nur zurück).
+    // ein Zug des Zeigers zurück (eine Nachprüfung lässt ein stehendes Schild
+    // nur mitrücken oder nimmt es zurück; berichtigen darf das nur ihre eigene
+    // Folgeprüfung).
     // Die Marke eines Zugs von vor dem Wechsel gilt nicht mehr.
     zufahrtZeige(false);
     zfZug = false;
@@ -14533,6 +14535,8 @@ void main() {
     return c.parts;
   }
   function unfit(c) {
+    // die Gestalt des Schiffs ändert sich (zfForm: Nachprüfung der Zufahrt)
+    zfForm++;
     for (const p of c.parts?.values() ?? []) {
       for (const n of p.nodes) n.visible = true;
       for (const o of p.added) o.removeFromParent();
@@ -14575,6 +14579,7 @@ void main() {
     const sig = `${c.swapped.size}/${stockN}/${stockAll}`;
     if ((c.swapped.size || stockAll) && c.fitSig !== sig) { c.fitSig = sig; console.info(`[hangar] Tauschteile: ${c.swapped.size} getauscht, Serienkomponenten an leeren Ankern: ${stockN} von ${stockAll}`); }
     c.model.updateMatrixWorld(true);
+    zfForm++;
     shadowSig = '';
     wake(800);
     return n;
@@ -15847,10 +15852,12 @@ void main() {
   const ZF_TAKT = 90, zfCam = new THREE.PerspectiveCamera(), zfPx = new Uint8Array(4), zfMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
   const zfScene = new THREE.Scene();
   zfScene.overrideMaterial = zfMat;
-  // zfImZug: zufahrtTrifft läuft gerade für einen Zug des Zeigers
-  // (pointermove); zfZug: die wartende Nachprüfung gehört (auch) einem Zug
-  let zfRT = null, zfLetzt = { t: -1e9, an: false, k: '' }, zfNach = 0, zfZeiger = null, zfImZug = false, zfZug = false;
-  const zfSchluessel = (c, px, py, w, h) => `${Math.floor(px)},${Math.floor(py)},${w},${h},${c.group.id},${camera.matrixWorld.elements.join()},${camera.projectionMatrix.elements.join()},${c.group.matrixWorld.elements.join()}`;
+  // zfImZug: zufahrtTrifft läuft gerade für einen Zug des Zeigers, für seine
+  // Folgeprüfung oder für die Nachprüfung eines stehenden Schilds; zfZug: die
+  // wartende Nachprüfung trägt diese Marke. zfForm zählt jede neue Gestalt
+  // des Schiffs (Teile von fit und unfit), die weder Kamera noch Lage ändert.
+  let zfRT = null, zfLetzt = { t: -1e9, an: false, k: '' }, zfNach = 0, zfZeiger = null, zfImZug = false, zfZug = false, zfForm = 0;
+  const zfSchluessel = (c, px, py, w, h) => `${Math.floor(px)},${Math.floor(py)},${w},${h},${c.group.id},${zfForm},${camera.matrixWorld.elements.join()},${camera.projectionMatrix.elements.join()},${c.group.matrixWorld.elements.join()}`;
   function zfNachpruefen(ms, zug = false) {
     if (zug) zfZug = true;
     if (zfNach) return;
@@ -15881,7 +15888,8 @@ void main() {
   }
   // Bewegt sich das Bild unter dem stehenden Zeiger ohne ein Ereignis des
   // Zeigers (Fahrt der Kamera zum nächsten Schiff, Einfahrt des Schiffs,
-  // neue Form der Bühne oder Größe der Halle, Ende eines Ladens), misst
+  // neue Teile am Schiff, neue Form der Bühne oder Größe der Halle, Ende
+  // eines Ladens), misst
   // frame() über zfNachpruefen am letzten Ort des Zeigers nach: höchstens
   // einmal je Takt, und eine Messung fällt immer hinter die letzte Änderung
   // (die wartende Nachprüfung läuft erst danach). Ebenso, solange die Tafeln
@@ -15892,7 +15900,7 @@ void main() {
   // Drücken und Rad löschen zfZeiger (controls 'start'). Das Bild wird jedes
   // Mal festgehalten, auch ohne Zeiger: Sonst mäße das erste Bild nach dem
   // Wiederkommen des Zeigers gegen einen alten Stand ein zweites Mal.
-  const zfBild = { cam: new THREE.Matrix4(), proj: new THREE.Matrix4(), schiff: new THREE.Matrix4(), id: -1, k: 0, b: false };
+  const zfBild = { cam: new THREE.Matrix4(), proj: new THREE.Matrix4(), schiff: new THREE.Matrix4(), id: -1, k: 0, b: false, f: 0 };
   // gleich bis auf rund ein Tausendstel Pixel: OrbitControls lässt die
   // Drehung der Kamera in manchen Ruhelagen jedes Bild um 2e-16 hin und her
   // springen, und der Nachlauf der Dämpfung bewegt sie noch Sekunden, wenn
@@ -15906,13 +15914,14 @@ void main() {
   };
   function zfBildGeaendert(tafeln) {
     const g = current?.group ?? null, id = g ? g.id : -1, k = hallRoot.scale.x, b = busy > 0;
-    const gleich = zfGleich(camera.matrixWorld, zfBild.cam) && zfGleich(camera.projectionMatrix, zfBild.proj) && zfBild.id === id && zfBild.k === k && zfBild.b === b && (!g || zfGleich(g.matrixWorld, zfBild.schiff));
+    const gleich = zfGleich(camera.matrixWorld, zfBild.cam) && zfGleich(camera.projectionMatrix, zfBild.proj) && zfBild.id === id && zfBild.k === k && zfBild.b === b && zfBild.f === zfForm && (!g || zfGleich(g.matrixWorld, zfBild.schiff));
     if (!gleich) {
       zfBild.cam.copy(camera.matrixWorld);
       zfBild.proj.copy(camera.projectionMatrix);
       zfBild.id = id;
       zfBild.k = k;
       zfBild.b = b;
+      zfBild.f = zfForm;
       if (g) zfBild.schiff.copy(g.matrixWorld);
     }
     // nur in der Halle mit Mündung: anderswo gibt zufahrtTrifft ohnehin
