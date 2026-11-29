@@ -66,7 +66,7 @@ ist, entscheidet Krisz, nie eine Automatik.
    Commit grün ist. Nach `staging` per Squash; das darf der Agent selbst,
    sobald alle Reviews durch sind (Krisz, 28.11.2026). Ein Release
    `staging` → `main` geht per normalem Merge-Commit und nur auf Krisz'
-   Ansage, nie durch den Agenten. Niemand nutzt den Bypass.
+   Ansage, nie durch den Agenten. Der Agent nutzt nie den Bypass.
 
 **Kombi-Review** (Krisz, 28.11.2026): Jeder PR, auch ein nicht kritischer,
 bekommt am Ende mindestens ein externes Review (CodeRabbit oder cubic),
@@ -167,7 +167,7 @@ Codeblock oder `<pre>`, und die Liste „Files selected for processing“
 muss genau ihre Zahl an Einträgen tragen. Ab dem Block „Review info“
 (oder der Liste der gewählten Dateien) gilt eine Positivliste der Köpfe:
 jeder andere Kopf dort, etwa eine Übersetzung, macht die Runde unlesbar.
-Fehlen beide Anker, greift nur noch die Suche nach Köpfen mit „Files“.
+Fehlen in einem Review mit Bereich beide Anker, zählt die Runde nicht.
 Dateinamen erscheinen roh im
 Text der Prüfer: Trägt ein geänderter Name (auch der alte einer
 Umbenennung) `<`, `>`, einen Backtick oder einen Zeilenumbruch, ist der

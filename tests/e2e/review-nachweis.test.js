@@ -92,21 +92,21 @@ describe('Review-Nachweis: Abdeckung ueber mehrere Runden', () => {
     const body = `Reviewing files that changed from the base of the PR and between ${A} and ${B}.\n\n\`\`\`diff\n+ // between ${BASIS} and ${C}\n\`\`\``;
     assert.deepEqual(bereicheAusText(body), [{ a: A, b: B }]);
     // Kontextzeile eines Diffs (fuehrendes Leerzeichen) und Codeblock einer Chat-Antwort (Opus-Review #477, Runde 2).
-    assert.deepEqual(bereicheAusText(` Reviewing files that changed between ${BASIS} and ${C}.`), []);
+    assert.deepEqual(bereicheAusText(` Reviewing files that changed between ${BASIS} and ${C}.${ANKER}`), []);
     assert.deepEqual(bereicheAusText(`Sure!\n\n\`\`\`\nReviewing files that changed between ${BASIS} and ${C}.\n\`\`\``), []);
     // Nur die Zusammenfassung zaehlt, keine Chat-Antwort.
     // Verschachtelte Zaeune (Opus-Review #477, Runde 4): innerer ``` schliesst den aeusseren ```` nicht; <pre> zaehlt als Block.
-    const zeile = `Reviewing files that changed from the base of the PR and between ${BASIS} and ${C}.`;
+    const zeile = `Reviewing files that changed from the base of the PR and between ${BASIS} and ${C}.${ANKER}`;
     assert.deepEqual(bereicheAusText(['````diff', '```js', 'x', '```', zeile, '````'].join('\n')), []);
     assert.deepEqual(bereicheAusText(['~~~', '```', zeile, '~~~'].join('\n')), []);
     assert.deepEqual(bereicheAusText(['<pre>', zeile, '</pre>'].join('\n')), []);
     assert.deepEqual(bereicheAusText(['````', '```', '````', zeile].join('\n')), [{ a: BASIS, b: C }], 'Gegenprobe: nach dem Block');
     assert.equal(istZusammenfassung(`${CR_ZUSAMMENFASSUNG}\nWalkthrough`), true);
-    assert.equal(istZusammenfassung(`Reviewing files that changed between ${BASIS} and ${C}.`), false);
+    assert.equal(istZusammenfassung(`Reviewing files that changed between ${BASIS} and ${C}.${ANKER}`), false);
   });
   // Opus-Review #477, Runde 3: eine bestellte Chat-Antwort wiederholt die Marke.
   test('ROT: Chat-Antwort mit Marke ist keine Zusammenfassung; nur die frueheste zaehlt', () => {
-    const zeile = `Reviewing files that changed between ${BASIS} and ${C}.`;
+    const zeile = `Reviewing files that changed between ${BASIS} and ${C}.${ANKER}`;
     assert.equal(istZusammenfassung(`${CR_KOPF}\n\n${CR_ANTWORT}\n${CR_ZUSAMMENFASSUNG}\n${zeile}`), false, 'Antwort-Marke');
     assert.equal(istZusammenfassung(`Klar:\n${CR_ZUSAMMENFASSUNG}\n${zeile}`), false, 'Marke nicht am Anfang');
     assert.equal(istZusammenfassung(`${CR_ZUSAMMENFASSUNG}\n${zeile}\n${CR_ANTWORT}`), false, 'Antwort-Marke spaeter');
@@ -665,6 +665,9 @@ describe('Review-Nachweis: Runde 3 (Review #477)', () => {
 
 // Der Laeufer selbst, gegen feste GitHub-Antworten (tests/e2e/helpers/fake-github.js).
 const WURZEL = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+/* Ein Review mit Bereich traegt in echt den Block "Files selected for
+   processing" (Anker der Positivliste, Opus-Review #477, Runde 26). */
+const ANKER = '\n\n<details>\n<summary>Files selected for processing: 0</summary>\n</details>';
 const FAKE = pathToFileURL(join(WURZEL, 'tests', 'e2e', 'helpers', 'fake-github.js')).href;
 const KOPF = h('a'), NEU = h('c');
 const ZIEL = h('e'); // Spitze des Zielzweigs (base.sha des PRs und Spitze von staging)
@@ -776,7 +779,7 @@ describe('Review-Nachweis: Runde 4 (Review #477)', () => {
     const ZW = h('6');
     const r = laeufer([prMit(KOPF)], { routen: {
       'GET repos/o/r/pulls/477/commits': [[{ sha: ZW, parents: [{ sha: ZIEL }] }, { sha: KOPF, parents: [{ sha: ZW }] }]],
-      'GET repos/o/r/pulls/477/reviews': [[{ user: { login: 'coderabbitai[bot]' }, body: `Reviewing files that changed from the base of the PR and between ${ZIEL} and ${ZW}.` }]],
+      'GET repos/o/r/pulls/477/reviews': [[{ user: { login: 'coderabbitai[bot]' }, body: `Reviewing files that changed from the base of the PR and between ${ZIEL} and ${ZW}.${ANKER}` }]],
       [`GET repos/o/r/commits/${ZW}/check-runs`]: [{ check_runs: [{ app: { slug: 'cubic-dev-ai' }, name: 'cubic', status: 'completed', conclusion: 'success', output: { title: 'AI review completed', summary: CU_VOLL.summary }, started_at: '2026-11-28T11:00:00Z', check_suite: { id: 5 } }] }],
       [`GET repos/o/r/commits/${ZW}/check-suites`]: [{ check_suites: [{ id: 5, head_branch: 'feature-y' }] }],
       'GET repos/o/r/contents/.coderabbit.yaml': [{ sha: h('1') }, { sha: h('2') }],
@@ -790,7 +793,7 @@ describe('Review-Nachweis: Runde 4 (Review #477)', () => {
   // Runde 6: auch eine Runde ohne Review (Bereich nur in der Zusammenfassung) zaehlt fuer die Konfiguration.
   test('ROT: Laeufer: Konfiguration an Zwischenstand aus der Zusammenfassung abweichend -> kritisch', () => {
     const ZW = h('6');
-    const zf = { id: 3, user: { login: 'coderabbitai[bot]' }, body: `${CR_KOPF}\n\n${CR_ZUSAMMENFASSUNG}\nReviewing files that changed from the base of the PR and between ${ZIEL} and ${ZW}.`, created_at: '2026-11-28T10:00:00Z', updated_at: '2026-11-28T10:00:00Z' };
+    const zf = { id: 3, user: { login: 'coderabbitai[bot]' }, body: `${CR_KOPF}\n\n${CR_ZUSAMMENFASSUNG}\nReviewing files that changed from the base of the PR and between ${ZIEL} and ${ZW}.${ANKER}`, created_at: '2026-11-28T10:00:00Z', updated_at: '2026-11-28T10:00:00Z' };
     const r = laeufer([prMit(KOPF)], { routen: {
       'GET repos/o/r/pulls/477/commits': [[{ sha: ZW, parents: [{ sha: ZIEL }] }, { sha: KOPF, parents: [{ sha: ZW }] }]],
       'GET repos/o/r/issues/477/comments': [[zf]],
@@ -1112,7 +1115,7 @@ describe('Review-Nachweis: Runde 4 (Review #477)', () => {
     const ZW = h('6');
     const r = laeufer([prMit(KOPF)], { ...sofort(ZB), routen: { ...sofort(ZB).routen,
       'GET repos/o/r/pulls/477/commits': [[{ sha: ZW, parents: [{ sha: ZIEL }] }, { sha: KOPF, parents: [{ sha: ZW }] }]],
-      'GET repos/o/r/pulls/477/reviews': [[{ user: { login: 'coderabbitai[bot]' }, body: `Reviewing files that changed from the base of the PR and between ${ZIEL} and ${ZW}.` }]],
+      'GET repos/o/r/pulls/477/reviews': [[{ user: { login: 'coderabbitai[bot]' }, body: `Reviewing files that changed from the base of the PR and between ${ZIEL} and ${ZW}.${ANKER}` }]],
       'GET repos/o/r/contents/.coderabbit.yaml': [{ sha: h('1') }, { sha: h('2') }],
     } });
     assert.equal(r.status, 0, r.stderr);
@@ -1198,7 +1201,7 @@ describe('Review-Nachweis: Runde 4 (Review #477)', () => {
   const ALT_FERTIG = lauf({ status: 'completed', conclusion: 'success', title: 'Finished', summary: 'Result: Success - Review completed', started_at: '2026-11-28T09:00:00Z' });
   const NEU_ABBRUCH = lauf({ status: 'completed', conclusion: 'cancelled', title: 'Review cancelled', summary: 'Result: Cancelled - Review cancelled', started_at: '2026-11-28T10:00:00Z' });
   const NEU_FERTIG = { ...ALT_FERTIG, started_at: '2026-11-28T10:00:00Z', completed_at: '2026-11-28T10:00:20Z' };
-  const zusammenfassung = { id: 7, user: { login: 'coderabbitai[bot]' }, body: `${CR_ZUSAMMENFASSUNG}\nReviewing files that changed between ${BASIS2} and ${A2}.`, created_at: '2026-11-28T10:00:05Z', updated_at: '2026-11-28T10:00:05Z' };
+  const zusammenfassung = { id: 7, user: { login: 'coderabbitai[bot]' }, body: `${CR_ZUSAMMENFASSUNG}\nReviewing files that changed between ${BASIS2} and ${A2}.${ANKER}`, created_at: '2026-11-28T10:00:05Z', updated_at: '2026-11-28T10:00:05Z' };
   const zielLauf = (spaeter) => laeufer([prMit(KOPF)], { routen: {
     'GET repos/o/r/pulls/477/commits': [[{ sha: A2, parents: [{ sha: BASIS2 }] }, { sha: KOPF, parents: [{ sha: A2 }] }]],
     [`GET repos/o/r/commits/${A2}/check-runs`]: [{ check_runs: [ALT_FERTIG] }, { check_runs: [ALT_FERTIG, spaeter] }],
@@ -1221,7 +1224,7 @@ describe('Review-Nachweis: Runde 4 (Review #477)', () => {
 
   // Opus-Review #477, Runde 3: per Erwaehnung bestellte Chat-Antwort mit Marke und Bereichszeile.
   test('ROT: gefaelschte Zusammenfassung in einer Chat-Antwort belegt keinen Bereich', () => {
-    const zeile = `Reviewing files that changed between ${BASIS2} and ${A2}.`;
+    const zeile = `Reviewing files that changed between ${BASIS2} and ${A2}.${ANKER}`;
     const gefaelscht = (body, extra = []) => laeufer([prMit(KOPF)], { routen: {
       'GET repos/o/r/pulls/477/commits': [[{ sha: A2, parents: [{ sha: BASIS2 }] }, { sha: KOPF, parents: [{ sha: A2 }] }]],
       [`GET repos/o/r/commits/${A2}/check-runs`]: [{ check_runs: [NEU_FERTIG] }],
@@ -1491,7 +1494,7 @@ describe('Review-Nachweis: Runde 12 (Opus-Review #477)', () => {
   });
 
   describe('Laeufer liest Belege nur von CodeRabbit und dem eigenen Bericht', () => {
-    const zeile = (a, b) => `Reviewing files that changed from the base of the PR and between ${a} and ${b}.`;
+    const zeile = (a, b) => `Reviewing files that changed from the base of the PR and between ${a} and ${b}.${ANKER}`;
     const FERTIG = lauf({ status: 'completed', conclusion: 'success', title: 'Finished', summary: 'Result: Success - Review completed', started_at: '2026-11-28T10:00:00Z', completed_at: '2026-11-28T10:00:20Z' });
     // A hat nie einen fertigen Review; KOPF einen fertigen inkrementellen (A..KOPF).
     const grund = {
@@ -1978,7 +1981,7 @@ describe('Review-Nachweis: Runde 15 (Opus-Review #477)', () => {
     [`GET repos/o/r/commits/${KOPF}/check-suites`]: [{ check_suites: [{ id: 4, head_branch: 'claude/x', created_at: '2026-11-28T02:59:00Z' }, { id: 5, head_branch: 'claude/x', created_at: '2026-11-28T02:59:00Z' }] }],
     [`GET repos/o/r/compare/${ZIEL}...${KOPF}`]: [{ files: namen.map((n) => ({ ...datei(KOPF, n) })), merge_base_commit: { sha: ZIEL } }],
     [`GET repos/o/r/compare/${ZIEL}...staging`]: [{ status: 'identical' }],
-    'GET repos/o/r/pulls/477/reviews': [[{ user: { login: 'coderabbitai[bot]' }, body: `Reviewing files that changed from the base of the PR and between ${ZIEL} and ${KOPF}.` }]],
+    'GET repos/o/r/pulls/477/reviews': [[{ user: { login: 'coderabbitai[bot]' }, body: `Reviewing files that changed from the base of the PR and between ${ZIEL} and ${KOPF}.${ANKER}` }]],
   });
   const urteil = (r) => r.anfragen.filter((x) => x.schluessel === `POST repos/o/r/statuses/${KOPF}`).at(-1)?.body;
   const berichtVon = (r) => r.anfragen.filter((x) => x.body?.body?.includes('review-nachweis:bericht')).map((x) => x.body.body).join('\n');
@@ -2093,7 +2096,7 @@ describe('Review-Nachweis: Runde 16 (Opus-Review #477)', () => {
       [`GET repos/o/r/compare/${ZIEL}...${KOPF}`]: [{ files: [datei(KOPF, datei16)], merge_base_commit: { sha: ZIEL } }],
       [`GET repos/o/r/compare/${ZIEL}...staging`]: [{ status: 'identical' }],
       'GET repos/o/r/pulls/477/reviews': [[
-        { user: { login: 'coderabbitai[bot]' }, body: `Reviewing files that changed from the base of the PR and between ${ZIEL} and ${ZW}.` },
+        { user: { login: 'coderabbitai[bot]' }, body: `Reviewing files that changed from the base of the PR and between ${ZIEL} and ${ZW}.${ANKER}` },
         { user: { login: 'coderabbitai[bot]' }, body: umgestellt(zweiterText, ZW, KOPF) },
       ]],
     } });
@@ -2112,7 +2115,7 @@ describe('Review-Nachweis: Runde 16 (Opus-Review #477)', () => {
     const MIG = 'supabase/migrations/20261128120000_rechte.sql';
     const CR_L = (t) => ({ app: { slug: 'coderabbitai' }, name: 'CodeRabbit', status: 'completed', conclusion: 'success', output: { title: 'Finished', summary: 'Result: Success - Review completed' }, started_at: t, completed_at: t });
     const CU_L = { app: { slug: 'cubic-dev-ai' }, name: 'cubic · AI code reviewer', status: 'completed', conclusion: 'success', output: { title: 'AI review completed', summary: 'AI review completed with 1 review. Found 0 issues across 1 files.' }, started_at: '2026-11-28T10:00:00Z', check_suite: { id: 5 } };
-    const rev = (a, b) => ({ user: { login: 'coderabbitai[bot]' }, body: `Reviewing files that changed from the base of the PR and between ${a} and ${b}.` });
+    const rev = (a, b) => ({ user: { login: 'coderabbitai[bot]' }, body: `Reviewing files that changed from the base of the PR and between ${a} and ${b}.${ANKER}` });
     const lauf16 = (reviews) => laeufer([prMit(KOPF, [], { created_at: '2026-11-28T08:00:00Z' })], { env: { WARTEN_MIN: '0' }, routen: {
       'GET repos/o/r/pulls/477/commits': [[{ sha: ZW, parents: [{ sha: ZIEL }] }, { sha: KOPF, parents: [{ sha: ZW }] }]],
       [`GET repos/o/r/compare/${ZIEL}...${KOPF}`]: [{ files: [datei(KOPF, MIG)], merge_base_commit: { sha: ZIEL } }],
@@ -2203,7 +2206,7 @@ describe('Review-Nachweis: Runde 16 (Opus-Review #477)', () => {
       [`GET repos/o/r/commits/${KOPF}/check-runs`]: [{ check_runs: [CR_L, CU_L('2026-11-28T10:00:00Z')] }],
       [`GET repos/o/r/commits/${KOPF}/check-suites`]: [{ check_suites: [{ id: 5, head_branch: 'claude/x' }] }],
       [`GET repos/o/r/compare/${ZIEL}...${KOPF}`]: [{ files: [datei(KOPF, 'supabase/migrations/1_x.sql')], merge_base_commit: { sha: ZIEL } }],
-      'GET repos/o/r/pulls/477/reviews': [[{ user: { login: 'coderabbitai[bot]' }, body: `Reviewing files that changed from the base of the PR and between ${ZIEL} and ${KOPF}.` }]],
+      'GET repos/o/r/pulls/477/reviews': [[{ user: { login: 'coderabbitai[bot]' }, body: `Reviewing files that changed from the base of the PR and between ${ZIEL} and ${KOPF}.${ANKER}` }]],
       [`GET repos/o/r/compare/${ZIEL}...staging`]: [{ status: 'identical' }],
       ...routen,
     } })).at(-1);
@@ -2487,7 +2490,7 @@ describe('Review-Nachweis: Runde 17 (Opus-Review #477)', () => {
   });
 
   test('GRUEN: Fliesstext mit "files … limit" macht eine Runde nicht unlesbar, ein Kopf schon (N4)', () => {
-    const bereich = `Reviewing files that changed from the base of the PR and between ${A} and ${B}.\n\n`;
+    const bereich = `Reviewing files that changed from the base of the PR and between ${A} and ${B}.${ANKER}\n\n`;
     assert.deepEqual(ungeleseneAusText(bereich + '- **Low · reliability:** The migration replaces related files one at a time without a size limit.\n'), { dateien: [], nurGeloescht: [] });
     assert.deepEqual(ungeleseneAusText(bereich + 'The new code skips files above the limit.\n'), { dateien: [], nurGeloescht: [] });
     for (const kopf of ['**Files not processed due to max files limit**', '## Files skipped', '<b>Files ignored</b>', 'Files not reviewed: 3'])
@@ -2868,7 +2871,7 @@ describe('Review-Nachweis: Opus-Runde 23 (Review #477)', () => {
   });
 
   const CR_OK = { ...CR_FERTIG, started_at: '2026-11-28T10:00:00Z', completed_at: '2026-11-28T10:08:00Z' };
-  const zeile = (a, b) => `Reviewing files that changed from the base of the PR and between ${a} and ${b}.`;
+  const zeile = (a, b) => `Reviewing files that changed from the base of the PR and between ${a} and ${b}.${ANKER}`;
   const review = (a, b) => `**Actionable comments posted: 0**\n\n<details>\n<summary>Review details</summary>\n\n${zeile(a, b)}\n\n</details>`;
   const blockUnlesbar = '<details>\n<summary><strong><picture></picture> Files not processed due to max files limit (1)</strong></summary>\n\n* `src/lib/geheim.ts`\n\n</details>';
   const zf = (a, b, block = '') => `${CR_ZUSAMMENFASSUNG}\n## Walkthrough\n\n${zeile(a, b)}\n\n${block}`;
@@ -3122,5 +3125,27 @@ describe('Review-Nachweis: Opus-Runde 25 (Review #477)', () => {
     assert.ok(k('+ ++versuche; await supabase.auth.signOut();').length, 'Gegenprobe mit Leerzeichen');
     assert.ok(k('---> <meta http-equiv="Content-Security-Policy" content="x">').length, 'entfernt mit --');
     assert.deepEqual(k('+++versuche;'), [], 'Gegenprobe: ohne Signal');
+  });
+});
+
+describe('Review-Nachweis: Opus-Runde 26 (Review #477)', () => {
+  const ECHT = readFileSync(join(WURZEL, 'tests', 'e2e', 'helpers', 'coderabbit-review-457.md'), 'utf8');
+  const SKIP = 'Files skipped from review as they are similar to previous changes';
+  test('ROT: ohne beide Anker (Review info, Files selected) ist ein Review mit Bereich unlesbar', () => {
+    const ohne = ECHT.replace(/<summary>[^\n]*Review info[^\n]*<\/summary>/, '<summary>Prüfinfo</summary>')
+      .replace('Files selected for processing', 'Ausgewählte Dateien').replace(SKIP, 'Übersprungen');
+    assert.equal(bereicheAusText(ohne).length, 1);
+    assert.deepEqual(ungeleseneAusText(ohne), { unlesbar: true });
+    assert.deepEqual(ungeleseneAusText('Nur Text ohne Bereich.'), { dateien: [], nurGeloescht: [] }, 'Gegenprobe: ohne Bereich');
+  });
+  test('ROT: <summary> mit Attribut gilt als Kopf', () => {
+    const t = ECHT.replace(`<summary><picture><source media="(prefers-color-scheme: dark)" srcset="https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1/file-similar-dark.svg">`, '<summary dir="auto"><picture><source media="(prefers-color-scheme: dark)" srcset="x">').replace(SKIP, 'Übersprungen');
+    assert.notEqual(t, ECHT);
+    assert.deepEqual(ungeleseneAusText(t), { unlesbar: true });
+  });
+  test("ROT: Anfuehrungszeichen und # im YAML-Eintrag sind nicht lesbar", () => {
+    assert.ok(yamlListe("reviews:\n  path_filters:\n    - '!src/x'' #y.ts'\n", ['reviews', 'path_filters']).fehler);
+    assert.ok(yamlListe('reviews:\n  path_filters:\n    - "!src/a #b.ts"\n', ['reviews', 'path_filters']).fehler);
+    assert.deepEqual(yamlListe("reviews:\n  path_filters:\n    - '!src/x.ts' # Kommentar\n", ['reviews', 'path_filters']), { muster: ['!src/x.ts'] }, 'Gegenprobe: Kommentar nach dem Eintrag');
   });
 });

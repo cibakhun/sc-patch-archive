@@ -279,6 +279,15 @@ export function yamlListe(text, pfad) {
   const ziel = pfad.join('.');
   let muster = null, gesehen = 0;
   for (const roh of String(text || '').split(/\r?\n/)) {
+    /* Ein # innerhalb von Anfuehrungszeichen ist Teil des Musters, die
+       Kommentar-Entfernung unten schnitte es ab: nicht lesbar (Opus-Review
+       #477, Runde 26). */
+    const zitat = /^\s*-\s*(["'])(.*)$/.exec(roh);
+    if (zitat) {
+      // Bis zum schliessenden Zeichen; '' und \ sind Maskierung (unten ohnehin nicht lesbar).
+      const ende = zitat[1] === "'" ? /^(?:[^']|'')*'/.exec(zitat[2]) : /^(?:[^"\\]|\\.)*"/.exec(zitat[2]);
+      if (ende && ende[0].includes('#')) return { fehler: `Eintrag nicht lesbar (# in Anfuehrungszeichen): ${roh.trim()}` };
+    }
     const zeile = roh.replace(/\s+#.*$/, '').replace(/^\s*#.*$/, '');
     if (!zeile.trim()) continue;
     if (/^\s*[&*]|:\s*[&*|>]/.test(zeile)) return { fehler: `YAML-Form nicht lesbar: ${zeile.trim()}` };
@@ -829,7 +838,7 @@ export function ungeleseneAusText(text) {
        "Files") macht die Runde unlesbar, statt seine Liste still als
        gelesen zu werten (Opus-Review #477, Runde 25). Gemessen an 142
        echten Reviews mit Bereich (#400 bis #505): nur diese Koepfe. */
-    if (zeile !== VERDECKT && /<summary>/i.test(zeile)) {
+    if (zeile !== VERDECKT && /<summary\b[^>]*>/i.test(zeile)) {
       // Nur verglichen, nie ausgegeben: der Text zwischen den Tags.
       const name = (zeile.match(/[^<>]+(?=<|$)/g) || []).join('').trim().replace(/:\s*\d+$/, '');
       if (INFO_KOPF.test(name) || name === 'Files selected for processing') info = true;
@@ -852,7 +861,7 @@ export function ungeleseneAusText(text) {
     /* Echte Zusammenfassungen schreiben den Kopf in <strong>:
        "<summary><strong><picture>…</picture> Files …: 1</strong></summary>"
        (alle 78 aus #400 bis #499; Opus-Review #477, Runde 18). */
-    const kopf = /(?:<\/picture>|<summary>)\s*(?:<strong>\s*)?(Files\b[^<]*?):\s*(\d+)\s*(?:<\/strong>\s*)?<\/summary>/.exec(zeile);
+    const kopf = /(?:<\/picture>|<summary\b[^>]*>)\s*(?:<strong>\s*)?(Files\b[^<]*?):\s*(\d+)\s*(?:<\/strong>\s*)?<\/summary>/.exec(zeile);
     if (kopf) {
       if (!schliesse()) return { unlesbar: true };
       const name = kopf[1].trim();
@@ -865,7 +874,7 @@ export function ungeleseneAusText(text) {
        Form hat ("Files not processed due to max files limit"): sonst
        gaelte seine Liste als gelesen (Opus-Review #477, Runde 17). */
     if (!block && kopfzeile(zeile) && /\bFiles\b[^\n]*\b(skipped|ignored|excluded|not reviewed|not processed|no reviewable|limit)\b/i.test(zeile)) return { unlesbar: true };
-    if (/<summary>(?:(?!<\/summary>).)*\bFiles\b/i.test(zeile)) return { unlesbar: true };
+    if (/<summary\b[^>]*>(?:(?!<\/summary>).)*\bFiles\b/i.test(zeile)) return { unlesbar: true };
     if (!block) continue;
     if (/<\/details>/i.test(zeile)) { if (!schliesse()) return { unlesbar: true }; continue; }
     /* Eintrag `name`, ohne Backticks name, oder im Block der Pfadfilter
@@ -877,6 +886,10 @@ export function ungeleseneAusText(text) {
   if (block || gewaehlt) return { unlesbar: true };
   // Zwei Listen der gewaehlten Dateien in einem Text: Form unbekannt.
   if (gewaehltZahl > 1) return { unlesbar: true };
+  /* Ohne beide Anker greift die Positivliste nicht: ein Review mit Bereich
+     muss einen tragen (142 von 142), sonst ist die Form unbekannt
+     (Opus-Review #477, Runde 26). */
+  if (!info && bereicheAusText(text).length) return { unlesbar: true };
   return { dateien: [...new Set(dateien)], nurGeloescht: [...new Set(nurGeloescht)] };
 }
 
