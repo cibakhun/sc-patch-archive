@@ -771,8 +771,9 @@ for (const e of byName.values()) {
         guidAliases: aliases.length ? aliases : null,
       });
     });
-  // Variantenabhängig ist nicht nur die Größe: die S3-Revenant ist eine Anvil
-  // mit 1054 DPS, die S4 eine Apocalypse Arms mit 1266. Diese Felder oben stehen
+  // Variantenabhängig ist nicht nur die Größe: die S3-Revenant hat 1054 DPS,
+  // die S4 1266; der „Jericho XL“ ist einmal von Hurston, einmal von
+  // Firestorm (scripts/lib/hersteller-ordnung.mjs, kopierteKoepfe). Diese Felder oben stehen
   // zu lassen hieße, die Werte EINER Variante als die des Items auszugeben.
   // Die Groesse bleibt nur stehen, wenn alle Ausfuehrungen gleich gross sind.
   best.sizes = sizes;

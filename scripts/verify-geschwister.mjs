@@ -63,8 +63,13 @@ const NACHWEIS = resolve(ROOT, 'src', 'data', 'item-geschwister.json');
 // 29.11.2026, CL 13220821: 316 Namensgruppen, 56 Namen mit mehreren
 // Ausfuehrungen, 27 davon mit gleich grossen, 51 Item-Seiten je Sprache.
 const MIN_GRUPPEN = 316;
-const MIN_MEHRERE = 56;
-const MIN_GLEICH_GROSS = 27;
+// 29.11.2026 (Hersteller-Regel, scripts/lib/hersteller-ordnung.mjs): 56 -> 54
+// und 27 -> 25. „MSD-442 Missile Rack“ und „MSD-582 Missile Rack“ standen als
+// gleich grosse Ausfuehrungen verschiedener Schiffshersteller (CNOU, GAMA,
+// RSI, DRAK) — der Spieltext nennt fuer alle Behring, die Werte sind gleich:
+// ein Produkt, keine zwei.
+const MIN_MEHRERE = 54;
+const MIN_GLEICH_GROSS = 25;
 const MIN_SEITEN = 40;
 const MIN_VERGLICHEN = 315; // Namen der Gruppen, die im Katalog stehen (29.11.2026: 315 von 316, „TEST STRING NAME“ ist Platzhalter)
 
@@ -73,10 +78,22 @@ const MIN_VERGLICHEN = 315; // Namen der Gruppen, die im Katalog stehen (29.11.2
 // herstellerKorrekturen). Die Namen sind die des Herstellerverzeichnisses:
 // „maxOx“ ist der Spielname von MXOX, ASD ohne den Vorsatz „PH “.
 const BEKANNT = {
+  // kopierter Namensschluessel von Aegis
   FSKI: 'Firestorm Kinetics',
   MXOX: 'maxOx',
   PRAR: 'Preacher Armaments',
+  // Platzhalter im Spiel
   ASD: 'Associated Science and Development',
+  LBCO: 'Lightning Bolt Co.',
+  VOLT: 'Verified Offworld Laser Technologies',
+  // Ladenname „Casaba Outlet“ als Schluessel, eigener Herstellerschluessel vorhanden
+  ARCC: 'ArcCorp',
+  HRST: 'Hurston Dynamics',
+  MITE: 'microTech',
+  // Leerzeichen am Ende des Spielnamens
+  CLDA: 'Caldera',
+  HWK: "Hawksworth's",
+  KAP: 'Kilgore and Poole',
 };
 const FELDER = ['guid', 'datei', 'kategorie', 'groesse', 'grade', 'klasse', 'herstellerCode', 'hersteller', 'schaden', 'score', 'requisite'];
 

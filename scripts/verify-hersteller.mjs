@@ -50,9 +50,9 @@ const DIST = arg('--dist') ? resolve(arg('--dist')) : resolve(ROOT, 'dist');
 const lies = (p) => JSON.parse(readFileSync(p, 'utf8'));
 
 // Klinken (nur nach oben; nach unten nur per Commit, der die Ursache nennt).
-const MIN_MIT_HERSTELLER = 6500; // 29.11.2026: Items mit Hersteller nach der Regel
-const MIN_NAMEN = 105; // verschiedene Herstellernamen (29.11.2026 simuliert: 111, nach Zusammenlegen von Schreibweisen und ohne Lack-Logos)
-const MIN_LACK_PER_SCHIFF = 900; // Lackierungen, die ship-paints einem Schiff zuordnet
+const MIN_MIT_HERSTELLER = 6550; // 29.11.2026: 6.592 Items mit Hersteller nach der Regel (Datenlauf 13220821)
+const MIN_NAMEN = 108; // verschiedene Herstellernamen (29.11.2026: 111, Schreibweisen zusammengelegt, ohne Lack-Logos und Platzhalter)
+const MIN_LACK_PER_SCHIFF = 950; // Lackierungen, die ship-paints einem Schiff zuordnet (29.11.2026: 966)
 const MAX_LACK_OHNE = 12; // Decke: Lackierungen ganz ohne Hersteller (29.11.2026: 8, Hyun und Marauder ohne Schiff)
 
 // Zeugen je Fehlerart. Fehlt ein Name im Katalog: einen anderen Zeugen derselben Art waehlen.
