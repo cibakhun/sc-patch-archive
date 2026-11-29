@@ -15852,21 +15852,35 @@ void main() {
   }
   // Bewegt sich das Bild unter dem stehenden Zeiger ohne ein Ereignis des
   // Zeigers (Fahrt der Kamera zum nächsten Schiff, Einfahrt des Schiffs,
-  // neue Größe der Bühne oder der Halle), misst frame() über zfNachpruefen
-  // am letzten Ort des Zeigers nach: höchstens einmal je Takt, und eine
-  // Messung fällt immer hinter die letzte Änderung (die wartende Nachprüfung
-  // läuft erst danach). Ziehen und Rad löschen zfZeiger (controls 'start').
+  // neue Form der Bühne oder Größe der Halle), misst frame() über
+  // zfNachpruefen am letzten Ort des Zeigers nach: höchstens einmal je Takt,
+  // und eine Messung fällt immer hinter die letzte Änderung (die wartende
+  // Nachprüfung läuft erst danach). Eine neue Größe der Bühne bei gleicher
+  // Form ändert kein Bild: die meldet der ResizeObserver unten. Drücken und
+  // Rad löschen zfZeiger (controls 'start'). Das Bild wird jedes Mal
+  // festgehalten, auch ohne Zeiger: Sonst mäße das erste Bild nach dem
+  // Wiederkommen des Zeigers gegen einen alten Stand ein zweites Mal.
   const zfBild = { cam: new THREE.Matrix4(), proj: new THREE.Matrix4(), schiff: new THREE.Matrix4(), id: -1, k: 0 };
+  // gleich bis auf Rundungsrauschen: OrbitControls lässt die Drehung der
+  // Kamera in manchen Ruhelagen jedes Bild um 2e-16 hin und her springen,
+  // mit equals hieße das in Ruhe alle 90 ms eine Nachprüfung. Der Stand wird
+  // nur bei einer Änderung neu gefasst, langsames Wandern fällt also auf.
+  const zfGleich = (a, b) => {
+    const x = a.elements, y = b.elements;
+    for (let i = 0; i < 16; i++) if (Math.abs(x[i] - y[i]) > 1e-9 * (1 + Math.abs(y[i]))) return false;
+    return true;
+  };
   function zfBildGeaendert() {
-    if (!zfZeiger || !zufahrtFn) return;
     const g = current?.group ?? null, id = g ? g.id : -1, k = hallRoot.scale.x;
-    if (zfBild.cam.equals(camera.matrixWorld) && zfBild.proj.equals(camera.projectionMatrix) && zfBild.id === id && zfBild.k === k && (!g || zfBild.schiff.equals(g.matrixWorld))) return;
+    if (zfGleich(camera.matrixWorld, zfBild.cam) && zfGleich(camera.projectionMatrix, zfBild.proj) && zfBild.id === id && zfBild.k === k && (!g || zfGleich(g.matrixWorld, zfBild.schiff))) return;
     zfBild.cam.copy(camera.matrixWorld);
     zfBild.proj.copy(camera.projectionMatrix);
     zfBild.id = id;
     zfBild.k = k;
     if (g) zfBild.schiff.copy(g.matrixWorld);
-    zfNachpruefen(ZF_TAKT);
+    // nur, wo es eine Mündung gibt (die Drehscheibe der Werkhalle und das
+    // Wiegen in den Hallen ohne Zufahrt bewegen das Schiff fortwährend)
+    if (zfZeiger && zufahrtFn && realHall?.werk?.zufahrt && ort === 'halle') zfNachpruefen(ZF_TAKT);
   }
   function schiffDavor(c, px, py, w, h, dist) {
     const jetzt = performance.now(), k = zfSchluessel(c, px, py, w, h);
@@ -15925,7 +15939,7 @@ void main() {
     zufahrtZeige(zufahrtTrifft(e.clientX, e.clientY), e);
   });
   cvs.addEventListener('pointerleave', (e) => { zfZeiger = null; zufahrtZeige(false, e); });
-  // Ziehen und Rad bewegen die Ansicht unter dem stehenden Zeiger: Das Schild
+  // Drücken und Rad bewegen die Ansicht unter dem stehenden Zeiger: Das Schild
   // gilt dann nicht mehr, bis der Zeiger sich wieder bewegt
   controls.addEventListener('start', () => { zfZeiger = null; zufahrtZeige(false); });
   cvs.addEventListener('pointerup', (e) => {
@@ -16773,6 +16787,8 @@ void main() {
     fitFov();
     if (post?.state === 'an') leitSet();
     else if (!touched && !trip && !walk && !post) camera.position.sub(controls.target).setLength(homeDist()).add(controls.target);
+    // der Zeiger steht nun woanders im Bild (zfBildGeaendert sieht das nicht)
+    if (zfZeiger) zfNachpruefen(ZF_TAKT);
   });
   ro.observe(container);
   const io = new IntersectionObserver((es) => { visible = es[0]?.isIntersecting ?? true; });
