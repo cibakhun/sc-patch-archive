@@ -60,7 +60,11 @@ import { join, posix, relative, sep } from 'node:path';
 //       Zwillinge baut d2 wie d1; sie behalten HGbau d1.
 export const BAUTEN = ['d1', 'd2'];
 export const BAU = BAUTEN.at(-1);
-export const FARBE_UASTC_DB = 31;
+// Schwelle 28 dB (28.11.2026): Mit 31 dB kamen 638 Farbkarten als UASTC, und
+// je Erstbesuch wuchs der Download um 5,4 bis 8,5 MB (Messung am PC; Halle,
+// Crew und Requisiten tragen solche Karten mit), der Plan hatte 1 bis 3 MB
+// genannt. Unter 28 dB sind es die 305 mit der gröbsten Schrift.
+export const FARBE_UASTC_DB = 28;
 export const KTX_ORDNER = 'ktx';
 export const KTX_NAME = /^[0-9a-f]{16}\.ktx2$/;
 const POOL_URI = /^\.\.\/tex\/([0-9a-f]{16})\.webp$/;

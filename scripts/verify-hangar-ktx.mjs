@@ -180,8 +180,9 @@ const MAX_KLEIN_MB = 200, MIN_GEKUERZT = 5200;
 // [7]: so viele Zwillinge je Art wandelt das Tor mit dem ausgelieferten Umwandler um
 // (Farbkarten als UASTC sind eine eigene Gruppe)
 const MIN_PROBEN = 40;
-// [3]: Farbkarten als UASTC (Rezept d2, 28.11.2026: 638 von 5627 unter 31 dB)
-const MIN_FARBE_UASTC = 638;
+// [3]: Farbkarten als UASTC (Rezept d2, 28.11.2026: 305 von 5627 unter 28 dB;
+// zuerst 638 unter 31 dB, gesenkt mit der Schwelle, siehe FARBE_UASTC_DB)
+const MIN_FARBE_UASTC = 305;
 const ANFANG = 4096;
 
 const fehler = [];
