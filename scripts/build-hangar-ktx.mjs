@@ -51,6 +51,10 @@
    Jede Normal-Karte eines älteren Rezepts gilt als nicht aktuell und wird
    neu gebaut; der Lauf misst sie mit -stats und druckt die Verteilung der
    PSNR (BC7, linear), gespeichert wird der Wert nicht.
+   Eine Farbkarte als UASTC ohne gültigen Messwert unter FARBE_UASTC_DB
+   (HGpsnr fehlt, leer oder keine Zahl der Form 27.43) gilt ebenso als
+   nicht aktuell: der Lauf misst sie neu und baut sie als ETC1S oder
+   UASTC, nach derselben Regel, mit der verify:hangar-ktx [3] prüft.
    ============================================================ */
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -58,7 +62,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
-import { BAU, BAUTEN, FARBE_UASTC_DB, KTX_NAME, KTX_ORDNER, bestand, ktxKopf, ktxMitKv } from './lib/hangar-ktx.mjs';
+import { BAU, BAUTEN, FARBE_UASTC_DB, KTX_NAME, KTX_ORDNER, bestand, ktxKopf, ktxMitKv, uastcBegruendet } from './lib/hangar-ktx.mjs';
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '..', '..');
 const HANGAR = join(ROOT, 'public', 'hangar'), ZIEL = join(HANGAR, KTX_ORDNER);
@@ -100,15 +104,20 @@ console.log(`Bestand: ${inv.glbs} GLB, ${inv.verweise} Verweise auf ${inv.bilder
 mkdirSync(ZIEL, { recursive: true });
 
 // --- 1. kodieren, was fehlt oder nach altem Rezept gebaut ist ---------------
-const kvVon = (id) => { const f = join(ZIEL, `${id}.ktx2`); return existsSync(f) ? ktxKopf(readFileSync(f))?.kv ?? null : null; };
+const kopfVon = (id) => { const f = join(ZIEL, `${id}.ktx2`); return existsSync(f) ? ktxKopf(readFileSync(f)) : null; };
 // HGpsnr auf zwei Stellen ABgerundet: 27,996 dB hieße gerundet „28.00“, und
 // verify:hangar-ktx [3] verwürfe die Farbkarte als UASTC ohne Anlass, obwohl
 // die Messung unter der Schwelle lag (CodeRabbit auf PR #499, 29.11.2026).
 const psnrText = (db) => (Math.floor(db * 100) / 100).toFixed(2);
-// Normal-Karten erst ab d3 (RDO); Farbe und Daten aus jedem gültigen Rezept
+// Normal-Karten erst ab d3 (RDO); Farbe und Daten aus jedem gültigen Rezept.
+// Eine Farbkarte als UASTC (Superkompression 2) gilt nur mit ihrem Anlass als
+// aktuell, einem Messwert unter FARBE_UASTC_DB wie in verify:hangar-ktx [3];
+// ohne ihn wird sie neu gemessen und gebaut, sonst bliebe das Tor rot und der
+// Bau hätte nichts zu tun (CodeRabbit auf PR #500, 29.11.2026). k: ktxKopf
 const AB_D3 = BAUTEN.indexOf('d3');
-const aktuell = (b, kv) => !!kv && BAUTEN.includes(kv.HGbau) && kv.HGart === b.art && Number(kv.HGwebp) === b.webp && (b.art !== 'n' || BAUTEN.indexOf(kv.HGbau) >= AB_D3);
-let offen = [...inv.bilder].filter(([id, b]) => !aktuell(b, kvVon(id)));
+const aktuell = (b, k) => !!k && BAUTEN.includes(k.kv.HGbau) && k.kv.HGart === b.art && Number(k.kv.HGwebp) === b.webp && (b.art !== 'n' || BAUTEN.indexOf(k.kv.HGbau) >= AB_D3)
+  && !(b.art === 'c' && k.super === 2 && !uastcBegruendet(k.kv));
+let offen = [...inv.bilder].filter(([id, b]) => !aktuell(b, kopfVon(id)));
 const schonDa = inv.bilder.size - offen.length;
 // --farbe-nachpruefen: dazu jede stehende Farbkarte als ETC1S (Superkompression
 // 1), die ein älteres Rezept als d2 gebaut hat; vorher = ihre Schlüssel
@@ -120,7 +129,7 @@ if (NACHPRUEFEN) {
     const f = join(ZIEL, `${id}.ktx2`);
     if (!existsSync(f)) continue;
     const k = ktxKopf(readFileSync(f));
-    if (k && aktuell(b, k.kv) && k.super === 1 && BAUTEN.indexOf(k.kv.HGbau) < ab) { vorher.set(id, k.kv); offen.push([id, b]); }
+    if (k && aktuell(b, k) && k.super === 1 && BAUTEN.indexOf(k.kv.HGbau) < ab) { vorher.set(id, k.kv); offen.push([id, b]); }
   }
 }
 if (NUR) { const schritt = Math.max(1, Math.floor(offen.length / NUR)); offen = offen.filter((_, i) => i % schritt === 0).slice(0, NUR); }
@@ -179,7 +188,7 @@ if (offen.length) {
 }
 
 // --- 2. Farbmittel der Grundfarben-Karten im Browser messen -----------------
-const ohneMittel = [...inv.bilder].filter(([id, b]) => b.grund && (() => { const kv = kvVon(id); return aktuell(b, kv) && !kv.HGmittel; })());
+const ohneMittel = [...inv.bilder].filter(([id, b]) => b.grund && (() => { const k = kopfVon(id); return aktuell(b, k) && !k.kv.HGmittel; })());
 let gemessen = 0;
 if (ohneMittel.length) {
   const KANDIDATEN = [process.env.CHROME_PATH, 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/opt/pw-browsers/chromium', '/usr/bin/chromium-browser', '/usr/bin/chromium'].filter(Boolean);
@@ -245,11 +254,11 @@ const stand = { n: [0, 0], c: [0, 0], d: [0, 0] }; let steht = 0, mitMittel = 0,
 for (const [id, b] of inv.bilder) {
   const f = join(ZIEL, `${id}.ktx2`);
   if (!existsSync(f)) continue;
-  const buf = readFileSync(f), kv = ktxKopf(buf)?.kv;
-  if (!aktuell(b, kv)) continue;
+  const buf = readFileSync(f), k = ktxKopf(buf), kv = k?.kv;
+  if (!aktuell(b, k)) continue;
   steht++; stand[b.art][0]++; stand[b.art][1] += buf.length;
   if (kv.HGmittel) mitMittel++;
-  if (b.art === 'c' && kv.HGpsnr) farbeUastc++;
+  if (b.art === 'c' && k.super === 2) farbeUastc++;
 }
 const grund = [...inv.bilder.values()].filter((b) => b.grund).length;
 console.log(`\nStand: ${steht} von ${inv.bilder.size} Zwillingen (Rezept ${BAU}), ${mb(stand.n[1] + stand.c[1] + stand.d[1])} MB; Normal ${stand.n[0]} (${mb(stand.n[1])} MB), Farbe ${stand.c[0]} (${mb(stand.c[1])} MB, davon ${farbeUastc} als UASTC), Daten ${stand.d[0]} (${mb(stand.d[1])} MB); Farbmittel ${mitMittel} von ${grund}; ${fort} ohne Bild entfernt; ${((Date.now() - t0) / 60000).toFixed(1)} min`);

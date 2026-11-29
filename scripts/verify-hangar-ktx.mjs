@@ -35,8 +35,9 @@
          UASTC mit Zstandard, Daten ETC1S, Farbe ETC1S oder, seit Rezept
          d2, UASTC), einem gueltigen Rezept (BAUTEN) und der Byte-Zahl
          seines WebP. Eine Farbkarte als UASTC traegt ihren Anlass: HGpsnr
-         unter FARBE_UASTC_DB (ihre ETC1S-Fassung am BC7-Umwandler) und
-         ein Rezept ab d2; eine als ETC1S traegt kein HGpsnr. Klinke
+         unter FARBE_UASTC_DB (ihre ETC1S-Fassung am BC7-Umwandler; als
+         Messwert zaehlt nur die Form 27.43, psnrWert) und ein Rezept ab
+         d2; eine als ETC1S traegt kein HGpsnr. Klinke
          MIN_FARBE_UASTC: so viele Farbkarten mit feiner Schrift stehen als
          UASTC (baut jemand mit einem Rezept ohne die Messung, fallen sie
          still auf ETC1S zurueck). Seit d3 (29.11.2026, Paket P4) traegt
@@ -105,7 +106,11 @@
          256 px, die Ironclads auf 512 px; ein Neubau ohne die Ausnahme
          fiele still dorthin zurueck. Klinke MIN_VOLL Schiffe in der
          Liste; ein Schiff in VOLL_TEX ohne Klinke und eine Klinke ohne
-         Schiff sind FEHLER.
+         Schiff sind FEHLER. Dazu nennt das Manifest fuer jedes Schiff in
+         VOLL_TEX das volle Kantenbudget (budget.tex 1024) und keine
+         abgesenkte Qualitaet (budget.q): so faellt auch ein Rueckfall der
+         vier Schiffe mit Quellen bis 512 px auf (Kante gleich, Qualitaet
+         72 statt 82).
 
    VORGEFUEHRT ROT (13.11.2026; [8] und die Stellen des Telefons am
    15.11.2026), jede Meldung im Commit:
@@ -169,12 +174,17 @@
      p4b alle Normal-Karten durch ihre Fassung ohne RDO
          ersetzen, als d3 beschriftet                   -> [3], [8]
      p4c KTX_BAUTEN im Viewer ohne d3                   -> [5]
-   NICHT ERFASST [9]: die WebP-Qualitaet. Die Quellen von Idris-M,
-   Idris-P, Perseus und Constellation Mk5 Centaurus tragen hoechstens
-   512 px; bei ihnen bringt das volle Budget nur die Qualitaet 82 statt
-   72, und ein Rueckfall auf die Stufe mit 512 px und Qualitaet 72 aendert
-   keine Kante. Gegen ihn sichert [9] nur Polaris und Ironclads, gegen
-   die Stufe mit 256 px alle sieben.
+     p4d (29.11.2026, CodeRabbit auf PR #500) einer
+         UASTC-Farbkarte HGpsnr '' geben                -> [3]
+     p4e einer UASTC-Farbkarte HGpsnr '0x1A' geben      -> [3]
+     p4f im Manifest der Idris-M budget.q 72 geben      -> [9]
+     p4g im Manifest der Perseus budget.tex 512 geben   -> [9]
+   NICHT ERFASST [9]: die WebP-Qualitaet in den Bildern selbst. Die
+   Quellen von Idris-M, Idris-P, Perseus und Constellation Mk5 Centaurus
+   tragen hoechstens 512 px; einen Rueckfall auf die Stufe mit 512 px und
+   Qualitaet 72 sieht [9] bei ihnen nur am Manifest (budget.tex,
+   budget.q), an den Bildern nur bei Polaris und Ironclads; gegen die
+   Stufe mit 256 px alle sieben.
    NICHT ERFASST: ob ein echtes Telefon die Zwillinge traegt (ASTC und ETC2
    auf seinem Grafikchip, Speicher des Umwandlers). Das Tor wandelt mit dem
    ausgelieferten Umwandler in Node um; ein Telefon gibt es hier nicht
@@ -188,7 +198,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { BAU, BAUTEN, FARBE_UASTC_DB, KTX_KLEIN_MAX, KTX_KLEIN_ORDNER, KTX_NAME, KTX_ORDNER, bestand, dateiAnfang, ktxKlein, ktxKleinWeg, ktxKopf } from './lib/hangar-ktx.mjs';
+import { BAU, BAUTEN, FARBE_UASTC_DB, KTX_KLEIN_MAX, KTX_KLEIN_ORDNER, KTX_NAME, KTX_ORDNER, bestand, dateiAnfang, ktxKlein, ktxKleinWeg, ktxKopf, psnrWert, uastcBegruendet } from './lib/hangar-ktx.mjs';
 import { BASIS_FORMATE, BASIS_FORMATE_TELEFON, basisStart } from './lib/hangar-basis.mjs';
 import { VOLL_TEX } from './lib/hangar-texturbudget.mjs';
 
@@ -234,6 +244,8 @@ const VOLL_KANTE = {
   'rsi-perseus': [512, 85],
   'rsi-constellation-mk5-centaurus': [512, 89],
 };
+// [9]: das volle Kantenbudget eines Schiffs (BUDGET.ships.tex im Bau)
+const VOLL_BUDGET_TEX = 1024;
 const ANFANG = 4096;
 
 const fehler = [];
@@ -304,9 +316,10 @@ for (const [id, b] of inv.bilder) {
   const mass = webpMass(b.lies(32));
   // Superkompression: 2 Zstandard (UASTC), 1 BasisLZ (ETC1S); Farbe seit d2 beides
   const soll = b.art === 'n' ? [2] : b.art === 'c' ? [1, 2] : [1];
-  // ohne HGpsnr null; null < 28 ist in JavaScript wahr, darum unten Number.isFinite
-  // (CodeRabbit auf PR #499, 29.11.2026)
-  const psnr = k.kv.HGpsnr === undefined ? null : Number(k.kv.HGpsnr);
+  // ohne HGpsnr null, ein Wert, der kein Messwert ist, NaN (psnrWert); null < 28
+  // ist in JavaScript wahr, darum prüft uastcBegruendet mit Number.isFinite
+  // (CodeRabbit auf PR #499 und #500, 29.11.2026)
+  const psnr = psnrWert(k.kv.HGpsnr);
   const stufen = mass ? Math.floor(Math.log2(Math.max(mass[0], mass[1]))) + 1 : 0;
   const mangel =
     k.vkFormat !== 0 ? `vkFormat ${k.vkFormat} statt 0 (Basis)`
@@ -317,7 +330,7 @@ for (const [id, b] of inv.bilder) {
     : !BAUTEN.includes(k.kv.HGbau) ? `Rezept ${k.kv.HGbau ?? 'fehlt'}, gültig sind ${BAUTEN.join(', ')}`
     : k.kv.HGart !== b.art ? `Art ${k.kv.HGart ?? 'fehlt'}, der Bestand verlangt ${b.art}`
     : !soll.includes(k.super) ? `Superkompression ${k.super}, für Art ${b.art} erwartet ${soll.join(' oder ')}`
-    : b.art === 'c' && k.super === 2 && !(Number.isFinite(psnr) && psnr < FARBE_UASTC_DB) ? `Farbkarte als UASTC ohne Anlass (HGpsnr ${k.kv.HGpsnr ?? 'fehlt'}, UASTC nur unter ${FARBE_UASTC_DB} dB der ETC1S-Fassung): viermal so schwer wie nötig`
+    : b.art === 'c' && k.super === 2 && !uastcBegruendet(k.kv) ? `Farbkarte als UASTC ohne Anlass (HGpsnr ${k.kv.HGpsnr ?? 'fehlt'}, UASTC nur unter ${FARBE_UASTC_DB} dB der ETC1S-Fassung): viermal so schwer wie nötig`
     : b.art === 'c' && k.super === 2 && BAUTEN.indexOf(k.kv.HGbau) < AB_D2 ? `Farbkarte als UASTC mit Rezept ${k.kv.HGbau}, das erst d2 kennt: ihre URL hätte sich nicht geändert, der Browser zeigte ein Jahr lang die alte Datei`
     : b.art === 'n' && BAUTEN.indexOf(k.kv.HGbau) < AB_D3 ? `Normal-Karte mit Rezept ${k.kv.HGbau}, seit d3 packen sie mit RDO (rund ein Fünftel kleiner)`
     : k.super === 1 && psnr !== null ? `HGpsnr ${k.kv.HGpsnr} an einer Datei als ETC1S: der Wert ist der Anlass für UASTC, hier stimmt eines von beidem nicht`
@@ -595,8 +608,22 @@ say('[9] Große Schiffe mit vollem Texturbudget');
     else if (ist < n) fail(`[9] ships/${s}.glb: ${ist} Farbkarten mit ${px} px, Klinke ${n} (größte ${groesste} px) — das Schiff fiel beim Bau auf eine Sparstufe gegen die 16 MB; mit build-hangar-alle.mjs --only ${s} --redo neu bauen`);
   }
   for (const s of Object.keys(VOLL_KANTE)) if (!Object.hasOwn(VOLL_TEX, s)) fail(`[9] Klinke für ${s} in VOLL_KANTE, das Schiff steht nicht mehr in VOLL_TEX: Klinke streichen`);
+  // Budget im Manifest: bei Idris-M, Idris-P, Perseus und Centaurus ändert
+  // eine Sparstufe keine Kante (ihre Quellen haben höchstens 512 px), nur
+  // Kantenbudget oder Qualität. Beides schreibt der Bau ins Manifest
+  // (budget.tex, budget.q); ein Schiff in VOLL_TEX trägt das volle
+  // Kantenbudget und keine abgesenkte Qualität (CodeRabbit auf PR #500).
+  const manifest = JSON.parse(readFileSync(join(ROOT, 'src', 'data', 'hangar-assets.json'), 'utf8'));
+  let budgetGut = 0;
+  for (const s of schiffe) {
+    const bud = manifest.ships?.[s]?.budget;
+    if (!bud) fail(`[9] ${s}: das Manifest (src/data/hangar-assets.json) nennt kein Budget, ob das Schiff mit vollem Texturbudget gebaut ist, bleibt offen`);
+    else if (bud.q != null) fail(`[9] ${s}: das Manifest nennt Qualität ${bud.q} (budget.q), das Schiff fiel beim Bau auf eine Sparstufe gegen die 16 MB; mit build-hangar-alle.mjs --only ${s} --redo neu bauen`);
+    else if (bud.tex !== VOLL_BUDGET_TEX) fail(`[9] ${s}: das Manifest nennt ein Kantenbudget von ${bud.tex} px (budget.tex), voll sind ${VOLL_BUDGET_TEX} px; mit build-hangar-alle.mjs --only ${s} --redo neu bauen`);
+    else budgetGut++;
+  }
   say(`    ${schiffe.length} Schiffe in VOLL_TEX (Klinke ${MIN_VOLL}): ${zeilen.join(', ')}`);
-  say(`    gegen einen Rückfall auf 512 px gesichert: ${gesichert.length} (${gesichert.join(', ')}), auf 256 px: ${zeilen.length}`);
+  say(`    gegen einen Rückfall auf 512 px gesichert: ${gesichert.length} (${gesichert.join(', ')}), auf 256 px: ${zeilen.length}; Budget im Manifest voll (${VOLL_BUDGET_TEX} px, ohne budget.q): ${budgetGut} von ${schiffe.length}`);
   if (schiffe.length < MIN_VOLL) fail(`[9] nur ${schiffe.length} Schiffe in VOLL_TEX (scripts/lib/hangar-texturbudget.mjs), Klinke ${MIN_VOLL}`);
 }
 

@@ -70,6 +70,13 @@ export const BAU = BAUTEN.at(-1);
 // Crew und Requisiten tragen solche Karten mit), der Plan hatte 1 bis 3 MB
 // genannt. Unter 28 dB sind es die 305 mit der gröbsten Schrift.
 export const FARBE_UASTC_DB = 28;
+// HGpsnr lesen: nur ein Wert der Form 27.43 ist ein Messwert. Fehlt der
+// Schlüssel, null; alles andere NaN. Number('') und Number(' ') wären 0,
+// Number('0x1A') 26, und jedes ginge als Messwert unter der Schwelle durch
+// (CodeRabbit auf PR #500, 29.11.2026).
+export const psnrWert = (v) => (v === undefined || v === null ? null : /^\d+(\.\d+)?$/.test(v) ? Number(v) : NaN);
+// Anlass einer Farbkarte als UASTC: ein Messwert unter FARBE_UASTC_DB
+export const uastcBegruendet = (kv) => { const p = psnrWert(kv?.HGpsnr); return Number.isFinite(p) && p < FARBE_UASTC_DB; };
 export const KTX_ORDNER = 'ktx';
 export const KTX_NAME = /^[0-9a-f]{16}\.ktx2$/;
 const POOL_URI = /^\.\.\/tex\/([0-9a-f]{16})\.webp$/;
