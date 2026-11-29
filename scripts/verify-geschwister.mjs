@@ -232,7 +232,9 @@ console.log('\n[5] Seiten: jede Ausfuehrung mit eigener Ueberschrift');
 const seitenFehler = [];
 let seiten = 0, koepfe = 0;
 const KOPF = /<h3 class="dp-variant-h"[^>]*>([^<]*)<\/h3>/g;
-const entity = (s) => s.replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+// Ein Durchgang, damit „&amp;lt;“ nicht zweimal entschluesselt wird.
+const ENTITAET = { '&amp;': '&', '&#39;': "'", '&quot;': '"', '&lt;': '<', '&gt;': '>' };
+const entity = (s) => s.replace(/&(?:amp|#39|quot|lt|gt);/g, (m) => ENTITAET[m]);
 const jerichoKoepfe = {};
 for (const it of katalog.items) {
   if (!it.game?.variants?.length) continue;
