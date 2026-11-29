@@ -712,8 +712,8 @@
     },
     "aegs-hammerhead": {
       "url": "/hangar/ships/aegs-hammerhead.glb",
-      "v": "db1b8046",
-      "tris": 593057,
+      "v": "8d5b7e0d",
+      "tris": 845577,
       "trisRaw": 3401420,
       "textures": 268,
       "attached": 0,
@@ -781,20 +781,25 @@
         "sink": 0
       },
       "budget": {
-        "tris": 400000,
-        "tex": 1024
+        "tris": 800000,
+        "tex": 1024,
+        "laenge": {
+          "m": 120,
+          "aus": "daten"
+        },
+        "doppelt": true
       },
       "paints": {
         "url": "/hangar/paints/aegs-hammerhead.json",
         "v": "a43f0ab2"
       },
       "uv": {
-        "rangeBefore": 164,
+        "rangeBefore": 166,
         "rangeAfter": 164,
         "bits": 20,
-        "degenerate": 2.5
+        "degenerate": 2.2
       },
-      "bytes": 5961404,
+      "bytes": 7228340,
       "pool": {
         "images": 268,
         "bytes": 14384366,
@@ -967,8 +972,8 @@
     },
     "aegs-javelin": {
       "url": "/hangar/ships/aegs-javelin.glb",
-      "v": "62baa909",
-      "tris": 370396,
+      "v": "bbd221d7",
+      "tris": 725137,
       "trisRaw": 2725508,
       "textures": 135,
       "attached": {
@@ -980,7 +985,10 @@
         "tiled": 0,
         "blended": 0,
         "blendMetal": 0,
-        "blendSkipped": 0
+        "blendSkipped": 0,
+        "blendAlpha": 0,
+        "glowMaske": 0,
+        "glowAus": 0
       },
       "matfix": {
         "fixed": 1,
@@ -1023,7 +1031,7 @@
         "radr_default": "/hangar/components/radar-s1.glb?v=fa6446b5",
         "shld_godi_s04_javelin_scitem": null
       },
-      "loadout": "81be77ff1f8c",
+      "loadout": "aa37f2448f49",
       "palette": {
         "1": 2,
         "2": 4,
@@ -1051,16 +1059,21 @@
         "why": "Fahrwerk keins: Landesystem ohne Beine"
       },
       "budget": {
-        "tris": 200000,
-        "tex": 1024
+        "tris": 800000,
+        "tex": 1024,
+        "laenge": {
+          "m": 469.9,
+          "aus": "modell"
+        },
+        "doppelt": true
       },
       "uv": {
-        "rangeBefore": 41,
+        "rangeBefore": 62,
         "rangeAfter": 13.84,
         "bits": 16,
-        "degenerate": 2.7
+        "degenerate": 2
       },
-      "bytes": 3143052,
+      "bytes": 4318788,
       "pool": {
         "images": 135,
         "bytes": 9471008,
@@ -1888,8 +1901,8 @@
     },
     "aegs-tiburon": {
       "url": "/hangar/ships/aegs-tiburon.glb",
-      "v": "90178578",
-      "tris": 612816,
+      "v": "adcaa7fa",
+      "tris": 853206,
       "trisRaw": 3183429,
       "textures": 285,
       "attached": 0,
@@ -1952,8 +1965,13 @@
         "sink": 0
       },
       "budget": {
-        "tris": 400000,
-        "tex": 1024
+        "tris": 800000,
+        "tex": 1024,
+        "laenge": {
+          "m": 121,
+          "aus": "daten"
+        },
+        "doppelt": true
       },
       "paints": {
         "url": "/hangar/paints/aegs-tiburon.json",
@@ -1963,9 +1981,9 @@
         "rangeBefore": 166,
         "rangeAfter": 164,
         "bits": 20,
-        "degenerate": 2.7
+        "degenerate": 2.8
       },
-      "bytes": 6629088,
+      "bytes": 7990304,
       "pool": {
         "images": 285,
         "bytes": 15305026,
@@ -2896,8 +2914,8 @@
     },
     "anvl-carrack-expedition": {
       "url": "/hangar/ships/anvl-carrack-expedition.glb",
-      "v": "4438466b",
-      "tris": 605509,
+      "v": "1f26604e",
+      "tris": 850715,
       "trisRaw": 2491249,
       "textures": 268,
       "attached": 0,
@@ -2919,10 +2937,10 @@
         "cool_just_s03_iceflush_scitem": "/hangar/components/ice-flush.glb?v=6a1542e4",
         "powr_just_s03_reliance_scitem": "/hangar/components/reliance.glb?v=5d218291",
         "qdrv_just_s03_kama_scitem": "/hangar/components/kama.glb?v=a82772ec",
-        "radr_chco_s02_surveyor": "/hangar/components/surveyor.glb?v=f7c29df9",
+        "radr_chco_s03_surveyormax": "/hangar/components/surveyor-max.glb?v=ebe58107",
         "shld_basl_s03_barbican_scitem": "/hangar/components/barbican.glb?v=417fc053"
       },
-      "loadout": "fac5af42a864",
+      "loadout": "377aa0bef383",
       "palette": {
         "1": 9,
         "2": 7,
@@ -2956,8 +2974,13 @@
         "sink": -0.003
       },
       "budget": {
-        "tris": 400000,
-        "tex": 1024
+        "tris": 800000,
+        "tex": 1024,
+        "laenge": {
+          "m": 126,
+          "aus": "daten"
+        },
+        "doppelt": true
       },
       "paints": {
         "url": "/hangar/paints/anvl-carrack-expedition.json",
@@ -2967,9 +2990,9 @@
         "rangeBefore": 395,
         "rangeAfter": 353,
         "bits": 21,
-        "degenerate": 2.2
+        "degenerate": 1.8
       },
-      "bytes": 5895636,
+      "bytes": 7228772,
       "pool": {
         "images": 268,
         "bytes": 11500700,
@@ -2979,8 +3002,8 @@
     },
     "anvl-carrack": {
       "url": "/hangar/ships/anvl-carrack.glb",
-      "v": "ed7b6c5c",
-      "tris": 605497,
+      "v": "3cd8b120",
+      "tris": 850715,
       "trisRaw": 2491249,
       "textures": 266,
       "attached": 0,
@@ -3002,10 +3025,10 @@
         "cool_just_s03_iceflush_scitem": "/hangar/components/ice-flush.glb?v=6a1542e4",
         "powr_just_s03_reliance_scitem": "/hangar/components/reliance.glb?v=5d218291",
         "qdrv_just_s03_kama_scitem": "/hangar/components/kama.glb?v=a82772ec",
-        "radr_chco_s02_surveyor": "/hangar/components/surveyor.glb?v=f7c29df9",
+        "radr_chco_s03_surveyormax": "/hangar/components/surveyor-max.glb?v=ebe58107",
         "shld_basl_s03_barbican_scitem": "/hangar/components/barbican.glb?v=417fc053"
       },
-      "loadout": "fac5af42a864",
+      "loadout": "377aa0bef383",
       "palette": {
         "1": 9,
         "2": 7,
@@ -3039,8 +3062,13 @@
         "sink": -0.003
       },
       "budget": {
-        "tris": 400000,
-        "tex": 1024
+        "tris": 800000,
+        "tex": 1024,
+        "laenge": {
+          "m": 126,
+          "aus": "daten"
+        },
+        "doppelt": true
       },
       "paints": {
         "url": "/hangar/paints/anvl-carrack.json",
@@ -3050,9 +3078,9 @@
         "rangeBefore": 395,
         "rangeAfter": 353,
         "bits": 21,
-        "degenerate": 2.2
+        "degenerate": 1.8
       },
-      "bytes": 5893156,
+      "bytes": 7226188,
       "pool": {
         "images": 266,
         "bytes": 11497312,
@@ -4586,8 +4614,8 @@
     },
     "anvl-liberator": {
       "url": "/hangar/ships/anvl-liberator.glb",
-      "v": "2e494d46",
-      "tris": 875265,
+      "v": "b197df56",
+      "tris": 875449,
       "trisRaw": 2978132,
       "textures": 284,
       "attached": 0,
@@ -4612,7 +4640,7 @@
         "radr_grnp_s02_epier": "/hangar/components/epier.glb?v=4bb3199a",
         "shld_godi_s03_surestop_scitem": "/hangar/components/surestop.glb?v=24dfc218"
       },
-      "loadout": "7c9a7e565959",
+      "loadout": "22f026954525",
       "palette": {
         "1": 11,
         "2": 10,
@@ -4647,8 +4675,12 @@
         "sink": 0
       },
       "budget": {
-        "tris": 200000,
-        "tex": 1024
+        "tris": 400000,
+        "tex": 1024,
+        "laenge": {
+          "m": 119,
+          "aus": "daten"
+        }
       },
       "paints": {
         "url": "/hangar/paints/anvl-liberator.json",
@@ -4660,7 +4692,7 @@
         "bits": 20,
         "degenerate": 2.7
       },
-      "bytes": 8680188,
+      "bytes": 8683096,
       "pool": {
         "images": 284,
         "bytes": 13681350,
@@ -16230,8 +16262,8 @@
     },
     "rsi-galaxy": {
       "url": "/hangar/ships/rsi-galaxy.glb",
-      "v": "5af3c5a4",
-      "tris": 740463,
+      "v": "5264ad33",
+      "tris": 740599,
       "trisRaw": 3428876,
       "textures": 294,
       "attached": 0,
@@ -16289,8 +16321,12 @@
         "sink": -0.002
       },
       "budget": {
-        "tris": 200000,
-        "tex": 1024
+        "tris": 400000,
+        "tex": 1024,
+        "laenge": {
+          "m": 110,
+          "aus": "daten"
+        }
       },
       "paints": {
         "url": "/hangar/paints/rsi-galaxy.json",
@@ -16302,7 +16338,7 @@
         "bits": 19,
         "degenerate": 5.6
       },
-      "bytes": 7476196,
+      "bytes": 7477652,
       "pool": {
         "images": 294,
         "bytes": 15616200,
