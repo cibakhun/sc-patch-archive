@@ -830,7 +830,8 @@ export function ungeleseneAusText(text) {
        gelesen zu werten (Opus-Review #477, Runde 25). Gemessen an 142
        echten Reviews mit Bereich (#400 bis #505): nur diese Koepfe. */
     if (zeile !== VERDECKT && /<summary>/i.test(zeile)) {
-      const name = zeile.replace(/<[^>]*>/g, '').trim().replace(/:\s*\d+$/, '');
+      // Nur verglichen, nie ausgegeben: der Text zwischen den Tags.
+      const name = (zeile.match(/[^<>]+(?=<|$)/g) || []).join('').trim().replace(/:\s*\d+$/, '');
       if (INFO_KOPF.test(name) || name === 'Files selected for processing') info = true;
       if (info && !BEKANNTE_KOEPFE.has(name)) return { unlesbar: true };
       if (name === 'Files selected for processing') gewaehltZahl++;
