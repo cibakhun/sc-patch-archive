@@ -136,10 +136,16 @@ export function herstellerOrdnen({ records, text, items }) {
     if (da && da.name !== h.name) { mehrdeutig.add(k); return; }
     if (!da) index.set(k, h);
   };
+  // Wie viele Items auf jeden Record verweisen: der meistgenutzte ist das Kuerzel seines Namens
+  const verweise = new Map();
+  for (const it of items) if (it?.rec) verweise.set(it.rec, (verweise.get(it.rec) || 0) + 1);
   const vertreter = (name) => {
-    // je Name ein Record als Kuerzel: der, dessen Code sein Record-Name ist, sonst der kuerzeste
+    // je Name ein Record als Kuerzel: der meistgenutzte (AEGS vor dem leeren
+    // Geschwister TRAS, SASU vor ROO), dann der, dessen Code sein Record-Name
+    // ist, dann der kuerzeste
     const alle = [...nachRec.values()].filter((x) => x.name === name);
-    alle.sort((a, b) => (a.code === a.rec ? 0 : 1) - (b.code === b.rec ? 0 : 1) || a.rec.length - b.rec.length || a.rec.localeCompare(b.rec));
+    alle.sort((a, b) => (verweise.get(b.rec) || 0) - (verweise.get(a.rec) || 0)
+      || (a.code === a.rec ? 0 : 1) - (b.code === b.rec ? 0 : 1) || a.rec.length - b.rec.length || a.rec.localeCompare(b.rec));
     return alle[0]?.rec ?? null;
   };
   const indexAufbauen = () => {

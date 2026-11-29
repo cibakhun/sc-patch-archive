@@ -26,8 +26,10 @@
          (src/data/vehicles.json; Name oder Kuerzel); Decke fuer
          Lackierungen ganz ohne Hersteller
      [4] Benannte Zeugen: je ein Item jeder Fehlerart traegt den richtigen
-         Hersteller. Zombie-Waechter: fehlt ein Zeuge im Katalog, reisst
-         das Tor — ersetzen, nicht streichen.
+         Hersteller, und fuenf grosse Hersteller tragen ihr Kuerzel (der
+         meistgenutzte Record, nicht ein leeres Geschwister wie TRAS bei
+         Aegis). Zombie-Waechter: fehlt ein Zeuge im Katalog, reisst das
+         Tor — ersetzen, nicht streichen.
 
    Gegen beide Kataloge: assets/universal-items.json (committet) und das
    Artefakt dist/assets/universal-items.json.
@@ -69,6 +71,16 @@ const ZEUGEN = [
   ['DR Model-XJ1 Repeater', 'Associated Science and Development', 'Name mit Vorsatz „PH “'],
   ['Fresnel Energy LMG', 'Verified Offworld Laser Technologies', 'Record von Klaus & Werner, Kopf nennt VOLT'],
 ];
+
+// Kuerzel je Name: der Record, auf den die meisten Items verweisen. Ein leeres
+// Geschwister mit gleichem Namen (TRAS bei Aegis, ROO bei Sakura Sun) ist es nie.
+const KUERZEL = {
+  'Aegis Dynamics': 'AEGS',
+  'Sakura Sun': 'SASU',
+  'Roberts Space Industries': 'RSI',
+  'Greycat Industrial': 'GRIN',
+  'Firestorm Kinetics': 'FSKI',
+};
 
 const fehler = [];
 const liste = (xs, n = 8) => xs.slice(0, n).join(', ') + (xs.length > n ? ` … (+${xs.length - n})` : '');
@@ -201,8 +213,14 @@ for (const [rel, pfad] of kataloge) {
     const falsch = treffer.filter((it) => it.game?.manufacturer !== soll);
     if (falsch.length) zeugenFehler.push(`„${name}“: ${falsch.map((it) => `„${it.game?.manufacturer ?? '—'}“`).join(', ')} statt „${soll}“ (${anlass})`);
   }
-  console.log(`[4] ${ZEUGEN.length} Zeugen — falsch oder fehlend Soll: 0 Ist: ${zeugenFehler.length}`);
-  if (zeugenFehler.length) fehler.push(`[4] ${rel}: ${liste(zeugenFehler, 11)}`);
+  for (const [name, soll] of Object.entries(KUERZEL)) {
+    const k = kuerzelJeName.get(name);
+    if (!k) { zeugenFehler.push(`„${name}“ steht an keinem Item (Zombie: anderen grossen Hersteller waehlen)`); continue; }
+    const ist = [...k.keys()];
+    if (ist.length !== 1 || ist[0] !== soll) zeugenFehler.push(`„${name}“ unter ${ist.join(' / ')} statt ${soll} (Kuerzel = meistgenutzter Record)`);
+  }
+  console.log(`[4] ${ZEUGEN.length} Zeugen + ${Object.keys(KUERZEL).length} Kuerzel-Zeugen (${Object.values(KUERZEL).join(', ')}) — falsch oder fehlend Soll: 0 Ist: ${zeugenFehler.length}`);
+  if (zeugenFehler.length) fehler.push(`[4] ${rel}: ${liste(zeugenFehler, 16)}`);
 }
 
 if (fehler.length) {

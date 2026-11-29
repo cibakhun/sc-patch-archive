@@ -204,3 +204,21 @@ test('Kopierte Texte: gleicher Name und Text, anderer Record und andere Werte �
   const o = ordnung();
   assert.equal(o.fuerItem('FSKI', null).name, 'Firestorm Kinetics');
 });
+
+test('Kuerzel: der meistgenutzte Record eines Namens, nicht ein leeres Geschwister', () => {
+  // CL 13220821: TRAS traegt den Namensschluessel und das Logo von Aegis, hat
+  // aber kein Item; der Code von AEGS ist „AEG“, der von TRAS „TRAS“.
+  const records = [
+    { rec: 'AEGS', code: 'AEG', nameKey: '@manufacturer_NameAEGS', logo: L('Aegis') },
+    { rec: 'TRAS', code: 'TRAS', nameKey: '@manufacturer_NameAEGS', logo: L('Aegis') },
+    { rec: 'ROO', code: 'ROO', nameKey: '@manufacturer_NameSASU', logo: L('SakuraSun') },
+    { rec: 'SASU', code: 'SASU', nameKey: '@manufacturer_NameSASU', logo: L('SakuraSun') },
+  ];
+  const ini = new Map([['manufacturer_nameaegs', 'Aegis Dynamics'], ['manufacturer_namesasu', 'Sakura Sun']]);
+  const items = [{ rec: 'AEGS' }, { rec: 'AEGS' }, { rec: 'SASU' }];
+  const o = herstellerOrdnen({ records, text: (k) => ini.get(k) ?? null, items });
+  assert.equal(o.fuerItem('AEGS', null).code, 'AEGS');
+  assert.equal(o.fuerItem('TRAS', null).code, 'AEGS');
+  assert.equal(o.fuerItem('ROO', 'Sakura Sun').code, 'SASU');
+  assert.equal(o.verzeichnis.find((x) => x.rec === 'TRAS').kuerzel, 'AEGS');
+});
