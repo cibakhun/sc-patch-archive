@@ -939,6 +939,12 @@
         in einer Zeichenkette, a++ / b vor einem // mainWeapon(slots,
         current) und eine ')' in einer Zeichenkette im ersten Argument
         eines richtigen Aufrufs                                     -> [27]
+    fm  dort neben dem richtigen Aufruf ein zweiter mit Leerraum vor
+        der Klammer, mainWeapon (slots, current) („mainWeapon ohne
+        pilotTurm (slots, current)“), ebenso mainWeapon?.(slots,
+        current); dagegen bleiben gruen: der richtige Aufruf mit
+        Leerraum vor der Klammer und ein Name mit $, dem davor das Set
+        zugewiesen wird                                             -> [27]
 
      node scripts/verify-hangar.mjs            Tor
      node scripts/verify-hangar.mjs --report   nur Ist-Werte, kein Urteil
@@ -4165,7 +4171,7 @@ const KACHEL_WEG = 'erst die Befunde zu Gruppe, pilotTurm und holoTiles hier und
   };
   const roh = (f) => (existsSync(f) ? readFileSync(f, 'utf8') : '');
   const ovSrc = ohneKommentare(roh(join(DIST, 'assets', 'hangar-overview.js'))), wsSrc = ohneKommentare(roh(join(DIST, 'assets', 'hangar-layouts.js')));
-  const kachelRufe = wsSrc.match(/tiles:\s*holoKacheln\(/g) ?? [];
+  const kachelRufe = wsSrc.match(/tiles:\s*holoKacheln\s*(?:\?\.\s*)?\(/g) ?? [];
   if (kachelRufe.length !== 1 || !/tiles:\s*holoKacheln\(slots,\s*draft\.slots,\s*data\.items,\s*new Set\(data\.pilotTurm\?\.\[draft\.ship\] \?\? \[\]\),\s*draft\.racks,\s*data\.racks,\s*data\.shieldAct\?\.\[draft\.ship\]\),/.test(wsSrc)) bad.push(`dist/assets/hangar-layouts.js: board() reicht holoKacheln mit Stand, pilotTurm, Halterungen und shieldAct nicht unveraendert als tiles weiter (${kachelRufe.length} Stellen tiles: holoKacheln; die Naht erwartet genau einen Aufruf mit dieser Argumentliste, ist er richtig und nur anders gebaut, sie in scripts/verify-hangar.mjs [27] mitziehen) — assets/hangar-layouts.js board`);
   // Der Name eines Loadouts: beide Clients reichen pilotTurm an mainWeapon (ein Turm des Piloten stellt die Hauptwaffe wie ein Fernsteuer-Turm)
   const loRoh = roh(join(DIST, 'assets', 'hangar-loadout.js')), loSrc = ohneKommentare(loRoh);
@@ -4173,7 +4179,8 @@ const KACHEL_WEG = 'erst die Befunde zu Gruppe, pilotTurm und holoTiles hier und
   // Stelle: gesucht und gezaehlt im Text mit geleerten Literalen (ein Aufruf
   // oder eine Klammer in einer Zeichenkette zaehlt nicht), das Argument aus
   // derselben Stelle des Quelltexts (beide gleich lang).
-  const aufrufe = (leer, src, name) => [...leer.matchAll(new RegExp(`\\b${name}\\(`, 'g'))].flatMap((m) => {
+  // auch mit Leerraum vor der Klammer und als optionaler Aufruf: name (…), name?.(…)
+  const aufrufe = (leer, src, name) => [...leer.matchAll(new RegExp(`\\b${name}\\s*(?:\\?\\.\\s*)?\\(`, 'g'))].flatMap((m) => {
     const vor = leer.slice(leer.lastIndexOf('\n', m.index) + 1, m.index);
     if (/function\s*$/.test(vor)) return [];
     let d = 1, i = m.index + m[0].length;
@@ -4205,7 +4212,7 @@ const KACHEL_WEG = 'erst die Befunde zu Gruppe, pilotTurm und holoTiles hier und
     const traegt = ({ a, al, at }) => {
       const t = argNr(a, al, 2);
       if (new RegExp(`^${SET_TURM}`).test(t)) return true;
-      return /^[A-Za-z_$][\w$]*$/.test(t) && new RegExp(`(?:^|[^\\w$.])(?:const|let|var)\\s(?:[^;]*?[\\s,])?${t.replace(/\$/g, '\\$')}\\s*=\\s*${SET_TURM}`).test(sichtbar(leer, at));
+      return /^[A-Za-z_$][\w$]*$/.test(t) && new RegExp(`(?:^|[^\\w$.])(?:const|let|var)\\s(?:[^;]*?[\\s,])?${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*=\\s*${SET_TURM}`).test(sichtbar(leer, at));
     };
     const ohne = rufe.filter((r) => !traegt(r));
     if (!rufe.length || ohne.length) bad.push(`dist/assets/${f}: mainWeapon ohne pilotTurm (${ohne.map((r) => r.a).join(' | ') || 'kein Aufruf'}): der Name eines Loadouts folgte dem Turm des Piloten. Die Naht erwartet als drittes Argument new Set(…pilotTurm?.[…]…) oder einen Namen, dem davor im selben Geltungsbereich so ein Set zugewiesen wird; ist der Aufruf richtig und nur anders gebaut (Helfer, Parameter), die Naht in scripts/verify-hangar.mjs [27] mitziehen — assets/${f}`);
