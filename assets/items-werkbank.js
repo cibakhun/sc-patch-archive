@@ -187,7 +187,12 @@
     if (!s) return null;
     var ps = primaryStatOhneArt(s);
     // Waffen: die Schadensart als kleines Zeichen vor der Marke.
-    if (ps && s.damage && (s.dps || ps.schaden)) ps.d = dmgHaupt(s.damage);
+    // Bei mehreren Arten steht das Zeichen der groessten; Titel und
+    // Vorleser sagen „ueberwiegend“, denn die Zahl gilt fuer alle zusammen.
+    if (ps && s.damage && (s.dps || ps.schaden)) {
+      ps.d = dmgHaupt(s.damage);
+      if (ps.d) ps.dt = dmgTeile(s.damage).length > 1 ? fuell(w('dmgMeist'), { art: dmgLabels()[ps.d] }) : dmgLabels()[ps.d];
+    }
     return ps;
   }
   function primaryStatOhneArt(s) {
@@ -812,7 +817,7 @@
     var g = it.game;
     var pfad = '<span>' + esc(it._gr ? it._gr.n : it._root) + '</span>';
     if (it._b && it.category.indexOf('/') > 0) pfad += '<span>' + esc(it._b.n) + '</span>';
-    var wert = it._ps ? '<span class="wz-k__wert" title="' + esc(it._ps.l + (it._ps.d ? ' · ' + dmgLabels()[it._ps.d] : '')) + '">' + (it._ps.d ? dmgZeichen(it._ps.d) : '') + esc(it._ps.v) + (it._ps.d ? '<span class="wz-sr"> ' + esc(dmgLabels()[it._ps.d]) + '</span>' : '') + '</span>' : '';
+    var wert = it._ps ? '<span class="wz-k__wert" title="' + esc(it._ps.l + (it._ps.d ? ' · ' + it._ps.dt : '')) + '">' + (it._ps.d ? dmgZeichen(it._ps.d) : '') + esc(it._ps.v) + (it._ps.d ? '<span class="wz-sr"> ' + esc(it._ps.dt) + '</span>' : '') + '</span>' : '';
     var name = it._page
       ? '<a href="' + esc(itemUrl(it)) + '">' + hl(it._n) + '</a>'
       : '<span>' + hl(it._n) + '</span>';

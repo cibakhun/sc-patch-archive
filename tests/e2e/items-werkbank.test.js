@@ -1188,7 +1188,7 @@ describe('Was sonst nur das Datenblatt wusste', () => {
     const rezepte = s.blatt().querySelectorAll('.wzb-craft');
     assert.strictEqual(rezepte.length, 1);
     assert.ok(rezepte[0].closest('[data-wegpanel="herstellen"]'), 'Rezept nicht unter „Herstellen“');
-    assert.strictEqual(s.blatt().querySelector('#wzb-craft'), null, 'leerer Platzhalter bleibt stehen');
+    assert.ok(!s.blatt().querySelector('#wzb-craft'), 'leerer Platzhalter bleibt stehen');
   });
 
   test('94. Technische Daten, Beschreibung und Aehnliches stehen eingeklappt, offen bleibt offen', async () => {
@@ -1237,6 +1237,9 @@ describe('Was sonst nur das Datenblatt wusste', () => {
     const vorn = (x) => !!x.firstChild && x.firstChild.nodeType === 1 && x.firstChild.classList.contains('wz-dmg__z');
     assert.ok(vorn(s.kachel('eta-pistol').querySelector('.wz-k__wert')), 'Zeichen nicht vor der Zahl (Kachel)');
     assert.strictEqual(s.kachel('eta-pistol').querySelector('.wz-k__wert .wz-sr').textContent.trim(), 'Energie', 'Vorleser hoeren die Art auf der Kachel nicht');
+    // Mehrere Arten: die Zahl gilt fuer alle, das Zeichen fuer die groesste.
+    assert.strictEqual(s.kachel('delta-relic').querySelector('.wz-k__wert .wz-sr').textContent.trim(), 'überwiegend Energie');
+    assert.match(s.kachel('delta-relic').querySelector('.wz-k__wert').getAttribute('title'), /· überwiegend Energie$/);
     await s.klick(s.kachel('eta-pistol'));
     const kenn = s.blatt().querySelector('.wzb-kenn b.is-dmg');
     assert.ok(kenn, 'Kennwert Schaden ohne Zeichen');
@@ -1273,7 +1276,7 @@ describe('Was sonst nur das Datenblatt wusste', () => {
     assert.strictEqual(b.querySelector('[data-wegpanel="kaufen"]').hidden, false);
     assert.strictEqual(b.querySelectorAll('[data-wegpanel="kaufen"] li[data-z]').length, 11);
     assert.strictEqual(b.querySelectorAll('[data-wegpanel="kaufen"] li[data-z][hidden]').length, 0);
-    assert.strictEqual(b.querySelector('[data-wegpanel="kaufen"] [data-alle-quellen]'), null);
+    assert.ok(!b.querySelector('[data-wegpanel="kaufen"] [data-alle-quellen]'), 'sollte fehlen');
   });
 
   test('97. Ein gemerkter Weg, den erst die Wege-Datei bringt, steht nach dem Laden offen', async () => {
@@ -1284,7 +1287,7 @@ describe('Was sonst nur das Datenblatt wusste', () => {
     const s = await seite({ db, wege: new Promise((r) => { loese = r; }) });
     s.p.window.localStorage.setItem('vb-wzb-weg', 'herstellen');
     await s.klick(s.kachel('alpha-rifle'));
-    assert.strictEqual(s.blatt().querySelector('[data-wegpanel="herstellen"]'), null);
+    assert.ok(!s.blatt().querySelector('[data-wegpanel="herstellen"]'), 'sollte fehlen');
     loese(JSON.stringify(makeWege(db)));
     await s.p.settle(300);
     assert.strictEqual(s.blatt().querySelector('[data-wegknopf="herstellen"]').getAttribute('aria-expanded'), 'true');
@@ -1306,7 +1309,7 @@ describe('Was sonst nur das Datenblatt wusste', () => {
     loese(JSON.stringify(makeWege(db)));
     await s.p.settle(300);
     const b = s.blatt();
-    assert.strictEqual(b.querySelector('#wzb-craft'), null, 'Rezept steht jetzt unter Herstellen');
+    assert.ok(!b.querySelector('#wzb-craft'), 'Rezept steht jetzt unter Herstellen');
     assert.strictEqual(b.querySelector('[data-wegknopf="kaufen"]').getAttribute('aria-expanded'), 'true');
     assert.strictEqual(b.querySelector('[data-wegpanel="herstellen"]').hidden, true);
     assert.strictEqual(s.p.window.localStorage.getItem('vb-wzb-weg'), 'kaufen');
@@ -1353,6 +1356,27 @@ describe('Was sonst nur das Datenblatt wusste', () => {
     const sichtbar = [...p.querySelectorAll('.wzb-q li[data-z]')].filter((li) => !li.hidden).map((li) => li.textContent);
     assert.strictEqual(sichtbar.length, 1);
     assert.match(sichtbar[0], /Kiste/);
+  });
+
+  test('100. Nach einem gescheiterten Abruf der Wege wartet der Hinweis auf den neuen Versuch', async () => {
+    // Review Runde 10: der Hinweis „Katalog-Eintrag … Weißt du, wie?“ steht
+    // erst, wenn feststeht, dass auch die Datei keinen Weg kennt.
+    const db = makeDb();
+    db.items.find((x) => x.id === 'delta-relic').obtain = [];
+    db.items.find((x) => x.id === 'gamma-jacket').obtain = [];
+    const s = await seite({ db, wege: { status: 503, body: '' } });
+    const n = () => s.geladen.filter((x) => x === '/de/items-wege.json').length;
+    await s.klick(s.kachel('delta-relic'));
+    await s.p.settle(300);
+    assert.ok(s.blatt().querySelector('#wzb-wege [data-wege="0"]'), 'nach dem Scheitern fehlt der Hinweis');
+    let loese;
+    s.antworten.set('/de/items-wege.json', new Promise((r) => { loese = r; }));
+    await s.klick(s.kachel('gamma-jacket'));
+    assert.strictEqual(n(), 2, 'kein neuer Versuch beim naechsten Blatt');
+    assert.ok(!s.blatt().querySelector('#wzb-wege [data-wege="0"]'), 'Hinweis steht, obwohl der neue Versuch noch laeuft');
+    loese({ status: 503, body: '' });
+    await s.p.settle(300);
+    assert.ok(s.blatt().querySelector('#wzb-wege [data-wege="0"]'), 'nach dem zweiten Scheitern fehlt der Hinweis');
   });
 
   test('70. Ortsarten ohne bestaetigten Ort stehen in der Sprache der Seite', async () => {
