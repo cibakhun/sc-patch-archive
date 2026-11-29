@@ -1258,14 +1258,22 @@ describe('Was sonst nur das Datenblatt wusste', () => {
     assert.deepStrictEqual(arten(s.blatt().querySelector('.wzb-kenn b.is-dmg')), ['energy', 'distortion', 'stun']);
     const z2 = [...s.blatt().querySelectorAll('.wzb-wert')].find((z) => z.querySelector('span').textContent === 'Schaden');
     assert.strictEqual(z2.querySelector('b').textContent, '120 Energie · 35 Distortion · 10 Betäubung');
-    assert.strictEqual(z2.querySelectorAll('.wz-dmg-t').length, 3, 'jede Art eine eigene Zeile');
+    // Jede Art eine eigene Zeile: zwischen den Arten steht nur der
+    // versteckte Trenner, kein loser Text, der eine Zeile fuer sich bekommt.
+    assert.strictEqual(z2.querySelectorAll('b > .wz-dmg-t').length, 3);
+    assert.strictEqual(z2.querySelectorAll('b > .wz-dmg-sep').length, 2, 'Trenner nicht als eigenes Element');
+    assert.ok([...z2.querySelector('b').childNodes].every((n) => n.nodeType === 1), 'loser Text zwischen den Schadensarten');
     // Review zu dieser Runde: Die Zahl mit Zeichen steht als <span> im Wert.
     // Eine Beschriftungsregel fuer jedes <span> in .wzb-wert machte daraus
     // kleine, graue Grossbuchstaben ("12 PHYSISCH") und schrumpfte das
     // Zeichen. Die Beschriftung meint nur das direkte Kind.
     const css = fs.readFileSync(path.resolve('src/lib/werkzeugStandard.ts'), 'utf8');
-    assert.ok(!/\.wzb-wert\s+span\s*[,{]/.test(css), '.wzb-wert span trifft auch die Schadensangabe im Wert: als .wzb-wert > span schreiben');
+    const komp = fs.readFileSync(path.resolve('src/components/items/ItemsWerkbank.astro'), 'utf8');
+    for (const q of [css, komp]) assert.ok(!/\.wzb-wert\s+span\s*[,{]/.test(q), '.wzb-wert span trifft auch die Schadensangabe im Wert: als .wzb-wert > span schreiben');
     assert.ok(/\.wzb-wert\s*>\s*span\s*\{/.test(css), 'Beschriftungsregel .wzb-wert > span fehlt');
+    // Eine Zeile je Art, der Trenner unsichtbar (sonst steht er allein).
+    assert.match(komp, /\.wzb-wert \.wz-dmg-t\s*\{display:block\}/, 'Schadensarten nicht je eine Zeile');
+    assert.match(komp, /\.wzb-wert \.wz-dmg-sep\s*\{display:none\}/, 'Trenner zwischen den Schadensarten sichtbar');
   });
 
   test('96. Kommt die Wege-Datei nach, bleiben offener Weg und ganze Liste stehen', async () => {
