@@ -238,9 +238,13 @@ const entity = (s) => s.replace(/&(?:amp|#39|quot|lt|gt);/g, (m) => ENTITAET[m])
 const jerichoKoepfe = {};
 for (const it of katalog.items) {
   if (!it.game?.variants?.length) continue;
-  for (const p of ['', 'de/']) {
+  // Items ohne Detailseite fallen heraus; hat ein Item eine Seite in nur
+  // EINER Sprache, fehlt die andere — das ist ein Befund, kein Grund zum
+  // Ueberspringen.
+  const da = ['', 'de/'].filter((p) => existsSync(resolve(DIST, `${p}items/${it.id}.html`)));
+  if (da.length === 1) seitenFehler.push(`/${da[0] ? '' : 'de/'}items/${it.id}.html fehlt, /${da[0]}items/${it.id}.html ist da`);
+  for (const p of da) {
     const datei = resolve(DIST, `${p}items/${it.id}.html`);
-    if (!existsSync(datei)) continue;
     seiten++;
     const html = readFileSync(datei, 'utf8');
     const ks = [...html.matchAll(KOPF)].map((m) => entity(m[1]).trim());

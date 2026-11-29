@@ -618,8 +618,11 @@ if (DEBUG) console.log(`Pass2: ${built.length} gebaut · ${Date.now() - t0}ms`);
 // mehrere Codes mit demselben Namen (ORIG -> „Origin“, GAMA_2026 -> GAMA,
 // RSI_2025 -> RSI, GRIN_Weapons -> GRIN, XIAN -> XNAA „Aopoa“). Richtig-
 // gestellt wird nur, wo die eigenen Item-Texte dem Spielnamen klar
-// widersprechen: mindestens drei Kopfzeilen, davon zwei Drittel mit
-// demselben anderen Namen (Gross-/Kleinschreibung zusammengefasst; reine
+// widersprechen: mindestens drei Kopfzeilen mit demselben anderen Namen, und
+// die machen mindestens zwei Drittel aller Kopfzeilen des Kuerzels aus. Zwei
+// gleiche Texte (auch 2 von 3) reichen nicht: bei XIAN nennen zwei Texte
+// Torral Aggregate, und das Kuerzel ist trotzdem Aopoa. Lieber eine Luecke
+// als ein falscher Hersteller (Gross-/Kleinschreibung zusammengefasst; reine
 // Schreibweise wie „Curelife“/„CureLife“ aendert nichts). Ein einzelner
 // abweichender Text (der Firestorm-Werfer „Jericho XL“ traegt den Text des
 // Hurston-Werfers) kippt das nicht. Ohne solche Texte bleibt der Spielname.
