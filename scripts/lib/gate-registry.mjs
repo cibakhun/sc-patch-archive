@@ -271,7 +271,8 @@ export const CHECKS = [
     // geaendert -> [6] Kennung und [6] DE ≠ EN; relativer Link
     // href="menuetest.html" in archiv.html -> [8] (vorher nicht erkannt).
     // exit 1, zurueckgestellt gruen. Dritte Runde: href="menuetest&#46;html"
-    // in archiv.html des Live-Baus -> [2]; exit 1, zurueckgestellt gruen.
+    // in archiv.html des Live-Baus -> [2]; exit 1, zurueckgestellt gruen;
+    // ebenso href="menuetest&#46html" (ohne Semikolon) -> [2].
     id: 'verify:menuetest',
     npm: 'verify:menuetest',
     script: 'scripts/verify-menuetest.mjs',

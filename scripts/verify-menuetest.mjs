@@ -89,10 +89,12 @@ const ENT = {
   amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0',
   period: '.', sol: '/', colon: ':', hyphen: '-', lowbar: '_', quest: '?', num: '#',
 };
+// Numerische Referenzen auch ohne Semikolon: der Browser liest
+// „menuetest&#46html“ ebenfalls als „menuetest.html“ (CodeRabbit, #492).
 const entities = (s) =>
-  s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => {
-    if (e[0] !== '#') return ENT[e.toLowerCase()] ?? m;
-    const n = e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : Number(e.slice(1));
+  s.replace(/&#(x[0-9a-f]+|\d+);?|&([a-z]+);/gi, (m, num, name) => {
+    if (name) return ENT[name.toLowerCase()] ?? m;
+    const n = num[0].toLowerCase() === 'x' ? parseInt(num.slice(1), 16) : Number(num);
     return n <= 0x10ffff ? String.fromCodePoint(n) : m;
   });
 // Tags werden zu Leerzeichen, nicht zu nichts: so kann kein Rest zweier
