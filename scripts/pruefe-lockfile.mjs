@@ -25,7 +25,7 @@ const lock = json('package-lock.json');
 const a = lockfilePruefen(lock, json('package.json'), 'package-lock.json');
 const b = skripteLaufen ? { fehler: [], mitSkript: 0 } : installSkriptePruefen(lock, 'package-lock.json');
 const fehler = [...a.fehler, ...b.fehler];
-if (a.pakete === 0) fehler.push('package-lock.json: keine Pakete gelesen');
+// Leere oder fehlende "packages"-Tabelle meldet lockfilePruefen selbst (Runde 24).
 for (const f of fehler) console.error(`FEHLER ${f}`);
 if (fehler.length) {
   console.error(`✗ Lockfile vor npm ci: ${fehler.length} Fehler, nichts installiert`);

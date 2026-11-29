@@ -82,6 +82,13 @@ export function lockfilePruefen(lock, pkg, datei) {
     need(erwartet !== null && p.resolved === erwartet,
       `${datei}: ${name} zeigt auf ${p.resolved ?? 'nichts'}, erwartet ${erwartet ?? '(Name oder Version nicht lesbar)'} — Pfad, Name, Version und Adresse muessen dasselbe Paket nennen`);
   }
+  /* Ohne "packages" (etwa nur die alte Tabelle "dependencies") liest die
+     Schleife nichts, npm ci installierte aber aus "dependencies" jede
+     Quelle. Hier statt nur beim Aufrufer, damit beide Aufrufer je Lockfile
+     sperren, auch verify:supply-chain (Opus-Review #477, Runde 24). */
+  const tabelle = lock?.packages;
+  need(tabelle !== null && typeof tabelle === 'object' && !Array.isArray(tabelle), `${datei}: keine "packages"-Tabelle — nichts pruefbar, npm ci laese eine andere Tabelle`);
+  need(pakete > 0, `${datei}: keine Pakete gelesen`);
   return { fehler, pakete };
 }
 

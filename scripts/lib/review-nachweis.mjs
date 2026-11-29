@@ -336,6 +336,12 @@ export const VERGLEICH_MAX = 300;
 export const BINAER_ENDUNG = /\.(webp|ktx2|glb|jpe?g|png|gif|avif|ico|woff2?|ttf|otf|mp4|webm|mp3|ogg|wav|pdf)$/i;
 
 /** Liste der Gruende, warum ein PR kritisch ist (leer = normal). */
+/** Namen geaenderter Dateien (auch alte Namen), die < > ` CR oder LF
+    tragen. */
+export function unsichereDateinamen(dateien) {
+  return [...new Set((dateien || []).flatMap((f) => [f.filename, f.previous_filename].filter((n) => typeof n === 'string' && /[<>`\r\n]/.test(n))))];
+}
+
 export function kritischeGruende(dateien, labels = []) {
   const gruende = [];
   const dazu = (g) => { if (!gruende.includes(g)) gruende.push(g); };
@@ -721,6 +727,14 @@ export async function statusMitKontrolle(urteil, d, { schreibe, gleicheStaende }
    schliesst nur derselbe Zeichentyp mit mindestens gleicher Laenge, ein
    innerer kuerzerer Zaun bleibt Inhalt. Dazu <pre>-Bloecke (Opus-Review
    #477, Runde 4). */
+/* `<pre` zaehlt nur am Zeilenanfang (HTML-Block wie CommonMark): ein
+   Dateiname wie `docs/<pre>.md` in einer Liste ist Text des PRs, keine
+   Struktur von CodeRabbit (Opus-Review #477, Runde 24). Ein Block, der bis
+   zum Textende offen bleibt, macht den Text unlesbar (`offen`); an der
+   Stelle, wo ein Block beginnt, steht VERDECKT, damit eine Liste merkt,
+   dass ein Teil von ihr fehlt. In 264 echten Reviews (#400 bis #505) bleibt
+   keiner offen und keiner beginnt innerhalb einer Liste. */
+const VERDECKT = Symbol('verdeckt');
 function zeilenOhneCode(text) {
   const out = [];
   let zaun = null;
@@ -728,24 +742,33 @@ function zeilenOhneCode(text) {
   for (const zeile of String(text || '').split(/\r?\n/)) {
     const z = /^\s*(`{3,}|~{3,})/.exec(zeile);
     if (z) {
-      if (!zaun) { zaun = z[1]; continue; }
-      if (z[1][0] === zaun[0] && z[1].length >= zaun.length && /^\s*[`~]+\s*$/.test(zeile)) { zaun = null; continue; }
+      if (!zaun && !pre) { zaun = z[1]; out.push(VERDECKT); continue; }
+      if (zaun && z[1][0] === zaun[0] && z[1].length >= zaun.length && /^\s*[`~]+\s*$/.test(zeile)) { zaun = null; continue; }
     }
     if (zaun) continue;
-    if (/<pre\b/i.test(zeile)) pre = true;
+    if (!pre && /^ {0,3}<pre\b/i.test(zeile)) { pre = true; out.push(VERDECKT); }
     if (pre) { if (/<\/pre>/i.test(zeile)) pre = false; continue; }
     out.push(zeile);
   }
+  out.offen = Boolean(zaun || pre);
   return out;
 }
 
+/* Genau ein Bereich je Text: jeder echte Review nennt hoechstens einen
+   (264 Reviews #400 bis #505, keiner mit zweien). Ein zweiter kann nur aus
+   Fremdtext stammen, etwa einem Dateinamen mit Zeilenumbruch in der Liste
+   der gewaehlten Dateien; dann zaehlt keiner (Opus-Review #477, Runde 24).
+   Ebenso nichts, wenn ein Codeblock bis zum Textende offen bleibt. */
 export function bereicheAusText(text) {
   const out = [];
-  for (const zeile of zeilenOhneCode(text)) {
+  const zeilen = zeilenOhneCode(text);
+  if (zeilen.offen) return [];
+  for (const zeile of zeilen) {
+    if (zeile === VERDECKT) continue;
     const m = /^Reviewing files that changed\b.*?\bbetween ([0-9a-f]{40}) and ([0-9a-f]{40})\b/.exec(zeile);
     if (m) out.push({ a: m[1], b: m[2] });
   }
-  return out;
+  return out.length > 1 ? [] : out;
 }
 
 /** Dateien, die CodeRabbit in dem Review dieses Textes NICHT gelesen hat.
@@ -781,7 +804,23 @@ export function ungeleseneAusText(text) {
     block = null;
     return true;
   };
-  for (const zeile of zeilenOhneCode(text)) {
+  const zeilen = zeilenOhneCode(text);
+  if (zeilen.offen) return { unlesbar: true };
+  let gewaehlt = null;
+  for (const zeile of zeilen) {
+    /* Ein verdeckter Teil (Code, <pre>) mitten in einer Liste: ihr Rest
+       ist nicht lesbar (Opus-Review #477, Runde 24). */
+    if (zeile === VERDECKT) { if (block || gewaehlt) return { unlesbar: true }; continue; }
+    /* Liste der gewaehlten Dateien: jede Zeile bis </details> ist ein
+       Eintrag, eine Zeile nur aus Tags oder leer, und die Zahl stimmt.
+       Ein Dateiname mit Zeilenumbruch hinterliesse eine Zeile, die keins
+       davon ist (Opus-Review #477, Runde 24). */
+    if (gewaehlt) {
+      if (/<\/details>/i.test(zeile)) { if (gewaehlt.n !== gewaehlt.zahl) return { unlesbar: true }; gewaehlt = null; continue; }
+      if (/^\s*[*-]\s+`[^`]+`\s*$/.test(zeile)) { gewaehlt.n++; continue; }
+      if (/^\s*(?:<[^<>]*>\s*)*$/.test(zeile)) continue;
+      return { unlesbar: true };
+    }
     /* Echte Zusammenfassungen schreiben den Kopf in <strong>:
        "<summary><strong><picture>…</picture> Files …: 1</strong></summary>"
        (alle 78 aus #400 bis #499; Opus-Review #477, Runde 18). */
@@ -789,7 +828,8 @@ export function ungeleseneAusText(text) {
     if (kopf) {
       if (!schliesse()) return { unlesbar: true };
       const name = kopf[1].trim();
-      if (!/^Files selected for processing$/.test(name)) block = { zahl: Number(kopf[2]), dateien: [], nurGeloescht: /^Files with no reviewable changes$/.test(name) };
+      if (/^Files selected for processing$/.test(name)) gewaehlt = { zahl: Number(kopf[2]), n: 0 };
+      else block = { zahl: Number(kopf[2]), dateien: [], nurGeloescht: /^Files with no reviewable changes$/.test(name) };
       continue;
     }
     /* Ein Kopf in anderer Form (ohne Zahl, ohne </summary>): nicht lesbar.
@@ -806,7 +846,7 @@ export function ungeleseneAusText(text) {
     const e = /^\s*[*-]\s+(?:`([^`]+)`(?:\s+is excluded by\s+`[^`]*`)?|([^`\s][^`]*?))\s*$/.exec(zeile);
     if (e) block.dateien.push(e[1] ?? e[2]);
   }
-  if (block) return { unlesbar: true };
+  if (block || gewaehlt) return { unlesbar: true };
   return { dateien: [...new Set(dateien)], nurGeloescht: [...new Set(nurGeloescht)] };
 }
 
@@ -1159,6 +1199,15 @@ export function bewerte(d) {
   // Kritisch-Erkennung nicht alles.
   if ((d.dateien || []).length >= 3000 || d.dateienZuViele) {
     return s('failure', 'PR hat 3000+ Dateien: Kritisch-Erkennung unvollstaendig, bitte aufteilen', { bericht: ['3000 oder mehr Dateien: die API liefert nicht alle, der Nachweis bleibt aus.'] });
+  }
+
+  /* Dateinamen erscheinen roh im Text der Pruefer. Zeichen, die dort
+     Struktur sein koennen, machen das Urteil abhaengig davon, wie der
+     Pruefer maskiert: dann rot (Opus-Review #477, Runde 24). Unter den
+     23 552 Dateien des Repos traegt keine eines davon. */
+  const unsicher = unsichereDateinamen(d.dateien);
+  if (unsicher.length) {
+    return s('failure', 'Dateiname nicht sicher lesbar (< > ` oder Zeilenumbruch), bitte umbenennen', { bericht: [`${unsicher.length} Dateiname(n) mit < > \` oder Zeilenumbruch: ${unsicher.slice(0, 5).map((n) => JSON.stringify(n)).join(', ')}${unsicher.length > 5 ? ' …' : ''}. Der Text der Pruefer koennte sie als Struktur lesen; der Nachweis bleibt aus.`] });
   }
 
   const gruende = [...kritischeGruende(d.dateien || [], labels), ...(d.zwischenKritisch || [])];

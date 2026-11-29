@@ -381,12 +381,13 @@ async function sammle(pr, { nurHeadNeu = false, versuch = 1 } = {}) {
   // PR, ihr Bereich endet am geprueften Stand; dazu das eigene Ledger und
   // die Laeufe jedes angeforderten Stands, der nicht mehr im PR liegt
   // (deckt eine Runde ohne Review-Eintrag, deren Lauf abbrach, bevor er
-  // das Ledger schrieb). Nicht lesbar zaehlt als Runde.
+  // das Ledger schrieb). Nicht lesbar zaehlt nicht als Runde; der Bericht
+  // nennt einen solchen Stand getrennt (unlesbareRunden).
   const alteAnf = angeforderteStaende(kommentare).filter((sha) => !imPr.has(sha));
   const laeufeAlt = {};
   for (const sha of alteAnf) {
     if (!cacheLaeufe.has(sha)) {
-      try { cacheLaeufe.set(sha, await laeufeFuer(sha)); } catch (e) { console.log(`Laeufe von ${sha.slice(0, 7)} nicht lesbar, zaehlt als Runde: ${e.message}`); cacheLaeufe.set(sha, null); }
+      try { cacheLaeufe.set(sha, await laeufeFuer(sha)); } catch (e) { console.log(`Laeufe von ${sha.slice(0, 7)} nicht lesbar, zaehlt nicht als Runde, Bericht nennt ihn getrennt: ${e.message}`); cacheLaeufe.set(sha, null); }
     }
     laeufeAlt[sha] = cacheLaeufe.get(sha);
   }
@@ -396,7 +397,8 @@ async function sammle(pr, { nurHeadNeu = false, versuch = 1 } = {}) {
     ...(bericht ? rundenLesen(bericht.body) : []),
     ...ausAnf.bestaetigt,
   ];
-  // Nicht lesbar: zaehlt fuer diese Entscheidung, nicht fuers Ledger.
+  // Nicht lesbar: nur fuer den Bericht (getrennt genannt), nicht als Runde
+  // und nicht fuers Ledger.
   const vorlaeufigeRunden = ausAnf.vorlaeufig;
   const vorfahren = {};
   for (const a of new Set(bereiche.map((r) => r.a).filter((a) => !imPr.has(a)))) {

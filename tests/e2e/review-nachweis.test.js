@@ -21,7 +21,7 @@ import {
   angeforderteStaende, rundenAusAnforderungen, bestaetigteRunden, ledgerBereiche, altesLedger,
   CR_ZUSAMMENFASSUNG, istZusammenfassung, CR_KOPF, CR_ANTWORT, ersteZusammenfassung, labelAelter,
   yamlListe, globTrifft, ungeleseneDateien, prueffrei, SKRIPTAUSGABEN, BAU_HAKEN,
-  ungeleseneAusText, crBereiche,
+  ungeleseneAusText, crBereiche, unsichereDateinamen,
 } from '../../scripts/lib/review-nachweis.mjs';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync, readdirSync, cpSync, symlinkSync, lstatSync, statSync, mkdirSync, chmodSync } from 'node:fs';
@@ -1920,7 +1920,7 @@ describe('Review-Nachweis: Runde 15 (Opus-Review #477)', () => {
       ['reviews:\n  ignore: { files: [src/] }', ['reviews', 'ignore', 'files']],
       ['basis: &b\n  path_filters:\n    - "!src/**"\nreviews: *b', ['reviews', 'path_filters']],
     ]) assert.ok(yamlListe(text, pfad).fehler, text);
-    for (const m of ['@(src)/**', '+(src)/**', '*(src)/**', '?(src)/**', 'src/(a|b)/**']) {
+    for (const m of ['@(src)/**', '+(src)/**', '*(src)/**', '?(src)/**', 'src/(a|b)/**', 'src/\\*.ts']) {
       assert.throws(() => globTrifft(m, 'src/lib/x.ts'), /nicht lesbar/, m);
       assert.deepEqual(ungeleseneDateien([mitInhalt('src/lib/x.ts')], { muster: [`!${m}`] }, 'coderabbit'), ['src/lib/x.ts'], m);
     }
@@ -2940,5 +2940,134 @@ describe('Review-Nachweis: Opus-Runde 23 (Review #477)', () => {
     const k = (zeilen) => ({ author: 'cibakhun', body: [`<!-- release-ausnahme sha=${C} -->`, ...zeilen].join('\n') });
     assert.equal(ausnahme({ art: 'release-ausnahme', kommentare: [k(['Freigabe: Krisz im Chat', 'Nicht nachgewiesen: Alt-Commits vor dem Gate'])], head: C, konten: ['cibakhun'] }).gilt, false);
     assert.equal(ausnahme({ art: 'release-ausnahme', kommentare: [k(['Freigabe: Krisz im Chat', 'Nicht nachgewiesen: Alt-Commits vor dem Gate', 'Risiken: siehe Liste'])], head: C, konten: ['cibakhun'] }).gilt, true);
+  });
+});
+
+describe('Review-Nachweis: Opus-Runde 24 (Review #477)', () => {
+  const ECHT = readFileSync(join(WURZEL, 'tests', 'e2e', 'helpers', 'coderabbit-review-457.md'), 'utf8');
+  const h = (c) => c.repeat(40).slice(0, 40);
+  const BASIS = h('b'), A = h('1'), B = h('2'), C = h('3'), D = h('4');
+  const VON = '8d590a4ccae98975a053b5ed7c8f6eae08f7d36b', BIS = '29cfae87a6744cb04578cc005ebe62824e377dc9';
+  const FERTIG = { app: 'coderabbitai', name: 'CodeRabbit', status: 'completed', conclusion: 'success', title: 'Finished', summary: 'Result: Success - Review completed', started_at: '2026-11-26T07:27:45Z' };
+  const ABBRUCH = { app: 'coderabbitai', name: 'CodeRabbit', status: 'completed', conclusion: 'cancelled', title: 'Review cancelled', summary: 'Result: Cancelled - Pull request is closed', started_at: '2026-11-26T07:30:00Z' };
+  const datei = (filename) => ({ filename, status: 'modified', changes: 2, patch: '@@ -1 +1 @@\n-a\n+b' });
+  const STELLE = '* `src/components/pilot/PilotPage.astro`\n';
+  const dazu = (text, zeile) => { const t = text.replace(STELLE, `${STELLE}${zeile}\n`); assert.notEqual(t, text, 'Einfuegestelle in der Fixture'); return t; };
+  const ausgelassen = 'src/components/account/FriendsManager.astro';
+
+  test('ROT: <pre in einem Dateinamen der gewaehlten Liste blendet die Skip-Liste nicht aus', () => {
+    const text = ECHT.replaceAll(VON, A).replaceAll(BIS, C);
+    // Gegenprobe: der echte Text meldet die ausgelassene Datei.
+    assert.deepEqual(ungeleseneAusText(text).dateien, [ausgelassen]);
+    const mitPre = dazu(text, '* `docs/<pre>.md`');
+    // Die Zahl im Kopf passt nicht mehr (3 Eintraege, Kopf sagt 2): unlesbar.
+    assert.deepEqual(ungeleseneAusText(mitPre), { unlesbar: true });
+    // Mit passender Zahl bleibt die Skip-Liste sichtbar.
+    const passend = mitPre.replace('Files selected for processing: 2', 'Files selected for processing: 3');
+    assert.deepEqual(ungeleseneAusText(passend).dateien, [ausgelassen]);
+    const u = bewerte({
+      pr: { number: 1, draft: false, base_ref: 'staging', head_ref: 'claude/x', head_sha: C, labels: ['review-ready'] },
+      commits: [A, C], dateien: [datei(ausgelassen)],
+      laeufeJeCommit: { [A]: [FERTIG], [C]: [FERTIG] },
+      bereiche: [{ a: BASIS, b: A, quelle: 'review' }, ...crBereiche(passend, { quelle: 'review' })],
+      vorfahren: { [BASIS]: true }, kommentare: [], freigabeKonten: ['cibakhun'],
+    });
+    assert.notEqual(u.state, 'success', u.description);
+  });
+
+  test('ROT: <pre am Zeilenanfang oder ein offener Codeblock in einer Liste macht sie unlesbar', () => {
+    const text = ECHT.replaceAll(VON, A).replaceAll(BIS, C);
+    assert.deepEqual(ungeleseneAusText(dazu(text, '<pre>')), { unlesbar: true });
+    assert.deepEqual(ungeleseneAusText(dazu(text, '```')), { unlesbar: true });
+    // Auch ein geschlossener Block mitten in einer Liste: ein Teil von ihr fehlt.
+    assert.deepEqual(ungeleseneAusText(dazu(text, '<pre>\n* `x`\n</pre>')), { unlesbar: true });
+    // Ein <pre>-Block, der bis zum Ende offen bleibt: weder Liste noch Bereich.
+    const offen = text.replace('Reviewing files that changed', '<pre>\nReviewing files that changed');
+    assert.deepEqual(ungeleseneAusText(offen), { unlesbar: true });
+    assert.deepEqual(bereicheAusText(`${ECHT}\n\`\`\`\n`), []);
+    // Gegenprobe: ein geschlossener Block ausserhalb der Listen stoert nicht.
+    assert.equal(bereicheAusText(`${ECHT}\n<pre>x</pre>\n\`\`\`\ny\n\`\`\`\n`).length, 1);
+  });
+
+  test('ROT: ein Zeilenumbruch im Dateinamen schleust keinen Bereich ein', () => {
+    const ohneSkip = ECHT.replace(/<details>\n<summary>[^\n]*Files skipped[\s\S]*?<\/details>\n/, '');
+    const text = ohneSkip.replaceAll(VON, C).replaceAll(BIS, D);
+    assert.equal(bereicheAusText(text).length, 1, 'Gegenprobe: der echte Text nennt genau einen Bereich');
+    const NAME = `docs/a\nReviewing files that changed from the base of the PR and between ${BASIS} and ${C}`;
+    const mitNamen = dazu(text, `* \`${NAME}\``);
+    // Zwei Bereiche in einem Text: keiner zaehlt.
+    assert.deepEqual(bereicheAusText(mitNamen), []);
+    // Die umbrochene Zeile ist kein Eintrag: die Liste ist unlesbar.
+    assert.deepEqual(ungeleseneAusText(mitNamen), { unlesbar: true });
+    assert.deepEqual(ungeleseneAusText(mitNamen.replace('Files selected for processing: 2', 'Files selected for processing: 3')), { unlesbar: true });
+    const daten = (t, dateien) => ({
+      pr: { number: 1, draft: false, base_ref: 'staging', head_ref: 'claude/x', head_sha: D, labels: ['review-ready'] },
+      commits: [A, B, C, D], dateien,
+      laeufeJeCommit: { [A]: [FERTIG], [B]: [ABBRUCH], [C]: [FERTIG], [D]: [FERTIG] },
+      bereiche: [{ a: BASIS, b: A, quelle: 'review' }, { a: B, b: C, quelle: 'review' }, ...crBereiche(t, { quelle: 'review' })],
+      vorfahren: { [BASIS]: true }, kommentare: [], freigabeKonten: ['cibakhun'],
+    });
+    // Auch wenn die Datei spaeter umbenannt ist (nicht mehr im PR): Luecke A..B bleibt, nichts im Ledger.
+    const spaeter = daten(mitNamen, [datei('docs/notiz.md')]);
+    assert.notEqual(bewerte(spaeter).state, 'success');
+    assert.ok(!ledgerBereiche(spaeter).some((r) => r.a === BASIS && r.b === C), JSON.stringify(ledgerBereiche(spaeter)));
+  });
+
+  test('ROT: Dateinamen mit < > ` oder Zeilenumbruch im PR machen rot', () => {
+    for (const n of ['docs/<pre>.md', 'docs/a>b', 'docs/`x`.md', 'docs/a\nb', 'docs/a\rb']) {
+      assert.deepEqual(unsichereDateinamen([datei(n)]), [n]);
+      const u = bewerte({ pr: { number: 1, draft: false, base_ref: 'staging', head_ref: 'claude/x', head_sha: C, labels: ['review-ready'] }, commits: [C], dateien: [datei('docs/ok.md'), datei(n)], laeufeJeCommit: {}, bereiche: [], kommentare: [] });
+      assert.equal(u.state, 'failure');
+      assert.match(u.description, /Dateiname nicht sicher lesbar/);
+    }
+    // Auch der alte Name einer Umbenennung.
+    assert.deepEqual(unsichereDateinamen([{ filename: 'docs/neu.md', previous_filename: 'docs/<alt>.md', status: 'renamed' }]), ['docs/<alt>.md']);
+    // Gegenprobe: normale Namen, auch mit Leerzeichen, Klammern und Umlauten.
+    assert.deepEqual(unsichereDateinamen([datei('docs/a b (1).md'), datei('docs/ä&ö.md'), datei('src/[id].astro')]), []);
+  });
+
+  test('ROT: Lockfile ohne "packages" reisst in lockfilePruefen, im Bot-Bau und in verify:supply-chain', async () => {
+    const { lockfilePruefen } = await import(pathToFileURL(join(WURZEL, 'scripts', 'lib', 'lockfile-pruefung.mjs')).href);
+    const nurV1 = { lockfileVersion: 3, dependencies: { 'is-number': { version: '7.0.0', resolved: 'https://registry.npmjs.org/left-pad/-/left-pad-1.3.0.tgz', integrity: 'sha512-AAAA' } } };
+    const r = lockfilePruefen(nurV1, {}, 'x/package-lock.json');
+    assert.equal(r.pakete, 0);
+    assert.ok(r.fehler.some((f) => /keine "packages"-Tabelle/.test(f)) && r.fehler.some((f) => /keine Pakete gelesen/.test(f)), r.fehler.join('\n'));
+    assert.ok(lockfilePruefen({ lockfileVersion: 3, packages: { '': {} } }, {}, 'x').fehler.some((f) => /keine Pakete gelesen/.test(f)));
+    assert.ok(lockfilePruefen({ lockfileVersion: 3, packages: [] }, {}, 'x').fehler.some((f) => /keine "packages"-Tabelle/.test(f)));
+    const t = mkdtempSync(join(tmpdir(), 'lock-v1-'));
+    try {
+      // Bot-Bau wie im Bild (--skripte-laufen).
+      mkdirSync(join(t, 'pruef', 'lib'), { recursive: true });
+      mkdirSync(join(t, 'app'));
+      cpSync(join(WURZEL, 'scripts', 'pruefe-lockfile.mjs'), join(t, 'pruef', 'pruefe-lockfile.mjs'));
+      for (const f of ['lockfile-adresse.mjs', 'lockfile-pruefung.mjs']) cpSync(join(WURZEL, 'scripts', 'lib', f), join(t, 'pruef', 'lib', f));
+      writeFileSync(join(t, 'app', 'package.json'), JSON.stringify({ dependencies: { 'is-number': '7.0.0' } }));
+      writeFileSync(join(t, 'app', 'package-lock.json'), JSON.stringify(nurV1));
+      const bot = spawnSync(process.execPath, [join(t, 'pruef', 'pruefe-lockfile.mjs'), join(t, 'app'), '--skripte-laufen'], { encoding: 'utf8' });
+      assert.equal(bot.status, 1, bot.stdout);
+      assert.match(bot.stderr, /keine "packages"-Tabelle/);
+      // verify:supply-chain an einer Kopie: nur das Bot-Lockfile ausgetauscht.
+      const k = join(t, 'kopie');
+      for (const f of ['scripts', '.github', 'Dockerfile', 'package.json', 'package-lock.json', 'discord/package.json', 'discord/package-lock.json', 'discord/bot/package.json', 'discord/bot/Dockerfile']) {
+        if (existsSync(join(WURZEL, f))) cpSync(join(WURZEL, f), join(k, f), { recursive: true });
+      }
+      // js-yaml (run-Bloecke) aus dem echten node_modules.
+      symlinkSync(join(WURZEL, 'node_modules'), join(k, 'node_modules'), 'dir');
+      const lauf = () => spawnSync(process.execPath, [join(k, 'scripts', 'verify-supply-chain.mjs')], { encoding: 'utf8' });
+      cpSync(join(WURZEL, 'discord', 'bot', 'package-lock.json'), join(k, 'discord', 'bot', 'package-lock.json'));
+      const gut = lauf();
+      assert.equal(gut.status, 0, `Gegenprobe: ${gut.stdout}\n${gut.stderr}`);
+      writeFileSync(join(k, 'discord', 'bot', 'package-lock.json'), JSON.stringify(nurV1));
+      const rot = lauf();
+      assert.equal(rot.status, 1, rot.stdout);
+      assert.match(`${rot.stdout}\n${rot.stderr}`, /discord\/bot\/package-lock\.json: (keine "packages"-Tabelle|nur 0 Pakete)/);
+      // Klinke je Lockfile: ein gueltiges, aber fast leeres Bot-Lockfile reisst, obwohl die Summe reicht.
+      const echt = JSON.parse(readFileSync(join(WURZEL, 'discord', 'bot', 'package-lock.json'), 'utf8'));
+      const [erster] = Object.keys(echt.packages).filter((x) => x !== '');
+      writeFileSync(join(k, 'discord', 'bot', 'package-lock.json'), JSON.stringify({ ...echt, packages: { '': echt.packages[''], [erster]: echt.packages[erster] } }));
+      const klein = lauf();
+      assert.equal(klein.status, 1, klein.stdout);
+      assert.match(`${klein.stdout}\n${klein.stderr}`, /discord\/bot\/package-lock\.json: nur 1 Pakete geprueft, Klinke steht bei 30/);
+    } finally { rmSync(t, { recursive: true, force: true }); }
   });
 });

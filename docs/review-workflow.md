@@ -160,6 +160,13 @@ kommen aus einem festen Commit des Zielzweigs, nicht aus zwei Abrufen des
 Zweignamens. Bereiche liest der Nachweis nur aus CodeRabbits Reviews und
 seiner Zusammenfassung, nie aus einer Chat-Antwort (die könnte jeder per
 Erwähnung mit einer passenden Zeile bestellen) und nie aus Codeblöcken.
+Ein Review-Text mit mehr als einem Bereich zählt gar nicht (echte nennen
+höchstens einen); ebenso ein Text mit einem bis zum Ende offenen
+Codeblock oder `<pre>`, und die Liste „Files selected for processing“
+muss genau ihre Zahl an Einträgen tragen. Dateinamen erscheinen roh im
+Text der Prüfer: Trägt ein geänderter Name (auch der alte einer
+Umbenennung) `<`, `>`, einen Backtick oder einen Zeilenumbruch, ist der
+Status rot („Dateiname nicht sicher lesbar“), bis er umbenannt ist.
 Zusammenfassung ist nur der früheste CodeRabbit-Kommentar, der mit ihrer
 Marke beginnt und keine Antwort-Marke trägt. cubic-Läufe zählen nur ab Eröffnung des PRs
 bzw. dem letzten Wechsel des Zielzweigs, nur aus einer Check-Suite dieses
@@ -350,7 +357,8 @@ maßgebliche Liste steht in `KRITISCHE_PFADE` und `KRITISCHE_SIGNALE`.
   der Bau in `dist/` schreibt, prüft das nicht; das muss der Review sehen.
   Was `npm ci` installiert, ist gebunden, bevor es geholt wird
   (`pruefe-lockfile.mjs` in der Stufe `deps`, im Tor noch einmal durch
-  `verify:supply-chain`): jeder nicht gebündelte Lockfile-Eintrag muss
+  `verify:supply-chain`, dort mit einer Untergrenze je Lockfile; ein
+  Lockfile ohne `packages`-Tabelle oder ohne Einträge reißt): jeder nicht gebündelte Lockfile-Eintrag muss
   genau das Tarball seines Pfads und seiner Version von der Registry
   nennen, Ordner-Verweise (`link`) reißen; ein abweichender `name` gilt
   nur, wenn die `package.json` daneben genau diesen Alias (`npm:<name>@…`)

@@ -58,6 +58,15 @@ const WORKFLOW_DIR = '.github/workflows';
 // deshalb dort etwas Luft; sie soll nur erkennen, dass ein Lockfile leer
 // oder unlesbar geworden ist. Die uebrigen Zahlen aendern sich nur mit
 // einer Workflow- oder Dockerfile-Aenderung und stehen auf dem Ist-Stand.
+/* Je Lockfile eine eigene Untergrenze: die Summe allein liesse ein
+   leeres Bot-Lockfile durch (490 + 25 + 0 >= 480; Opus-Review #477,
+   Runde 24). Gemessen 29.11.2026: 490 / 25 / 39. */
+const KLINKE_JE_LOCKFILE = {
+  'package-lock.json': 400,
+  'discord/package-lock.json': 20,
+  'discord/bot/package-lock.json': 30,
+};
+
 const KLINKE = {
   pakete: 480, // Summe ueber alle drei Lockfiles (gemessen 402 + 25 + 75 = 502)
   // 05.11.2026 angehoben: probe-backup.yml und die Vorlage des Backup-Repos
@@ -108,7 +117,8 @@ for (const f of LOCKFILES) {
   const pkgPfad = join(dirname(abs), 'package.json');
   const { fehler, pakete } = lockfilePruefen(JSON.parse(lesen(abs)), existsSync(pkgPfad) ? JSON.parse(lesen(pkgPfad)) : {}, f);
   fail.push(...fehler);
-  console.log(`    ${f.padEnd(32)} ${pakete} Pakete`);
+  console.log(`    ${f.padEnd(32)} ${pakete} Pakete   Klinke ${KLINKE_JE_LOCKFILE[f]}`);
+  need(pakete >= KLINKE_JE_LOCKFILE[f], `${f}: nur ${pakete} Pakete geprueft, Klinke steht bei ${KLINKE_JE_LOCKFILE[f]} — leer oder unlesbar? Ursache klaeren, nicht die Klinke senken`);
   zahl.pakete += pakete;
 }
 
