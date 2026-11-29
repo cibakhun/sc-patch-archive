@@ -15892,14 +15892,15 @@ void main() {
   // Bewegt sich das Bild unter dem stehenden Zeiger ohne ein Ereignis des
   // Zeigers (Fahrt der Kamera zum nächsten Schiff, Einfahrt des Schiffs,
   // neue Teile am Schiff, neue Form der Bühne oder Größe der Halle, Ende
-  // eines Ladens), misst
-  // frame() über zfNachpruefen am letzten Ort des Zeigers nach: höchstens
-  // einmal je Takt, und eine Messung fällt immer hinter die letzte Änderung
-  // (die wartende Nachprüfung läuft erst danach). Ebenso, solange die Tafeln
-  // einer Station noch Bilder brauchen, und im Bild ihres Umzugs (tafeln:
-  // stLayer.tick meldet beides): Sie ziehen erst nach der Ruhe der Kamera
-  // um, und zufahrtTrifft lässt ihnen den Klick. Eine neue Größe der Bühne
-  // bei gleicher Form ändert kein Bild: die meldet der ResizeObserver unten.
+  // eines Ladens), misst frame() über zfNachpruefen am letzten Ort des
+  // Zeigers nach: höchstens einmal je Takt, und eine Messung fällt immer
+  // hinter die letzte Änderung (die wartende Nachprüfung läuft erst danach).
+  // Ebenso, solange die Tafeln einer Station noch Bilder brauchen, und in
+  // jedem Bild, in dem sie kommen, gehen oder umziehen (tafeln: stLayer.tick
+  // meldet das alles): Keins davon sieht der Vergleich in zfBildGeaendert
+  // (umziehen tun sie meist erst nach der Ruhe der Kamera), und
+  // zufahrtTrifft lässt ihnen den Klick. Eine neue Größe der Bühne bei
+  // gleicher Form ändert kein Bild: die meldet der ResizeObserver unten.
   // Drücken und Rad löschen zfZeiger (controls 'start'). Das Bild wird jedes
   // Mal festgehalten, auch ohne Zeiger: Sonst mäße das erste Bild nach dem
   // Wiederkommen des Zeigers gegen einen alten Stand ein zweites Mal.
