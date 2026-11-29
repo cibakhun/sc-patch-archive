@@ -15850,6 +15850,24 @@ void main() {
       if (!tot && p) zufahrtZeige(zufahrtTrifft(p.clientX, p.clientY), p);
     }, Math.max(0, ms) + 1);
   }
+  // Bewegt sich das Bild unter dem stehenden Zeiger ohne ein Ereignis des
+  // Zeigers (Fahrt der Kamera zum nächsten Schiff, Einfahrt des Schiffs,
+  // neue Größe der Bühne oder der Halle), misst frame() über zfNachpruefen
+  // am letzten Ort des Zeigers nach: höchstens einmal je Takt, und eine
+  // Messung fällt immer hinter die letzte Änderung (die wartende Nachprüfung
+  // läuft erst danach). Ziehen und Rad löschen zfZeiger (controls 'start').
+  const zfBild = { cam: new THREE.Matrix4(), proj: new THREE.Matrix4(), schiff: new THREE.Matrix4(), id: -1, k: 0 };
+  function zfBildGeaendert() {
+    if (!zfZeiger || !zufahrtFn) return;
+    const g = current?.group ?? null, id = g ? g.id : -1, k = hallRoot.scale.x;
+    if (zfBild.cam.equals(camera.matrixWorld) && zfBild.proj.equals(camera.projectionMatrix) && zfBild.id === id && zfBild.k === k && (!g || zfBild.schiff.equals(g.matrixWorld))) return;
+    zfBild.cam.copy(camera.matrixWorld);
+    zfBild.proj.copy(camera.projectionMatrix);
+    zfBild.id = id;
+    zfBild.k = k;
+    if (g) zfBild.schiff.copy(g.matrixWorld);
+    zfNachpruefen(ZF_TAKT);
+  }
   function schiffDavor(c, px, py, w, h, dist) {
     const jetzt = performance.now(), k = zfSchluessel(c, px, py, w, h);
     if (jetzt - zfLetzt.t < ZF_TAKT) {
@@ -16707,6 +16725,7 @@ void main() {
     renderer.shadowMap.needsUpdate = shadowsDue();
     if (holoStep(now)) wake(300);
     if (composer) composer.render(); else renderer.render(scene, camera);
+    zfBildGeaendert();
     if (frameFn) frameFn();
   }
 
