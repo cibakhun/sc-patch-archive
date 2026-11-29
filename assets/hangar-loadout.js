@@ -23,6 +23,10 @@ const de = root.dataset.lang === 'de';
 const nf = new Intl.NumberFormat(loc);
 const f1 = new Intl.NumberFormat(loc, { maximumFractionDigits: 1 });
 const f2 = new Intl.NumberFormat(loc, { maximumFractionDigits: 2 });
+// Grosse Unterschiede in der Leiste kurz ("▲ 1,2 Mio."): drei S9-Torpedos in
+// eine leere Halterung sind 1.200.000 mehr, ausgeschrieben lief das in den
+// Wert daneben. Der genaue Wert steht in der Zahl selbst.
+const fc = new Intl.NumberFormat(loc, { notation: 'compact', maximumFractionDigits: 1 });
 const pr = new Intl.PluralRules(loc);
 const m = (k) => doc.querySelector(`#lo-msg [data-m="${k}"]`)?.textContent ?? k;
 const fill = (tpl, vals) => tpl.replace(/\{(\w+)\}/g, (x, k) => (k in vals ? String(vals[k]) : x));
@@ -72,6 +76,8 @@ const itemName = (k) => {
   const it = data.items[k];
   return it ? (de && it[1]) || it[0] : m('slot.unknown');
 };
+// Name eines Platzes; eine ab Werk leere Halterung (Eclipse, Gladiator) heisst "Leer".
+const slotName = (slot, k) => (!data.items[k] && slot.empty ? m('slot.empty') : itemName(k));
 const rackName = (k) => {
   const r = data.racks?.[k];
   return r ? (de && r[1]) || r[0] : m('slot.unknown');
@@ -259,7 +265,8 @@ function ico(type) {
   svg.append(path);
   return svg;
 }
-const sock = (type, size) => el('span', { class: 'lo-sock' }, ico(type), size ? el('b', {}, `S${size}`) : null);
+// Groesse 0 steht auch da (Komponenten der Bodenfahrzeuge), wie im Spiel und in der Halle.
+const sock = (type, size) => el('span', { class: 'lo-sock' }, ico(type), typeof size === 'number' ? el('b', {}, `S${size}`) : null);
 
 /* ---------------------------------------------------------- Adresse --- */
 
@@ -332,7 +339,7 @@ function paintSum() {
       return el('div', { class: 'lo-st', title: m(`ex.${k}`) },
         el('span', { class: 'lo-st__l' }, m(lk)),
         el('b', { class: 'lo-st__v' }, f1.format(Math.round(now[k] * 10) / 10), unit ? el('small', {}, ` ${unit}`) : null),
-        deltaEl(Math.round(now[k] - stock[k]), false, nf),
+        deltaEl(Math.round(now[k] - stock[k]), false, Math.abs(now[k] - stock[k]) >= 1e5 ? fc : nf),
         el('span', { class: `lo-st__bar${now[k] < stock[k] ? ' is-low' : now[k] > stock[k] ? ' is-up' : ' is-even'}`, 'aria-hidden': 'true', style: `--w:${(now[k] / top) * 100}%;--s:${(stock[k] / top) * 100}%` }));
     });
     // Punktverteidigung: fest verbaut, eigene Zeile unter der Feuerkraft,
@@ -368,7 +375,7 @@ function paintEquip() {
         const each = e.count > 1 && it ? fill(m('lo.each'), { v: nf.format(it[7]), t: nf.format(it[7] * e.count) }) : null;
         return el('li', {}, el('button', { type: 'button', class: `lo-slot${slot.key === sel ? ' is-sel' : ''}${isChanged(slot) ? ' is-changed' : ''}`, 'data-sel': slot.key, 'aria-pressed': String(slot.key === sel), title: [subLine(k), each].filter(Boolean).join(' · ') },
           sock(e.type, e.size),
-          el('span', { class: 'lo-slot__nm' }, el('strong', {}, itemName(k)),
+          el('span', { class: 'lo-slot__nm' }, el('strong', {}, slotName(slot, k)),
             isChanged(slot) ? el('small', {}, el('em', {}, m('lo.changed'))) : null),
           el('span', { class: 'lo-slot__fig' },
             el('span', { class: 'lo-slot__v' }, e.count > 1 ? el('i', {}, `${nf.format(e.count)} ×`) : null, it ? nf.format(it[7]) : '–'),
@@ -470,7 +477,7 @@ function sheetTable(slot, k) {
   const it = data.items[k];
   const rows = [[UNIT[type](), '', mainEx(type), it ? nf.format(it[7]) : '–', true]];
   for (const r of specs(k)) if (r[0] !== 'sp.price' || r[4] > 0) rows.push([r[1], r[3], exOf(r[0]), r[2], false]);
-  return el('div', { class: 'lo-dv lo-dv--one', role: 'table', 'aria-label': itemName(k) },
+  return el('div', { class: 'lo-dv lo-dv--one', role: 'table', 'aria-label': slotName(slot, k) },
     el('div', { class: 'lo-dv__r lo-dv__h', role: 'row' }, el('span', { role: 'columnheader' }, m('win.value')), el('span', { role: 'columnheader', class: 'is-num' }, m('slot.fitted'))),
     ...rows.map(([label, unit, ex, v, key]) => el('div', { class: `lo-dv__r${key ? ' is-key' : ''}`, role: 'row', title: ex },
       el('span', { role: 'rowheader', class: 'lo-dv__l' }, label, unit && unit !== label ? el('small', {}, ` ${unit}`) : null),
@@ -502,14 +509,14 @@ function paintPick() {
   const todo = same.filter((s) => current(s) !== now);
   const head = el('div', { class: 'lo-pickhead' },
     sock(e.type, e.size),
-    el('div', { title: `${m(`grp.${slot.group}`)} · ${fill(m('lo.size'), { s: e.size })}` }, el('h2', {}, `${times(e.count)}${itemName(now)}`), el('small', {}, subLine(now))),
+    el('div', { title: `${m(`grp.${slot.group}`)} · ${fill(m('lo.size'), { s: e.size })}` }, el('h2', {}, !data.items[now] && slot.empty ? m('slot.empty') : `${times(e.count)}${itemName(now)}`), el('small', {}, subLine(now))),
     todo.length ? el('button', { type: 'button', class: 'lo-btn', 'data-all': '1', title: fill(plural('lo.allEx', todo.length), { item: itemName(now) }) }, fill(m('lo.allN'), { n: nf.format(same.length + 1) })) : null,
-    isChanged(slot) && slot.stock ? el('button', { type: 'button', class: 'lo-btn', 'data-revert': slot.key }, m('slot.revert')) : null);
+    isChanged(slot) && (slot.stock || slot.empty) ? el('button', { type: 'button', class: 'lo-btn', 'data-revert': slot.key }, m('slot.revert')) : null);
 
   // Neben der Liste der Vergleich: angeklickte Zeile gegen eingebaut, sonst eingebaut
   // gegen Serie. Ist nichts zu vergleichen, das Datenblatt des eingebauten Teils.
   const quiet = !prev && !isChanged(slot);
-  const cmpHead = prev ? fill(m('lo.vsNow'), { a: itemName(prev) }) : quiet ? fill(m('lo.sheet'), { a: itemName(now) }) : m('lo.vsStock');
+  const cmpHead = prev ? fill(m('lo.vsNow'), { a: itemName(prev) }) : quiet ? fill(m('lo.sheet'), { a: slotName(slot, now) }) : m('lo.vsStock');
   const cmp = el('section', { class: `lo-box lo-cmpbox${prev ? ' is-prev' : ''}${quiet ? ' is-sheet' : ''}`, id: 'lo-cmp' },
     el('div', { class: 'lo-box__h' }, el('h3', {}, cmpHead),
       prev ? el('button', { type: 'button', class: 'lo-btn is-main', 'data-fit': prev }, m('lo.fit')) : null),

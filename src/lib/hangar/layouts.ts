@@ -16,6 +16,9 @@
 // heisst: dieselbe Art und dieselbe Groesse wie das Serienteil. Bei Raketen
 // ist die Art der Untertyp des Spiels (Rakete, Torpedo, Bodenrakete, Bombe):
 // in eine Halterung kommt, was ihr Serienteil ist, nur ein anderes Modell.
+// Traegt ein Schiff eine Halterung ab Werk leer (Eclipse, Gladiator), ist
+// sie ein leerer Slot mit der Munition, die sie aufnimmt. Komponenten der
+// Bodenfahrzeuge haben Groesse 0 und passen nur in Slots der Groesse 0.
 //
 // Neben dem Kennwert traegt jedes Bauteil seine weiteren Zahlen (Schaden je
 // Art, Feuerrate, Magazin, Schildaufladung, Haltbarkeit, Preis); die Ansicht
@@ -84,13 +87,17 @@ export type LayoutItem = readonly [
 ];
 
 /**
- * Ein tauschbarer Slot: [schluessel, art, groesse, serienteil|0, gruppe, anzahl, halter?].
+ * Ein tauschbarer Slot: [schluessel, art, groesse, serienteil|0, gruppe, anzahl, halter?, leer?].
  * schluessel = Portname ohne 'hardpoint_', bei mehreren Items im Port mit '.<i>'.
  * Er ist patch-stabil wie der Portname und steht so im geteilten Link.
  * halter: nur an Raketenports mit Wahl, die Halterungen, die das Spiel dort
- * erlaubt (Schluessel in racks), die Serienhalterung zuerst.
+ * erlaubt (Schluessel in racks), die Serienhalterung zuerst; 0 ohne Wahl,
+ * wenn leer folgt.
+ * leer: 1 = eine Halterung, die das Schiff ab Werk ohne Munition traegt
+ * (Eclipse, Gladiator). Serienteil ist dann 0, die Werkstatt zeigt "Leer"
+ * statt "Unbekanntes Bauteil" und bietet die Munition der Halterung an.
  */
-export type LayoutSlot = readonly [key: string, type: LayoutType, size: number, stock: string | 0, group: LayoutGroup, count: number, racks?: readonly string[]];
+export type LayoutSlot = readonly [key: string, type: LayoutType, size: number, stock: string | 0, group: LayoutGroup, count: number, racks?: readonly string[] | 0, empty?: 1];
 
 /**
  * Eine Raketenhalterung: [nameEn, nameDe|0, groesse, plaetze, raketengroesse, art, hersteller|0, preis|0].
@@ -186,6 +193,8 @@ const WEAPON_MODELS = ((hangarAssets as unknown as { weapons?: Record<string, We
 // Komponenten als Tauschteile wie die Bordwaffen (.planning/notes/hangar-komponenten/probe.md)
 const COMPONENT_MODELS = ((hangarAssets as unknown as { components?: Record<string, WeaponAsset> }).components) ?? {};
 const COMPONENT_TYPES = new Set<LayoutType>(['power', 'cooler', 'shield', 'quantum', 'radar']);
+/** Kleinste Groesse je Art: Komponenten gibt es ab Groesse 0 (Bodenfahrzeuge), alles andere ab 1. */
+const minSize = (t: LayoutType): number => (COMPONENT_TYPES.has(t) ? 0 : 1);
 
 const norm = (s: string) => s.toLowerCase().replace(/["'`„“”‚‘’]/g, '').replace(/\s+/g, ' ').trim();
 const PLACEHOLDER = /placeholder|<=|=>|\bTBD\b/i;
@@ -330,8 +339,10 @@ function build(): LayoutData {
       ? g.variants.map((v) => ({ size: v.size, grade: v.grade, maker: v.manufacturer, stats: v.stats, key: `${it.id}~${v.size}` }))
       : [{ size: g.size, grade: g.grade ?? null, maker: g.manufacturer ?? null, stats: g.stats ?? null, key: it.id }];
     for (const v of variants) {
-      // Groesse 0 sind Fahrzeug- und Bodenteile; sie passen in keinen Schiffsslot.
-      if (typeof v.size !== 'number' || v.size < 1 || !v.stats) continue;
+      // Groesse 0 sind die Komponenten der Bodenfahrzeuge und der kleinsten
+      // Gleiter (PIN, Radix, Frost-Star SL); sie passen nur in Slots der
+      // Groesse 0. Waffen und Raketen der Groesse 0 kennt kein Slot.
+      if (typeof v.size !== 'number' || v.size < minSize(type) || !v.stats) continue;
       const { f, x } = figures(type, v.stats, it);
       if (!f) continue;
       const de = g.nameDe?.trim();
@@ -435,7 +446,13 @@ function build(): LayoutData {
       // Serienbelegung (Buccaneer) hat keinen Slot, der die Halterung traegt.
       const ordnance = port.items.filter((x) => x.cat === 'missile').length;
       port.items.forEach((it, i) => {
-        if (typeof it.size !== 'number' || it.size < 1) return;
+        // Groesse 0 kommt durch: Komponenten der Bodenfahrzeuge finden ihr
+        // Katalogteil (minSize), Waffen und Raketen der Groesse 0 finden keins
+        // und fallen unten heraus.
+        if (typeof it.size !== 'number' || it.size < 0) return;
+        // Ein Platzhalter des Spiels (RADR_S00_Fake am Radarturm der ROC-DS,
+        // RADR_S02_Fake an der Mole) ist kein Bauteil und kein Slot.
+        if (/_fake$/i.test(it.cls)) return;
         const stock = it.name ? byName.get(norm(it.name))?.get(it.size) : undefined;
         const t = typeOf(it, stock ? out[stock] : undefined);
         if (!t) return;
@@ -448,6 +465,29 @@ function build(): LayoutData {
         const rk = ordnance === 1 && isOrdnance(t.type) ? rackChoice(id, port.name, t.type, it.size, it.count) : undefined;
         slots.push(rk ? [key, t.type, it.size, stock ?? 0, t.group, it.count, rk] : [key, t.type, it.size, stock ?? 0, t.group, it.count]);
       });
+    }
+    // Halterungen, die das Schiff ab Werk leer traegt: das Spiel setzt die
+    // Halterung an den Port, aber keine Munition hinein (Eclipse 3x S9,
+    // Gladiator 4x S5). Das Loadout kennt den Port dann gar nicht. Die
+    // Werkstatt bietet ihn als leeren Slot an, mit den Plaetzen der
+    // Halterung; eine Serienrakete erfindet sie nicht.
+    const armed = new Set<string>(shipGeometry(id).ports.filter((p) => p.items.some((x) => x.cat === 'missile')).map((p) => p.name));
+    const rackPorts = Object.entries(RACK_FILE.ships?.[id] ?? {});
+    for (const [pname, p] of rackPorts) {
+      const port = pname.split('/')[0];
+      // Wie rackChoice: unter einem Traeger nur, wenn er genau eine Halterung traegt.
+      if (rackPorts.filter(([k]) => k.split('/')[0] === port).length !== 1) continue;
+      if (armed.has(port) || p.locked || !p.rack) continue;
+      const r = RACK_FILE.racks?.[p.rack];
+      const ok = ammoTypes(r?.types);
+      const want = ORDER.find((t) => ok.has(t) && pool.has(`${t}|${r?.ms}`));
+      const rk = want ? rackOf(p.rack, want) : null;
+      if (!rk) continue;
+      const [, , , n, ms, type] = racks[rk];
+      const key = port.replace(/^hardpoint_/, '');
+      if (slots.some((x) => x[0] === key)) continue;
+      const choice = rackChoice(id, port, type, ms, n);
+      slots.push([key, type, ms, 0, type === 'bomb' ? 'bomb' : 'missile', n, choice ?? 0, 1]);
     }
     if (slots.length) ships[id] = slots;
   }
@@ -507,7 +547,7 @@ function build(): LayoutData {
     if (n) pdc[id] = [n, Math.round(dps * 100) / 100];
   }
   // Nur Halterungen, die ein Slot anbietet (rackOf legt auch verworfene an).
-  const offered = new Set(Object.values(ships).flatMap((slots) => slots.flatMap((s) => s[6] ?? [])));
+  const offered = new Set(Object.values(ships).flatMap((slots) => slots.flatMap((s) => (Array.isArray(s[6]) ? s[6] : []))));
   const rackOut: Record<string, LayoutRack> = {};
   for (const k of Object.keys(racks).sort()) if (offered.has(k)) rackOut[k] = racks[k];
   // Aktive Schildgeneratoren: Raumschiffe zaehlen hoechstens zwei (D-20).
