@@ -37,6 +37,19 @@
 // einmal raus, nach der ersten Suche waere das Fenster unsichtbar. Die
 // Stationswahl ist seit Paket G verborgen und bekommt nichts.
 //
+// Ruestungs-Sets (K6 Teil c): Krisz, 28.11.2026, Karte „Sollen Klicks auf
+// der Ruestungs-Sets-Seite auch als Ereignis zaehlen?“ -> „Ja, wie ein
+// Werkzeug“. Die Seite ist das Werkzeug „ruestung“: ein Klick auf ein
+// Set-Teil mit eigener Item-Seite (ein Link dorthin; Teile ohne Seite sind
+// Text und zaehlen nicht) zaehlt als treffer-offen, die Hilfe unter
+// diesem Namen statt „sonst“. Wie bei jedem Werkzeug folgt daraus auch:
+// ein Link von einer Detailseite dorthin (der Set-Link einer Item-Seite)
+// zaehlt als weiter-werkzeug, und auf der Seite selbst heisst die Seitenart
+// „werkzeug“ statt „sonst“ (extern, suche-offen, video, bilder) bzw. das
+// Feld von „ruestung“ statt „sonst“ (anmeldung-einstieg). Kein neues
+// Ereignis, kein neues Feld; der Datenschutzsatz bleibt gleich (er nennt den
+// Namen des Werkzeugs, nicht die Werkzeuge).
+//
 // Diese Datei ist das SOLL. assets/ereignisse.js traegt dieselbe Liste als
 // Ist (es laeuft im Browser und kann nichts importieren); verify:zaehler [7]
 // fuehrt die ausgelieferte Datei aus und reisst, sobald die beiden
@@ -48,6 +61,7 @@ export const SEITEN = ['item', 'blueprint', 'schiff', 'mission', 'werkzeug', 'so
 export const DETAIL = ['item', 'blueprint', 'schiff', 'mission'];
 export const WERKZEUGE = [
   'finder', 'missionen', 'crafting', 'fracturing', 'refinery', 'mining', 'sprung', 'wikelo', 'schiffe', 'archiv', 'evolution',
+  'ruestung',
 ];
 // Gleiche Arten wie SEARCH_KINDS in src/lib/searchUi.ts.
 export const TREFFER = ['werkzeug', 'schiff', 'mission', 'patch', 'thema', 'feature', 'event', 'item', 'bauplan'];
@@ -85,8 +99,11 @@ export const MERKEN = ['flotte', 'planer', 'auftrag', 'besitz', 'erz', 'fundort'
 export const DOWNLOAD = ['onepager', 'bild'];
 // Crafting-Planer: was mit dem Plan geschah, nie welcher Bauplan.
 export const PLANER = ['menge', 'leeren', 'abbau'];
-// Hilfe gibt es auch ausserhalb der Werkzeugseiten (Ruestungs-Sets, Werkbank,
-// Hangar im Vorschau-Bau): dort heisst das Werkzeug „sonst“.
+// Hilfe ausserhalb der Werkzeugseiten heisst „sonst“. Seit K6 Teil c
+// (28.11.2026, Ruestungs-Sets jetzt Werkzeug) traegt im Live-Bau keine solche
+// Seite mehr eine Hilfe; der Hangar hat eine, gibt es aber nur im Vorschau-Bau,
+// der nicht zaehlt. „sonst“ bleibt als Rueckfall: landet eine Hilfe auf einer
+// Seite ohne Werkzeug, zaehlt sie, statt verworfen zu werden.
 export const HILFE_WZ = [...WERKZEUGE, 'sonst'];
 export const HILFE_ART = ['anleitung', 'elemente'];
 
@@ -128,6 +145,9 @@ export const WERKZEUG_SEITEN = {
   '/schiffe.html': 'schiffe',
   '/archiv.html': 'archiv',
   '/evolution.html': 'evolution',
+  // Seit 28.11.2026 (K6 Teil c) zaehlen die Links der Set-Teile zur Item-Seite
+  // wie die Treffer-Links der Missionen und Schiffe.
+  '/armor-sets.html': 'ruestung',
 };
 
 // Nur diese Ereignisse gehen je Seitenaufruf hoechstens einmal raus.
