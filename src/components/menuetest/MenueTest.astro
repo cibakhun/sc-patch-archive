@@ -355,12 +355,14 @@ const gateHref = `/gate.html?next=${encodeURIComponent(lang === 'de' ? '/de/menu
     // Ohne Sitzung liesse sich der Lauf am Ende nicht speichern: lieber
     // vorher sagen als nach drei Minuten.
     // Der Knopf steht im HTML gesperrt und wird erst nach der Pruefung frei
-    // (CodeRabbit, #492). Bricht die Pruefung selbst, gibt er frei: das
+    // (CodeRabbit, #492). Bricht die Pruefung selbst (Fehler oder Wurf, etwa
+    // ein Netzfehler beim Auffrischen), gibt er frei, ohne den Hinweis: das
     // Speichern prueft die Sitzung noch einmal und behaelt die Antworten.
-    supabase.auth.getSession().then(({ data }) => {
-      if (data.session) { (los as HTMLButtonElement).disabled = false; return; }
+    const frei = () => { (los as HTMLButtonElement).disabled = false; };
+    supabase.auth.getSession().then(({ data, error }) => {
+      if (error || data.session) { frei(); return; }
       $('mt-ohne-sitzung').hidden = false;
-    }).catch(() => { (los as HTMLButtonElement).disabled = false; });
+    }).catch(frei);
 
     // Schlussfrage und Speichern
     const feld = $('mt-anmerkung') as HTMLTextAreaElement;

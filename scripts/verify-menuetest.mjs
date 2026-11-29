@@ -22,6 +22,7 @@
            (ohne Namen und Sprache) dazu, und sie ist in beiden Sprachen gleich
        [7] die Wertung (wertung()) mit Probefaellen
        [8] keine andere Seite verlinkt den Test, keine Sitemap nennt ihn
+           (auch relativ, ohne Endung oder mit Zeichenreferenzen geschrieben)
 
    Selbstauskunft: Gruppen, Seiten, Aufgaben und gelesene Dateien, mit
    Klinken. Kein git, kein Netz, kein Kindprozess — liest nur dist/.
@@ -82,17 +83,24 @@ const html = dateien.filter((f) => f.endsWith('.html'));
 const daten = dateien.filter((f) => f.endsWith('.json') || f.endsWith('.xml'));
 const lies = (f) => readFileSync(resolve(DIST, f), 'utf8');
 
-const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' };
+// Benannte Zeichen, die in Namen oder in einem Pfad vorkommen koennen
+// (period, sol: „menuetest&period;html“ ist auch ein Link, CodeRabbit #492).
+const ENT = {
+  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0',
+  period: '.', sol: '/', colon: ':', hyphen: '-', lowbar: '_', quest: '?', num: '#',
+};
+const entities = (s) =>
+  s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => {
+    if (e[0] !== '#') return ENT[e.toLowerCase()] ?? m;
+    const n = e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : Number(e.slice(1));
+    return n <= 0x10ffff ? String.fromCodePoint(n) : m;
+  });
 // Tags werden zu Leerzeichen, nicht zu nichts: so kann kein Rest zweier
 // Tags zu einem neuen zusammenwachsen (CodeQL, #492). Die Namen der Liste
 // tragen keine inneren Tags; ueberzaehlige Leerzeichen fasst der Schritt
 // darunter zusammen.
 const text = (s) =>
-  s
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) =>
-      e[0] === '#' ? String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : Number(e.slice(1))) : (ENT[e.toLowerCase()] ?? m),
-    )
+  entities(s.replace(/<[^>]*>/g, ' '))
     .replace(/\s+/g, ' ')
     .trim();
 const attr = (tag, name) => {
@@ -105,7 +113,10 @@ function verweise(ausser) {
   const out = [];
   for (const f of [...html, ...daten]) {
     if (ausser.includes(f)) continue;
-    const m = PFAD.exec(lies(f));
+    // Erst der Rohtext, dann (nur wenn er Zeichenreferenzen traegt) der
+    // dekodierte: „menuetest&#46;html“ fuehrt auf dieselbe Seite.
+    const roh = lies(f);
+    const m = PFAD.exec(roh) ?? (/&(?:#|[a-z]+;)/i.test(roh) ? PFAD.exec(entities(roh)) : null);
     if (m) out.push(`dist/${f}: ${m[0]}`);
   }
   return out;
