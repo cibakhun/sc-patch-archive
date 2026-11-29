@@ -209,8 +209,10 @@ export const SKRIPTAUSGABEN = [
   'src/data/manufacturer-logos.json', 'src/data/hangar-crew.json', 'src/data/holo-meshes.json', 'src/data/loot-fundorte.json',
   'assets/universal-items.json', 'assets/crafting-db.json', 'assets/mining-model.json',
 ];
+/* Jedes Sonderzeichen eines regulaeren Ausdrucks maskiert, auch der Rueckstrich (CodeQL). */
+const maskiert = (s) => s.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
 export const PRUEFFREI = [
-  [new RegExp(`^(${SKRIPTAUSGABEN.map((n) => n.replace(/[.]/g, '\\.')).join('|')})$`), 'Skriptausgabe (Daten)'],
+  [new RegExp(`^(${SKRIPTAUSGABEN.map(maskiert).join('|')})$`), 'Skriptausgabe (Daten)'],
   [/^public\/hangar\/ktx\//, 'Skriptausgabe (komprimierte Hangar-Bilder)'],
   /* Bildablage des Hangars (staging, 27.11.2026): nur die Bilder, nach
      ihrem Inhalt benannt; jede andere Datei dort wird gelesen. */
@@ -242,7 +244,7 @@ export function globTrifft(muster, name) {
       if (m[i + 2] === '/') { re += '(.*/)?'; i += 2; } else { re += '.*'; i += 1; }
     } else if (c === '*') re += '[^/]*';
     else if (c === '?') re += '[^/]';
-    else re += c.replace(/[.+^$()|]/g, '\\$&');
+    else re += maskiert(c);
   }
   const ganz = new RegExp(`^${re}(/.*)?$`);
   if (ganz.test(name)) return true;

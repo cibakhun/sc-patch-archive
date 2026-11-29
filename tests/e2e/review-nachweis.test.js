@@ -2542,7 +2542,8 @@ describe('Review-Nachweis: Runde 17 (Opus-Review #477)', () => {
     const dir = mkdtempSync(join(tmpdir(), 'suid18-'));
     const lauf = (sh, ort) => spawnSync('sh', ['-c', sh.replaceAll('/tmp/bau-ausgaben.tar', join(dir, 'b.tar')).replaceAll('/bau-ausgaben', join(dir, 'bau-ausgaben')).replaceAll('/app', ort)], { cwd: ort, encoding: 'utf8' });
     const app = join(dir, 'app');
-    for (const d of ['dist', 'public/assets']) cpSync(process.execPath, join(app, d, 'n'), { recursive: true });
+    // Selbst geschrieben, nicht kopiert: cpSync uebernimmt den Besitzer der Quelle (im Runner das Konto des Tool-Caches).
+    for (const d of ['dist', 'public/assets']) { mkdirSync(join(app, d), { recursive: true }); writeFileSync(join(app, d, 'n'), '#!/bin/sh\n'); }
     spawnSync('chmod', ['-R', 'go-w', app]); // unabhaengig von der umask (su: 002)
     spawnSync('chmod', ['4755', join(app, 'dist', 'n'), join(app, 'public', 'assets', 'n')]);
     // Ohne Vereinheitlichung: die Gegenprobe der Tor-Stufe findet das Bit.
