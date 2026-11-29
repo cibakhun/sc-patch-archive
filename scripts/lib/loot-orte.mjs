@@ -11,7 +11,7 @@
 //
 // wendeFundorteAn() traegt das Ergebnis in assets/universal-items.json ein
 // (Kopf `fundorte`, je Item `fund`). Die Datenblaetter und die Items-Seite machen
-// daraus Loot-Zeilen mit dem Status „bestätigt" (src/lib/items.ts,
+// daraus Loot-Zeilen mit dem Status „laut Spiel möglich" (src/lib/items.ts,
 // assets/items-werkbank.js; bis 26.11.2026 auch der Item Finder).
 //
 // verify:loot-fundorte haelt beides zusammen: jede Belegung der Daten hat hier

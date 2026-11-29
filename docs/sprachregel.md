@@ -43,8 +43,6 @@ Itemblatt als Zweitnamen unter der Überschrift (`p.dp-alt`, auf EN mit
   `window.__CRAFT.werte`/`glieder` für den Crafting-Rechner. Filter und Suche
   des Rechners arbeiten weiter mit den englischen Schlüsseln (`data-top`,
   `data-sub`, `data-roh`); die Suche findet beide Fassungen.
-- `src/i18n/lootText.ts`: Fundhinweise (`HINWEISE_DE`) und Ortsarten
-  (`ORTE_DE`) der eigenen Recherche; `lootHinweis()` und `lootOrt()`.
 - `src/i18n/spieltext.ts`: `fremdLang(seite, text)` gibt das `lang` für einen
   Spieltext zurück, wenn er nicht in der Sprache der Seite steht, sonst
   nichts. `MISSIONSTEXT_LANG` nennt die Sprache der Missionstexte.

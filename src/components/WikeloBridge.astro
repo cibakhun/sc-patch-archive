@@ -6,6 +6,8 @@
 import { versioned } from '../lib/assetVersion';
 import { jsonForScript } from '../lib/safeJson';
 import { assertLocale } from '../i18n/ui';
+import { ITEM_UI } from '../i18n/itemText';
+import { BEZUGSWEGE_UI } from '../i18n/bezugswegeText';
 
 interface Props { lang: 'de' | 'en' }
 // Sprache ohne Vorgabe (assertLocale, Anlass in src/i18n/ui.ts).
@@ -18,7 +20,12 @@ const JS_T = {
     sectionObtain: 'Bezugsquellen',
     kindShop: 'Shop', kindVehicle: 'Schiffshändler', kindLoot: 'Loot',
     more: '+{n} weitere Quellen auf der Items-Seite',
-    catalogNote: 'Keine verifizierten Shop- oder Loot-Daten für dieses Item.',
+    // Ohne Zeile: auch fuer Namen, die der Katalog gar nicht kennt, deshalb
+    // ohne „Katalog-Eintrag:“ wie auf dem Datenblatt.
+    catalogNote: 'Für dieses Item kennen wir weder einen Shop noch einen Fundort.',
+    // Fundorte aus `fund`: Wortlaut wie Datenblatt und Werkbank (eine Quelle).
+    lootPossible: ITEM_UI.de.lootConfirmed,
+    lootUnknown: BEZUGSWEGE_UI.de.findUnknown,
     openFinder: 'Auf der Items-Seite öffnen',
     openSheet: 'Zum Datenblatt',
     mineNote: 'Kein Shop: Dieses Material wird abgebaut. Fundorte und Werte stehen in der Mining-Datenbank.',
@@ -30,7 +37,9 @@ const JS_T = {
     sectionObtain: 'Where to get it',
     kindShop: 'Shop', kindVehicle: 'Ship dealer', kindLoot: 'Loot',
     more: '+{n} more sources on the items page',
-    catalogNote: 'No verified shop or loot data for this item.',
+    catalogNote: 'We know no shop and no loot location for this item.',
+    lootPossible: ITEM_UI.en.lootConfirmed,
+    lootUnknown: BEZUGSWEGE_UI.en.findUnknown,
     openFinder: 'Open on the items page',
     openSheet: 'Data sheet',
     mineNote: 'No shop: this material is mined. Locations and values are in the mining database.',

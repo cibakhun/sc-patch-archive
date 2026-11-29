@@ -77,13 +77,11 @@ const T = {
     modell: '3D-Modell',
     rezeptzahl: 'Zahl der Blueprints',
     nichtBelegt: 'Stand nicht belegt',
-    recherche: 'eigene Recherche',
     shopSchnappschuss: 'eigener Shop-Schnappschuss ohne Datum, nur wo UEX das Item nicht führt',
     aufbereitung: 'eigene Aufbereitung',
     spielwerte: 'Spielwerte',
     kaufpreise: 'Kaufpreise',
-    fundorte: 'Fundorte',
-    fundorteSpiel: 'Bestätigte Fundorte',
+    fundorteSpiel: 'Mögliche Fundorte',
     rezepte: 'Rezepte und Drop-Chancen',
     missionen: 'Missionsdaten',
     schiffswerte: 'Werte und Bewaffnung',
@@ -117,13 +115,11 @@ const T = {
     modell: '3D model',
     rezeptzahl: 'Number of blueprints',
     nichtBelegt: 'version not documented',
-    recherche: 'own research',
     shopSchnappschuss: 'own shop snapshot, undated, only where UEX does not list the item',
     aufbereitung: 'processed in-house',
     spielwerte: 'Game values',
     kaufpreise: 'Purchase prices',
-    fundorte: 'Loot locations',
-    fundorteSpiel: 'Confirmed loot locations',
+    fundorteSpiel: 'Possible loot locations',
     rezepte: 'Recipes and drop chances',
     missionen: 'Mission data',
     schiffswerte: 'Stats and loadout',
@@ -232,17 +228,17 @@ const UEX = { name: 'UEX Corp', link: 'https://uexcorp.space' };
 /**
  * Item-Datenblatt, Item-Listen, Rüstungs-Sets. `preise`: die Seite zeigt Kaufpreise von UEX;
  * `schnappschuss`: sie zeigt Kaufpreise aus dem eigenen Shop-Schnappschuss (Bezugszeilen mit
- * src "schnappschuss", nur fuer Items, die UEX nicht fuehrt); `fundorte`: sie zeigt Loot-Fundorte
- * aus der eigenen Recherche; `fundorteSpiel`: sie zeigt bestaetigte Fundorte (Zeilen mit `ort`,
- * Spielstand aus assets/universal-items.json fundorte.patch, eigener Datenlauf datamine:loot).
+ * src "schnappschuss", nur fuer Items, die UEX nicht fuehrt); `fundorteSpiel`: sie zeigt Fundorte
+ * laut Spiel (Zeilen mit `ort`, Spielstand aus assets/universal-items.json fundorte.patch, eigener
+ * Datenlauf datamine:loot). Die eigene Loot-Recherche ist am 29.11.2026 entfallen, mit ihr die Zeile
+ * „Fundorte: eigene Recherche" (verify:patch-angaben [6] laesst sie nicht mehr zu).
  */
-export function standItems(lang: Locale, o: { preise: boolean; schnappschuss?: boolean; fundorte: boolean; fundorteSpiel?: boolean }): StandZeile[] {
+export function standItems(lang: Locale, o: { preise: boolean; schnappschuss?: boolean; fundorteSpiel?: boolean }): StandZeile[] {
   const t = T[lang];
   const z = [spiel(lang, 'items', t.spielwerte, ITEM_F)];
   if (o.preise) z.push(fremd(lang, 'uex-items', t.kaufpreise, UEX.name, UEX.link, ITEM_PREISE));
   if (o.schnappschuss) z.push({ quelle: 'shop-schnappschuss', art: 'quelle', was: t.kaufpreise, text: t.shopSchnappschuss, aelter: false });
   if (o.fundorteSpiel) z.push(spiel(lang, 'fundorte-spiel', t.fundorteSpiel, fundortF(), ITEM_F));
-  if (o.fundorte) z.push({ quelle: 'fundorte', art: 'quelle', was: t.fundorte, text: t.recherche, aelter: false });
   return z;
 }
 

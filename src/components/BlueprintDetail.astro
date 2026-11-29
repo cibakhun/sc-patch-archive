@@ -107,7 +107,7 @@ const itemWege = (() => {
   const w = bezugswege(linkedItem, lang);
   const out: string[] = [];
   if (w.kaufen) out.push(fill(bt('bpNextItemBuy'), { p: auec(w.kaufen.ab, lang) }));
-  if (w.finden && (w.finden.bestaetigt.length || w.finden.recherche.length)) out.push(bt('bpNextItemFind'));
+  if (w.finden?.orte.length) out.push(bt('bpNextItemFind'));
   if (w.abWerk.length) out.push(bt('bpNextItemStock'));
   if (w.wikelo > 0) out.push(bt('bpNextItemWikelo'));
   return out;

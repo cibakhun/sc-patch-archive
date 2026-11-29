@@ -29,7 +29,6 @@ import { db, items, armorSets, ITEM_PATCH, num } from '../../lib/items';
 import { ITEM3D_LISTE_URL } from '../../lib/item3d';
 import { itemsWege } from '../../lib/itemsWerkbankWege';
 import { BEZUGSWEGE_UI } from '../../i18n/bezugswegeText';
-import { ORTE_DE } from '../../i18n/lootText';
 import { recipeForItem } from '../../lib/crafting';
 import { datumLang } from '../../lib/datenstand';
 import { itemsSuchVokabular } from '../../lib/itemsSuche';
@@ -81,7 +80,7 @@ const W = {
     ueWas: 'Im Blatt zu jedem Item',
     ueWasListe: [
       ['shop', 'Kaufen nach System', 'Preis ab, Spanne und jede Verkaufsstelle, nach System gefiltert.'],
-      ['loot', 'Finden', 'Bestätigte Fundorte und wo es sonst auftaucht.'],
+      ['loot', 'Finden', 'Wo es laut Spiel als Beute entstehen kann.'],
       ['tier', 'Herstellen', 'Rezept und Missionen zum Bauplan, weiter in die Crafting-Werkbank.'],
       ['ship', 'Ab Werk', 'Welche Schiffe und Fahrzeuge es ab Werk verbaut haben.'],
       ['tag', 'Vergleichen', 'Ähnliche Items und der Preis des ganzen Sets.'],
@@ -90,7 +89,7 @@ const W = {
     setAnsehen: 'Set ansehen', setTeile: 'Teile in der Liste zeigen',
     schiffZeigen: 'In der Schiffsliste zeigen', fahrzeugWerte: 'Die technischen Daten dieses Fahrzeugs stehen in der Schiffsliste.',
     melden: 'Falschen Wert melden', hAehnlich: 'Ähnliche Items', hSerie: 'Ab Werk verbaut', hWerkzeuge: 'In den Werkzeugen',
-    hQuellen: 'Bezugsquellen', hWerte: 'Technische Daten', hText: 'Beschreibung', hVar: 'Varianten', hSet: 'Set', hCraft: 'Crafting-Rezept', hGuide: 'Fundort-Guide', hTeile: 'Teile',
+    hQuellen: 'Bezugsquellen', hWerte: 'Technische Daten', hText: 'Beschreibung', hVar: 'Varianten', hSet: 'Set', hCraft: 'Crafting-Rezept', hTeile: 'Teile',
     zurueck: 'Zurück zu {name}', kAb: 'ab', kSchnitt: 'Ø Preis', kQuellen: 'Quellen', kGroesse: 'Größe', kTeile: 'Teile', kKern: 'Kernslots', kKlasse: 'Klasse',
     setKomplett: 'komplett', setTeilweise: '{n}/4 Kernslots', setFilter: 'Set: {name}',
     craftLaden: 'Rezept wird geladen…', imAll: 'im All',
@@ -104,8 +103,8 @@ const W = {
     // Text, alles Weitere in eingeklappten Abschnitten.
     hMehr: 'Mehr zum Item', alleZeigen: 'Alle {n} zeigen', dmgMeist: 'überwiegend {art}',
     wkWikelo: 'Wikelo', wkSchiff: 'Mit dem Schiff',
-    wvOrtsart: '1 Ortsart bestätigt', wvOrtsarten: '{n} Ortsarten bestätigt', wvOrt: '1 Ort, unbestätigt', wvOrte: '{n} Orte, unbestätigt',
-    wvFundMix: '{b} bestätigt · {u} unbestätigt', wvOffen: 'Ort offen',
+    // „laut Spiel möglich" statt „bestätigt" (Krisz 29.11.2026).
+    wvOrtsart: 'laut Spiel an 1 Ortsart möglich', wvOrtsarten: 'laut Spiel an {n} Ortsarten möglich', wvOffen: 'Ort offen',
     wvMission: '1 Mission', wvMissionen: '{n} Missionen', wvWikelo: 'über Wikelo', wvQuelle: 'Quelle offen',
     wvTausch: '1 Tausch', wvTausche: '{n} Tausche', wvVerbaut: '{n}× verbaut', wvSchiff: '1 Schiff', wvSchiffe: '{n} Schiffe', wvWege: '{n} Wege',
   },
@@ -126,7 +125,7 @@ const W = {
     ueWas: 'In every item sheet',
     ueWasListe: [
       ['shop', 'Buy by system', 'Lowest price, range and every shop, filtered by system.'],
-      ['loot', 'Find', 'Confirmed loot locations and where else it turns up.'],
+      ['loot', 'Find', 'Where the game lets it spawn as loot.'],
       ['tier', 'Craft', 'Recipe and the missions for the blueprint, on into the crafting workbench.'],
       ['ship', 'Stock fit', 'Which ships and vehicles come with it fitted.'],
       ['tag', 'Compare', 'Similar items and the price of the full set.'],
@@ -135,7 +134,7 @@ const W = {
     setAnsehen: 'View set', setTeile: 'Show parts in the list',
     schiffZeigen: 'Show in the ship list', fahrzeugWerte: 'This vehicle’s technical data is in the ship list.',
     melden: 'Report a wrong value', hAehnlich: 'Similar items', hSerie: 'Fitted as standard', hWerkzeuge: 'In the tools',
-    hQuellen: 'Where to get it', hWerte: 'Specifications', hText: 'Description', hVar: 'Variants', hSet: 'Set', hCraft: 'Crafting recipe', hGuide: 'Location guide', hTeile: 'Parts',
+    hQuellen: 'Where to get it', hWerte: 'Specifications', hText: 'Description', hVar: 'Variants', hSet: 'Set', hCraft: 'Crafting recipe', hTeile: 'Parts',
     zurueck: 'Back to {name}', kAb: 'from', kSchnitt: 'Avg. price', kQuellen: 'Sources', kGroesse: 'Size', kTeile: 'Parts', kKern: 'Core slots', kKlasse: 'Class',
     setKomplett: 'complete', setTeilweise: '{n}/4 core slots', setFilter: 'Set: {name}',
     craftLaden: 'Loading recipe…', imAll: 'in space',
@@ -145,8 +144,7 @@ const W = {
     i3dGrund: 'Base model', i3dSet: 'Full set', i3dGetragen: '{name} worn', i3dTeile: 'Parts', i3dTeileGroesse: '{n} parts · {mb} MB',
     hMehr: 'More about this item', alleZeigen: 'Show all {n}', dmgMeist: 'mostly {art}',
     wkWikelo: 'Wikelo', wkSchiff: 'With the ship',
-    wvOrtsart: '1 location type confirmed', wvOrtsarten: '{n} location types confirmed', wvOrt: '1 location, unconfirmed', wvOrte: '{n} locations, unconfirmed',
-    wvFundMix: '{b} confirmed · {u} unconfirmed', wvOffen: 'Location unknown',
+    wvOrtsart: 'possible per the game at 1 location type', wvOrtsarten: 'possible per the game at {n} location types', wvOffen: 'Location unknown',
     wvMission: '1 mission', wvMissionen: '{n} missions', wvWikelo: 'via Wikelo', wvQuelle: 'Source unknown',
     wvTausch: '1 trade', wvTausche: '{n} trades', wvVerbaut: '{n}× fitted', wvSchiff: '1 ship', wvSchiffe: '{n} ships', wvWege: '{n} ways',
   },
@@ -164,9 +162,6 @@ const CFG = {
   // die Antworten fuehren: nur in Werkbaenke und Werkzeuge.
   wegeUrl: wege.url,
   bw: BEZUGSWEGE_UI[lang],
-  // Ortsarten ohne bestaetigten Ort sind eigener Text und stehen in der
-  // Sprache der Seite, wie obtainLabel() sie aufs Datenblatt schreibt.
-  lootOrte: de ? ORTE_DE : undefined,
   schiffe: href('/schiffe.html', lang),
   wikelo: href('/topics/wikelo-emporium.html', lang),
   bruch: href('/fracturing.html', lang),

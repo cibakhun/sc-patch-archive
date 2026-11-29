@@ -1397,8 +1397,8 @@ a.dp-card:active { border-left-color: var(--tone-1); transform: translateY(0); }
 }
 
 /* ---------- Fundort-Status (Bezugsquellen) ----------
-   Unter dem Ort die Himmelskoerper, neben der Art der Status. „bestätigt“
-   traegt die Akzentfarbe, „unbestätigt“ bleibt gedaempft. */
+   Unter dem Ort die Himmelskoerper, neben der Art der Status „laut Spiel
+   möglich“ in der Akzentfarbe. */
 .dp-wo {
   display: block;
   margin-top: 0.2rem;

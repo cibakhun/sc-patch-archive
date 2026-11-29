@@ -146,11 +146,11 @@ body{background:var(--bg)}
     </p>
     <div class="wz-about__hinweise">
       <p class="wz-about__note">{de
-        ? <><b>{n(unsourced)} von {n(total)} Items ({unsourcedPct} %)</b> haben noch keine verifizierte Shop- oder Loot-Quelle. Ihr Blatt sagt das offen, statt einen Fundort zu raten; der Filter „Nur Katalog" listet sie.</>
-        : <><b>{n(unsourced)} of {n(total)} items ({unsourcedPct}%)</b> have no verified shop or loot source yet. Their sheet says so instead of guessing a location; the "Catalog only" filter lists them.</>}</p>
+        ? <><b>{n(unsourced)} von {n(total)} Items ({unsourcedPct} %)</b> haben noch keine bekannte Shop- oder Loot-Quelle. Ihr Blatt sagt das offen, statt einen Fundort zu raten; der Filter „Nur Katalog" listet sie.</>
+        : <><b>{n(unsourced)} of {n(total)} items ({unsourcedPct}%)</b> have no known shop or loot source yet. Their sheet says so instead of guessing a location; the "Catalog only" filter lists them.</>}</p>
       <p class="wz-about__note">{de ? 'Preise und Fundorte sind ' : 'Prices and locations are '}<b>{de ? 'Patch-volatil, ingame prüfen' : 'patch-volatile, verify in game'}</b> {de ? `(Preisstand: ${datumLang(db.pricesAsOf, lang)}).` : `(prices as of ${datumLang(db.pricesAsOf, lang)}).`}</p>
     </div>
-    <Datenstand lang={lang} innen zeilen={standItems(lang, { preise: true, schnappschuss: mitSchnappschuss, fundorte: true, fundorteSpiel: mitFundortSpiel })} />
+    <Datenstand lang={lang} innen zeilen={standItems(lang, { preise: true, schnappschuss: mitSchnappschuss, fundorteSpiel: mitFundortSpiel })} />
   </aside>
   <Attribution sources={[]} />
 </div>

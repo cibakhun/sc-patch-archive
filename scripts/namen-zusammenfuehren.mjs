@@ -9,8 +9,9 @@
 // committeten Katalog ohne Datenlauf nach und rechnet dabei wie der Bau:
 //   - die Bezugszeilen beider Eintraege zusammen; Preislisten-Zeilen schlagen
 //     den Shop-Schnappschuss (src: "schnappschuss"), wie in build-universal-db
-//   - kann das Item laut Spiel nicht als Loot entstehen (game.lootable ===
-//     false), fallen Loot-Zeilen und Guide weg, die Exklusiv-Zeile bleibt
+//   - Loot-Zeilen und Guide-Texte gibt es in der Datei nicht mehr (eigene
+//     Loot-Recherche gestrichen 29.11.2026); Fundorte entstehen beim Laden
+//     aus `fund`, das wendeFundorteAn unten neu rechnet
 //   - doppelte Zeilen raus, Sortierung wie im Bau (billigste zuerst, dann Ort)
 //   - die Ids neu wie slugId() im Bau: ueber die nach Namen sortierte Liste.
 //     Ein Item, das bisher nur wegen seines Doppels „-2" hiess, bekommt so
@@ -56,7 +57,7 @@ for (const it of db.items) {
 
 const fehler = [];
 const zusammen = []; // [alt, ziel]
-let schonZusammen = 0, lootGestrichen = 0, guidesGestrichen = 0, snapRueckfall = 0;
+let schonZusammen = 0, snapRueckfall = 0;
 for (const [von, nach] of NAMEN_ALIASE) {
   const alt = nachName.get(schluessel(von));
   const ziel = nachName.get(schluessel(nach));
@@ -79,14 +80,6 @@ for (const [alt, ziel] of zusammen) {
   // Shop-Zeilen: Preisliste vor Schnappschuss, wie im Bau (shopUex.length ? shopUex : shopSnap).
   const preisliste = alle.filter((o) => kauf(o) && o.src !== 'schnappschuss');
   let zeilen = preisliste.length ? alle.filter((o) => !(kauf(o) && o.src === 'schnappschuss')) : alle;
-  let guide = ziel.guide ?? alt.guide ?? null;
-  if (ziel.game.lootable === false) {
-    const vorher = zeilen.length;
-    zeilen = zeilen.filter((o) => o.kind !== 'loot');
-    lootGestrichen += vorher - zeilen.length;
-    if (alt.guide) guidesGestrichen++;
-    guide = ziel.guide ?? null;
-  }
   const gesehen = new Set();
   zeilen = zeilen.filter((o) => { const k = zeilenSchluessel(o); if (gesehen.has(k)) return false; gesehen.add(k); return true; });
   zeilen.sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity) || a.loc.localeCompare(b.loc));
@@ -94,13 +87,13 @@ for (const [alt, ziel] of zusammen) {
   const snap = (rows) => rows.filter((o) => kauf(o) && o.src === 'schnappschuss').length;
   const uex = (rows) => rows.some((o) => kauf(o) && o.src !== 'schnappschuss');
   snapRueckfall += (preisliste.length ? 0 : snap(alle)) - (uex(alt.obtain) ? 0 : snap(alt.obtain)) - (uex(ziel.obtain) ? 0 : snap(ziel.obtain));
-  // Feldreihenfolge wie im Bau (id, name, category, obtain, guide, game, …),
+  // Feldreihenfolge wie im Bau (id, name, category, obtain, game, …),
   // damit ein Neubau mit derselben Tabelle byte-gleich herauskommt.
-  const VORN = ['id', 'name', 'category', 'obtain', 'guide', 'game'];
+  const VORN = ['id', 'name', 'category', 'obtain', 'game'];
   const { id, name, category, game } = ziel;
   const rest = Object.entries(ziel).filter(([f]) => !VORN.includes(f));
   for (const f of Object.keys(ziel)) delete ziel[f];
-  Object.assign(ziel, { id, name, category, obtain: zeilen }, guide ? { guide } : {}, game ? { game } : {}, Object.fromEntries(rest));
+  Object.assign(ziel, { id, name, category, obtain: zeilen }, game ? { game } : {}, Object.fromEntries(rest));
 }
 
 // Ids neu wie slugId() in build-universal-db.mjs.
@@ -145,7 +138,6 @@ if (fehler.length) {
 
 console.log(`Paare in der Tabelle: ${NAMEN_ALIASE.length}   schon zusammengelegt: ${schonZusammen}   jetzt zusammengelegt: ${zusammen.length}`);
 for (const [alt, ziel] of zusammen) console.log(`   ${alt.id}  ->  ${umbenannt.get(ziel.id) ?? ziel.id}   (${alt.obtain.length} + ${vorherZeilen.get(alt)} Zeilen -> ${ziel.obtain.length})`);
-console.log(`Loot-Zeilen gestrichen (laut Spiel kein Loot): ${lootGestrichen}   Guides gestrichen: ${guidesGestrichen}`);
 console.log(`Ids neu vergeben: ${umbenannt.size}${umbenannt.size ? ` (${[...umbenannt].map(([a, b]) => `${a} -> ${b}`).join(', ')})` : ''}`);
 console.log(`Verschwundene Adressen (301): ${umzug.size}`);
 console.log(`Katalog: ${db.items.length} -> ${bleiben.length}`);
@@ -161,8 +153,6 @@ for (const it of bleiben) if (umbenannt.has(it.id)) it.id = umbenannt.get(it.id)
 db.items = bleiben;
 if (db.counts) {
   db.counts.items = bleiben.length;
-  db.counts.purgedLootRows = (db.counts.purgedLootRows ?? 0) + lootGestrichen;
-  db.counts.purgedGuides = (db.counts.purgedGuides ?? 0) + guidesGestrichen;
   if (db.counts.snapFallbackRows != null) db.counts.snapFallbackRows += snapRueckfall;
 }
 const fz = wendeFundorteAn(db, JSON.parse(readFileSync(FD, 'utf8')));

@@ -59,7 +59,7 @@ const sizeOf = (sets: { id: string }[]) => {
   crumbs={[{ label: t('breadcrumbItems'), href: '/items.html' }, { label: t('setsBreadcrumb') }]}
   eyebrow={`Star Citizen ${ITEM_PATCH}`}
   modified={db.generatedAt}
-  stand={standItems(lang, { preise: false, fundorte: false })}
+  stand={standItems(lang, { preise: false })}
   breit
 >
   {/* Das Stilblatt steht VOR dem Markup (27.10.2026): hinter </DataShell> kam es

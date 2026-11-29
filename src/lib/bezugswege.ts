@@ -7,7 +7,7 @@
 // Uebergang der ganzen Seite ist. Hier stehen die Wege, die die Daten
 // hergeben, nebeneinander, jeder mit seinem naechsten Schritt:
 //   Kaufen     Kauf- und Haendlerzeilen, nach Sternsystem gebuendelt
-//   Finden     Loot-Zeilen (bestaetigt / eigene Recherche / unbekannt)
+//   Finden     Loot-Zeilen „laut Spiel möglich" oder: kann als Beute entstehen, Ort unbekannt
 //   Herstellen Bauplan + die Missionen, die ihn geben (oder: Quelle unbekannt)
 //   Wikelo     Tauschgeschaefte, die das Item GEBEN (verlangen ist kein Weg)
 //   Ab Werk    Schiffe, auf denen das Teil serienmaessig sitzt
@@ -45,7 +45,8 @@ export interface MissionsWeg {
 
 export interface Bezugswege {
   kaufen: { ab: number; stellen: number; gruppen: KaufGruppe[] } | null;
-  finden: { bestaetigt: Obtain[]; recherche: Obtain[]; unbekannt: boolean } | null;
+  /** Fundorte laut Spiel (Ortsarten aus `fund`); unbekannt = lootable, aber kein Ort und kein anderer Weg */
+  finden: { orte: Obtain[]; unbekannt: boolean } | null;
   herstellen: {
     bp: BlueprintEntry;
     /** verschiedene Missionstitel, beste zuerst (mit Seite, hoechste Chance) */
@@ -241,9 +242,7 @@ export function bezugswege(item: Item, lang: Locale): Bezugswege {
 
   const lootRows = rows.filter((o) => o.kind === 'loot');
   const unbekannt = item.game?.lootable === true && item.obtain.length === 0;
-  const finden = lootRows.length || unbekannt
-    ? { bestaetigt: lootRows.filter((o) => o.ort), recherche: lootRows.filter((o) => !o.ort), unbekannt }
-    : null;
+  const finden = lootRows.length || unbekannt ? { orte: lootRows, unbekannt } : null;
 
   const bp = recipeForItem(item);
   const herstellen = bp ? { bp, missionen: missionsWege(bp, lang), wikelo: wikeloBlueprintTrades(bp.name) } : null;
@@ -365,7 +364,7 @@ export function werkbankWege(): WerkbankWege {
     const it = itemForBlueprint(b);
     if (!it || !pageItemIds.has(it.id)) continue;
     const w = bezugswege(it, 'en');
-    const finden = !!w.finden && (w.finden.bestaetigt.length > 0 || w.finden.recherche.length > 0);
+    const finden = !!w.finden && w.finden.orte.length > 0;
     const marken = (finden ? 'f' : '') + (w.abWerk.length ? 's' : '') + (w.wikelo > 0 ? 'w' : '');
     const ab = w.kaufen?.ab && w.kaufen.ab > 0 ? String(Math.round(w.kaufen.ab)) : '';
     if (ab || marken) ohne.push(`${b.index}:${ab}${marken}`);

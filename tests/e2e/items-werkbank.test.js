@@ -58,8 +58,9 @@ function makeDb(fuellung = 0) {
       id: 'alpha-rifle', name: 'Alpha Rifle', category: 'Weapons / Rifle',
       obtain: [
         { kind: 'shop', loc: 'Live Fire Weapons - Area 18', price: 1000 },
-        { kind: 'loot', loc: 'Security Bunker' },
       ],
+      // Fundorte nur ueber `fund` (Profil 0 ist gueltig), wie im Katalog.
+      fund: 0,
       game: { manufacturer: 'Behring', size: 3, stats: { damage: 10 } },
     },
     {
@@ -71,8 +72,8 @@ function makeDb(fuellung = 0) {
     },
     {
       id: 'gamma-jacket', name: 'Gamma Jacket', category: 'Clothing',
-      obtain: [{ kind: 'loot', loc: 'Executive Lockers' }],
-      guide: 'Only in executive lockers of the admin wing.',
+      obtain: [],
+      fund: 1,
     },
     { id: 'delta-relic', name: 'Delta Relic', category: 'Other', obtain: [] },
     {
@@ -92,12 +93,22 @@ function makeDb(fuellung = 0) {
     const n = String(i).padStart(3, '0');
     items.push({ id: `zz-filler-${n}`, name: `Zz Filler ${n}`, category: 'Other', obtain: [] });
   }
-  const mitQuelle = items.filter((i) => i.obtain.length).length;
+  const mitQuelle = items.filter((i) => i.obtain.length || i.fund != null).length;
   return {
     generatedAt: '2026-11-26',
     counts: { items: items.length, withObtain: mitQuelle, catalogOnly: items.length - mitQuelle },
     items,
     sets: [],
+    // Ortsarten ohne Sternsystem: die Zeilen tragen kein System, wie vorher
+    // die Recherche-Zeilen (Tests mit System setzen `wo` selbst).
+    fundorte: {
+      systeme: {},
+      arten: {
+        'security-bunker': { en: 'Security Bunker', de: 'Security Bunker' },
+        'executive-lockers': { en: 'Executive Lockers', de: 'Executive Lockers' },
+      },
+      profile: [[['security-bunker', {}]], [['executive-lockers', {}]]],
+    },
   };
 }
 
@@ -562,8 +573,8 @@ describe('Smart-Suche (Kern wie im Schiffsfinder)', () => {
       id: 'theta-helmet', name: 'Theta Helmet', category: 'Armour / Combat / Light',
       obtain: [{ kind: 'shop', loc: 'Armor Shop - Lorville', price: 100 }, { kind: 'shop', loc: 'Cubby Blast - Area 18', price: 900 }],
     });
+    db.fundorte.profile[0] = [['security-bunker', { Pyro: ['Bloom'] }]];
     const wege = makeWege(db);
-    wege.sys['Security Bunker'] = 'Pyro';
     const s = await seite({ db, wege });
     const fuss = (id) => {
       const k = s.kachel(id);
@@ -839,13 +850,26 @@ describe('Blatt', () => {
     assert.ok(b.textContent.includes(s.T.catalogNote));
   });
 
-  test('46. Fundort-Guide wird gezeigt (englischer Spieltext mit lang="en")', async () => {
-    const s = await seite();
-    await s.klick(s.kachel('gamma-jacket'));
-    const g = s.blatt().querySelector('.wzb-guide');
-    assert.ok(g);
-    assert.strictEqual(g.getAttribute('lang'), 'en');
-    assert.ok(g.textContent.includes('executive lockers'));
+  test('46. Kein Fundort-Guide; ohne Ort nennt „Finden“ Loot-Faehigkeit und Seltenheit', async () => {
+    // Krisz 29.11.2026: die Guide-Texte der alten Recherche sind gestrichen
+    // (Mustersaetze ohne Beleg). Steht je wieder einer in den Daten, zeigt
+    // die Werkbank ihn trotzdem nicht; was bleibt, ist der belegte Satz.
+    const db = makeDb();
+    const g = db.items.find((x) => x.id === 'gamma-jacket');
+    g.guide = 'Only in executive lockers of the admin wing.';
+    g.obtain = [];
+    delete g.fund;
+    g.game = { lootable: true, rarity: 'Rare' };
+    for (const [lang, selten] of [['de', 'Seltenheitsstufe „Selten“'], ['en', 'rarity tier “Rare”']]) {
+      const s = await seite({ db: JSON.parse(JSON.stringify(db)), sprache: lang });
+      await s.klick(s.kachel('gamma-jacket'));
+      const b = s.blatt();
+      assert.strictEqual(b.querySelector('.wzb-guide'), null, `${lang}: Guide-Abschnitt`);
+      assert.ok(!b.textContent.includes('executive lockers'), `${lang}: Guide-Text im Blatt`);
+      const fund = b.querySelector('[data-wegpanel="finden"]');
+      assert.ok(fund, `${lang}: kein Weg „Finden“ fuer ein Item, das laut Spiel Loot ist`);
+      assert.ok(fund.textContent.includes(selten), `${lang}: ${fund.textContent}`);
+    }
   });
 
   test('47. Ø-Preis als Kennzahl, wenn er vom kleinsten Preis abweicht', async () => {
@@ -1132,7 +1156,7 @@ describe('Was sonst nur das Datenblatt wusste', () => {
     const db = makeDb();
     const helm = db.items.find((x) => x.id === 'beta-helmet');
     for (let i = 1; i <= 8; i++) helm.obtain.push({ kind: 'shop', loc: `Shop ${i} - Area 18`, price: 900 + i });
-    helm.obtain.push({ kind: 'loot', loc: 'Security Bunker' });
+    helm.fund = 0;
     const wege = makeWege(db);
     for (let i = 1; i <= 8; i++) wege.sys[`Shop ${i} - Area 18`] = 'Stanton';
     const s = await seite({ db, wege });
@@ -1383,6 +1407,7 @@ describe('Was sonst nur das Datenblatt wusste', () => {
     const db = makeDb();
     db.items.find((x) => x.id === 'delta-relic').obtain = [];
     db.items.find((x) => x.id === 'gamma-jacket').obtain = [];
+    delete db.items.find((x) => x.id === 'gamma-jacket').fund;
     const s = await seite({ db, wege: { status: 503, body: '' } });
     const n = () => s.geladen.filter((x) => x === '/de/items-wege.json').length;
     await s.klick(s.kachel('delta-relic'));
@@ -1398,18 +1423,43 @@ describe('Was sonst nur das Datenblatt wusste', () => {
     assert.ok(s.blatt().querySelector('#wzb-wege [data-wege="0"]'), 'nach dem zweiten Scheitern fehlt der Hinweis');
   });
 
-  test('70. Ortsarten ohne bestaetigten Ort stehen in der Sprache der Seite', async () => {
-    const neu = () => {
-      const db = makeDb();
-      db.items.find((x) => x.id === 'gamma-jacket').obtain = [{ kind: 'loot', loc: 'Crusader System Bunkers' }];
-      return db;
+  test('70. Fundorte heissen „laut Spiel möglich“, nirgends „bestätigt“', async () => {
+    // Krisz 29.11.2026: die Loot-Tabellen sagen „kann dort entstehen“, nicht
+    // wie oft. Knopf, Zeilen-Marke und Ueberblick sagen genau das.
+    const db = makeDb();
+    db.fundorte = {
+      systeme: { Stanton: 'Stanton' },
+      arten: { bunker: { en: 'Bunkers', de: 'Bunker' }, verteil: { en: 'Distribution centres', de: 'Verteilzentren' } },
+      profile: [[['bunker', { Stanton: ['Hurston'] }], ['verteil', { Stanton: ['microTech'] }]]],
     };
-    const de = await seite({ db: neu() });
-    await de.klick(de.kachel('gamma-jacket'));
-    assert.match(de.blatt().querySelector('.wzb-q').textContent, /Bunker rund um Crusader/);
-    const en = await seite({ db: neu(), sprache: 'en' });
-    await en.klick(en.kachel('gamma-jacket'));
-    assert.match(en.blatt().querySelector('.wzb-q').textContent, /Crusader System Bunkers/);
+    const g = db.items.find((x) => x.id === 'gamma-jacket');
+    g.obtain = [];
+    g.fund = 0;
+    for (const [lang, knopf, marke] of [['de', 'laut Spiel an 2 Ortsarten möglich', 'laut Spiel möglich'], ['en', 'possible per the game at 2 location types', 'possible per the game']]) {
+      const s = await seite({ db: JSON.parse(JSON.stringify(db)), sprache: lang });
+      assert.ok(!/best(ä|ae)tigt|confirmed/i.test(s.blatt().textContent), `${lang}: Ueberblick nennt „bestätigt“`);
+      await s.klick(s.kachel('gamma-jacket'));
+      const b = s.blatt();
+      assert.ok(b.querySelector('button[data-wegknopf="finden"]').textContent.includes(knopf), `${lang}: Knopf`);
+      const marken = [...b.querySelectorAll('[data-wegpanel="finden"] .wzb-st')].map((x) => x.textContent);
+      assert.deepStrictEqual(marken, [marke, marke], `${lang}: Zeilen-Marken`);
+      assert.ok(!/best(ä|ae)tigt|confirmed/i.test(b.textContent), `${lang}: „bestätigt“ im Blatt`);
+    }
+  });
+
+  test('101. Eine Loot-Zeile ohne Ortsart zeigt die Werkbank nicht, auch nicht als „laut Spiel möglich“', async () => {
+    // Review 29.11.2026: Fundorte kommen nur aus `fund`. Stuende wieder ein
+    // Ort aus der alten Recherche in der Datei, bricht das Datenblatt den Bau
+    // ab (obtainLabel); die Werkbank darf ihn nicht als belegt zeigen.
+    const db = makeDb();
+    const b0 = db.items.find((x) => x.id === 'beta-helmet');
+    b0.obtain.push({ kind: 'loot', loc: 'Red Bunker Crates' });
+    const s = await seite({ db });
+    await s.klick(s.kachel('beta-helmet'));
+    const b = s.blatt();
+    assert.ok(!b.textContent.includes('Red Bunker Crates'), 'Recherche-Ort im Blatt');
+    assert.strictEqual(b.querySelector('[data-wegpanel="finden"]'), null, 'Weg „Finden“ nur aus einem Ort ohne Beleg');
+    assert.ok(!s.kachel('beta-helmet').textContent.includes('Red Bunker Crates'), 'Recherche-Ort auf der Karte');
   });
 
   test('71. Der Ueberblick zeigt, was das Blatt beantwortet, keine zweite Gruppenliste', async () => {

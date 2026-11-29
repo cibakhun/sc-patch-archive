@@ -3,9 +3,9 @@
 //
 // WARUM ES DIESE TABELLE GIBT (IA C8, 24.11.2026): Der Katalog in
 // scripts/build-universal-db.mjs fuehrt seine Quellen ueber den exakten Namen
-// zusammen. Preisliste, Shop-Schnappschuss und Loot-Recherche kennen ein Item
-// aber manchmal unter einem alten Namen oder in anderer Schreibweise. Dann
-// entstanden zwei Seiten fuer dasselbe Ding: eine mit Preisen und Fundorten,
+// zusammen. Preisliste und Shop-Schnappschuss (bis 29.11.2026 auch die
+// gestrichene Loot-Recherche) kennen ein Item aber manchmal unter einem
+// alten Namen oder in anderer Schreibweise. Dann entstanden zwei Seiten fuer dasselbe Ding: eine mit Preisen und Fundorten,
 // aber ohne technische Daten, und eine mit Spielwerten, aber ohne Bezugswege.
 // Gefunden ueber die Item-Seiten ohne Abschnitt „Technische Daten": 56 davon
 // tragen ihre Werte im Spielbestand unter einem anderen Namen (Abgleich gegen
@@ -42,53 +42,17 @@ export const NAMEN_ALIASE = [
   // (Cobalt, Moss, Slate … heissen „TruBarrier"); Preise kennen sie unter „TruBarrier".
   ['TruBarrier Hazard Suit Cinnabar', 'Tru Barrier Hazard Suit Cinnabar', 'schreibweise'],
 
-  // Umbenannt: alter Name aus Loot-Recherche, Preisliste oder Shop-Schnappschuss, das Spiel fuehrt das Item heute unter neuem Namen.
-  ['Ace Interceptor Flight Suit', 'Ace Interceptor Racing Flight Suit', 'umbenannt'],
-  ['Aurora CL Ship Armor', 'Aurora Mk I CL Ship Armor', 'umbenannt'],
-  ['Aurora ES Ship Armor', 'Aurora Mk I ES Ship Armor', 'umbenannt'],
-  ['Aurora LX Ship Armor', 'Aurora Mk I LX Ship Armor', 'umbenannt'],
-  ['Aurora MR Ship Armor', 'Aurora Mk I MR Ship Armor', 'umbenannt'],
-  ['Azrael Helmet', 'Azrael Racing Helmet', 'umbenannt'],
-  ['Azrael Helmet Ruby', 'Azrael Racing Helmet Ruby', 'umbenannt'],
-  ['Calva Helmet', 'Calva Racing Helmet', 'umbenannt'],
-  ['Calva Helmet Red Festival', 'Calva Helmet Red Racing Festival', 'umbenannt'],
-  ['Calva Helmet Year of the Rat', 'Calva Racing Helmet Year of the Rat', 'umbenannt'],
+  // Umbenannt: alter Name aus Preisliste oder Shop-Schnappschuss, das Spiel fuehrt das Item heute unter neuem Namen.
+  // (29.11.2026: 37 Paare der gestrichenen Loot-Recherche entfallen, ihre Adressen stehen weiter in ALTE_ADRESSEN.)
   // 26.11.2026: wie die Aurora-Rumpfpanzer heisst die Lackierung im Spiel mit „Mk IV".
   ['Constellation Dark Green Livery', 'Constellation Mk IV Dark Green Livery', 'umbenannt'],
   ['Emod Stabilizer 1', 'Emod Stabilizer1', 'umbenannt'],
   ['Emod Stabilizer 2', 'Emod Stabilizer2', 'umbenannt'],
   ['Emod Stabilizer 3', 'Emod Stabilizer3', 'umbenannt'],
-  ['Fortuna Racing Helmet', 'Neutrino Racing Helmet Fortuna', 'umbenannt'],
-  ['Giocoso Helmet Azure', 'Giocoso Racing Helmet Azure', 'umbenannt'],
-  ['Giocoso Helmet Ivory', 'Giocoso Racing Helmet Ivory', 'umbenannt'],
-  ['Giocoso Helmet Obsidian', 'Giocoso Racing Helmet Obsidian', 'umbenannt'],
-  ['Mirai Racing Helmet', 'Neutrino Racing Helmet Mirai', 'umbenannt'],
-  ['Murray Cup Racing Helmet', 'Neutrino Racing Helmet Murray Cup', 'umbenannt'],
-  ['Odyssey II Helmet Alpha', 'Odyssey II Racing Helmet Alpha', 'umbenannt'],
-  ['Odyssey II Helmet Blue', 'Odyssey II Racing Helmet Blue', 'umbenannt'],
-  ['Odyssey II Helmet Envy', 'Odyssey II Racing Helmet Envy', 'umbenannt'],
-  ['Odyssey II Helmet Imperial', 'Odyssey II Racing Helmet Imperial', 'umbenannt'],
-  ['Odyssey II Helmet Lovestruck', 'Odyssey II Racing Helmet Lovestruck', 'umbenannt'],
-  ['Odyssey II Helmet Obsidian', 'Odyssey II Racing Helmet Obsidian', 'umbenannt'],
-  ['Odyssey II Helmet Purple', 'Odyssey II Racing Helmet Purple', 'umbenannt'],
-  ['Odyssey II Helmet Slate', 'Odyssey II Racing Helmet Slate', 'umbenannt'],
-  ['Odyssey II Helmet Starcrossed', 'Odyssey II Racing Helmet Starcrossed', 'umbenannt'],
-  ['OMNI-AFS-Sapphire Helmet', 'OMNI-AFS-Sapphire Flight Helmet', 'umbenannt'],
-  ['OMNI-AFS-Sapphire Helmet Alpine', 'OMNI-AFS-Sapphire Flight Helmet Alpine', 'umbenannt'],
-  ['OMNI-AFS-Sapphire Helmet Jungle', 'OMNI-AFS-Sapphire Flight Helmet Jungle', 'umbenannt'],
-  ['OMNI-AFS-Sapphire Helmet Slate', 'OMNI-AFS-Sapphire Flight Helmet Slate', 'umbenannt'],
   ['Oracle', 'Oracle\u00a0Helmet', 'umbenannt'],
-  ['Sol-III Helmet Aviator', 'Sol-III Flight Helmet Aviator', 'umbenannt'],
-  ['Star Kitten Racing Helmet', 'Neutrino Racing Helmet Star Kitten', 'umbenannt'],
   ['SW16BR1', 'SW16BR1 “Buzzsaw” Repeater', 'umbenannt'],
   ['SW16BR2', 'SW16BR2 “Sawbuck” Repeater', 'umbenannt'],
   ['SW16BR3', 'SW16BR3 “Shredder” Repeater', 'umbenannt'],
-  ['Xanthule Ascension Helmet', 'Xanthule Ascension Flight Helmet', 'umbenannt'],
-  ['Xanthule Helmet', 'Xanthule Flight Helmet', 'umbenannt'],
-  ['Xanthule Sehya Helmet', 'Xanthule Sehya Flight Helmet', 'umbenannt'],
-  ['Xanthule Tahn Helmet', 'Xanthule Tahn Flight Helmet', 'umbenannt'],
-  ['Zeus Exploration Suit Helmet', 'Zeus Exploration Helmet', 'umbenannt'],
-  ['Zeus Exploration Suit Helmet Solar', 'Zeus Exploration Helmet Solar', 'umbenannt'],
 ];
 
 /** Name in der Quelle (klein, getrimmt) -> Name im Spiel. */

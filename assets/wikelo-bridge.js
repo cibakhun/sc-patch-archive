@@ -25,12 +25,14 @@
 
   // ---- Items-DB lazy laden ----
   var ITEMS_BY_NAME = null;
+  var FUNDORTE = null;
   var itemsPromise = null;
   function loadItems() {
     if (!itemsPromise) {
       itemsPromise = fetch(CFG.itemsUrl || '/assets/universal-items.json')
         .then(function (r) { return r.json(); })
         .then(function (j) {
+          FUNDORTE = j.fundorte || null;
           ITEMS_BY_NAME = {};
           (j.items || []).forEach(function (it) {
             if (it.name) ITEMS_BY_NAME[it.name.toLowerCase()] = it;
@@ -120,7 +122,25 @@
   function leerNote(mine) {
     return mine
       ? tr('mineNote', 'Kein Shop: Dieses Material wird abgebaut. Fundorte und Werte stehen in der Mining-Datenbank.')
-      : tr('catalogNote', 'Keine verifizierten Shop- oder Loot-Daten für dieses Item.');
+      : tr('catalogNote', 'Für dieses Item kennen wir weder einen Shop noch einen Fundort.');
+  }
+
+  // Fundorte stehen nicht als Zeilen in der Datei, sondern als Profil-Index
+  // `fund` (0 ist ein gueltiges Profil). Zwilling von lootZeilen() in
+  // src/lib/items.ts und assets/items-werkbank.js: Ortsarten hinter die
+  // Kaufzeilen, vor die uebrigen.
+  function zeilen(it) {
+    var obtain = (it.obtain || []).slice();
+    var p = FUNDORTE && it.fund != null ? FUNDORTE.profile[it.fund] : null;
+    if (!p) return obtain;
+    var neu = [];
+    for (var i = 0; i < p.length; i++) {
+      var art = FUNDORTE.arten[p[i][0]];
+      if (art) neu.push({ kind: 'loot', loc: CFG.lang === 'en' ? art.en : art.de, ort: p[i][0] });
+    }
+    var preis = obtain.filter(function (o) { return o.price != null; });
+    var rest = obtain.filter(function (o) { return o.price == null; });
+    return preis.concat(neu, rest);
   }
 
   function mineLink(mine) {
@@ -132,20 +152,25 @@
     var html = '<div class="wkb__cat">' + esc(it.category || '') + '</div>' +
       '<h2 class="wkb__name">' + esc(it.name) + '</h2>' +
       '<h3 class="wkb__h">' + esc(tr('sectionObtain', 'Bezugsquellen')) + '</h3>';
-    var obtain = (it.obtain || []).slice().sort(function (a, b) {
+    // stabil nach Preis: Zeilen ohne Preis behalten ihre Reihenfolge (Fundorte vor dem Rest)
+    var obtain = zeilen(it).sort(function (a, b) {
       var pa = a.price != null ? a.price : Infinity;
       var pb = b.price != null ? b.price : Infinity;
-      return pa - pb;
+      return pa === pb ? 0 : pa - pb;
     });
     if (obtain.length) {
       var shown = obtain.slice(0, 5);
       html += '<div class="wkb__rows">' + shown.map(function (o) {
+        var rechts = o.price != null ? Number(o.price).toLocaleString(LOC) + ' aUEC'
+          : o.ort ? tr('lootPossible', 'laut Spiel möglich') : '—';
         return '<div class="wkb__row"><span>' + esc(o.loc) + ' · ' + esc(kindLabel(o.kind)) + '</span>' +
-          '<b>' + (o.price != null ? Number(o.price).toLocaleString(LOC) + ' aUEC' : '—') + '</b></div>';
+          '<b>' + esc(rechts) + '</b></div>';
       }).join('') + '</div>';
       if (obtain.length > shown.length) {
         html += '<p class="wkb__note">' + esc(tr('more', '+{n} weitere Quellen auf der Items-Seite').replace('{n}', obtain.length - shown.length)) + '</p>';
       }
+    } else if (!mine && it.game && it.game.lootable === true) {
+      html += '<p class="wkb__note">' + esc(tr('lootUnknown', 'Kann laut Spiel als Beute entstehen, einen Fundort nennt das Spiel nicht.')) + '</p>';
     } else {
       html += '<p class="wkb__note">' + esc(leerNote(mine)) + '</p>';
     }

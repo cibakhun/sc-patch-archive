@@ -23,8 +23,10 @@
          im Katalog. Diese Ziele prueft der Katalog, nicht die Paare: wird
          ein Paar nach [3] gestrichen, bleibt seine Adresse festgehalten.
      [3] Zombie-Waechter: jeder alte Name kommt noch in einer Quelle vor
-         (src/data/loot-items.json, src/data/item-prices.json,
-         assets/dismantling-items.json) — sonst Paar streichen
+         (src/data/item-prices.json, assets/dismantling-items.json) —
+         sonst Paar streichen. Die Loot-Recherche (src/data/loot-items.json)
+         ist am 29.11.2026 entfallen, mit ihr 37 Paare, die nur sie kannte;
+         ihre alten Adressen haelt ALTE_ADRESSEN weiter fest.
      [4] Adressen: die Seite jedes Ziels ist in EN und DE Ziel einer
          Weiterleitung in nginx/umzuege.conf, und die Adresse, die der alte
          Name ergab, ist entweder die Seite des Ziels selbst oder leitet
@@ -50,9 +52,9 @@ const DIST = arg('--dist') ? resolve(arg('--dist')) : resolve(ROOT, 'dist');
 const lies = (p) => JSON.parse(readFileSync(resolve(ROOT, p), 'utf8'));
 
 // Klinke (nur nach oben; nach unten nur per Commit, der das gestrichene Paar nennt).
-const MIN_PAARE = 58; // 24.11.2026: 12 Schreibweisen, 44 Umbenennungen; 26.11.2026: + TruBarrier Cinnabar, + Constellation-Lackierung
+const MIN_PAARE = 21; // 24.11.2026: 12 Schreibweisen, 44 Umbenennungen; 26.11.2026: + TruBarrier Cinnabar, + Constellation-Lackierung; 29.11.2026: 58 -> 21, die 37 Paare der gestrichenen Loot-Recherche
 const MIN_ALTE_ADRESSEN = 58; // 24.11.2026: verschwundene Item-Ids des Zusammenlegens; 26.11.2026: + 2
-const MIN_QUELLENNAMEN = 4000; // verschiedene Namen in den drei Quellen (24.11.2026: 4.111)
+const MIN_QUELLENNAMEN = 2800; // verschiedene Namen in den Quellen (24.11.2026: 4.111 in drei; 29.11.2026: 2.833 in zwei, Loot-Recherche gestrichen)
 
 const fehler = [];
 const liste = (xs, n = 8) => xs.slice(0, n).join(', ') + (xs.length > n ? ` … (+${xs.length - n})` : '');
@@ -112,7 +114,6 @@ for (const [name, pfad] of kataloge) {
 // [3]
 console.log('\n[3] Zombie-Waechter: jeder alte Name kommt noch in einer Quelle vor');
 const quellen = new Set([
-  ...Object.keys(lies('src/data/loot-items.json')),
   ...Object.values(lies('src/data/item-prices.json').items).map((i) => i.name),
   ...lies('assets/dismantling-items.json').map((i) => i.name),
 ].filter(Boolean).map(k));

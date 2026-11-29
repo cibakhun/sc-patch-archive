@@ -3,8 +3,9 @@
 //
 // WARUM ES DEN GIBT: Seit 10.11.2026 (Vorschlag aus #feedback „Loot-only Items –
 // Find Locations") zeigen Item-Seiten und Item Finder, WO ein Item als Loot
-// entstehen kann — Ortsart und Himmelskoerper, Status „bestätigt". Die Kette hat
-// drei Glieder, und jedes kann still reissen:
+// entstehen kann — Ortsart und Himmelskoerper, Status „laut Spiel möglich"
+// (bis 29.11.2026 „bestätigt"). Die Kette hat drei Glieder, und jedes kann
+// still reissen:
 //   1. datamine:loot (PC) schreibt src/data/loot-fundorte.json — interne
 //      Belegungsnamen, Himmelskoerper-Wurzeln, Profile je Item.
 //   2. scripts/lib/loot-orte.mjs buendelt die Belegungen zu Ortsarten mit

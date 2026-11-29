@@ -105,9 +105,15 @@ const DIST = resolve(ROOT, 'dist');
 // in ihr Spiel-Item aufgegangen; bei 49 hatten beide Seiten eine Tabelle,
 // jetzt hat sie nur noch die Seite mit dem Spielnamen (10.994 -> 10.896,
 // alle 110 Zielseiten mit Tabelle).
+// bezugsTabellen 10850 -> 10750 am 29.11.2026: die eigene Loot-Recherche
+// (src/data/loot-items.json) ist gestrichen, weil sie nichts belegte (Krisz:
+// „bei jedem item MUSS jede datenpunkt IMMER stimmen"). 62 Items mit Blatt
+// hatten nur Recherche-Zeilen wie „Account Bound Item / Hangar Flair" oder
+// „Subscriber Store" und damit eine Tabelle; je Sprache fehlen jetzt 62
+// (10.908 -> 10.784).
 const KLINKEN = {
   itemBlaetter: 11500, mitMission: 1350, bauplanSeiten: 3200, fahrzeugBlaetter: 350, katalogItems: 9000,
-  poolTabellen: 1350, materialSeiten: 3200, schiffsteile: 210, bezugsTabellen: 10850,
+  poolTabellen: 1350, materialSeiten: 3200, schiffsteile: 210, bezugsTabellen: 10750,
   waffenBlaetter: 700, missionsNamen: 10700,
   // [16] IA C8 26.11.2026: Flugblaetter (PHB/TSB) mit Flugwerten, beide
   // Sprachen. Steigt mit dem Datenlauf, der den Typ FlightController liest.
@@ -124,7 +130,16 @@ const KLINKEN = {
 // (vor dem Datenlauf mit Flugblaettern und Identitaet 232 = 116 je Sprache) und
 // Blaetter mit dem Hinweis „nicht im Spiel" (erwartet nach dem Datenlauf:
 // 11 Items, die kein Record im Spiel traegt, je Sprache).
-const DECKEN = { ohneWeg: 290, ohneTechDaten: 0, nichtImSpiel: 22 };
+// 29.11.2026, Loot-Recherche gestrichen (siehe bezugsTabellen oben):
+// ohneWeg 290 -> 320 (gemessen 318 = 159 je Sprache, vorher 276). 21 Items
+// haben keinen Weg mehr, weil ihr einziger einer erfunden war: 17
+// Schiffspanzer, deren Schiff der Name nicht eindeutig nennt („Account Bound
+// Item / Hangar Flair"), und 4 Pembroke-Helme RSI Edition („Subscriber
+// Store", „Lorville / Area18"). Einen belegten Weg gibt es fuer sie erst mit
+// einem Datenlauf, der Panzerungen in der Grundausstattung liest.
+// nichtImSpiel 22 -> 0: die 11 Items ohne Record im Spiel standen nur in der
+// Recherche und sind mit ihr aus dem Katalog gegangen.
+const DECKEN = { ohneWeg: 320, ohneTechDaten: 0, nichtImSpiel: 0 };
 
 const fail = [];
 const need = (cond, msg) => { if (!cond) fail.push(msg); };

@@ -27,11 +27,12 @@ export const BEZUGSWEGE_UI = {
     buyAll: 'Alle Verkaufsstellen',
     // Finden
     find: 'Finden',
-    findConfirmed: 'An {n} Ortsarten bestätigt',
-    findConfirmedOne: 'An einer Ortsart bestätigt',
-    findResearch: 'Unbestätigt: {n} Orte',
-    findResearchOne: 'Unbestätigt: ein Ort',
-    findUnknown: 'Kann als Loot auftauchen, der Fundort ist nicht belegt.',
+    // „laut Spiel möglich" statt „bestätigt" (Krisz 29.11.2026): die Loot-
+    // Tabellen sagen „kann dort entstehen", nicht wie oft.
+    findConfirmed: 'Laut Spiel an {n} Ortsarten möglich',
+    findConfirmedOne: 'Laut Spiel an einer Ortsart möglich',
+    findUnknown: 'Kann laut Spiel als Beute entstehen, einen Fundort nennt das Spiel nicht.',
+    findUnknownRarity: 'Kann laut Spiel als Beute entstehen, Seltenheitsstufe „{r}“. Einen Fundort nennt das Spiel nicht.',
     findAll: 'Alle Fundorte',
     // Herstellen
     craft: 'Herstellen',
@@ -129,11 +130,10 @@ export const BEZUGSWEGE_UI = {
     buyNoSystem: 'No system given',
     buyAll: 'All vendors',
     find: 'Find',
-    findConfirmed: 'Confirmed at {n} location types',
-    findConfirmedOne: 'Confirmed at one location type',
-    findResearch: 'Unconfirmed: {n} places',
-    findResearchOne: 'Unconfirmed: one place',
-    findUnknown: 'Can appear as loot; no location is confirmed.',
+    findConfirmed: 'Possible per the game at {n} location types',
+    findConfirmedOne: 'Possible per the game at one location type',
+    findUnknown: 'Per the game it can spawn as loot; the game names no location.',
+    findUnknownRarity: 'Per the game it can spawn as loot, rarity tier “{r}”. The game names no location.',
     findAll: 'All locations',
     craft: 'Craft',
     craftMissions: 'The blueprint is a reward of these missions:',
