@@ -804,7 +804,7 @@
     },
     "aegs-idris-m": {
       "url": "/hangar/ships/aegs-idris-m.glb",
-      "v": "782f5ebf",
+      "v": "b2f1c45e",
       "tris": 1022874,
       "trisRaw": 2019994,
       "textures": 266,
@@ -835,7 +835,7 @@
         "radr_gnrp_s03_idris_temp": null,
         "shld_godi_s04_idris_scitem": "/hangar/components/holdstrong.glb?v=2e0f9824"
       },
-      "loadout": "d74715a7572f",
+      "loadout": "d1da56ed3516",
       "palette": {
         "1": 16,
         "2": 11,
@@ -863,8 +863,7 @@
       },
       "budget": {
         "tris": 400000,
-        "tex": 512,
-        "q": 72
+        "tex": 1024
       },
       "paints": {
         "url": "/hangar/paints/aegs-idris-m.json",
@@ -879,14 +878,14 @@
       "bytes": 10219384,
       "pool": {
         "images": 266,
-        "bytes": 9203434,
-        "fresh": 59298
+        "bytes": 9995260,
+        "fresh": 0
       },
       "gameVersion": "4.10.2-live.12913470"
     },
     "aegs-idris-p": {
       "url": "/hangar/ships/aegs-idris-p.glb",
-      "v": "da1de30c",
+      "v": "5a8bcc78",
       "tris": 1034583,
       "trisRaw": 2123261,
       "textures": 259,
@@ -918,7 +917,7 @@
         "radr_gnrp_s03_idris_temp": null,
         "shld_godi_s04_idris_scitem": "/hangar/components/holdstrong.glb?v=2e0f9824"
       },
-      "loadout": "e093aa421fd8",
+      "loadout": "cc461258426e",
       "palette": {
         "1": 18,
         "2": 14,
@@ -946,8 +945,7 @@
       },
       "budget": {
         "tris": 400000,
-        "tex": 512,
-        "q": 72
+        "tex": 1024
       },
       "paints": {
         "url": "/hangar/paints/aegs-idris-p.json",
@@ -962,8 +960,8 @@
       "bytes": 10273900,
       "pool": {
         "images": 259,
-        "bytes": 9147408,
-        "fresh": 3272
+        "bytes": 9933102,
+        "fresh": 0
       },
       "gameVersion": "4.10.2-live.12913470"
     },
@@ -8944,7 +8942,7 @@
     },
     "drak-ironclad-assault": {
       "url": "/hangar/ships/drak-ironclad-assault.glb",
-      "v": "194fbad3",
+      "v": "148d9015",
       "tris": 1615326,
       "trisRaw": 2912692,
       "textures": 437,
@@ -8998,8 +8996,7 @@
       },
       "budget": {
         "tris": 400000,
-        "tex": 512,
-        "q": 72
+        "tex": 1024
       },
       "paints": {
         "url": "/hangar/paints/drak-ironclad-assault.json",
@@ -9014,14 +9011,14 @@
       "bytes": 15925892,
       "pool": {
         "images": 437,
-        "bytes": 9825552,
-        "fresh": 7532
+        "bytes": 10845870,
+        "fresh": 0
       },
       "gameVersion": "4.10.2-live.12913470"
     },
     "drak-ironclad": {
       "url": "/hangar/ships/drak-ironclad.glb",
-      "v": "78f3f64a",
+      "v": "40dc69ff",
       "tris": 1532140,
       "trisRaw": 2582548,
       "textures": 432,
@@ -9075,8 +9072,7 @@
       },
       "budget": {
         "tris": 400000,
-        "tex": 512,
-        "q": 72
+        "tex": 1024
       },
       "paints": {
         "url": "/hangar/paints/drak-ironclad.json",
@@ -9091,8 +9087,8 @@
       "bytes": 15043712,
       "pool": {
         "images": 432,
-        "bytes": 9819320,
-        "fresh": 1300
+        "bytes": 10837312,
+        "fresh": 0
       },
       "gameVersion": "4.10.2-live.12913470"
     },
@@ -15887,8 +15883,8 @@
     },
     "rsi-constellation-mk5-centaurus": {
       "url": "/hangar/ships/rsi-constellation-mk5-centaurus.glb",
-      "v": "7d6ff39a",
-      "tris": 1201936,
+      "v": "bf394a7a",
+      "tris": 1202084,
       "trisRaw": 1965220,
       "textures": 379,
       "attached": 0,
@@ -15917,7 +15913,7 @@
         "radr_wlop_s03_lephari": "/hangar/components/RADR_WLOP_S03_Lephari.glb?v=47e713c9",
         "shld_behr_s03_5ca_scitem": "/hangar/components/5ca-akura.glb?v=a5365822"
       },
-      "loadout": "51a002a7a9e7",
+      "loadout": "cde711fcdb83",
       "palette": {
         "1": 22,
         "2": 12,
@@ -15946,9 +15942,8 @@
         "sink": -0.003
       },
       "budget": {
-        "tris": 200000,
-        "tex": 512,
-        "q": 72
+        "tris": 400000,
+        "tex": 1024
       },
       "paints": {
         "url": "/hangar/paints/rsi-constellation-mk5-centaurus.json",
@@ -15960,11 +15955,11 @@
         "bits": 20,
         "degenerate": 2.7
       },
-      "bytes": 12027676,
+      "bytes": 12030060,
       "pool": {
         "images": 379,
-        "bytes": 10514126,
-        "fresh": 1048002
+        "bytes": 11441894,
+        "fresh": 0
       },
       "gameVersion": "4.10.2-live.12913470"
     },
@@ -16688,37 +16683,42 @@
     },
     "rsi-perseus": {
       "url": "/hangar/ships/rsi-perseus.glb",
-      "v": "0d531b8f",
-      "tris": 1068520,
+      "v": "1d6215ab",
+      "tris": 1063969,
       "trisRaw": 2487044,
       "textures": 325,
       "attached": 0,
       "swap": {
+        "hardpoint_pdc_rear_bottom": 1,
+        "hardpoint_pdc_rear_top": 1,
         "hardpoint_turret_manned_bottom.0": 2,
         "hardpoint_turret_manned_bottom.1": 2,
         "hardpoint_turret_remote_top": 2,
         "hardpoint_turret_manned_top.0": 2,
         "hardpoint_turret_manned_top.1": 2,
-        "hardpoint_turret_remote_bottom": 2
+        "hardpoint_turret_remote_bottom": 2,
+        "hardpoint_pdc_bottom_left": 1,
+        "hardpoint_pdc_bottom_right": 1,
+        "hardpoint_pdc_top_left": 1,
+        "hardpoint_pdc_top_right": 1
       },
-      "swapNodes": 140,
+      "swapNodes": 145,
       "swapComp": {
         "hardpoint_cooler_2": 1,
         "hardpoint_power_plant_2": 1,
         "hardpoint_quantum_drive": 1,
-        "hardpoint_radar": 1,
         "hardpoint_cooler_1": 1,
         "hardpoint_power_plant_1": 1
       },
-      "swapEmpty": 2,
+      "swapEmpty": 3,
       "stock": {
         "cool_aegs_s03_mercury_scitem": "/hangar/components/mercury.glb?v=51ea7a31",
         "powr_aegs_s03_centurion_scitem": "/hangar/components/centurion.glb?v=42ac6793",
         "qdrv_wetk_s03_pontes_scitem": "/hangar/components/pontes.glb?v=4d5ed0ea",
-        "radr_grnp_s02_epier": "/hangar/components/epier.glb?v=4bb3199a",
+        "radr_grnp_s03_resolu": "/hangar/components/resolu.glb?v=4be384cb",
         "shld_godi_s03_surestop_scitem": "/hangar/components/surestop.glb?v=24dfc218"
       },
-      "loadout": "f50e7a70d464",
+      "loadout": "dd924936558d",
       "palette": {
         "1": 26,
         "2": 18,
@@ -16745,12 +16745,11 @@
       },
       "budget": {
         "tris": 400000,
-        "tex": 512,
-        "q": 72
+        "tex": 1024
       },
       "paints": {
         "url": "/hangar/paints/rsi-perseus.json",
-        "v": "ae87b894"
+        "v": "6e231324"
       },
       "uv": {
         "rangeBefore": 798,
@@ -16758,17 +16757,17 @@
         "bits": 22,
         "degenerate": 6.9
       },
-      "bytes": 12337496,
+      "bytes": 12272544,
       "pool": {
         "images": 325,
-        "bytes": 9198996,
+        "bytes": 9959740,
         "fresh": 0
       },
       "gameVersion": "4.10.2-live.12913470"
     },
     "rsi-polaris": {
       "url": "/hangar/ships/rsi-polaris.glb",
-      "v": "0b5b09b3",
+      "v": "047016ac",
       "tris": 1036196,
       "trisRaw": 2356245,
       "textures": 304,
@@ -16795,9 +16794,9 @@
         "powr_rsi_s04_polaris_scitem": "/hangar/components/POWR_RSI_S04_Polaris_SCItem.glb?v=5d81df4e",
         "qdrv_rsi_s03_erebos_scitem": "/hangar/components/erebos.glb?v=9799080c",
         "radr_rsi_s04_polaris": "/hangar/components/RADR_RSI_S04_Polaris.glb?v=a0a918ef",
-        "shld_rsi_s04_polaris_scitem": "/hangar/components/glacis.glb?v=44ab3f43"
+        "shld_rsi_s04_polaris_scitem": "/hangar/components/deterrent.glb?v=447271ed"
       },
-      "loadout": "a26524b37cf8",
+      "loadout": "5ab82a8abc14",
       "palette": {
         "1": 5,
         "2": 8,
@@ -16824,8 +16823,7 @@
       },
       "budget": {
         "tris": 400000,
-        "tex": 256,
-        "q": 72
+        "tex": 1024
       },
       "paints": {
         "url": "/hangar/paints/rsi-polaris.json",
@@ -16837,11 +16835,11 @@
         "bits": 22,
         "degenerate": 3.3
       },
-      "bytes": 13159116,
+      "bytes": 13159120,
       "pool": {
         "images": 304,
-        "bytes": 4052686,
-        "fresh": 3214106
+        "bytes": 15829570,
+        "fresh": 0
       },
       "gameVersion": "4.10.2-live.12913470"
     },

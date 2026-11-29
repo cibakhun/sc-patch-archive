@@ -93,6 +93,16 @@
          das Bild still das WebP, viermal so schwer bei der Grafikkarte;
          genau dieser Speicher hat Krisz' iPhone 12 am 15.11.2026 den
          Zeichenkontext gekostet.
+     [9] Volles Texturbudget der grossen Schiffe (28.11.2026, Paket Q1):
+         Die Schiffe in VOLL_TEX (scripts/lib/hangar-texturbudget.mjs)
+         baut build-hangar-alle.mjs ohne die Sparstufen gegen die 16 MB.
+         Im Artefakt traegt jedes so viele Farbkarten in der Kante seines
+         Baus mit vollem Budget wie VOLL_KANTE nennt (Klinke je Schiff,
+         gemessen am Bau vom 29.11.2026). Vorher lag die Polaris auf
+         256 px, die Ironclads auf 512 px; ein Neubau ohne die Ausnahme
+         fiele still dorthin zurueck. Klinke MIN_VOLL Schiffe in der
+         Liste; ein Schiff in VOLL_TEX ohne Klinke und eine Klinke ohne
+         Schiff sind FEHLER.
 
    VORGEFUEHRT ROT (13.11.2026; [8] und die Stellen des Telefons am
    15.11.2026), jede Meldung im Commit:
@@ -146,6 +156,17 @@
      k9 KTX_TEL im Viewer ohne !opts.cap (die leichte
         Ansicht bekaeme die Zwillinge auch)              -> [6]
      k10 am Telefon vier statt zwei Worker               -> [6]
+     q1 (29.11.2026) gegen dist/ von staging vor Paket Q1
+        (Polaris mit 256, Ironclads mit 512 px)         -> [9]
+     q2 VOLL_TEX um ein Schiff gekuerzt                  -> [9]
+     q3 Schiff in VOLL_TEX ohne Klinke in VOLL_KANTE     -> [9]
+     q4 eine UASTC-Farbkarte in dist/ ohne HGpsnr        -> [3]
+   NICHT ERFASST [9]: die WebP-Qualitaet. Die Quellen von Idris-M,
+   Idris-P, Perseus und Constellation Mk5 Centaurus tragen hoechstens
+   512 px; bei ihnen bringt das volle Budget nur die Qualitaet 82 statt
+   72, und ein Rueckfall auf die Stufe mit 512 px und Qualitaet 72 aendert
+   keine Kante. Gegen ihn sichert [9] nur Polaris und Ironclads, gegen
+   die Stufe mit 256 px alle sieben.
    NICHT ERFASST: ob ein echtes Telefon die Zwillinge traegt (ASTC und ETC2
    auf seinem Grafikchip, Speicher des Umwandlers). Das Tor wandelt mit dem
    ausgelieferten Umwandler in Node um; ein Telefon gibt es hier nicht
@@ -161,6 +182,7 @@ import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { BAU, BAUTEN, FARBE_UASTC_DB, KTX_KLEIN_MAX, KTX_KLEIN_ORDNER, KTX_NAME, KTX_ORDNER, bestand, dateiAnfang, ktxKlein, ktxKleinWeg, ktxKopf } from './lib/hangar-ktx.mjs';
 import { BASIS_FORMATE, BASIS_FORMATE_TELEFON, basisStart } from './lib/hangar-basis.mjs';
+import { VOLL_TEX } from './lib/hangar-texturbudget.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(ROOT, 'dist'), HANGAR = join(DIST, 'hangar'), ZIEL = join(HANGAR, KTX_ORDNER), KLEIN = join(HANGAR, KTX_KLEIN_ORDNER);
@@ -182,7 +204,25 @@ const MAX_KLEIN_MB = 200, MIN_GEKUERZT = 5200;
 const MIN_PROBEN = 40;
 // [3]: Farbkarten als UASTC (Rezept d2, 28.11.2026: 305 von 5627 unter 28 dB;
 // zuerst 638 unter 31 dB, gesenkt mit der Schwelle, siehe FARBE_UASTC_DB)
-const MIN_FARBE_UASTC = 305;
+// Gesenkt auf 293 mit Paket Q1 (29.11.2026): Die sieben großen Schiffe tragen
+// ihre Farbkarten jetzt mit 1.024 px. Mit den 512-px-Bildern gingen 35
+// UASTC-Farbkarten, unter den 427 neuen Farbkarten liegen 23 unter 28 dB.
+const MIN_FARBE_UASTC = 293;
+// [9]: Schiffe mit vollem Texturbudget (28.11.2026: Polaris, Idris-M, Idris-P,
+// Perseus, Ironclad, Ironclad Assault, Constellation Mk5 Centaurus)
+const MIN_VOLL = 7;
+// [9]: je Schiff die Kante seiner größten Farbkarte im Bau mit vollem Budget
+// und wie viele Farbkarten sie tragen (29.11.2026). Idris-M, Idris-P, Perseus
+// und Centaurus haben in der Quelle keine größere Farbkarte als 512 px.
+const VOLL_KANTE = {
+  'rsi-polaris': [1024, 81],
+  'drak-ironclad': [1024, 1],
+  'drak-ironclad-assault': [1024, 1],
+  'aegs-idris-m': [512, 69],
+  'aegs-idris-p': [512, 68],
+  'rsi-perseus': [512, 85],
+  'rsi-constellation-mk5-centaurus': [512, 89],
+};
 const ANFANG = 4096;
 
 const fehler = [];
@@ -253,6 +293,8 @@ for (const [id, b] of inv.bilder) {
   const mass = webpMass(b.lies(32));
   // Superkompression: 2 Zstandard (UASTC), 1 BasisLZ (ETC1S); Farbe seit d2 beides
   const soll = b.art === 'n' ? [2] : b.art === 'c' ? [1, 2] : [1];
+  // ohne HGpsnr null; null < 28 ist in JavaScript wahr, darum unten Number.isFinite
+  // (CodeRabbit auf PR #499, 29.11.2026)
   const psnr = k.kv.HGpsnr === undefined ? null : Number(k.kv.HGpsnr);
   const stufen = mass ? Math.floor(Math.log2(Math.max(mass[0], mass[1]))) + 1 : 0;
   const mangel =
@@ -264,7 +306,7 @@ for (const [id, b] of inv.bilder) {
     : !BAUTEN.includes(k.kv.HGbau) ? `Rezept ${k.kv.HGbau ?? 'fehlt'}, gültig sind ${BAUTEN.join(', ')}`
     : k.kv.HGart !== b.art ? `Art ${k.kv.HGart ?? 'fehlt'}, der Bestand verlangt ${b.art}`
     : !soll.includes(k.super) ? `Superkompression ${k.super}, für Art ${b.art} erwartet ${soll.join(' oder ')}`
-    : b.art === 'c' && k.super === 2 && !(psnr < FARBE_UASTC_DB) ? `Farbkarte als UASTC ohne Anlass (HGpsnr ${k.kv.HGpsnr ?? 'fehlt'}, UASTC nur unter ${FARBE_UASTC_DB} dB der ETC1S-Fassung): viermal so schwer wie nötig`
+    : b.art === 'c' && k.super === 2 && !(Number.isFinite(psnr) && psnr < FARBE_UASTC_DB) ? `Farbkarte als UASTC ohne Anlass (HGpsnr ${k.kv.HGpsnr ?? 'fehlt'}, UASTC nur unter ${FARBE_UASTC_DB} dB der ETC1S-Fassung): viermal so schwer wie nötig`
     : b.art === 'c' && k.super === 2 && BAUTEN.indexOf(k.kv.HGbau) < AB_D2 ? `Farbkarte als UASTC mit Rezept ${k.kv.HGbau}, das erst d2 kennt: ihre URL hätte sich nicht geändert, der Browser zeigte ein Jahr lang die alte Datei`
     : k.super === 1 && psnr !== null ? `HGpsnr ${k.kv.HGpsnr} an einer Datei als ETC1S: der Wert ist der Anlass für UASTC, hier stimmt eines von beidem nicht`
     : Number(k.kv.HGwebp) !== b.webp ? `HGwebp ${k.kv.HGwebp}, sein WebP hat ${b.webp} Bytes`
@@ -511,6 +553,37 @@ say('[8] Kleine Fassungen fürs Telefon');
     if (schief.length > 5) fail(`[8] … und ${schief.length - 5} weitere Abweichungen`);
     say(`    ${jeArt.n + jeArt.c + jeArt.d} gekürzte Fassungen (je Art ${MIN_PROBEN} verlangt) nach ${Object.keys(BASIS_FORMATE_TELEFON).join(', ')}: ${gut8} von ${laeufe} Ergebnissen bitgleich mit denselben Stufen des Zwillings`);
   }
+}
+
+/* ---------- [9] Volles Texturbudget der großen Schiffe ---------- */
+say('[9] Große Schiffe mit vollem Texturbudget');
+{
+  const schiffe = Object.keys(VOLL_TEX);
+  const kanten = new Map(schiffe.map((s) => [`ships/${s}.glb`, []]));
+  for (const b of inv.bilder.values()) {
+    if (b.art !== 'c') continue;
+    let m;
+    for (const f of b.in) {
+      if (!kanten.has(f)) continue;
+      m ??= webpMass(b.lies(32));
+      if (m) kanten.get(f).push(Math.max(m[0], m[1]));
+    }
+  }
+  const zeilen = [], gesichert = [];
+  for (const s of schiffe) {
+    const k = kanten.get(`ships/${s}.glb`), soll = VOLL_KANTE[s];
+    const groesste = k.length ? Math.max(...k) : 0;
+    if (!soll) { fail(`[9] ${s} steht in VOLL_TEX ohne Klinke in VOLL_KANTE (verify-hangar-ktx.mjs): Kante und Zahl seiner größten Farbkarten aus dem Bau eintragen`); continue; }
+    const [px, n] = soll, ist = k.filter((x) => x >= px).length;
+    if (px > 512) gesichert.push(s);
+    zeilen.push(`${s} ${ist}/${n} mit ${px} px`);
+    if (!k.length) fail(`[9] ships/${s}.glb: keine Farbkarte im Bestand (GLB fehlt?)`);
+    else if (ist < n) fail(`[9] ships/${s}.glb: ${ist} Farbkarten mit ${px} px, Klinke ${n} (größte ${groesste} px) — das Schiff fiel beim Bau auf eine Sparstufe gegen die 16 MB; mit build-hangar-alle.mjs --only ${s} --redo neu bauen`);
+  }
+  for (const s of Object.keys(VOLL_KANTE)) if (!Object.hasOwn(VOLL_TEX, s)) fail(`[9] Klinke für ${s} in VOLL_KANTE, das Schiff steht nicht mehr in VOLL_TEX: Klinke streichen`);
+  say(`    ${schiffe.length} Schiffe in VOLL_TEX (Klinke ${MIN_VOLL}): ${zeilen.join(', ')}`);
+  say(`    gegen einen Rückfall auf 512 px gesichert: ${gesichert.length} (${gesichert.join(', ')}), auf 256 px: ${zeilen.length}`);
+  if (schiffe.length < MIN_VOLL) fail(`[9] nur ${schiffe.length} Schiffe in VOLL_TEX (scripts/lib/hangar-texturbudget.mjs), Klinke ${MIN_VOLL}`);
 }
 
 if (fehler.length) {
