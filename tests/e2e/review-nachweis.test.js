@@ -2811,3 +2811,134 @@ describe('Review-Nachweis: Runde 17 (Opus-Review #477)', () => {
     for (const z of curls) assert.match(z, /--max-time \d+/, z.trim());
   });
 });
+
+describe('Review-Nachweis: Opus-Runde 23 (Review #477)', () => {
+  const P1 = h('4'), P2 = h('5'), M = h('6'), D = h('7');
+  const t = (l, at) => ({ ...l, started_at: at });
+  const laeufe = {
+    [P2]: [t(CU_VOLL, '2026-11-28T10:00:00Z')],
+    [P1]: [t(CU_REWRITE, '2026-11-28T11:00:00Z')],
+    [M]: [t(CU_MERGE, '2026-11-28T12:00:00Z')],
+    [D]: [t(CU_INKR, '2026-11-28T13:00:00Z')],
+  };
+  const abd = (mEltern, extra = {}) => {
+    const liste = [{ sha: P1, parents: [BASIS] }, { sha: P2, parents: [BASIS] }, { sha: M, parents: mEltern }, { sha: D, parents: [M] }];
+    return cubicAbdeckung({ commits: verlaufZumHead(liste, D), head: D, laeufeJeCommit: { ...laeufe, ...extra }, eltern: Object.fromEntries(liste.map((c) => [c.sha, c.parents])) }).abgedeckt;
+  };
+  test('ROT: cubic-Abdeckung haengt nicht an der Elternreihenfolge eines Merges', () => {
+    assert.equal(abd([P2, P1]), false);
+    assert.equal(abd([P1, P2]), false, 'voller Review von P2 heilt das nie gepruefte P1 nicht');
+  });
+  test('Gegenprobe: sind beide Elternteile abgedeckt, haelt der Merge; ein Merge mit der Basis auch', () => {
+    assert.equal(abd([P1, P2], { [P1]: [t(CU_VOLL, '2026-11-28T11:00:00Z')] }), true);
+    assert.equal(abd([P2, P1], { [P1]: [t(CU_VOLL, '2026-11-28T11:00:00Z')] }), true);
+    // Zielzweig hereingeholt: zweiter Elternteil ausserhalb des PRs.
+    const liste = [{ sha: P2, parents: [BASIS] }, { sha: M, parents: [P2, FREMD] }, { sha: D, parents: [M] }];
+    assert.equal(cubicAbdeckung({ commits: verlaufZumHead(liste, D), head: D, laeufeJeCommit: laeufe, eltern: Object.fromEntries(liste.map((c) => [c.sha, c.parents])) }).abgedeckt, true);
+  });
+  test('ROT: inkrementeller Review auf einem Commit ausserhalb des PRs deckt nicht', () => {
+    const liste = [{ sha: D, parents: [BASIS] }];
+    assert.equal(cubicAbdeckung({ commits: [D], head: D, laeufeJeCommit: laeufe, eltern: { [D]: [BASIS] } }).abgedeckt, false);
+    assert.equal(cubicAbdeckung({ commits: [D], head: D, laeufeJeCommit: { [D]: [CU_VOLL] }, eltern: Object.fromEntries(liste.map((c) => [c.sha, c.parents])) }).abgedeckt, true);
+  });
+  test('ROT: bewerte reicht die Eltern weiter (normaler PR, nur cubic)', () => {
+    for (const mEltern of [[P1, P2], [P2, P1]]) {
+      const liste = [{ sha: P1, parents: [BASIS] }, { sha: P2, parents: [BASIS] }, { sha: M, parents: mEltern }, { sha: D, parents: [M] }];
+      const u = bewerte({
+        pr: { number: 1, draft: false, base_ref: 'staging', head_ref: 'claude/x', head_sha: D, labels: [] },
+        commits: verlaufZumHead(liste, D), eltern: Object.fromEntries(liste.map((c) => [c.sha, c.parents])),
+        dateien: [{ filename: 'src/x.ts', patch: '@@ -1 +1 @@\n-a\n+b' }], laeufeJeCommit: laeufe, bereiche: [], vorfahren: {}, kommentare: [],
+        freigabeKonten: ['cibakhun'], keinWarten: true,
+      });
+      assert.notEqual(u.state, 'success', `${mEltern.map((x) => x[0]).join(',')}: ${u.description}`);
+    }
+  });
+
+  const CR_OK = { ...CR_FERTIG, started_at: '2026-11-28T10:00:00Z', completed_at: '2026-11-28T10:08:00Z' };
+  const zeile = (a, b) => `Reviewing files that changed from the base of the PR and between ${a} and ${b}.`;
+  const review = (a, b) => `**Actionable comments posted: 0**\n\n<details>\n<summary>Review details</summary>\n\n${zeile(a, b)}\n\n</details>`;
+  const blockUnlesbar = '<details>\n<summary><strong><picture></picture> Files not processed due to max files limit (1)</strong></summary>\n\n* `src/lib/geheim.ts`\n\n</details>';
+  const zf = (a, b, block = '') => `${CR_ZUSAMMENFASSUNG}\n## Walkthrough\n\n${zeile(a, b)}\n\n${block}`;
+  const lageCr = (head, commits, bereiche) => ({
+    pr: { number: 1, draft: false, base_ref: 'staging', head_ref: 'claude/x', head_sha: head, labels: [] },
+    commits, dateien: [{ filename: 'src/lib/geheim.ts', patch: '@@ -1 +1 @@\n-a\n+b' }, { filename: 'docs/x.md', patch: '@@ -1 +1 @@\n-a\n+b' }],
+    bereiche, vorfahren: { [BASIS]: true }, kommentare: [], freigabeKonten: ['cibakhun'], keinWarten: true,
+    laeufeJeCommit: Object.fromEntries(commits.map((c) => [c, [CR_OK]])),
+  });
+  test('ROT: eine unlesbare Liste der Zusammenfassung ueberlebt im Ledger das Umschreiben', () => {
+    const stand = Date.parse('2026-11-28T10:08:02Z');
+    const b1 = [...crBereiche(review(BASIS, C), { quelle: 'review' }), ...crBereiche(zf(BASIS, C, blockUnlesbar), { quelle: 'zusammenfassung', stand })];
+    const d1 = lageCr(C, [A, C], b1);
+    assert.equal(bewerte(d1).state, 'failure');
+    const ledger = ledgerLesen(berichtText(bewerte(d1), { bereiche: ledgerBereiche(d1), runden: [], lauf: '-', quelle: '-' }));
+    assert.deepEqual(ledger, [{ a: BASIS, b: C, listeUnlesbar: true }]);
+    const b2 = [...crBereiche(review(BASIS, C), { quelle: 'review' }), ...crBereiche(review(C, D), { quelle: 'review' }), ...crBereiche(zf(C, D), { quelle: 'zusammenfassung', stand }), ...ledger.map((x) => ({ ...x, quelle: 'ledger' }))];
+    const d2 = lageCr(D, [A, C, D], b2);
+    assert.notEqual(bewerte(d2).state, 'success');
+    // Die Marke bleibt auch in der dritten Runde stehen.
+    assert.ok(ledgerBereiche(d2).some((r) => r.a === BASIS && r.b === C && r.listeUnlesbar));
+  });
+  test('ROT: ein Ledger-Eintrag mit falschem Wert fuer listeUnlesbar ist unlesbar', () => {
+    const text = (w) => `<!-- review-nachweis:bereiche3 ${JSON.stringify([{ a: BASIS, b: C, listeUnlesbar: w }])} -->`;
+    assert.deepEqual(ledgerLesen(text('nein')), [{ a: BASIS, b: C, unlesbar: true }]);
+    assert.deepEqual(ledgerLesen(text(true)), [{ a: BASIS, b: C, listeUnlesbar: true }]);
+  });
+
+  test('ROT: ein neuer Paket-Alias (npm:) in einer package.json macht kritisch', () => {
+    for (const f of ['package.json', 'discord/package.json', 'discord/bot/package.json']) {
+      assert.ok(kritischeGruende([{ filename: f, patch: '@@ -1 +1,2 @@\n+    "js-yaml": "npm:boese@1.0.0",' }]).length > 0, f);
+    }
+    // Gegenprobe: ein gewoehnliches neues Paket bleibt normal, ein entfernter Alias auch.
+    assert.deepEqual(kritischeGruende([{ filename: 'package.json', patch: '@@ -1 +1,2 @@\n+    "is-number": "^7.0.0",' }]), []);
+    assert.deepEqual(kritischeGruende([{ filename: 'package.json', patch: '@@ -1,2 +1 @@\n-    "x": "npm:y@1.0.0",' }]), []);
+    assert.deepEqual(kritischeGruende([{ filename: 'docs/x.md', patch: '@@ -1 +1,2 @@\n+"npm:x@1"' }]), []);
+  });
+  test('ROT: Pakete, die Pruefer des Tors laden, sind nie per Alias ausgetauscht', async () => {
+    const { lockfilePruefen, TOR_PAKETE } = await import(pathToFileURL(join(WURZEL, 'scripts', 'lib', 'lockfile-pruefung.mjs')).href);
+    assert.deepEqual(TOR_PAKETE, ['js-yaml', 'esbuild']);
+    const R = 'https://registry.npmjs.org/';
+    const ein = (name, version) => ({ version, resolved: `${R}${name}/-/${name}-${version}.tgz`, integrity: 'sha512-AAAA' });
+    const lock = (eintrag) => ({ lockfileVersion: 3, packages: { '': {}, 'node_modules/js-yaml': eintrag } });
+    // Der Weg aus n6: Alias in package.json und passender Wurzel-Eintrag.
+    const boese = lockfilePruefen(lock({ ...ein('boese', '1.0.0'), name: 'boese' }), { dependencies: { 'js-yaml': 'npm:boese@1.0.0' } }, 'package-lock.json');
+    assert.equal(boese.fehler.length, 2, boese.fehler.join('\n'));
+    assert.ok(boese.fehler.every((f) => /Pruefer des Tors/.test(f)));
+    // Gegenprobe: das echte js-yaml und ein Alias fuer ein anderes Paket gehen durch.
+    assert.deepEqual(lockfilePruefen(lock(ein('js-yaml', '4.1.0')), {}, 'package-lock.json').fehler, []);
+    const anders = { lockfileVersion: 3, packages: { '': {}, 'node_modules/x': { ...ein('y', '1.0.0'), name: 'y' } } };
+    assert.deepEqual(lockfilePruefen(anders, { dependencies: { x: 'npm:y@1.0.0' } }, 'package-lock.json').fehler, []);
+  });
+  test('ROT: der Bot-Bau bindet sein Lockfile vor npm ci', () => {
+    const df = readFileSync(join(WURZEL, 'discord', 'bot', 'Dockerfile'), 'utf8');
+    const zeilen = df.split('\n').map((z) => z.trim()).filter((z) => !z.startsWith('#'));
+    assert.deepEqual(zeilen.filter((z) => /\bnpm\s+ci\b/.test(z)), ['RUN node /pruef/pruefe-lockfile.mjs /app --skripte-laufen && npm ci --omit=dev']);
+    assert.ok(zeilen.includes('COPY scripts/pruefe-lockfile.mjs /pruef/') && zeilen.includes('COPY scripts/lib/lockfile-adresse.mjs scripts/lib/lockfile-pruefung.mjs /pruef/lib/'));
+    // Wie im Bild: Skript unter /pruef, Lockfile im Ordner; ein fremder Server reisst.
+    const t = mkdtempSync(join(tmpdir(), 'bot-lock-'));
+    try {
+      mkdirSync(join(t, 'pruef', 'lib'), { recursive: true });
+      mkdirSync(join(t, 'app'));
+      cpSync(join(WURZEL, 'scripts', 'pruefe-lockfile.mjs'), join(t, 'pruef', 'pruefe-lockfile.mjs'));
+      for (const f of ['lockfile-adresse.mjs', 'lockfile-pruefung.mjs']) cpSync(join(WURZEL, 'scripts', 'lib', f), join(t, 'pruef', 'lib', f));
+      cpSync(join(WURZEL, 'discord', 'bot', 'package.json'), join(t, 'app', 'package.json'));
+      const lock = JSON.parse(readFileSync(join(WURZEL, 'discord', 'bot', 'package-lock.json'), 'utf8'));
+      writeFileSync(join(t, 'app', 'package-lock.json'), JSON.stringify(lock));
+      const lauf = () => spawnSync(process.execPath, [join(t, 'pruef', 'pruefe-lockfile.mjs'), join(t, 'app'), '--skripte-laufen'], { encoding: 'utf8' });
+      const gut = lauf();
+      assert.equal(gut.status, 0, gut.stderr);
+      assert.match(gut.stdout, /✓ Lockfile vor npm ci: \d+ Pakete gebunden/);
+      const erster = Object.keys(lock.packages).find((k) => k !== '');
+      lock.packages[erster].resolved = 'https://boese.example/x.tgz';
+      writeFileSync(join(t, 'app', 'package-lock.json'), JSON.stringify(lock));
+      const rot = lauf();
+      assert.equal(rot.status, 1);
+      assert.match(rot.stderr, /kommt nicht von https:\/\/registry\.npmjs\.org\//);
+    } finally { rmSync(t, { recursive: true, force: true }); }
+  });
+
+  test('ROT: Release-Ausnahme ohne Zeile Risiken gilt nicht', () => {
+    const k = (zeilen) => ({ author: 'cibakhun', body: [`<!-- release-ausnahme sha=${C} -->`, ...zeilen].join('\n') });
+    assert.equal(ausnahme({ art: 'release-ausnahme', kommentare: [k(['Freigabe: Krisz im Chat', 'Nicht nachgewiesen: Alt-Commits vor dem Gate'])], head: C, konten: ['cibakhun'] }).gilt, false);
+    assert.equal(ausnahme({ art: 'release-ausnahme', kommentare: [k(['Freigabe: Krisz im Chat', 'Nicht nachgewiesen: Alt-Commits vor dem Gate', 'Risiken: siehe Liste'])], head: C, konten: ['cibakhun'] }).gilt, true);
+  });
+});

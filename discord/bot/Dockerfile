@@ -25,7 +25,13 @@ WORKDIR /app
 
 # Install production dependencies against the bot's own manifest.
 COPY discord/bot/package.json discord/bot/package-lock.json ./
-RUN npm ci --omit=dev
+# Vorher jede Quelle im Lockfile binden (Registry, Pfad = Name = Version),
+# bevor npm ein Tarball holt und dessen Install-Skripte als root startet.
+# Sonst bindet das Bot-Lockfile nur verify:supply-chain im Tor der Seite,
+# und das laedt selbst Pakete (Opus-Review #477, Runde 23).
+COPY scripts/pruefe-lockfile.mjs /pruef/
+COPY scripts/lib/lockfile-adresse.mjs scripts/lib/lockfile-pruefung.mjs /pruef/lib/
+RUN node /pruef/pruefe-lockfile.mjs /app --skripte-laufen && npm ci --omit=dev
 
 FROM node:22-bookworm-slim@sha256:4b150b48b4116e2a22f2c39cc27025fbf4f153e2078fd3b14d159fdb5c7279da
 

@@ -31,6 +31,13 @@ export const OHNE_SKRIPT = new Map([
   ['node_modules/sharp', 'sharp'],
 ]);
 
+/* Pakete, die Pruefer des Tors selbst laden (verify:supply-chain liest
+   YAML mit js-yaml, der Bau buendelt mit esbuild). Unter der Wurzel nie
+   per Alias ausgetauscht: sonst bestimmte fremder Code das Urteil des
+   Pruefers, auch ueber die Lockfiles von discord/ (Opus-Review #477,
+   Runde 23). */
+export const TOR_PAKETE = ['js-yaml', 'esbuild'];
+
 /* Wie npm: `os` nennt erlaubte Systeme, `!x` verbietet eines; nur
    Verbote (["!win32"]) heisst "alle anderen", also auch Linux (Runde 21).
    Nicht auf Linux etwa fsevents (["darwin"]). */
@@ -51,6 +58,7 @@ export function lockfilePruefen(lock, pkg, datei) {
   const need = (ok, msg) => { if (!ok) fehler.push(msg); return ok; };
   need(lock?.lockfileVersion >= 2, `${datei}: lockfileVersion ${lock?.lockfileVersion} — ohne "packages"-Tabelle ist nichts pruefbar (npm >= 7 neu sperren)`);
   const aliase = aliaseAus(pkg);
+  for (const t of TOR_PAKETE) need(!aliase.has(t), `${datei}: package.json nennt ${t} als Alias (npm:${aliase.get(t)}) — ein Pruefer des Tors laedt ${t}, ein Alias tauschte seinen Code aus`);
   let pakete = 0;
   for (const [name, p] of Object.entries(lock?.packages || {})) {
     if (name === '') continue;
@@ -62,6 +70,9 @@ export function lockfilePruefen(lock, pkg, datei) {
        ihn hier erst binden. */
     if (!need(!p.inBundle, `${datei}: ${name} ist gebuendelt (inBundle) — npm ci holte ihn von ${p.resolved ?? 'seiner Adresse'}, ohne dass ihn hier etwas bindet`)) continue;
     pakete++;
+    const unterWurzel = TOR_PAKETE.find((t) => name === `node_modules/${t}`);
+    need(!unterWurzel || p.name === undefined || p.name === unterWurzel,
+      `${datei}: ${name} traegt das Paket ${p.name} — ein Pruefer des Tors laedt ${unterWurzel} von dort`);
     need(typeof p.resolved === 'string' && p.resolved.startsWith(REGISTRY),
       `${datei}: ${name} kommt nicht von ${REGISTRY} (${p.resolved ?? 'ohne resolved'}) — Git-, Tarball- und Spiegelquellen umgehen die Registry-Signatur`);
     need(/^sha512-[A-Za-z0-9+/]+=*$/.test(p.integrity || ''),

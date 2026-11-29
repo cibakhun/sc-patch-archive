@@ -589,7 +589,13 @@ abgebrochener Lauf nimmt dem Bereich den Beleg.
   Stufe `build`; die Tor-Stufe setzt auf `deps` auf, nicht auf dem Bau,
   und übernimmt von dort nur `dist/` und die Bauausgaben; Opus-Review
   #477, Runden 18 und 20). Was es in `dist/` schreibt, sieht kein Prüfer
-  (Grenze oben). Ob Lockfile-PRs mit neuen Einträgen
+  (Grenze oben). Abhängigkeitscode läuft auch in Prüfern des Tors:
+  `verify:supply-chain` lädt `js-yaml`. Deshalb macht ein neuer Alias
+  (`"npm:`) in einer `package.json` den PR kritisch, und für `js-yaml`
+  und `esbuild` lehnt die Bindung jeden Alias ab (Opus-Review #477,
+  Runde 23). Das Bot-Lockfile bindet `discord/bot/Dockerfile` vor seinem
+  `npm ci` (dort laufen Install-Skripte) mit derselben Prüfung.
+  Ob Lockfile-PRs mit neuen Einträgen
   kritisch werden, ist Krisz' offene Entscheidung.
 - **Ungetestet ohne erkennbare Folge** (Mutanten aus Runde 18): die
   Erfolgszeile von CodeRabbit darf irgendwo im Check-Lauf stehen (nur die
@@ -608,7 +614,11 @@ abgebrochener Lauf nimmt dem Bereich den Beleg.
   Änderungen, ist nicht belegt, dass cubic sie im nächsten Review mitprüft.
   Bei einem normalen PR, der nur cubic trägt, kann das ungeprüft grün
   werden. Merges in den PR-Zweig daher vermeiden (Rebase vor dem Review)
-  oder `kritisch` setzen.
+  oder `kritisch` setzen. Die Abdeckung geht über den Graphen: ein
+  inkrementell geprüfter Commit oder ein Merge ist nur abgedeckt, wenn
+  jeder seiner Elternteile im PR abgedeckt ist. Ein nie geprüfter Zweig
+  in einem Merge reißt sie also, gleich in welcher Elternreihenfolge
+  (Opus-Review #477, Runde 23).
 - **Zusammenfassung und Zeitfenster.** Ein Bereich aus der Zusammenfassung
   zählt nur, wenn der jüngste Lauf am Ziel höchstens 2 Minuten vor der
   letzten Änderung des Textes fertig wurde und der Text seit 3 Minuten
@@ -669,12 +679,12 @@ abgebrochener Lauf nimmt dem Bereich den Beleg.
 Erst nach Krisz' Freigabe auf Basis der Testergebnisse:
 
 - **`staging`:** PR Pflicht, Squash-Merge, Status-Checks `site / build`,
-  `bot`, `dependencies`, `review-nachweis` erforderlich, Konversationen
+  `bot`, `dependencies`, `gate-tests`, `review-nachweis` erforderlich, Konversationen
   müssen aufgelöst sein, kein Force-Push, Löschen verboten. Bypass nur für
   Krisz. Squash-Merge, kein Force-Push und PR-Pflicht tragen hier auch den
   Nachweis (siehe Grenzen, „Basis nach dem Urteil“).
 - **`main`:** PR Pflicht, **Merge-Commit** (kein Squash, kein Rebase),
-  Status-Checks `site / build`, `bot`, `dependencies` und
+  Status-Checks `site / build`, `bot`, `dependencies`, `gate-tests` und
   `review-nachweis` (im Release-Modus) erforderlich, Konversationen müssen
   aufgelöst sein, kein Force-Push, Löschen verboten; Merge nur durch
   Krisz. Grund: Nach einem Squash oder Rebase
@@ -696,3 +706,9 @@ GH_TOKEN=… node scripts/review-nachweis.mjs --pr 473 --trocken
 
 `--auch-geschlossen` bewertet auch gemergte PRs (zum Nachmessen an echten
 Daten).
+
+Die Tests des Gates laufen vollständig nur als root mit bash (im Tor
+überspringen sie den Holschritt, den Fehlerschritt und den setsid-Helfer).
+Das macht der CI-Job `gate-tests` (`pr-check.yml`); ein übersprungener
+Test ist dort rot. Lokal: `node --test tests/e2e/review-nachweis.test.js`
+als root.

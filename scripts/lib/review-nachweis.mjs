@@ -182,6 +182,11 @@ export const KRITISCHE_SIGNALE = [
      Dockerfile vor dem Tor (npm ci, npm run build) und koennen jeden
      Pruefer vorher ersetzen (Runde 14). */
   [new RegExp(`"((pre|post)?(${STRECKEN_ALT})"|${HAKEN_ALT})`), 'Tor-Kette oder Bau-Haken in package.json geaendert', { nurEntfernt: true, datei: /^package\.json$/ }],
+  /* Ein Alias ("x": "npm:y@1") legt ein anderes Paket unter einen
+     bekannten Namen; Pruefer des Tors laden Pakete (js-yaml), und ein
+     ausgetauschtes bestimmte ihr Urteil (Opus-Review #477, Runde 23). In
+     jeder package.json, nur hinzugefuegte Zeilen. */
+  [/"npm:/, 'Paket-Alias (npm:) in package.json hinzugefuegt', { nurHinzu: true, datei: /(^|\/)package\.json$/ }],
   // Ein maskierter Schluessel ("\u0067ate") entgeht jeder Namensregel.
   [/\\u[0-9a-fA-F]{4}/, 'Maskiertes Zeichen in package.json', { datei: /^package\.json$/ }],
   /* Ein zweiter Schluessel ueberschreibt den ersten (npm nimmt den letzten):
@@ -905,7 +910,11 @@ function lueckenJeBereich(bereiche, dateien) {
   for (const r of bereiche) {
     const k = `${r.a}..${r.b}`;
     const x = je.get(k) || { unlesbar: false, namen: new Set() };
-    if (r.unlesbar) x.unlesbar = true;
+    /* listeUnlesbar: eine Quelle meldete fuer diesen Bereich eine Liste
+       ausgelassener Dateien, die sich nicht lesen liess; das Ledger haelt
+       es fest, sonst ginge es mit dem Umschreiben der Zusammenfassung
+       verloren (Opus-Review #477, Runde 23). */
+    if (r.unlesbar || r.listeUnlesbar) x.unlesbar = true;
     for (const n of r.uebersprungen || []) x.namen.add(n);
     for (const n of r.nurGeloescht || []) if (!nurWeniger.has(n)) x.namen.add(n);
     if (r.filterAmZiel) for (const n of ungeleseneDateien(dateien || [], r.filterAmZiel, 'coderabbit')) x.namen.add(n);
@@ -990,13 +999,18 @@ export function ledgerBereiche(d) {
   };
   const aus = sammle('uebersprungen');
   const weg = sammle('nurGeloescht');
+  /* Eine unlesbare Liste einer Quelle (Review, Zusammenfassung) bleibt
+     als Marke am Bereich: sonst endete der unsichere Fall nach dem
+     Umschreiben der Zusammenfassung gruen, der sichere (lesbare Liste)
+     rot (Opus-Review #477, Runde 23). */
+  const blind = new Set((d.bereiche || []).filter((r) => r.listeUnlesbar || (r.unlesbar && r.quelle !== 'ledger')).map((r) => `${r.a}..${r.b}`));
   /* Ein unlesbarer Ledger-Eintrag wird nicht wieder hinausgeschrieben:
      ohne seine Marke laese ihn der naechste Lauf als belegt (Opus-Review
      #477, Runde 17). Der Bereich braucht dann einen frischen Beleg. */
   const out = new Map();
   for (const r of [...(d.bereiche || []).filter((x) => x.quelle === 'ledger' && !x.unlesbar), ...belegteBereiche]) {
     const k = `${r.a}..${r.b}`;
-    if (SHA.test(r.a) && SHA.test(r.b)) out.set(k, { a: r.a, b: r.b, ...(aus.get(k)?.length ? { uebersprungen: aus.get(k) } : {}), ...(weg.get(k)?.length ? { nurGeloescht: weg.get(k) } : {}) });
+    if (SHA.test(r.a) && SHA.test(r.b)) out.set(k, { a: r.a, b: r.b, ...(aus.get(k)?.length ? { uebersprungen: aus.get(k) } : {}), ...(weg.get(k)?.length ? { nurGeloescht: weg.get(k) } : {}), ...(blind.has(k) ? { listeUnlesbar: true } : {}) });
   }
   return [...out.values()];
 }
@@ -1007,8 +1021,7 @@ export function ledgerBereiche(d) {
     am Commit, nicht am PR): ein gestapelter PR, der auf `staging`
     umgestellt wird, oder ein zweiter PR auf denselben Head. Er zaehlt
     nicht (Opus-Review #477, Runde 4). */
-export function cubicAbdeckung({ commits, head, laeufeJeCommit, kontextAb, headRef, fremdeZeiten = [], filterAb }) {
-  let abgedeckt = false;
+export function cubicAbdeckung({ commits, head, laeufeJeCommit, kontextAb, headRef, fremdeZeiten = [], filterAb, eltern }) {
   let amHead = { art: 'fehlt' };
   const spur = [];
   /* Dazu (Runde 5): der Lauf stammt aus einer Suite dieses Zweigs (`zweig`,
@@ -1023,9 +1036,23 @@ export function cubicAbdeckung({ commits, head, laeufeJeCommit, kontextAb, headR
     if ('zweig' in l && headRef && l.zweig !== headRef) return false;
     return ![...fremdeZeiten, ...(l.fremdeZeiten || [])].some(([ab, bis]) => !(t < ab || t > bis));
   };
-  for (const c of commits) {
+  /* Die Abdeckung geht ueber den Graphen, nicht ueber eine Folge: ein
+     Commit ist abgedeckt, wenn cubic ihn voll prueft, oder wenn er
+     inkrementell geprueft, ein Merge oder ohne zuordenbaren Lauf ist UND
+     jeder Elternteil im PR abgedeckt ist. Als Folge gelesen hob der volle
+     Review des zweiten Elternteils eines Merges den Bruch am ersten auf,
+     obwohl er ihn nie sah; das Urteil hing an der Elternreihenfolge
+     (Opus-Review #477, Runde 23). Elternteile ausserhalb des PRs sind die
+     Basis: ein Merge braucht mindestens einen Elternteil im PR, ein
+     gewoehnlicher Commit seinen. Ohne `eltern` (Tests) ist die Liste eine
+     Kette. */
+  const imPr = new Set(commits);
+  const elternVon = (c, i) => (eltern ? (eltern[c] || []) : i > 0 ? [commits[i - 1]] : []);
+  const art = new Map();
+  commits.forEach((c, i) => {
     const alleCubic = (laeufeJeCommit[c] || []).filter(istCubic);
     const laeufe = alleCubic.filter(imKontext);
+    let a;
     if (!laeufe.length) {
       /* Ausserhalb des Kontexts zaehlt ein Lauf nicht als Beleg, aber ein
          Limit, ein offener oder ein nicht gepruefter Lauf dort bleibt eine
@@ -1034,22 +1061,41 @@ export function cubicAbdeckung({ commits, head, laeufeJeCommit, kontextAb, headR
       const z = alleCubic.length ? cubicLauf(juengster(alleCubic)) : null;
       if (z && z.art !== 'geprueft' && z.art !== 'merge') {
         spur.push(`${kurz(c)} ${z.art} (nicht zuzuordnen)`);
-        abgedeckt = false;
-      }
-      continue;
+        a = 'bricht';
+      } else a = 'haelt';
+    } else {
+      const z = cubicLauf(juengster(laeufe));
+      spur.push(`${kurz(c)} ${z.art}${z.inkrementell ? ' (inkrementell)' : ''}`);
+      if (z.art === 'geprueft' && !z.inkrementell) a = 'voll';
+      else if (z.art === 'geprueft' || z.art === 'merge') a = 'haelt';
+      /* Offen vor dem Head: nicht belegt, ob cubic ab dem letzten fertigen
+         Review rechnet, also im Zweifel gerissen (Opus-Review #477, Runde 6).
+         Am Head entscheidet amHead. */
+      else if (z.art === 'laeuft' && c === head) a = 'haelt';
+      else a = 'bricht';
+      if (c === head) amHead = z;
     }
-    const z = cubicLauf(juengster(laeufe));
-    spur.push(`${kurz(c)} ${z.art}${z.inkrementell ? ' (inkrementell)' : ''}`);
-    if (z.art === 'geprueft' && !z.inkrementell) abgedeckt = true;
-    else if (z.art === 'geprueft' || z.art === 'merge') { /* haelt */ }
-    /* Offen vor dem Head: nicht belegt, ob cubic ab dem letzten fertigen
-       Review rechnet, also im Zweifel gerissen (Opus-Review #477, Runde 6).
-       Am Head entscheidet amHead. */
-    else if (z.art === 'laeuft' && c === head) { /* offen am Head */ }
-    else abgedeckt = false;
-    if (c === head) amHead = z;
-  }
-  return { abgedeckt: abgedeckt && amHead.art === 'geprueft', amHead, spur };
+    art.set(c, { a, p: elternVon(c, i) });
+  });
+  const memo = new Map();
+  const deckt = (c, pfad = new Set()) => {
+    if (memo.has(c)) return memo.get(c);
+    if (pfad.has(c)) return false;
+    pfad.add(c);
+    const x = art.get(c);
+    let ok;
+    if (!x || x.a === 'bricht') ok = false;
+    else if (x.a === 'voll') ok = true;
+    else {
+      const innen = x.p.filter((p) => imPr.has(p));
+      const merge = x.p.length > 1;
+      ok = innen.length > 0 && (merge || innen.length === x.p.length) && innen.every((p) => deckt(p, pfad));
+    }
+    pfad.delete(c);
+    memo.set(c, ok);
+    return ok;
+  };
+  return { abgedeckt: imPr.has(head) && deckt(head) && amHead.art === 'geprueft', amHead, spur };
 }
 
 /* ---------------------------------------------------------------
@@ -1132,7 +1178,7 @@ export function bewerte(d) {
   const crRuhe = crHead.art === 'geprueft' && !crAbd.abgedeckt && !crUngelesen.length && codeRabbitAbdeckung({ bereiche: d.bereiche || [], commits: d.commits || [], head, vorfahren: d.vorfahren || {}, laeufeJeCommit: d.laeufeJeCommit || {}, jetzt: Infinity, dateien: d.dateien }).abgedeckt;
 
   // cubic
-  const cuAbd = cubicAbdeckung({ commits: d.commits || [], head, laeufeJeCommit: d.laeufeJeCommit || {}, kontextAb: d.kontextAb, headRef: d.pr.head_ref, fremdeZeiten: d.fremdeZeiten || [], filterAb: d.cubicFilterAb });
+  const cuAbd = cubicAbdeckung({ commits: d.commits || [], head, laeufeJeCommit: d.laeufeJeCommit || {}, kontextAb: d.kontextAb, headRef: d.pr.head_ref, fremdeZeiten: d.fremdeZeiten || [], filterAb: d.cubicFilterAb, eltern: d.eltern });
   const cuBeleg = cuAbd.abgedeckt && !cuUngelesen.length;
 
   const runden = rundenZahl(d);
@@ -1272,8 +1318,8 @@ export function ledgerLesen(text) {
   try {
     const liste = (v) => v === undefined || (Array.isArray(v) && v.every((n) => typeof n === 'string'));
     return JSON.parse(m[1]).filter((r) => SHA.test(r?.a) && SHA.test(r?.b))
-      .map((r) => (!liste(r.uebersprungen) || !liste(r.nurGeloescht) ? { a: r.a, b: r.b, unlesbar: true }
-        : { a: r.a, b: r.b, ...(r.uebersprungen ? { uebersprungen: r.uebersprungen } : {}), ...(r.nurGeloescht ? { nurGeloescht: r.nurGeloescht } : {}) }));
+      .map((r) => (!liste(r.uebersprungen) || !liste(r.nurGeloescht) || ![undefined, true].includes(r.listeUnlesbar) ? { a: r.a, b: r.b, unlesbar: true }
+        : { a: r.a, b: r.b, ...(r.uebersprungen ? { uebersprungen: r.uebersprungen } : {}), ...(r.nurGeloescht ? { nurGeloescht: r.nurGeloescht } : {}), ...(r.listeUnlesbar ? { listeUnlesbar: true } : {}) }));
   } catch { return []; }
 }
 
@@ -1287,8 +1333,8 @@ export function berichtText(urteil, { bereiche, runden = [], lauf, quelle }) {
     const x = eindeutig.find((y) => y.a === r.a && y.b === r.b);
     const aus = [...new Set([...(x?.uebersprungen || []), ...(r.uebersprungen || [])])];
     const weg = [...new Set([...(x?.nurGeloescht || []), ...(r.nurGeloescht || [])])];
-    if (x) { if (aus.length) x.uebersprungen = aus; if (weg.length) x.nurGeloescht = weg; }
-    else eindeutig.push({ a: r.a, b: r.b, ...(aus.length ? { uebersprungen: aus } : {}), ...(weg.length ? { nurGeloescht: weg } : {}) });
+    if (x) { if (aus.length) x.uebersprungen = aus; if (weg.length) x.nurGeloescht = weg; if (r.listeUnlesbar) x.listeUnlesbar = true; }
+    else eindeutig.push({ a: r.a, b: r.b, ...(aus.length ? { uebersprungen: aus } : {}), ...(weg.length ? { nurGeloescht: weg } : {}), ...(r.listeUnlesbar ? { listeUnlesbar: true } : {}) });
   }
   return [
     BERICHT_MARKE,

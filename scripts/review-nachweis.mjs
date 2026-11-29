@@ -411,6 +411,8 @@ async function sammle(pr, { nurHeadNeu = false, versuch = 1 } = {}) {
   const d = {
     pr: prDaten,
     commits, dateien, dateienZuViele, laeufeJeCommit, bereiche, vorfahren, kommentare, freigabeKonten: KONTEN, gleicherStand,
+    // Eltern je Commit: cubics Abdeckung geht ueber den Graphen (Opus-Review #477, Runde 23).
+    eltern: Object.fromEntries(commitListe.map((c) => [c.sha, c.parents])),
     bereitGesetzt, fruehereRunden, vorlaeufigeRunden, fremdeZeiten, zwischenKritisch, pfadfilter, cubicFilterAb,
     // cubic-Laeufe zaehlen erst ab Eroeffnung des PRs bzw. letztem Wechsel des Zielzweigs.
     kontextAb: Math.max(...[pr.created_at, ...ereignisse.filter((e) => e.event === 'base_ref_changed').map((e) => e.created_at)].map((t) => Date.parse(t || '')).filter(Number.isFinite)),

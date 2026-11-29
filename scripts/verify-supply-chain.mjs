@@ -126,6 +126,12 @@ for (const f of LOCKFILES) {
   need(ci.length === 1 && ci[0] === SOLL, `Dockerfile: npm ci nicht genau als "${SOLL}" (${ci.join(' | ') || 'keine Zeile'}) — ohne Bindung vorher oder mit Install-Skripten liefe fremder Code als root unter dem Tor`);
   const fremd = zeilen.filter((z) => /\b(npm\s+(rebuild|install|i|add|exec|x|explore|link|update)|npx|pnpm|yarn)\b/.test(z));
   need(fremd.length === 0, `Dockerfile: ${fremd.join(' | ')} — Pakete werden nur per "${SOLL}" geholt, Install-Skripte laufen keine`);
+  /* Der Bot-Bau fuehrt Install-Skripte aus: dort bindet dieselbe Pruefung
+     sein Lockfile vor npm ci (Opus-Review #477, Runde 23). */
+  const BOT_SOLL = 'RUN node /pruef/pruefe-lockfile.mjs /app --skripte-laufen && npm ci --omit=dev';
+  const bot = existsSync(join(ROOT, 'discord/bot/Dockerfile')) ? lesen(join(ROOT, 'discord/bot/Dockerfile')).replace(/\\\n/g, ' ').split('\n').map((z) => z.trim()).filter((z) => !z.startsWith('#')) : [];
+  const botCi = bot.filter((z) => /\bnpm\s+ci\b/.test(z));
+  need(botCi.length === 1 && botCi[0] === BOT_SOLL, `discord/bot/Dockerfile: npm ci nicht genau als "${BOT_SOLL}" (${botCi.join(' | ') || 'keine Zeile'}) — ohne Bindung vorher liefen Install-Skripte ungebundener Pakete als root`);
   const lock = existsSync(join(ROOT, 'package-lock.json')) ? JSON.parse(lesen(join(ROOT, 'package-lock.json'))) : {};
   const { fehler, mitSkript } = installSkriptePruefen(lock, 'package-lock.json');
   fail.push(...fehler);
