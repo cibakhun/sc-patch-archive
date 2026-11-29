@@ -245,9 +245,11 @@
    Large util-lrgtop, XL util-xltop), und jede traegt eigene Klinken in
    KLINKE_FEST. Auch die Gladius ohne --ship steht jetzt in einer Halle
    fester Groesse (Small). Die gestreckte Halle von Revel & York mit
-   Hallendeko laedt nur noch ein Bodenfahrzeug (Werkhalle hinter der
-   Westnische); ihre Klinken (KLINKE) prueft ein Lauf mit --ship
-   anvl-ballista.
+   Hallendeko lud danach nur noch ein Bodenfahrzeug; seit 28.11.2026
+   (Large-Ausbau) steht auch das in der Werkhalle hinter der Large-Halle
+   (werkHalle). Ihre Klinken (KLINKE) misst damit kein Lauf mehr; ein
+   Lauf mit --ship anvl-ballista misst die Large-Halle samt Garage gegen
+   KLINKE_FEST.
 
    WARTUNGSPLATZ (18.11.2026): Krisz: „die assets wieder um die schiffe
    herum platzieren in den neuen hallen“. Seit PR #371 stand in einer
@@ -550,9 +552,9 @@ const GRENZE = 16;
 // dort), keins aus dem WebP.
 // Seit 18.11.2026 steht jedes Schiff in der Halle fester Groesse seiner Stufe
 // (KLINKE_FEST), auch die Gladius ohne --ship (Small-Halle). Die Halle von
-// Revel & York laedt nur noch ein Bodenfahrzeug (Werkhalle hinter der
-// Westnische); diese Klinken gelten also fuer einen Lauf mit --ship eines
-// Bodenfahrzeugs. Gemessen 18.11.2026 mit --ship anvl-ballista: 94 Programme,
+// Revel & York lud danach nur noch ein Bodenfahrzeug; seit 28.11.2026 steht
+// auch das in der Large-Halle (werkHalle), diese Klinken misst also kein Lauf
+// mehr (sie bleiben fuer eine Seite ohne werkHalle). Gemessen 18.11.2026 mit --ship anvl-ballista: 94 Programme,
 // 2 mit Schichttafel, 787 Bilder freigegeben, 157 MB Geometrie, hoechstens 16
 // Texturen. lack bleibt fuer jedes Schiff, ktx nur, falls das erste Schiff der
 // Liste wieder hier steht.

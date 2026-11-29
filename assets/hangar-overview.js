@@ -2466,8 +2466,9 @@ export function boot(doc) {
     // Seite des Zeigers (14 px Abstand wie der Versatz im CSS), sonst schnitte
     // die Buehne es ab
     const box = zufahrtEl.offsetParent, w = zufahrtEl.offsetWidth, h = zufahrtEl.offsetHeight;
-    const x = box && e.x + 14 + w > box.clientWidth ? e.x - 28 - w : e.x;
-    const y = box && e.y + 14 + h > box.clientHeight ? e.y - 28 - h : e.y;
+    // passt es auf keiner Seite (schmale Buehne), bleibt es am linken bzw. oberen Rand
+    const x = box && e.x + 14 + w > box.clientWidth ? Math.max(-14, e.x - 28 - w) : e.x;
+    const y = box && e.y + 14 + h > box.clientHeight ? Math.max(-14, e.y - 28 - h) : e.y;
     zufahrtEl.style.translate = `${Math.round(x)}px ${Math.round(y)}px`;
   }
   // Escape fuehrt aus dem Leitstand zurueck aufs Feld (nicht, wenn es schon

@@ -13707,6 +13707,7 @@ void main() {
     trip = { ...plan, t0, hold, side1: {}, side2: {}, look0: look0.clone(), look1: look1.clone(), d0: d0.clone().normalize(), r0: d0.length(), ev: ev.map(([at, fn]) => ({ at, fn, ran: false })), done, end, look: new THREE.Vector3(), ahead: new THREE.Vector3(), here: new THREE.Vector3(), dir: new THREE.Vector3(), dirA: new THREE.Vector3(), dirB: new THREE.Vector3() };
     // eine Fahrt nimmt das Schild an der Mündung mit (der Zeiger kann stehen bleiben)
     zufahrtZeige(false);
+    zfSperre = 0;
     tripStep(t0);
     return done;
   }
@@ -15783,11 +15784,13 @@ void main() {
   // ein Klick ohne Ziehen onZufahrt({ klick: true }). Die Seite nennt den
   // Ort und fährt hinein. Nur auf dem Feld, wenn keine Fahrt läuft, und
   // nicht durch das Schiff hindurch (sein Quader steht davor).
-  let zufahrtFn = null, zufahrtAn = false, zufahrtDown = null;
+  // zfSperre: nach dem Klick bis zur Fahrt (die erst nach dem Laden des
+  // Fahrzeugs beginnt) kein Schild und kein zweiter Klick, höchstens 8 s
+  let zufahrtFn = null, zufahrtAn = false, zufahrtDown = null, zfSperre = 0;
   const zfRay = new THREE.Ray(), zfV = new THREE.Vector3(), zfW = new THREE.Vector3(), zfBox = new THREE.Box3();
   function zufahrtTrifft(cx, cy) {
     const Z = realHall?.werk?.zufahrt?.Z;
-    if (!Z || !zufahrtFn || ort !== 'halle' || trip || walk || post || !revealed) return false;
+    if (!Z || !zufahrtFn || ort !== 'halle' || trip || walk || post || !revealed || performance.now() < zfSperre) return false;
     const r = cvs.getBoundingClientRect();
     if (!r.width || !r.height) return false;
     // Tafeln einer Station auf derselben Bühne (hangar-holo3d.js, Rechtecke in
@@ -15889,6 +15892,7 @@ void main() {
     zfLetzt.t = -1e9;
     if (!zufahrtTrifft(e.clientX, e.clientY)) return;
     zufahrtZeige(false, e);
+    zfSperre = performance.now() + 8000;
     zufahrtFn?.({ klick: true });
   });
   // Tasten vor der Seite (Pfeiltasten wechseln sonst das Schiff)
