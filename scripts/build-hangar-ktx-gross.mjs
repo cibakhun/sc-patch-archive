@@ -234,7 +234,8 @@ if (SCHRITT[0] === '--zuordnen') {
       const cs = []; for (const m of k.mats) for (const c of kand.get(m.toLowerCase()) ?? []) if (!cs.some((x) => x.dds === c.dds)) cs.push(c);
       let best = null, unlesbar = 0;
       for (const c of cs) {
-        if (!existsSync(c.png)) continue;
+        // fehlt die Datei, ist sie kein Kandidat; jeder andere Fehler (Zugriff) zählt als unlesbar
+        try { statSync(c.png); } catch (e) { if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') unlesbar++; continue; }
         try { const fit = anpassen(await rgbaAuf(c.png, xm.width, xm.height), X); if (!best || fit.psnr > best.psnr) best = { ...c, ...fit }; } catch { unlesbar++; }
       }
       // ohne Treffer, aber ein Kandidat nicht lesbar: kein Befund über die Daten, der nächste Lauf versucht es wieder
