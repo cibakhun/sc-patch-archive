@@ -98,20 +98,31 @@ RUN set -e; mkdir /bau-ausgaben; set --; \
 # haben. Von dort kommt nur dist/ herueber (Opus-Review #477, Runden 15 und
 # 16). Das Tor startet ohne npm, jeden Schritt ohne Shell mit demselben node
 # (run-gate), und als Konto `node` ohne Schreibrecht ausserhalb von /tmp
-# und dem eigenen Heim, ohne setuid-Datei (Pruefung unten) und ohne einen
-# Prozess, der den Schritt ueberlebt (TOR_STUFE): ein Test kann weder einen
-# Pruefer noch das System fuer die spaeteren Schritte aendern. Den
+# und den vier Zwischenspeichern (auch nicht im eigenen Heim, unten), ohne
+# setuid-Datei (Pruefung unten) und ohne einen Prozess, der den Schritt
+# ueberlebt (TOR_STUFE): ein Test kann weder einen Pruefer noch das System
+# noch die ausgelieferte Seite fuer die spaeteren Schritte aendern. Jeder
+# Schritt bekommt ein frisches HOME unter /tmp (run-gate, Runde 19). Den
 # Fingerabdruck von scripts/ und package.json vergleicht run-gate trotzdem
 # nach jedem Schritt.
 FROM deps AS gate
 COPY . .
-COPY --from=build /app/dist ./dist
-COPY --from=build /bau-ausgaben/ ./
-# Gegenprobe in dieser Stufe, nicht im Vertrauen auf die Baustufe: keine
-# Datei mit setuid oder setgid im App-Ordner, keine ausfuehrbare Datei unter
-# den Bauausgaben (Opus-Review #477, Runde 18).
-RUN if [ -n "$(find /app -xdev -perm /6000)" ]; then find /app -xdev -perm /6000 >&2; echo "Tor-Stufe: setuid/setgid gefunden" >&2; exit 1; fi; \
-    if [ -n "$(find dist public/assets public/downloads public/hangar -type f -perm /111 2>/dev/null)" ]; then echo "Tor-Stufe: ausfuehrbare Bauausgabe" >&2; exit 1; fi
+# --chown: COPY --from uebernaehme sonst den Besitzer aus dem Bau, und der
+# Bau (root) koennte dist/ dem Konto `node` geben. Dann aenderte ein
+# spaeterer Schritt die ausgelieferte Seite nach allen Pruefern
+# (Opus-Review #477, Runde 19).
+COPY --from=build --chown=0:0 /app/dist ./dist
+COPY --from=build --chown=0:0 /bau-ausgaben/ ./
+# Gegenprobe in dieser Stufe, noch als root, nicht im Vertrauen auf die
+# Baustufe: keine Datei mit setuid oder setgid im App-Ordner (Runde 18),
+# nichts darunter, das nicht root gehoert oder fuer andere beschreibbar ist
+# (Runde 19), keine ausfuehrbare Datei unter dist/ und public/ (Runde 18;
+# public/ umfasst alle Bauausgaben). set -e: scheitert ein find, ist der
+# Schritt rot, statt mit leerer Ausgabe durchzugehen.
+RUN set -e; \
+    f=$(find /app -xdev -perm /6000); if [ -n "$f" ]; then echo "$f" >&2; echo "Tor-Stufe: setuid/setgid gefunden" >&2; exit 1; fi; \
+    f=$(find /app -xdev \( ! -user 0 -o \( ! -type l -perm /022 \) \)); if [ -n "$f" ]; then echo "$f" | head -n 20 >&2; echo "Tor-Stufe: nicht root-eigen oder fuer andere beschreibbar" >&2; exit 1; fi; \
+    f=$(find dist public -type f -perm /111); if [ -n "$f" ]; then echo "$f" >&2; echo "Tor-Stufe: ausfuehrbare Bauausgabe" >&2; exit 1; fi
 # Beschreibbar bleiben nur Zwischenspeicher: .cache/ (Tests), dazu .astro/,
 # node_modules/.astro/ und node_modules/.vite/ (astro check in verify:typen
 # schreibt dort Typen und Daten neu); gelesen wird daraus nur dort.
@@ -130,6 +141,12 @@ ENV GIT_SHA=$GIT_SHA
 # Kontos, der nach ihm gestartet ist, auch ausserhalb der Gruppe (setsid),
 # und wertet ihn als Fehler (Opus-Review #477, Runde 18).
 ENV TOR_STUFE=1
+# Das Heim des Kontos root-eigen und schreibgeschuetzt: Node laedt Pakete
+# aus $HOME/.node_modules, und ein Schritt koennte sie dort fuer die
+# spaeteren ablegen (Opus-Review #477, Runde 19). run-gate gibt jedem
+# Schritt ohnehin ein eigenes HOME und prueft das echte vor dem Start.
+RUN chown root:root /home/node && chmod 0555 /home/node && \
+    test ! -e /home/node/.node_modules && test ! -e /home/node/.node_libraries
 USER node
 RUN node scripts/run-gate.mjs
 

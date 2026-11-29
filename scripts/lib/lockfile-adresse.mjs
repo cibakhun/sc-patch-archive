@@ -8,7 +8,9 @@
    Bindung nur an, wenn die package.json neben dem Lockfile genau diesen
    Alias nennt: sonst legte ein Eintrag node_modules/is-number mit
    `"name": "kind-of"` ein fremdes Paket unter einen bekannten Pfad
-   (Opus-Review #477, Runde 18). Genutzt von scripts/verify-supply-chain.mjs. */
+   (Opus-Review #477, Runde 18). Ein Alias der package.json gilt nur fuer
+   den Eintrag direkt unter der Wurzel, nicht fuer jeden Ordner gleichen
+   Namens in der Tiefe (Runde 19). Genutzt von scripts/verify-supply-chain.mjs. */
 export const REGISTRY = 'https://registry.npmjs.org/';
 const NAME = /^(@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*$/i;
 
@@ -32,7 +34,9 @@ export function erwarteteAdresse(pfad, eintrag, aliase = new Map()) {
   const i = pfad.lastIndexOf(merk);
   if (i < 0) return null;
   const ordner = pfad.slice(i + merk.length);
-  if (eintrag?.name !== undefined && eintrag.name !== ordner && aliase.get(ordner) !== eintrag.name) return null;
+  // Aliase der package.json gelten nur direkt unter der Wurzel (Runde 19).
+  const alias = pfad === merk + ordner ? aliase.get(ordner) : undefined;
+  if (eintrag?.name !== undefined && eintrag.name !== ordner && alias !== eintrag.name) return null;
   const paket = eintrag?.name || ordner;
   if (!NAME.test(paket) || typeof eintrag?.version !== 'string' || !/^[\w.+-]+$/.test(eintrag.version)) return null;
   return `${REGISTRY}${paket}/-/${paket.slice(paket.lastIndexOf('/') + 1)}-${eintrag.version}.tgz`;

@@ -27,7 +27,8 @@
 
        node scripts/run-gate.mjs [--rail B] [--only verify:fx] [--list]
    ============================================================ */
-import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { resolve, dirname, join, relative } from 'node:path';
@@ -142,8 +143,8 @@ if (LIST) {
    als kritisch galt (Opus-Review #477, Runde 15). Deshalb: Fingerabdruck
    von scripts/ und package.json vor dem ersten Schritt, Vergleich nach
    jedem. Im Dockerfile laeuft das Tor in einer eigenen Stufe auf frischem
-   Quelltext, ohne die Rechte, ausserhalb von /tmp und dem eigenen Heim
-   etwas zu schreiben (Opus-Review #477, Runde 16). Grenze: was ein Schritt
+   Quelltext, ohne die Rechte, ausserhalb von /tmp etwas zu schreiben
+   (Opus-Review #477, Runden 16 und 19). Grenze: was ein Schritt
    lokal mit den Rechten des Aufrufers sonst aendert (jede andere Datei, die
    ein spaeterer Pruefer liest: nginx/, src/, Daten, node_modules/, dist/,
    die Umgebung), prueft das nicht; verbindlich ist das Tor im Dockerfile
@@ -219,6 +220,23 @@ if (TOR_STUFE && kontoReste().length) {
   process.exit(1);
 }
 
+/* Node sucht ein per require() nicht gefundenes Paket zuletzt in
+   $HOME/.node_modules und $HOME/.node_libraries, dazu in NODE_PATH. Das
+   Heim ist fuer das Tor-Konto beschreibbar: ein frueher Schritt legte dort
+   etwa `canvas` ab (linkedom laedt es optional), und jeder spaetere Pruefer
+   mit linkedom fuehrte diesen Code vor seiner ersten Pruefung aus
+   (Opus-Review #477, Runde 19). Deshalb bekommt jeder Schritt ein eigenes,
+   frisches HOME (danach geloescht) und kein NODE_PATH, und schon vor dem
+   ersten Schritt darf im echten Heim keiner der beiden Ordner liegen. */
+const HEIM_ORDNER = ['.node_modules', '.node_libraries'];
+for (const heim of new Set([homedir(), process.env.HOME].filter(Boolean))) {
+  const da = HEIM_ORDNER.filter((o) => existsSync(join(heim, o)));
+  if (da.length) {
+    console.error(`FEHLER: im Heim ${heim} liegt ${da.join(' und ')} — Node laedt daraus Pakete in jeden Pruefer. Entfernen, dann neu starten.`);
+    process.exit(1);
+  }
+}
+
 /* ---------- Ausfuehren ---------- */
 const t0 = Date.now();
 const ergebnisse = [];
@@ -234,7 +252,10 @@ for (const [i, s] of schritte.entries()) {
      #477, Runde 17). */
   /* TOR_STUFE nicht weitergeben: ein run-gate, das ein Test startet, raeumte
      sonst Prozesse paralleler Tests desselben Kontos ab. */
-  const { TOR_STUFE: _ts, ...schrittUmgebung } = process.env;
+  const { TOR_STUFE: _ts, NODE_PATH: _np, ...schrittUmgebung } = process.env;
+  const heim = mkdtempSync(join(tmpdir(), 'gate-heim-'));
+  schrittUmgebung.HOME = heim;
+  if (process.platform === 'win32') schrittUmgebung.USERPROFILE = heim;
   const r = spawnSync(process.execPath, s.argv, { cwd: ROOT, shell: false, stdio: 'inherit', env: schrittUmgebung, detached: process.platform !== 'win32' });
   const sek = (Date.now() - t) / 1000;
   /* Endet ein Schritt durch ein Signal (OOM-Killer, Heap-OOM von V8,
@@ -243,6 +264,15 @@ for (const [i, s] of schritte.entries()) {
   let code = r.status ?? 1;
   if (r.error) console.error(`  Start fehlgeschlagen: ${r.error.message}`);
   else if (r.status === null) console.error(`  FEHLER: ${s.label} endete durch Signal ${r.signal ?? '(unbekannt)'} — gilt als fehlgeschlagen.`);
+  /* Kurze Frist (hoechstens 2 s): ein Kind, dessen Elternprozess gerade
+     endete (etwa der Dienstprozess von esbuild nach process.exit), braucht
+     einige Millisekunden bis zu seinem eigenen Ende. Ohne die Frist war die
+     Vorschau-Kette zufaellig rot (verify:crafting, Runde 19). Was danach
+     noch lebt, ist ein Rest wie bisher. */
+  if (r.pid && process.platform !== 'win32') {
+    const warte = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+    for (let n = 0; n < 20 && (gruppeLebt(r.pid) || (TOR_STUFE && kontoReste().length)); n++) warte(100);
+  }
   if (r.pid && process.platform !== 'win32') {
     if (gruppeLebt(r.pid)) {
       try { process.kill(-r.pid, 'SIGKILL'); } catch { /* schon weg */ }
@@ -263,6 +293,7 @@ for (const [i, s] of schritte.entries()) {
       if (reste.length) { console.error(`  FEHLER: Reste lassen sich nicht beenden (${reste.join(', ')}) — Kette abgebrochen.`); process.exit(1); }
     }
   }
+  try { rmSync(heim, { recursive: true, force: true }); } catch { /* Rest unter /tmp, ohne Wirkung: der naechste Schritt hat ein neues Heim */ }
   if (fingerabdruck() !== ABDRUCK) {
     console.error(`  FEHLER: ${s.label} hat scripts/ oder package.json veraendert — die folgenden Pruefer waeren nicht mehr die geprueften.`);
     code = code || 1;

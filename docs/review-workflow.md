@@ -308,15 +308,19 @@ maßgebliche Liste steht in `KRITISCHE_PFADE` und `KRITISCHE_SIGNALE`.
   Dockerfile in einer eigenen Stufe: auf den Abhängigkeiten aus `npm ci
   --ignore-scripts` (Install-Skripte nur für die Positivliste in `npm
   rebuild`, heute esbuild und sharp; `verify:supply-chain` reißt bei einem
-  Lockfile-Eintrag mit Install-Skript außerhalb der Liste) und frischem
+  Lockfile-Eintrag mit Install-Skript außerhalb der Liste, und ein Ordner
+  der Liste darf kein Alias sein, weil `npm rebuild` nach dem Ordnernamen
+  wählt) und frischem
   Quelltext, vom Bau kommen nur `dist/` und seine übrigen
   Ausgaben (Spiegel `public/assets/`, Downloads, geschnittene
   Hallen-Modelle, kleine KTX-Fassungen; dieselbe Liste wie in
   `.gitignore`). Gestartet wird es
   ohne npm (`node scripts/run-gate.mjs`), jeder Schritt ohne Shell mit
   demselben `node` (nur die Form `node [--max-old-space-size=N] <Datei>
-  [Argumente]`), und als Konto `node`, das außerhalb von `/tmp` und seinem
-  Heim nur in Zwischenspeicher schreiben darf (`.cache/` für Tests,
+  [Argumente]`), und als Konto `node`, das außerhalb von `/tmp` nur in
+  Zwischenspeicher schreiben darf (sein Heim gehört root; jeder Schritt
+  bekommt ein frisches `HOME` unter `/tmp` und kein `NODE_PATH`, weil Node
+  aus `$HOME/.node_modules` Pakete lädt; `.cache/` für Tests,
   `.astro/`, `node_modules/.astro/` und `node_modules/.vite/` für astro
   check, den nur `verify:typen` liest). Dazu bricht `run-gate` ab, sobald ein
   Schritt den Fingerabdruck von `scripts/` oder `package.json` ändert
@@ -327,13 +331,17 @@ maßgebliche Liste steht in `KRITISCHE_PFADE` und `KRITISCHE_SIGNALE`.
   des Kontos, der nach `run-gate` gestartet ist, auch außerhalb der Gruppe
   (ein Helfer mit `setsid`); lokal nur für die Gruppe, weil dort Editor und
   Terminal unter demselben Konto laufen. Prüfer, die Quelltext bündeln,
-  laden das Bündel aus dem Speicher, nie aus einer Datei unter `/tmp`. Die Bauausgaben sammelt das Dockerfile ohne Wortteilung und
+  laden das Bündel aus dem Speicher, nie aus einer Datei unter `/tmp`
+  (Test über alle Skripte unter `scripts/`). Die Bauausgaben sammelt das Dockerfile ohne Wortteilung und
   prüft sie gegen eine Positivliste ohne Symlinks; die Zwischenspeicher
   legt die Tor-Stufe frisch an (`.cache` steht in `.dockerignore`, `chown
   -h`). Die Rechte der Bauausgaben setzt der Bau einheitlich (Ordner 755,
-  Dateien 644), und die Tor-Stufe lehnt als root jede Datei mit setuid oder
-  setgid im App-Ordner und jede ausführbare Bauausgabe ab: sonst würde ein
-  späterer Schritt über eine Datei aus dem Bau wieder root. Grenze: was
+  Dateien 644), die Tor-Stufe übernimmt sie als root-eigen (`COPY --from
+  --chown=0:0`), und sie lehnt als root jede Datei mit setuid oder setgid
+  im App-Ordner, alles darunter, was nicht root gehört oder für andere
+  beschreibbar ist, und jede ausführbare Datei unter `dist/` und `public/`
+  ab: sonst würde ein späterer Schritt über eine Datei aus dem Bau wieder
+  root, oder er änderte die ausgelieferte Seite nach allen Prüfern. Grenze: was
   der Bau in `dist/` schreibt, prüft das nicht; das muss der Review sehen.
   Was `npm ci` installiert, bindet `verify:supply-chain`: jeder
   Lockfile-Eintrag muss genau das Tarball seines Pfads und seiner Version
@@ -589,6 +597,11 @@ abgebrochener Lauf nimmt dem Bereich den Beleg.
   letzten Änderung des Textes fertig wurde und der Text seit 3 Minuten
   unverändert ist (CodeRabbit legt den neuen Lauf gemessen 2 s nach dem
   Text an). Bis dahin wartet der Lauf; erst dann geht er ins Ledger.
+  Ändert CodeRabbit den Text später als 2 Minuten nach dem Lauf (gemessen
+  in 9 von 62 PRs zwischen #419 und #490, seit #470 nur einmal), zählt
+  der Bereich nie: die Runde bleibt ungeprüft, bis ein neuer Lauf kommt
+  (im Zweifel `full review`). Das kostet eine Runde, macht aber nie
+  falsch grün (Opus-Review #477, Runde 19).
 - **API-Limit.** Erschöpft sich das Limit des `GITHUB_TOKEN` (etwa durch
   viele wartende Läufe), scheitert auch der Fehlerschritt, und ein früheres
   Grün auf demselben Stand kann stehen bleiben. Reviews lösen deshalb nur

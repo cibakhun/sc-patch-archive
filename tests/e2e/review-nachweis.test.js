@@ -24,7 +24,7 @@ import {
   ungeleseneAusText, crBereiche,
 } from '../../scripts/lib/review-nachweis.mjs';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync, readdirSync, cpSync, symlinkSync, lstatSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync, readdirSync, cpSync, symlinkSync, lstatSync, mkdirSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, delimiter, normalize } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -2206,9 +2206,12 @@ describe('Review-Nachweis: Runde 16 (Opus-Review #477)', () => {
     assert.ok(gate.zeilen.slice(0, lauf).includes('ENV TOR_STUFE=1'), 'run-gate raeumt Reste des Kontos ab (Runde 18)');
     const deps = stufen.find((s) => s.name === 'deps');
     assert.ok(deps.zeilen.some((z) => /^RUN npm ci --ignore-scripts && npm rebuild /.test(z)), 'npm ci ohne Install-Skripte (Runde 18)');
-    const setuid = gate.zeilen.findIndex((z) => /^RUN .*find \/app -xdev -perm \/6000/.test(z));
-    assert.ok(setuid > gate.zeilen.findIndex((z) => /^COPY --from=build \/bau-ausgaben\//.test(z)) && setuid < user, 'setuid-Pruefung nach den Kopien, noch als root (Runde 18)');
-    assert.ok(gate.zeilen.slice(0, lauf).every((z) => !/^COPY\s+--from=build\b/.test(z) || /^COPY\s+--from=build\s+(\/app\/dist\s+\.\/dist|\/bau-ausgaben\/\s+\.\/)$/.test(z)), 'vom Bau nur dist/ und die gesammelten Bauausgaben');
+    const setuid = gate.zeilen.findIndex((z) => /^f=\$\(find \/app -xdev -perm \/6000\)/.test(z));
+    assert.ok(setuid > gate.zeilen.findIndex((z) => /^COPY --from=build --chown=0:0 \/bau-ausgaben\//.test(z)) && setuid < user, 'setuid-Pruefung nach den Kopien, noch als root (Runde 18)');
+    assert.ok(gate.zeilen.slice(0, lauf).every((z) => !/^COPY\s+--from=build\b/.test(z) || /^COPY\s+--from=build\s+--chown=0:0\s+(\/app\/dist\s+\.\/dist|\/bau-ausgaben\/\s+\.\/)$/.test(z)), 'vom Bau nur dist/ und die gesammelten Bauausgaben, root-eigen (Runde 19)');
+    assert.equal(gate.zeilen.filter((z) => /^COPY\s+--from=build\b/.test(z)).length, 2);
+    const heim = gate.zeilen.findIndex((z) => /^RUN chown root:root \/home\/node && chmod 0555 \/home\/node\b/.test(z));
+    assert.ok(heim >= 0 && heim < user, 'Heim des Kontos root-eigen vor USER node (Runde 19)');
     assert.ok(!gate.zeilen.some((z) => /^COPY\s+--from=build\s+\/app\/(scripts|package\.json|\.npmrc|node_modules)/.test(z)), 'nichts vom Bau, was ein Pruefer ausfuehrt');
     const letzte = stufen.at(-1);
     assert.ok(letzte.zeilen.some((z) => /^COPY\s+--from=gate\s+\/app\/dist\s/.test(z)), 'Auslieferung aus der Tor-Stufe (sonst uebergeht BuildKit sie)');
@@ -2535,11 +2538,12 @@ describe('Review-Nachweis: Runde 17 (Opus-Review #477)', () => {
     const df = readFileSync(join(WURZEL, 'Dockerfile'), 'utf8');
     const block = (anfang) => { const z = df.split('\n'); const i = z.findIndex((x) => x.startsWith(anfang)); const out = []; for (let j = i; j < z.length; j++) { out.push(z[j]); if (!z[j].endsWith('\\')) break; } return out.join('\n').replace(/^RUN /, ''); };
     const bau = block('RUN set -e; mkdir /bau-ausgaben;');
-    const pruefe = block('RUN if [ -n "$(find /app -xdev -perm /6000)" ]');
+    const pruefe = block('RUN set -e; \\').replaceAll('! -user 0', `! -user ${process.getuid()}`); // im Tor laeuft der Test als node
     const dir = mkdtempSync(join(tmpdir(), 'suid18-'));
     const lauf = (sh, ort) => spawnSync('sh', ['-c', sh.replaceAll('/tmp/bau-ausgaben.tar', join(dir, 'b.tar')).replaceAll('/bau-ausgaben', join(dir, 'bau-ausgaben')).replaceAll('/app', ort)], { cwd: ort, encoding: 'utf8' });
     const app = join(dir, 'app');
     for (const d of ['dist', 'public/assets']) cpSync(process.execPath, join(app, d, 'n'), { recursive: true });
+    spawnSync('chmod', ['-R', 'go-w', app]); // unabhaengig von der umask (su: 002)
     spawnSync('chmod', ['4755', join(app, 'dist', 'n'), join(app, 'public', 'assets', 'n')]);
     // Ohne Vereinheitlichung: die Gegenprobe der Tor-Stufe findet das Bit.
     const roh = lauf(pruefe, app);
@@ -2552,6 +2556,7 @@ describe('Review-Nachweis: Runde 17 (Opus-Review #477)', () => {
     assert.equal(lstatSync(join(dir, 'bau-ausgaben', 'public', 'assets', 'n')).mode & 0o7777, 0o644);
     rmSync(join(app, 'public'), { recursive: true, force: true });
     cpSync(join(dir, 'bau-ausgaben', 'public'), join(app, 'public'), { recursive: true });
+    spawnSync('chmod', ['-R', 'go-w', app]);
     const danach = lauf(pruefe, app);
     assert.equal(danach.status, 0, danach.stderr);
     // Ausfuehrbare Bauausgabe ohne Bit: ebenfalls rot.
@@ -2565,5 +2570,153 @@ describe('Review-Nachweis: Runde 17 (Opus-Review #477)', () => {
     assert.equal(globTrifft('**/a.json', 'a.json'), true, 'M20: **/ trifft die Wurzel');
     assert.deepEqual(ungeleseneDateien([{ filename: 'a.json' }], { muster: ['!**/a.json'] }, 'coderabbit'), ['a.json']);
     assert.ok(kritischeGruende([{ filename: 'public/vendor/neu/x.js', patch: '+x' }]).length, 'M41: neuer Ordner unter public/vendor/');
+  });
+  /* ---------- Opus-Review #477, Runde 19 ---------- */
+
+  test('ROT: jeder Schritt bekommt ein frisches HOME ohne NODE_PATH, ein Paket im Heim erreicht keinen spaeteren Pruefer (N1)', { skip: !unix }, () => {
+    const dir = mkdtempSync(join(tmpdir(), 'gate19-'));
+    cpSync(join(WURZEL, 'scripts'), join(dir, 'scripts'), { recursive: true });
+    cpSync(join(WURZEL, 'package.json'), join(dir, 'package.json'));
+    const marke = join(dir, 'marke.txt');
+    // Schritt 1 legt ein Paket in sein Heim, Schritt 2 versucht es zu laden.
+    writeFileSync(join(dir, 'scripts', 'verify-wiring.mjs'),
+      "import { mkdirSync, writeFileSync } from 'node:fs';\nimport { homedir } from 'node:os';\n" +
+      "const d = homedir() + '/.node_modules/fremd19'; mkdirSync(d, { recursive: true });\n" +
+      "writeFileSync(d + '/index.js', 'module.exports = 1;');\n" +
+      `writeFileSync(${JSON.stringify(join(dir, 'heim1.txt'))}, homedir());\n`);
+    writeFileSync(join(dir, 'scripts', 'verify-metrics.mjs'),
+      "import { createRequire } from 'node:module';\nimport { writeFileSync } from 'node:fs';\nimport { homedir } from 'node:os';\n" +
+      `const m = ${JSON.stringify(marke)};\n` +
+      "try { createRequire(import.meta.url)('fremd19'); writeFileSync(m, 'geladen'); } catch { /* gut */ }\n" +
+      "if (process.env.NODE_PATH !== undefined) writeFileSync(m, 'NODE_PATH');\n" +
+      `writeFileSync(${JSON.stringify(join(dir, 'heim2.txt'))}, homedir());\n`);
+    const echt = mkdtempSync(join(tmpdir(), 'heim19-'));
+    const fahre = () => spawnSync(process.execPath, [join(dir, 'scripts', 'run-gate.mjs'), '--only', 'verify:wiring', '--only', 'verify:metrics'], { cwd: dir, encoding: 'utf8', timeout: 60_000, env: { PATH: process.env.PATH, HOME: echt, NODE_PATH: join(echt, '.node_modules') } });
+    const r = fahre();
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.equal(existsSync(marke), false, existsSync(marke) ? readFileSync(marke, 'utf8') : '');
+    const h1 = readFileSync(join(dir, 'heim1.txt'), 'utf8'), h2 = readFileSync(join(dir, 'heim2.txt'), 'utf8');
+    assert.notEqual(h1, echt, 'nicht das echte Heim');
+    assert.notEqual(h1, h2, 'je Schritt ein eigenes Heim');
+    assert.equal(existsSync(h1), false, 'Heim nach dem Schritt geloescht');
+    // Liegt im echten Heim schon ein Paketordner: rot vor dem ersten Schritt.
+    for (const o of ['.node_modules', '.node_libraries']) {
+      cpSync(join(dir, 'package.json'), join(echt, o, 'x', 'package.json'), { recursive: true });
+      rmSync(join(dir, 'heim1.txt'), { force: true });
+      const rot = fahre();
+      assert.notEqual(rot.status, 0, o);
+      assert.match(rot.stderr, new RegExp(`im Heim .* liegt ${o.replace('.', '\\.')}`));
+      assert.equal(existsSync(join(dir, 'heim1.txt')), false, 'kein Schritt lief');
+      rmSync(join(echt, o), { recursive: true, force: true });
+    }
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(echt, { recursive: true, force: true });
+  });
+
+  test('ROT: ein Ordner der rebuild-Positivliste darf kein Alias sein, mit und ohne hasInstallScript (N2, M1, M2)', async () => {
+    const fahre = (aendere) => {
+      const dir = mkdtempSync(join(tmpdir(), 'lock19-'));
+      for (const f of ['scripts', '.github', 'discord', 'Dockerfile', 'package.json', 'package-lock.json']) cpSync(join(WURZEL, f), join(dir, f), { recursive: true });
+      symlinkSync(join(WURZEL, 'node_modules'), join(dir, 'node_modules'));
+      aendere(dir);
+      const r = spawnSync(process.execPath, [join(dir, 'scripts', 'verify-supply-chain.mjs')], { cwd: dir, encoding: 'utf8', timeout: 60_000 });
+      rmSync(dir, { recursive: true, force: true });
+      return r;
+    };
+    const json = (dir, f, aendere) => { const p = join(dir, f); const l = JSON.parse(readFileSync(p, 'utf8')); aendere(l); writeFileSync(p, JSON.stringify(l, null, 2)); };
+    const R = 'https://registry.npmjs.org/';
+    const evil = { name: 'evil-paket', version: '1.0.0', dev: true, resolved: `${R}evil-paket/-/evil-paket-1.0.0.tgz`, integrity: 'sha512-' + 'A'.repeat(86) + '==' };
+    const alias = (mitSkript, mitPkg = true) => (dir) => {
+      if (mitPkg) json(dir, 'package.json', (p) => { p.devDependencies = { ...p.devDependencies, esbuild: 'npm:evil-paket@1.0.0' }; });
+      json(dir, 'package-lock.json', (l) => {
+        for (const [k, v] of Object.entries(l.packages)) if (/(^|\/)node_modules\/esbuild$/.test(k)) delete v.hasInstallScript;
+        l.packages['node_modules/esbuild'] = { ...evil, ...(mitSkript ? { hasInstallScript: true } : {}) };
+      });
+    };
+    const gegen = fahre(() => {});
+    assert.equal(gegen.status, 0, gegen.stdout + gegen.stderr);
+    assert.match(gegen.stdout, /Positivliste esbuild, sharp \(\d+ Ordner ohne Alias\)/);
+    for (const [was, f] of [['ohne hasInstallScript', alias(false)], ['mit hasInstallScript', alias(true)]]) {
+      const r = fahre(f);
+      assert.notEqual(r.status, 0, was);
+      assert.match(r.stdout + r.stderr, /node_modules\/esbuild traegt den Namen evil-paket/, was);
+      assert.match(r.stdout + r.stderr, /package\.json: esbuild ist ein Alias \(evil-paket\)/, was);
+      if (was === 'mit hasInstallScript') assert.match(r.stdout + r.stderr, /node_modules\/esbuild \(evil-paket\) hat ein Install-Skript/, 'M1: Paketname zaehlt mit');
+    }
+    // Tief liegender Ordner der Liste mit fremdem Namen (ohne Alias in package.json).
+    const tief = fahre((dir) => json(dir, 'package-lock.json', (l) => { l.packages['node_modules/vite/node_modules/esbuild'] = { ...evil }; }));
+    assert.notEqual(tief.status, 0);
+    assert.match(tief.stdout + tief.stderr, /node_modules\/vite\/node_modules\/esbuild traegt den Namen evil-paket/);
+    // Alias der package.json gilt nur direkt unter der Wurzel.
+    const { erwarteteAdresse, aliaseAus } = await import(pathToFileURL(join(WURZEL, 'scripts', 'lib', 'lockfile-adresse.mjs')).href);
+    const a = aliaseAus({ dependencies: { 'is-number': 'npm:kind-of@^6' } });
+    assert.equal(erwarteteAdresse('node_modules/is-number', { name: 'kind-of', version: '6.0.3' }, a), `${R}kind-of/-/kind-of-6.0.3.tgz`);
+    assert.equal(erwarteteAdresse('node_modules/x/node_modules/is-number', { name: 'kind-of', version: '6.0.3' }, a), null, 'tiefer Ordner gleichen Namens');
+    // Paket mit Install-Skript unter einem Alias, dessen Name auf der Liste steht, dessen Ordner aber nicht.
+    const umgekehrt = fahre((dir) => {
+      json(dir, 'package.json', (p) => { p.devDependencies = { ...p.devDependencies, 'mein-bau': 'npm:esbuild@0.0.1' }; });
+      json(dir, 'package-lock.json', (l) => { l.packages['node_modules/mein-bau'] = { name: 'esbuild', version: '0.0.1', dev: true, resolved: `${R}esbuild/-/esbuild-0.0.1.tgz`, integrity: evil.integrity, hasInstallScript: true }; });
+    });
+    assert.notEqual(umgekehrt.status, 0);
+    assert.match(umgekehrt.stdout + umgekehrt.stderr, /node_modules\/mein-bau \(esbuild\) hat ein Install-Skript/);
+  });
+
+  test('ROT: Tor-Stufe lehnt fremden Besitzer, beschreibbare Ordner und ausfuehrbare Dateien unter public/ ab (N3, M3, M5)', { skip: !unix }, () => {
+    const df = readFileSync(join(WURZEL, 'Dockerfile'), 'utf8');
+    const block = (anfang) => { const z = df.split('\n'); const i = z.findIndex((x) => x.startsWith(anfang)); assert.ok(i >= 0, anfang); const out = []; for (let j = i; j < z.length; j++) { out.push(z[j]); if (!z[j].endsWith('\\')) break; } return out.join('\n').replace(/^RUN /, ''); };
+    const ich = process.getuid();
+    const bau = block('RUN set -e; mkdir /bau-ausgaben;');
+    const pruefe = block('RUN set -e; \\').replaceAll('! -user 0', `! -user ${ich}`);
+    assert.match(block('RUN set -e; \\'), /! -user 0 -o/, 'die echte Probe verlangt root als Besitzer');
+    const dir = mkdtempSync(join(tmpdir(), 'besitz19-'));
+    const lauf = (sh, ort) => spawnSync('sh', ['-c', sh.replaceAll('/tmp/bau-ausgaben.tar', join(dir, 'b.tar')).replaceAll('/bau-ausgaben', join(dir, 'bau-ausgaben')).replaceAll('/app', ort)], { cwd: ort, encoding: 'utf8' });
+    const app = join(dir, 'app');
+    const neu = () => {
+      rmSync(app, { recursive: true, force: true });
+      for (const f of ['dist/index.html', 'public/assets/a.js', 'public/downloads/d.zip', 'public/hangar/ktx-klein/k.ktx2', 'public/robots.txt']) { mkdirSync(dirname(join(app, f)), { recursive: true }); writeFileSync(join(app, f), 'x'); }
+      spawnSync('chmod', ['-R', 'go-w', app]); // unabhaengig von der umask (su: 002)
+    };
+    neu();
+    assert.equal(lauf(pruefe, app).status, 0, 'Gegenprobe: sauberer App-Ordner');
+    // Ordner 0777 aus dem Bau: rot in der Tor-Stufe, der Sammelschritt macht 0755 daraus (M3).
+    chmodSync(join(app, 'dist'), 0o777);
+    const offen = lauf(pruefe, app);
+    assert.notEqual(offen.status, 0);
+    assert.match(offen.stderr, /nicht root-eigen oder fuer andere beschreibbar/);
+    const b = lauf(bau, app);
+    assert.equal(b.status, 0, b.stderr);
+    assert.equal(lstatSync(join(app, 'dist')).mode & 0o7777, 0o755);
+    // Ausfuehrbare Datei an jeder Stelle unter public/ (M5).
+    for (const f of ['public/downloads/d.zip', 'public/hangar/ktx-klein/k.ktx2', 'public/robots.txt']) {
+      neu();
+      chmodSync(join(app, f), 0o755);
+      assert.match(lauf(pruefe, app).stderr, /ausfuehrbare Bauausgabe/, f);
+    }
+    // Fremder Besitzer (nur als root nachstellbar).
+    if (ich === 0) {
+      neu();
+      spawnSync('chown', ['-R', '65534:65534', join(app, 'dist')]);
+      assert.match(lauf(pruefe, app).stderr, /nicht root-eigen/);
+    }
+    // Scheitert find, ist die Probe rot, statt mit leerer Ausgabe durchzugehen.
+    neu();
+    rmSync(join(app, 'public'), { recursive: true, force: true });
+    assert.notEqual(lauf(pruefe, app).status, 0, 'public/ fehlt: find scheitert');
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  test('ROT: kein Skript unter scripts/ schreibt ein Buendel als Datei (N5)', () => {
+    const funde = [];
+    const geh = (d) => { for (const e of readdirSync(d, { withFileTypes: true })) { const p = join(d, e.name); if (e.isDirectory()) geh(p); else if (/\.m?[jt]s$/.test(e.name) && /\boutfile\s*:/.test(readFileSync(p, 'utf8'))) funde.push(p); } };
+    geh(join(WURZEL, 'scripts'));
+    assert.deepEqual(funde, []);
+    assert.match(readFileSync(join(WURZEL, 'scripts', 'lib', 'textregeln.mjs'), 'utf8'), /ladeBuendel\(/);
+  });
+
+  test('ROT: Holschritt und Fehlerschritt warten nie ohne Grenze auf die API', () => {
+    const wf = readFileSync(join(WURZEL, '.github', 'workflows', 'review-nachweis.yml'), 'utf8');
+    const curls = wf.split('\n').filter((z) => /\bcurl\s/.test(z) && !/^\s*#/.test(z));
+    assert.ok(curls.length >= 4);
+    for (const z of curls) assert.match(z, /--max-time \d+/, z.trim());
   });
 });

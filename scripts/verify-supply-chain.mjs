@@ -140,16 +140,31 @@ for (const f of LOCKFILES) {
   const lock = existsSync(join(ROOT, 'package-lock.json')) ? JSON.parse(lesen(join(ROOT, 'package-lock.json'))) : {};
   const pkg = existsSync(join(ROOT, 'package.json')) ? JSON.parse(lesen(join(ROOT, 'package.json'))) : {};
   const aliase = aliaseAus(pkg);
-  let mitSkript = 0;
+  /* `npm rebuild esbuild` waehlt nach dem ORDNERNAMEN, nicht nach dem
+     Paketnamen, und liest `hasInstallScript` nicht (das Feld schreibt der PR
+     selbst). Ein Alias `"esbuild": "npm:fremd@1"` legte sonst ein fremdes
+     Paket nach node_modules/esbuild, und rebuild fuehrte dessen Skript als
+     root aus (Opus-Review #477, Runde 19). Deshalb: kein Ordner der
+     Positivliste darf ein Alias sein, in package.json nicht und im Lockfile
+     in keiner Tiefe, mit oder ohne `hasInstallScript`. */
+  for (const ordner of aliase.keys())
+    need(!erlaubt.has(ordner), `package.json: ${ordner} ist ein Alias (${aliase.get(ordner)}) — npm rebuild fuehrte das Install-Skript des fremden Pakets aus`);
+  let mitSkript = 0, gebunden = 0;
   for (const [pfad, p] of Object.entries(lock.packages || {})) {
-    if (!pfad || !p.hasInstallScript) continue;
+    if (!pfad) continue;
     const ordner = pfad.slice(pfad.lastIndexOf('node_modules/') + 'node_modules/'.length);
-    const name = p.name || aliase.get(ordner) || ordner;
+    if (erlaubt.has(ordner)) {
+      gebunden++;
+      need(p.name === undefined || p.name === ordner, `package-lock.json: ${pfad} traegt den Namen ${p.name} — ein Ordner der Positivliste (npm rebuild) darf kein Alias sein`);
+    }
+    if (!p.hasInstallScript) continue;
+    const name = p.name || (pfad === `node_modules/${ordner}` ? aliase.get(ordner) : undefined) || ordner;
     if (Array.isArray(p.os) && !p.os.includes('linux')) continue; // etwa fsevents (nur macOS)
     mitSkript++;
-    need(erlaubt.has(name), `package-lock.json: ${pfad} (${name}) hat ein Install-Skript und steht nicht auf der Positivliste im Dockerfile (npm rebuild …)`);
+    need(erlaubt.has(name) && erlaubt.has(ordner), `package-lock.json: ${pfad} (${name}) hat ein Install-Skript und steht nicht auf der Positivliste im Dockerfile (npm rebuild …)`);
   }
-  console.log(`    Install-Skripte: ${mitSkript} Eintraege, Positivliste ${[...erlaubt].join(', ') || '(leer)'}`);
+  need(gebunden >= erlaubt.size, `package-lock.json: nur ${gebunden} Eintraege fuer die ${erlaubt.size} Pakete der Positivliste — npm rebuild faende nichts`);
+  console.log(`    Install-Skripte: ${mitSkript} Eintraege, Positivliste ${[...erlaubt].join(', ') || '(leer)'} (${gebunden} Ordner ohne Alias)`);
 }
 
 // ---------------------------------------------------------------- [2]
