@@ -18,6 +18,7 @@
 import holoMeshes from '../../data/holo-meshes.json';
 import hangarAssets from '../../data/hangar-assets.json';
 import { localeFromPath } from '../../i18n/ui';
+import { hangarT } from '../../i18n/hangarText';
 import { versioned } from '../../lib/assetVersion';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -28,6 +29,8 @@ import { jsonForScript } from '../../lib/safeJson';
 
 const lang = localeFromPath(Astro.url.pathname);
 const de = lang === 'de';
+// Worte der Halle aus dem Woerterbuch des Hangars (Schild ueber der Zufahrt)
+const ht = hangarT(lang);
 
 const meshes = (holoMeshes as { meshes: Record<string, { url: string; v?: string }> }).meshes;
 // Echte Modelle (scripts/build-hangar-assets.mjs): Schiffe mit Werkslack, die
@@ -159,9 +162,9 @@ const buehneAsset = werkAsset?.buehne ? Object.values(real.werkhalle ?? {}).find
 // im Manifest, wie der Gerätesatz)
 const werkDeckeFile = 'public/hangar/props/werkdecke.glb';
 const werkDecke = existsSync(werkDeckeFile) ? { url: `/hangar/props/werkdecke.glb?v=${contentV([werkDeckeFile])}`, bytes: statSync(werkDeckeFile).size } : null;
-// schild: Worte fuer das Schild ueber der Zufahrt in der Large-Halle (WERK_ORTE im Viewer)
+// schild: Worte fuer das Schild ueber der Zufahrt in der Large-Halle (WERK_ORTE im Viewer), dieselben wie in der Ortsleiste
 const werk = werkEntry && werkAsset && werkJson && existsSync(werkJson)
-  ? { id: werkEntry[0], url: withV(werkAsset), json: `${werkAsset.json}?v=${contentV([werkJson])}`, bytes: werkAsset.bytes, buehne: buehneAsset ? { url: withV(buehneAsset), bytes: buehneAsset.bytes } : null, decke: werkDecke, schild: de ? { titel: 'WERKHALLE', unter: 'BODENFAHRZEUGE' } : { titel: 'VEHICLE BAY', unter: 'GROUND VEHICLES' } }
+  ? { id: werkEntry[0], url: withV(werkAsset), json: `${werkAsset.json}?v=${contentV([werkJson])}`, bytes: werkAsset.bytes, buehne: buehneAsset ? { url: withV(buehneAsset), bytes: buehneAsset.bytes } : null, decke: werkDecke, schild: { wort: ht('ort.werk').toLocaleUpperCase(lang), unter: ht('term.start.werkhalle').toLocaleUpperCase(lang) } }
   : null;
 // floor: Bodenhöhe im Modell (vom Build gemessen), bytes: für die Ladeleiste
 const hall = !hallKey || !hallAsset?.room ? null : furniture && lite

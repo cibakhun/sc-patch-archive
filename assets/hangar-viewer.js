@@ -11972,7 +11972,7 @@ void main() {
     const out = { Z, group: g, licht: null, schild: null, pfeile: 0 };
     const plane = (w, h, mat) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.castShadow = false; m.receiveShadow = false; g.add(m); return m; };
     const S = Z.schild;
-    if (S && worte?.titel) {
+    if (S && worte?.wort) {
       const cv = document.createElement('canvas');
       cv.width = 1700; cv.height = 480;
       const tex = new THREE.CanvasTexture(cv);
@@ -11985,16 +11985,17 @@ void main() {
         c.strokeStyle = '#6d8189'; c.lineWidth = 10; c.stroke();
         c.fillStyle = '#1b2124'; c.fillRect(60, 70, 230, 340);
         c.fillStyle = '#9fb3bb'; c.textAlign = 'center'; c.textBaseline = 'middle';
-        c.font = `700 300px ${LEIT_UI}`; c.fillText(worte.titel.slice(0, 1), 175, 250);
+        c.font = `700 300px ${LEIT_UI}`; c.fillText(worte.wort.slice(0, 1), 175, 250);
         c.fillStyle = '#1b2124'; c.textAlign = 'left';
         const fit = (t, px, wMax) => { let f = px; c.font = `700 ${f}px ${LEIT_UI}`; while (f > 40 && c.measureText(t).width > wMax) { f -= 6; c.font = `700 ${f}px ${LEIT_UI}`; } };
-        fit(worte.titel, 200, 1290); c.fillText(worte.titel, 340, 175);
+        fit(worte.wort, 200, 1290); c.fillText(worte.wort, 340, 175);
         if (worte.unter) { fit(worte.unter, 104, 1290); c.fillText(worte.unter, 345, 345); }
         tex.needsUpdate = true;
       };
       malen();
       if (document.fonts?.load) lebt(document.fonts.load(`700 200px ${LEIT_UI}`)).then(() => { malen(); wake(300); }, () => {});
-      const m = plane(S.b, (S.b * cv.height) / cv.width, new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, color: 0xd0d0d0 }));
+      // alphaTest: Rand und runde Ecken der Tafel bleiben offen (sonst schwarz vor der Wand)
+      const m = plane(S.b, (S.b * cv.height) / cv.width, new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, color: 0xd0d0d0, alphaTest: 0.5 }));
       m.name = 'werk:schild';
       m.position.set(S.x, S.y, S.z); m.rotation.y = Math.PI / 2;
       out.schild = m;
@@ -13526,11 +13527,14 @@ void main() {
     return werkTpls.get(tpl);
   }
   // Lage auf der Bühne (Bug zum Durchgang) und Blickziel der Startansicht
+  // baseY: Ruhelage auf der Bühne samt Höhe der Garage in dieser Halle
+  // (wkY, Large: Boden des Tunnels); focus, measureShip und shipFit stellen
+  // das Fahrzeug zum Messen dorthin
   function werkPlace(ship) {
     const k = hallRoot.scale.x, F = WERK.feld;
-    ship.userData.baseY = 0.02; ship.userData.yaw = WERK_YAW;
+    ship.userData.baseY = 0.02 + wkY() * k; ship.userData.yaw = WERK_YAW;
     ship.rotation.y = WERK_YAW;
-    ship.position.set((F.x + wkX()) * k, 0.02 + (wkY() + realHall.werk.buehne.v) * k, (F.z + wkZ()) * k);
+    ship.position.set((F.x + wkX()) * k, ship.userData.baseY + realHall.werk.buehne.v * k, (F.z + wkZ()) * k);
   }
   const werkTarget = (info) => new THREE.Vector3((WERK.feld.x + wkX()) * hallRoot.scale.x, wkY() * hallRoot.scale.x + Math.max(1.2, info.height * 0.45 + 0.3), (WERK.feld.z + wkZ()) * hallRoot.scale.x);
 
@@ -13641,7 +13645,9 @@ void main() {
     W.beamU.hgBeam.value = sv;
     if (werkVeh) {
       const g = werkVeh.group;
-      g.position.set((F.x + wkX()) * k, g.userData.baseY + (wkY() + W.buehne.v) * k, (F.z + wkZ()) * k);
+      // k ändert sich mit werkRescale: die Ruhelage zieht mit (werkPlace)
+      g.userData.baseY = 0.02 + wkY() * k;
+      g.position.set((F.x + wkX()) * k, g.userData.baseY + W.buehne.v * k, (F.z + wkZ()) * k);
       g.rotation.y = WERK_YAW;
       g.visible = inside;
     }
@@ -15787,7 +15793,9 @@ void main() {
     zfRay.origin.copy(camera.position);
     zfRay.direction.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1, 0.5).unproject(camera).sub(camera.position).normalize();
     const k = hallRoot.scale.x, d = zfRay.direction.x;
-    if (Math.abs(d) < 1e-6) return false;
+    // die Mündung öffnet nach Osten (+x): nur von der Halle aus und nach Westen
+    // gesehen, nicht von hinten durch die Seitenwand des Tunnels
+    if (d > -1e-6 || zfRay.origin.x <= Z.x * k) return false;
     const t = (Z.x * k - zfRay.origin.x) / d;
     if (!(t > 0)) return false;
     zfRay.at(t, zfV);

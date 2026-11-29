@@ -1660,7 +1660,11 @@ const treffer = (R, a, b, verworfen = () => false) => {
 };
 // Die Bühne verwirft Flächen der Halle im Innenraum der Garage (hgWerkG im Shader der Halle): sonst stünde, was
 // die Halle hinter ihre Außenhaut ragen lässt, in der Werkhalle
-const garageVerworfen = /hgWerkG\.z > 0\.0 && p\.x < hgWerkG\.x && abs\( p\.z - hgWerkG\.y \) < hgWerkG\.z && p\.y < hgWerkG\.w \) discard/.test(viewerSrc);
+// Die Raender des Quaders liest das Tor aus der Zuweisung in werkBauen (vor dem Tor, seitlich, ueber der Decke): Aendert
+// sie jemand, misst verworfen() unten mit den neuen Werten, statt mit eigenen Zahlen gruen zu bleiben
+const werkGSet = /hallWerkG\.value\.set\(GC\.x \+ wkBase\.x - ([\d.]+), wkBase\.z \+ \(\(gz\[0\] \+ gz\[1\]\) \/ 2\) \* gs, \(\(gz\[1\] - gz\[0\]\) \/ 2\) \* gs \+ ([\d.]+), wkBase\.y \+ \(top - \(D\.floorY \?\? 0\)\) \* gs \+ ([\d.]+)\)/.exec(viewerSrc);
+const werkGRand = werkGSet ? { vor: +werkGSet[1], seite: +werkGSet[2], oben: +werkGSet[3] } : null;
+const garageVerworfen = !!werkGRand && /hgWerkG\.z > 0\.0 && p\.x < hgWerkG\.x && abs\( p\.z - hgWerkG\.y \) < hgWerkG\.z && p\.y < hgWerkG\.w \) discard/.test(viewerSrc);
 const quader = (x0, x1, z0, z1) => ({ c: [(x0 + x1) / 2, (z0 + z1) / 2], a: 0, hx: (x1 - x0) / 2, hz: (z1 - z0) / 2 });
 for (const [id, H] of hallenMitWerk) {
   const tag = `[8] ${id}`, hall = H.hall, K = KLINKE_WERK_FEST[id];
@@ -1674,7 +1678,7 @@ for (const [id, H] of hallenMitWerk) {
     && (!Z.torlicht || (fin(Z.torlicht.x) && Array.isArray(Z.torlicht.z) && Z.torlicht.z.length === 2 && fin(...Z.torlicht.z) && paar(Z.torlicht.y)));
   if (!form) { fail(`${tag}: WERK_ORTE.${id} braucht versatz [x, y, z], tuer {x, b, h, tief, unten}, bahn {vor, mund?, nische, y, aus, zurueck [x, y]} und zufahrt {x, z [von, bis], y [von, bis], schild? {x, y, z, b}, pfeile? [[x, y, z, Laenge, Breite]], torlicht? {x, z [zwei], y [von, bis]}}: Block im Viewer nachziehen`); continue; }
   const worte = ankSeiten.map((c) => c?.halls?.[H.stufe]?.werk?.schild ?? null);
-  if (Z.schild && !worte.every((w) => typeof w?.titel === 'string' && w.titel.trim())) { fail(`${tag}: ${PAGES.filter((_, i) => !worte[i]?.titel?.trim()).map((p) => p.file).join(' und ')} nennt keine Worte fuer das Schild ueber der Zufahrt (halls.${H.stufe}.werk.schild.titel) — die Buehne stellte kein Schild, ueber dem Tunnel stuende weiter das des Spiels`); continue; }
+  if (Z.schild && !worte.every((w) => typeof w?.wort === 'string' && w.wort.trim())) { fail(`${tag}: ${PAGES.filter((_, i) => !worte[i]?.wort?.trim()).map((p) => p.file).join(' und ')} nennt keine Worte fuer das Schild ueber der Zufahrt (halls.${H.stufe}.werk.schild.titel) — die Buehne stellte kein Schild, ueber dem Tunnel stuende weiter das des Spiels`); continue; }
   if (T.x - T.tief - GA?.x > 0.01 || T.x - T.tief - GA?.x < -0.01) { fail(`${tag}: der Durchgang endet bei x ${(T.x - T.tief).toFixed(2)}, die Torebene der Garage steht bei x ${GA?.x} (beides vor dem Versatz): Dazwischen klafft ein Spalt oder die Garage steckt im Rahmen. tuer.tief nachziehen`); continue; }
   if (!GA || !fin(GA.x) || hall.werk.id !== GA.id) { fail(`${tag}: die Seite gibt die Garage ${hall.werk.id} mit, WERK.garage nennt ${GA?.id ?? 'keine'} — die Buehne baute die Werkhalle nicht (HangarApp.astro, Manifest werkhalle)`); continue; }
   let GD = null;
@@ -1717,8 +1721,8 @@ for (const [id, H] of hallenMitWerk) {
   ist.schnitt = hallImQuader(quader(tx - 0.6, tx + 0.12, vz - T.b / 2, vz + T.b / 2), vy + T.unten, vy + T.h, R, 0);
   // Garage: kein Dreieck der Halle in ihrem Innenraum (ab 0,3 m hinter der Torebene, 0,3 m von Waenden, Boden und Decke)
   ist.garage = hallImQuader(quader(gx0 + 0.3, gx1 - 0.3, gz[0] + 0.3, gz[1] - 0.3), vy + 0.3, gTop - 0.3, R, 0);
-  if (ist.garage && !garageVerworfen) bruch.push(`${ist.garage} Dreiecke der Halle stehen im Innenraum der Garage (x ${gx0.toFixed(1)}..${gx1.toFixed(1)}, z ${gz.map((v) => v.toFixed(1)).join('..')}, bis ${gTop.toFixed(1)} m), und der Shader der Halle verwirft sie nicht mehr (hgWerkG) — man saehe sie in der Werkhalle`);
-  const verworfen = (p) => (p[0] > tx - 0.6 && p[0] < tx + 0.12 && Math.abs(p[2] - vz) < T.b / 2 && p[1] > vy + T.unten && p[1] < vy + T.h) || (garageVerworfen && p[0] < gx1 - 0.02 && Math.abs(p[2] - (gz[0] + gz[1]) / 2) < (gz[1] - gz[0]) / 2 + 0.3 && p[1] < gTop + 0.5);
+  if (ist.garage && !garageVerworfen) bruch.push(`${ist.garage} Dreiecke der Halle stehen im Innenraum der Garage (x ${gx0.toFixed(1)}..${gx1.toFixed(1)}, z ${gz.map((v) => v.toFixed(1)).join('..')}, bis ${gTop.toFixed(1)} m), und der Shader der Halle verwirft sie nicht mehr (hgWerkG: Zeile im Shader oder Zuweisung in werkBauen nicht gefunden) — man saehe sie in der Werkhalle`);
+  const verworfen = (p) => (p[0] > tx - 0.6 && p[0] < tx + 0.12 && Math.abs(p[2] - vz) < T.b / 2 && p[1] > vy + T.unten && p[1] < vy + T.h) || (garageVerworfen && p[0] < gx1 - werkGRand.vor && Math.abs(p[2] - (gz[0] + gz[1]) / 2) < (gz[1] - gz[0]) / 2 + werkGRand.seite && p[1] < gTop + werkGRand.oben);
   // Fahrt auf der Achse wie werkPath: vor der Muendung knapp ueber Tuerhoehe, durch den Tunnel, durch den Durchgang; hinaus von bahn.zurueck.
   // Je Strecke ein Buendel aus fuenf Strahlen (Mitte und je 0,5 m seitlich und hoch): frei von der Halle
   const yd = Math.min(B.y, vy + T.h * 0.55), nP = [tx + B.nische, yd, vz], durch = [tx - 1.5, yd, vz];

@@ -1109,7 +1109,9 @@ export function boot(doc) {
   function render(prev) {
     // Das Schild an der Muendung des Tunnels (onZufahrt) gilt dem Zeiger ueber
     // dieser Buehne: Ein anderes Schiff oder ein anderer Ort, auch per Taste,
-    // nimmt es mit, bevor die Buehne es selbst zuruecknehmen koennte.
+    // nimmt es mit, bevor die Buehne es selbst zuruecknehmen koennte. Das
+    // deckt auch den Umbau auf eine andere Halle (umbauen): Ihn loest nur ein
+    // anderes Schiff aus, und die alte Buehne meldet danach nichts mehr.
     if (prev.ship !== state.ship || prev.ort !== state.ort) zufahrtWeg();
     if (prev.ship !== state.ship) {
       syncFleetBtn();
@@ -3088,8 +3090,6 @@ export function boot(doc) {
         }
         viewer = null;
         halter.ab();
-        // die alte Buehne nimmt ihr Schild an der Muendung nicht mehr zurueck
-        zufahrtWeg();
         if (ank) ank.alt = false;
         // der Ort der alten Buehne gilt nicht mehr: Fenster des Terminals zu, bis die neue ihren nennt
         onPlace({ ort: 'halle', state: 'an', rect: null });

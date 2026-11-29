@@ -39,7 +39,7 @@ export interface HallConfig {
   /** Satz der Hallendeko fuer eine Halle fester Groesse (dieselbe Datei wie workshop.deko); der Viewer laedt ihn nur, wenn WORK_DEKO_FEST fuer sie Zonen traegt */
   readonly deko?: { url: string; bytes?: number } | null;
   /** Werkhalle fuer Bodenfahrzeuge: Garage aus dem Spiel (glb), ihre Masse, Tor und Leuchtkoerper (json), Bühnen (buehne, glb), Leitungen unter der Decke (decke, glb, WERK_DECKE); WERK im Viewer stellt sie hinter die Westnische, WERK_ORTE in die Lage dieser Halle. schild: Worte fuer das Schild ueber der Zufahrt (nach Sprache der Seite), ohne sie bleibt das des Spiels */
-  readonly werk?: { id: string; url: string; json: string; bytes?: number; buehne?: { url: string; bytes?: number } | null; decke?: { url: string; bytes?: number } | null; schild?: { titel: string; unter?: string } | null } | null;
+  readonly werk?: { id: string; url: string; json: string; bytes?: number; buehne?: { url: string; bytes?: number } | null; decke?: { url: string; bytes?: number } | null; schild?: { wort: string; unter?: string } | null } | null;
 }
 
 /** Wo ein Fahrzeug in der Szene steht: Schiffe auf dem Feld der Halle, Bodenfahrzeuge (vehicles.json isSpaceship === false) und Gravlev-Räder (isGravlev) in der Werkhalle. */
