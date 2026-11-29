@@ -15826,15 +15826,31 @@ void main() {
   // eigene Szene (zfScene, ohne Licht, Hintergrund und Nebel): Blieben
   // Halle und Lampen nur verborgen, wechselte der Lichtzustand der Halle
   // zweimal, und jedes beleuchtete Material suchte im nächsten Bild sein
-  // Programm neu. Beim Überfahren höchstens alle ZF_TAKT ms, sonst gilt das
-  // letzte Ergebnis.
+  // Programm neu. Beim Überfahren höchstens alle ZF_TAKT ms: Dazwischen gilt
+  // das letzte Ergebnis, solange Pixel, Kamera und Schiff dieselben sind.
+  // Haben sie sich geändert, gilt bis zum Ende des Takts das letzte Bild, und
+  // eine Nachprüfung misst dann am letzten Ort des Zeigers, auch wenn er
+  // stillsteht (sofort ausblenden ließe das Schild bei jeder Bewegung über
+  // die Mündung flackern).
   const ZF_TAKT = 90, zfCam = new THREE.PerspectiveCamera(), zfPx = new Uint8Array(4), zfMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
   const zfScene = new THREE.Scene();
   zfScene.overrideMaterial = zfMat;
-  let zfRT = null, zfLetzt = { t: -1e9, an: false };
+  let zfRT = null, zfLetzt = { t: -1e9, an: false, k: '' }, zfNach = 0, zfZeiger = null;
+  const zfSchluessel = (c, px, py, w, h) => `${Math.floor(px)},${Math.floor(py)},${w},${h},${c.group.id},${camera.matrixWorld.elements.join()},${camera.projectionMatrix.elements.join()},${c.group.matrixWorld.elements.join()}`;
+  function zfNachpruefen(ms) {
+    if (zfNach) return;
+    zfNach = setTimeout(() => {
+      zfNach = 0;
+      const p = zfZeiger;
+      if (!tot && p) zufahrtZeige(zufahrtTrifft(p.clientX, p.clientY), p);
+    }, Math.max(0, ms) + 1);
+  }
   function schiffDavor(c, px, py, w, h, dist) {
-    const jetzt = performance.now();
-    if (jetzt - zfLetzt.t < ZF_TAKT) return zfLetzt.an;
+    const jetzt = performance.now(), k = zfSchluessel(c, px, py, w, h);
+    if (jetzt - zfLetzt.t < ZF_TAKT) {
+      if (k !== zfLetzt.k) zfNachpruefen(ZF_TAKT - (jetzt - zfLetzt.t));
+      return zfLetzt.an;
+    }
     zfRT ??= new THREE.WebGLRenderTarget(1, 1);
     zfCam.copy(camera, false);
     zfCam.far = dist;
@@ -15866,7 +15882,7 @@ void main() {
         par.children.splice(at, 0, g);
       }
     }
-    zfLetzt = { t: jetzt, an: zfPx[3] > 0 };
+    zfLetzt = { t: jetzt, an: zfPx[3] > 0, k };
     return zfLetzt.an;
   }
   function zufahrtZeige(an, e) {
@@ -15881,13 +15897,14 @@ void main() {
     zufahrtDown = e.button === 0 && e.isPrimary ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null;
   });
   cvs.addEventListener('pointermove', (e) => {
-    if (!zufahrtFn || e.buttons) { if (zufahrtAn && e.buttons) zufahrtZeige(false, e); return; }
+    if (!zufahrtFn || e.buttons) { zfZeiger = null; if (zufahrtAn && e.buttons) zufahrtZeige(false, e); return; }
+    zfZeiger = { clientX: e.clientX, clientY: e.clientY };
     zufahrtZeige(zufahrtTrifft(e.clientX, e.clientY), e);
   });
-  cvs.addEventListener('pointerleave', (e) => zufahrtZeige(false, e));
+  cvs.addEventListener('pointerleave', (e) => { zfZeiger = null; zufahrtZeige(false, e); });
   // Ziehen und Rad bewegen die Ansicht unter dem stehenden Zeiger: Das Schild
   // gilt dann nicht mehr, bis der Zeiger sich wieder bewegt
-  controls.addEventListener('start', () => zufahrtZeige(false));
+  controls.addEventListener('start', () => { zfZeiger = null; zufahrtZeige(false); });
   cvs.addEventListener('pointerup', (e) => {
     const d = zufahrtDown;
     zufahrtDown = null;
@@ -16839,7 +16856,7 @@ void main() {
       // auch nicht mehr auf der Konsole: Die Zeilen zu freigegebenen Bildern,
       // Puffern und Zwillingen kommen zwei Sekunden verzögert, nach einem
       // Hallenwechsel zählte check:hangar-shader sie sonst zur neuen Bühne
-      clearTimeout(ktxStat.timer); clearTimeout(texStat.timer); clearTimeout(geoStat.timer);
+      clearTimeout(ktxStat.timer); clearTimeout(texStat.timer); clearTimeout(geoStat.timer); clearTimeout(zfNach);
       cancelAnimationFrame(raf);
       document.removeEventListener('pointerdown', unlockSound, { capture: true });
       document.removeEventListener('keydown', unlockSound, { capture: true });
