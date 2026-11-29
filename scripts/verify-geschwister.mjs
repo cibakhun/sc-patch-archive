@@ -68,13 +68,15 @@ const MIN_GLEICH_GROSS = 27;
 const MIN_SEITEN = 40;
 const MIN_VERGLICHEN = 315; // Namen der Gruppen, die im Katalog stehen (29.11.2026: 315 von 316, „TEST STRING NAME“ ist Platzhalter)
 
-// Richtiggestellte Hersteller, wie sie der Datenlauf vom 29.11.2026 fand
-// (Begruendung in scripts/datamine-items.mjs bei herstellerKorrektur).
+// Richtiggestellte Hersteller-Records, wie sie der Datenlauf vom 29.11.2026
+// fand (Regel in scripts/lib/hersteller-ordnung.mjs, Liste im Nachweis unter
+// herstellerKorrekturen). Die Namen sind die des Herstellerverzeichnisses:
+// „maxOx“ ist der Spielname von MXOX, ASD ohne den Vorsatz „PH “.
 const BEKANNT = {
   FSKI: 'Firestorm Kinetics',
-  MXOX: 'MaxOx',
+  MXOX: 'maxOx',
   PRAR: 'Preacher Armaments',
-  ASD: 'Associated Science & Development',
+  ASD: 'Associated Science and Development',
 };
 const FELDER = ['guid', 'datei', 'kategorie', 'groesse', 'grade', 'klasse', 'herstellerCode', 'hersteller', 'schaden', 'score', 'requisite'];
 

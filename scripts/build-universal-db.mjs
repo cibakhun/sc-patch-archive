@@ -40,6 +40,7 @@ import { openP4k, DEFAULT_P4K, clientKennung } from './lib/p4k.mjs';
 import { ohneDoppelteZeilen } from './lib/hersteller-zeilen.mjs';
 import { katalogName } from './lib/item-namen-aliase.mjs';
 import { kategorieFuer } from './lib/kategorie-ordnung.mjs';
+import { lackHersteller } from './lib/hersteller-ordnung.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
@@ -198,9 +199,12 @@ let gameRows = 0, gameStats = 0, gameSets = [];
 // beide (Spieldaten aelter als der 26.11.2026), bleibt der Schritt unten aus —
 // sonst hielte er jeden Namen ohne Werte fuer „gibt es im Spiel nicht".
 let gameIdentity = null, gameJunkNames = null;
+// Herstellerverzeichnis des Datenlaufs (ein Name je Record, 29.11.2026)
+let gameHersteller = null;
 {
   const gameDb = readJson(gameDbPath);
   gameSets = gameDb.sets || [];
+  if (Array.isArray(gameDb.hersteller)) gameHersteller = gameDb.hersteller;
   if (Array.isArray(gameDb.identity) && Array.isArray(gameDb.junkOnlyNames)) {
     gameIdentity = gameDb.identity;
     gameJunkNames = new Set(gameDb.junkOnlyNames);
@@ -446,6 +450,36 @@ if (gameIdentity) {
   console.warn('⚠ items-gamefiles.json ohne identity/junkOnlyNames (aelterer Datenlauf) — Seiten ohne Spieldaten bleiben ohne Abschnitt „Technische Daten". npm run datamine:items neu laufen lassen.');
 }
 
+// --- Hersteller der Lackierungen (scripts/lib/hersteller-ordnung.mjs, 29.11.2026) ---
+// Eine Lackierung verweist im Spiel auf einen eigenen Logo-Record, dessen
+// Name zufaellig kopiert ist (Avenger-Lacke als „Ace Astrogation“). Es gilt
+// der Hersteller des Schiffs: ueber die Zuordnung Lack -> Schiff aus den
+// Spieldaten (src/data/ship-paints.json), sonst ueber den Schiffsnamen vorn
+// im Lacknamen. Ohne Schiff kein Hersteller — lieber keiner als ein falscher.
+let lackRows = 0;
+const lackQuellen = {};
+{
+  if (!gameHersteller) console.warn('⚠ items-gamefiles.json ohne Herstellerverzeichnis (aelterer Datenlauf) — Lackierungen bekommen den Herstellernamen des Fahrzeugs. npm run datamine:items neu laufen lassen.');
+  const schiffeNachLack = new Map();
+  for (const [sid, s] of Object.entries(readJson(resolve(ROOT, 'src', 'data', 'ship-paints.json')).ships || {})) {
+    for (const p of s.paints || []) {
+      if (!p.id) continue;
+      if (!schiffeNachLack.has(p.id)) schiffeNachLack.set(p.id, []);
+      schiffeNachLack.get(p.id).push(sid);
+    }
+  }
+  const fahrzeuge = new Map(vehicles.map((v) => [v.id, v]));
+  for (const e of items) {
+    if (e.game?.gameType !== 'Paints') continue;
+    const h = lackHersteller(e, { schiffeNachLack, fahrzeuge, verzeichnis: gameHersteller || [] });
+    if (h) { e.game.manufacturer = h.name; if (h.code) e.game.manufacturerCode = h.code; else delete e.game.manufacturerCode; }
+    else { delete e.game.manufacturer; delete e.game.manufacturerCode; }
+    lackRows++;
+    lackQuellen[h?.quelle ?? 'ohne'] = (lackQuellen[h?.quelle ?? 'ohne'] || 0) + 1;
+  }
+  console.log(`Lackierungen: ${lackRows}, Hersteller je Quelle ${JSON.stringify(lackQuellen)}`);
+}
+
 const counts = {
   items: items.length,
   withObtain: items.filter((i) => i.obtain.length).length,
@@ -465,6 +499,8 @@ const counts = {
   identityRows,
   notInGame: notInGame.length,
   junkOnlyPages: nurNebenDatei.length,
+  // Hersteller der Lackierungen je Quelle (schiff, schiffsname, record, ohne)
+  lackRows, lackQuellen,
 };
 
 const db = {

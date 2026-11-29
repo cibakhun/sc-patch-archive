@@ -837,6 +837,32 @@ export const CHECKS = [
     // Hersteller“. Zurueckgespielt: gruen, 316 Gruppen, 104 Seiten.
   },
   {
+    // Falsche Hersteller (29.11.2026): 23 Items zeigten „Aegis Dynamics“,
+    // obwohl ihr Code FSKI, MXOX oder PRAR war — im Spiel tragen diese drei
+    // Hersteller-Eintraege den Namensschluessel von Aegis, aber ihr eigenes
+    // Logo. Ebenso still: Lackierungen mit zufaellig kopierten Namen ihrer
+    // Logo-Eintraege, Platzhalter, „PH “-Vorsaetze, ein Ladenname. Die Regel
+    // steht in scripts/lib/hersteller-ordnung.mjs (datamine-items.mjs und
+    // build-universal-db.mjs). Kein git, kein Netz, kein Kindprozess:
+    // committete JSON und dist/assets.
+    id: 'verify:hersteller',
+    npm: 'verify:hersteller',
+    script: 'scripts/verify-hersteller.mjs',
+    rail: 'A',
+    checks:
+      'in assets/ und dist/assets/universal-items.json steht kein Herstellername unter zwei Kuerzeln, kein Kuerzel unter zwei Namen und kein Name in zwei Schreibweisen; kein Hersteller (auch keiner einer Ausfuehrung in game.variants) ist ein Platzhalter, „Unknown“/„Consumable“, ein Satz, ein Lackname, der Itemname selbst, traegt Leerzeichen am Rand oder den Vorsatz „PH “, und kein Kuerzel ist ein Lack-Logo; jede Lackierung, die src/data/ship-paints.json einem Schiff zuordnet, traegt den Hersteller dieses Schiffs (src/data/vehicles.json, Name oder Kuerzel); elf benannte Zeugen je Fehlerart (FSKI, MXOX, PRAR, kopierte Lack-Logos, Teilehersteller im Spieltext, Ladenname, „PH “, VOLT unter Klaus & Werner) tragen den richtigen Hersteller, ein fehlender Zeuge reisst (Zombie-Waechter); Klinken fuer Items mit Hersteller, Herstellernamen und per Schiff gepruefte Lackierungen, Decke fuer Lackierungen ohne Hersteller',
+    // VORGEFUEHRT ROT am 29.11.2026 gegen den committeten Katalog VOR der
+    // Regel (Datenlauf 13220821): 4 FEHLER — [1] 23 Namen unter mehreren
+    // Kuerzeln („Aegis Dynamics“ unter AEGS, FSKI, MXOX, PRAR und 84
+    // Lack-Logos; „Consumable“ unter GEND/GENF), [2] 1.414 Hersteller kein
+    // Herstellername (Lack-Logos als Kuerzel, „Consumable“, ein
+    // Beschreibungssatz als Hersteller der P-52-Lacke), [3] 261 Lackierungen
+    // mit anderem Hersteller als ihr Schiff, [4] 11 von 11 Zeugen falsch;
+    // exit 1. Gruen gegen den mit der Regel simulierten Katalog: 6.639 Items
+    // mit Hersteller, 111 Namen, 110 Kuerzel, 966 Lackierungen per Schiff,
+    // 8 ohne Hersteller.
+  },
+  {
     // UX-Audit 24.11.2026, Paket D (Item- und Bauplan-Blaetter): Item ->
     // Mission war 0 %, 940 Bauplaene endeten in einer Vermutung, 190
     // Waffenblaetter zeigten zwei Feuerraten. Alle drei Luecken entstehen
