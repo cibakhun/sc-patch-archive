@@ -160,6 +160,7 @@
         (Polaris mit 256, Ironclads mit 512 px)         -> [9]
      q2 VOLL_TEX um ein Schiff gekuerzt                  -> [9]
      q3 Schiff in VOLL_TEX ohne Klinke in VOLL_KANTE     -> [9]
+     q4 eine UASTC-Farbkarte in dist/ ohne HGpsnr        -> [3]
    NICHT ERFASST [9]: die WebP-Qualitaet. Die Quellen von Idris-M,
    Idris-P, Perseus und Constellation Mk5 Centaurus tragen hoechstens
    512 px; bei ihnen bringt das volle Budget nur die Qualitaet 82 statt
@@ -292,6 +293,8 @@ for (const [id, b] of inv.bilder) {
   const mass = webpMass(b.lies(32));
   // Superkompression: 2 Zstandard (UASTC), 1 BasisLZ (ETC1S); Farbe seit d2 beides
   const soll = b.art === 'n' ? [2] : b.art === 'c' ? [1, 2] : [1];
+  // ohne HGpsnr null; null < 28 ist in JavaScript wahr, darum unten Number.isFinite
+  // (CodeRabbit auf PR #499, 29.11.2026)
   const psnr = k.kv.HGpsnr === undefined ? null : Number(k.kv.HGpsnr);
   const stufen = mass ? Math.floor(Math.log2(Math.max(mass[0], mass[1]))) + 1 : 0;
   const mangel =
@@ -303,7 +306,7 @@ for (const [id, b] of inv.bilder) {
     : !BAUTEN.includes(k.kv.HGbau) ? `Rezept ${k.kv.HGbau ?? 'fehlt'}, gültig sind ${BAUTEN.join(', ')}`
     : k.kv.HGart !== b.art ? `Art ${k.kv.HGart ?? 'fehlt'}, der Bestand verlangt ${b.art}`
     : !soll.includes(k.super) ? `Superkompression ${k.super}, für Art ${b.art} erwartet ${soll.join(' oder ')}`
-    : b.art === 'c' && k.super === 2 && !(psnr < FARBE_UASTC_DB) ? `Farbkarte als UASTC ohne Anlass (HGpsnr ${k.kv.HGpsnr ?? 'fehlt'}, UASTC nur unter ${FARBE_UASTC_DB} dB der ETC1S-Fassung): viermal so schwer wie nötig`
+    : b.art === 'c' && k.super === 2 && !(Number.isFinite(psnr) && psnr < FARBE_UASTC_DB) ? `Farbkarte als UASTC ohne Anlass (HGpsnr ${k.kv.HGpsnr ?? 'fehlt'}, UASTC nur unter ${FARBE_UASTC_DB} dB der ETC1S-Fassung): viermal so schwer wie nötig`
     : b.art === 'c' && k.super === 2 && BAUTEN.indexOf(k.kv.HGbau) < AB_D2 ? `Farbkarte als UASTC mit Rezept ${k.kv.HGbau}, das erst d2 kennt: ihre URL hätte sich nicht geändert, der Browser zeigte ein Jahr lang die alte Datei`
     : k.super === 1 && psnr !== null ? `HGpsnr ${k.kv.HGpsnr} an einer Datei als ETC1S: der Wert ist der Anlass für UASTC, hier stimmt eines von beidem nicht`
     : Number(k.kv.HGwebp) !== b.webp ? `HGwebp ${k.kv.HGwebp}, sein WebP hat ${b.webp} Bytes`

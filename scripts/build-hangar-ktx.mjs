@@ -95,6 +95,10 @@ mkdirSync(ZIEL, { recursive: true });
 
 // --- 1. kodieren, was fehlt oder nach altem Rezept gebaut ist ---------------
 const kvVon = (id) => { const f = join(ZIEL, `${id}.ktx2`); return existsSync(f) ? ktxKopf(readFileSync(f))?.kv ?? null : null; };
+// HGpsnr auf zwei Stellen ABgerundet: 27,996 dB hieße gerundet „28.00“, und
+// verify:hangar-ktx [3] verwürfe die Farbkarte als UASTC ohne Anlass, obwohl
+// die Messung unter der Schwelle lag (CodeRabbit auf PR #499, 29.11.2026).
+const psnrText = (db) => (Math.floor(db * 100) / 100).toFixed(2);
 const aktuell = (b, kv) => !!kv && BAUTEN.includes(kv.HGbau) && kv.HGart === b.art && Number(kv.HGwebp) === b.webp;
 let offen = [...inv.bilder].filter(([id, b]) => !aktuell(b, kvVon(id)));
 const schonDa = inv.bilder.size - offen.length;
@@ -145,7 +149,7 @@ if (offen.length) {
           const uastc = b.art === 'c' && db < FARBE_UASTC_DB;
           if (uastc && k.super !== 2) throw new Error(`UASTC verlangt, Superkompression ${k.super} statt 2`);
           // Ein nachgeprüfter Zwilling behält sein Farbmittel (dasselbe WebP)
-          schreib(join(ZIEL, `${id}.ktx2`), ktxMitKv(readFileSync(roh), { HGart: b.art, HGbau: BAU, HGwebp: b.webp, HGmittel: vorher.get(id)?.HGmittel ?? null, HGpsnr: uastc ? db.toFixed(2) : null }));
+          schreib(join(ZIEL, `${id}.ktx2`), ktxMitKv(readFileSync(roh), { HGart: b.art, HGbau: BAU, HGwebp: b.webp, HGmittel: vorher.get(id)?.HGmittel ?? null, HGpsnr: uastc ? psnrText(db) : null }));
           gebaut++; if (uastc) alsUastc++;
         } catch (err) { fehler++; console.error(`FEHLER ${id} (${[...b.in][0]}): ${err.message}`); }
         finally { rmSync(png, { force: true }); rmSync(roh, { force: true }); }
