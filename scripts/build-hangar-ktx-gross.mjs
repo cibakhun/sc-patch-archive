@@ -44,8 +44,9 @@
         die Karte Alpha, muss das der Fassung (aus der Quelle, wenn sie eines
         hat) ihres mit GROSS_ALPHA_DB treffen (Befund alpha-passt-nicht).
      Befunde: ok, kante (die Karte hat nicht 1.024 bzw. 512 px), ohne-quelle,
-     flach, dekodieren, quelle-klein, voll-passt-nicht, alpha-passt-nicht,
-     fehler. Ein neuer Lauf versucht dekodieren und fehler wieder (Frist,
+     lesefehler (kein Treffer, aber ein Kandidat war nicht lesbar), flach,
+     dekodieren, quelle-klein, voll-passt-nicht, alpha-passt-nicht, fehler.
+     Ein neuer Lauf versucht dekodieren, lesefehler und fehler wieder (Frist,
      Lesefehler) und jede ok-Karte ohne PNG; die übrigen Befunde hängen an
      den Daten und bleiben, bis --nochmal sie neu prüft (etwa nach einem
      neuen --zerlegt).
@@ -103,7 +104,7 @@ const NUR = flag('--nur', '') ? flag('--nur', '').split(',') : null;
 const ZUGLEICH = Number(flag('--zugleich', SCHRITT[0] === '--kodieren' ? '6' : '3'));
 if (!Number.isInteger(ZUGLEICH) || ZUGLEICH < 1) { console.error('\n--zugleich erwartet eine ganze Zahl ab 1\n'); process.exit(2); }
 // Befunde, die ein neuer Lauf ohnehin wieder versucht (Frist, Lesefehler; Review von #510)
-const VORUEBERGEHEND = new Set(['dekodieren', 'fehler']);
+const VORUEBERGEHEND = new Set(['dekodieren', 'lesefehler', 'fehler']);
 const NOCHMAL = argv.includes('--nochmal');
 const ZERLEGT = new Map();
 for (let i = 0; i < argv.length; i++) if (argv[i] === '--zerlegt') {
@@ -231,12 +232,13 @@ if (SCHRITT[0] === '--zuordnen') {
       const X = await sharp(xf).ensureAlpha().raw().toBuffer();
       let alphaX = false; for (let i = 3; i < X.length; i += 4) if (X[i] < 255) { alphaX = true; break; }
       const cs = []; for (const m of k.mats) for (const c of kand.get(m.toLowerCase()) ?? []) if (!cs.some((x) => x.dds === c.dds)) cs.push(c);
-      let best = null;
+      let best = null, unlesbar = 0;
       for (const c of cs) {
         if (!existsSync(c.png)) continue;
-        try { const fit = anpassen(await rgbaAuf(c.png, xm.width, xm.height), X); if (!best || fit.psnr > best.psnr) best = { ...c, ...fit }; } catch { /* unlesbar */ }
+        try { const fit = anpassen(await rgbaAuf(c.png, xm.width, xm.height), X); if (!best || fit.psnr > best.psnr) best = { ...c, ...fit }; } catch { unlesbar++; }
       }
-      if (!best || best.psnr < MIN_PASS) { notiere({ ...rec, status: 'ohne-quelle', kandidaten: cs.length, bestePsnr: best?.psnr ?? null, art: best?.art }); return; }
+      // ohne Treffer, aber ein Kandidat nicht lesbar: kein Befund über die Daten, der nächste Lauf versucht es wieder
+      if (!best || best.psnr < MIN_PASS) { notiere({ ...rec, status: unlesbar ? 'lesefehler' : 'ohne-quelle', kandidaten: cs.length, unlesbar, bestePsnr: best?.psnr ?? null, art: best?.art }); return; }
       if (best.psnr - best.psnrFest < MIN_UEBER_FLACH) { notiere({ ...rec, status: 'flach', psnr: best.psnr, psnrFest: best.psnrFest }); return; }
       // volle Stufe: die Quelle selbst, wenn sie schon die Zielkante trägt, sonst mip 0
       const W = xm.width * (KANTE / kante), H = xm.height * (KANTE / kante);
