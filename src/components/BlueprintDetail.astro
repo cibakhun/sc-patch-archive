@@ -27,6 +27,8 @@ import { fremdLang, MISSIONSTEXT_LANG } from '../i18n/spieltext';
 import { auec } from '../lib/items';
 import { bezugswege, materialWege, missionsZeilen } from '../lib/bezugswege';
 import { wikeloBlueprintTrades } from '../lib/itemLinks';
+import { CQ } from '../lib/craftingQualitaet';
+import type { QualityEffect } from '../lib/crafting';
 
 interface Props { bp: BlueprintEntry; lang: Locale }
 const { bp, lang } = Astro.props;
@@ -55,8 +57,23 @@ const crumbs = [
 ];
 
 /** Qualitaets-Effekt als "× 0,9 → × 1,1" bzw. "+ 0 → + 12". */
-const effect = (v: number, mult: boolean) =>
-  mult ? `× ${num(v, lang)}` : `+ ${num(v, lang)}`;
+// Qualitaets-Effekt so, wie das Spiel ihn zeigt, bei Qualitaet q: als
+// Veraenderung gegenueber dem Standard-Item (multiplikativ, mit dem
+// Vorzeichen der Anzeige: Rueckstossglaettung bei Q0 -40 %) oder als
+// Zuschlag. Gerechnet in assets/crafting-qualitaet.js, derselben Datei wie
+// in der Werkbank. Bis 28.11.2026 stand hier der rohe Faktor (× 1,4), und
+// der las sich bei Glaettung und Kontrolle verkehrt herum.
+const effect = (qe: QualityEffect, q: number) => {
+  const b = CQ.beitrag(qe, q);
+  const v = qe.multiplicative ? Math.round(b * 1000) / 10 : b;
+  const z = v > 0 ? '+' : v < 0 ? '−' : '±';
+  const n = num(Math.abs(v), lang, 2);
+  return qe.multiplicative ? (lang === 'de' ? `${z}${n} %` : `${z}${n}%`) : `${z}${n}`;
+};
+// Zusatz am Wertnamen: wo weniger besser ist, und wo mehr Qualitaet den
+// Wert im Spiel verschlechtert (‡, Fussnote unter der Tabelle).
+const effektZusatz = (qe: QualityEffect) =>
+  CQ.gegenRegel(qe) ? t('bpWorseWithQuality') : CQ.BESSER[qe.stat] === 'niedrig' ? t('bpLowerBetter') : '';
 
 // temperature_resistance und damage_resistance sind OBJEKTE, keine Zahlen:
 // {min,max} bzw. Schadens-Multiplikatoren je Kanal (+ Ruestungsprofil).
@@ -245,16 +262,16 @@ const meldenHref = `${href('/feedback.html', lang)}?wert=${encodeURIComponent(As
                 (ing.quality_effects ?? []).map((q, qi) => (
                   <tr>
                     <td>{qi === 0 ? ing.slot : ''}</td>
-                    <td>{wertname(q.stat, lang)}</td>
-                    <td class="dp-num">{effect(q.modifier_at_min, q.multiplicative)}</td>
-                    <td class="dp-num">{effect(q.modifier_at_max, q.multiplicative)}</td>
+                    <td>{wertname(q.stat, lang)}{effektZusatz(q) && <small class="dp-q-dir">{' '}({effektZusatz(q)}{CQ.gegenRegel(q) ? ' ‡' : ''})</small>}</td>
+                    <td class="dp-num">{effect(q, q.quality_min)}</td>
+                    <td class="dp-num">{effect(q, q.quality_max)}</td>
                   </tr>
                 ))
               )}
             </tbody>
           </table>
         </div>
-        <p class="dp-note">{t('bpQualityNote')}</p>
+        <p class="dp-note">{t('bpQualityNote')}{bp.ingredients.some((i) => (i.quality_effects ?? []).some((q) => CQ.gegenRegel(q))) && <>{' ‡ '}{t('bpWorseWithQualityNote')}</>}</p>
       </>
     )}
   </section>

@@ -99,6 +99,15 @@ const JS_T = {
     minQ: 'min. Q', quality: 'Qualität', simOut: 'Simulierte Ausgabe-Werte',
     simNote: 'Die Werte folgen der Qualität der Zutaten (0–1000), je nach Wert als Faktor auf den Grundwert oder als Zuschlag.',
     simIdxNote: 'ohne festen Grundwert, 100 steht für das Standard-Item.',
+    // Richtung je Wert (assets/crafting-qualitaet.js): wo weniger besser ist,
+    // und wo mehr Qualitaet einen Wert im Spiel verschlechtert.
+    simNiedrig: 'weniger ist besser',
+    simGegen: 'wird mit mehr Qualität schlechter',
+    simGegenNote: 'So ist es im Spiel hinterlegt: bei diesem Wert verschlechtert mehr Qualität des Materials das Ergebnis.',
+    // Urteil als Text fuer Screenreader (die Farbe allein sagt es sonst nur
+    // Sehenden, die Rot und Blau unterscheiden).
+    simBesser: 'besser als das Standard-Item',
+    simSchlechter: 'schlechter als das Standard-Item',
     itemStats: 'Item-Werte', missions: 'Missionen (Bezugsquelle)',
     missionHint: 'Mission anklicken → alle Blueprints, die sie droppen kann.',
     missionPoolLabel: 'Missions-Pool', poolIntro: 'Alle Blueprints, die diese Mission droppen kann — Blueprint anklicken für Details.',
@@ -135,6 +144,11 @@ const JS_T = {
     minQ: 'min. Q', quality: 'Quality', simOut: 'Simulated output stats',
     simNote: 'Values follow ingredient quality (0–1000), depending on the stat as a factor on the base value or as an added bonus.',
     simIdxNote: 'no fixed base value, 100 stands for the standard item.',
+    simNiedrig: 'lower is better',
+    simGegen: 'gets worse with more quality',
+    simGegenNote: 'This is how the game sets it up: for this stat, higher material quality makes the result worse.',
+    simBesser: 'better than the standard item',
+    simSchlechter: 'worse than the standard item',
     itemStats: 'Item stats', missions: 'Missions (source)',
     missionHint: 'Click a mission → all blueprints it can drop.',
     missionPoolLabel: 'Mission pool', poolIntro: 'All blueprints this mission can drop — click a blueprint for details.',
@@ -300,6 +314,23 @@ let craftAppVer = 'x';
 try {
   craftAppVer = createHash('sha1').update(readFileSync('assets/crafting-app.js')).digest('hex').slice(0, 8);
 } catch { /* dev-Fallback */ }
+// Rechenweg der Qualitaets-Simulation (assets/crafting-qualitaet.js), dasselbe
+// Verfahren. Steht im Dokument vor crafting-app.js: beide defer, also laeuft
+// es zuerst und crafting-app.js findet window.VBCraftQualitaet.
+let craftQualVer = 'x';
+try {
+  craftQualVer = createHash('sha1').update(readFileSync('assets/crafting-qualitaet.js')).digest('hex').slice(0, 8);
+} catch { /* dev-Fallback */ }
+// Daten-URLs ebenso per Inhalt (siehe Kommentar am __CRAFT-Block unten).
+// Bis 28.11.2026 hing hier der Patch-Stand dran: ein zweiter Datenlauf auf
+// denselben Patch (so kam die Anzeigeart je Wirkung) aenderte die Datei, aber
+// nicht die URL, und ein Tag nginx-Cache haette neues Markup mit alten Rezepten
+// gepaart.
+const inhaltVer = (f: string) => {
+  try { return createHash('sha1').update(readFileSync(f)).digest('hex').slice(0, 8); } catch { return version; }
+};
+const craftDbVer = inhaltVer('assets/crafting-db.json');
+const dismantleVer = inhaltVer('assets/dismantling-items.json');
 // Werkbank: Texte der leeren Mitte.
 const WB = lang === 'de'
   ? { emptyKicker: 'Werkbank', emptyTitle: 'Rezept wählen',
@@ -343,6 +374,7 @@ const WEGE_T = werkbank
     )
   : undefined;
 const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
+const craftQualSrc = `/assets/crafting-qualitaet.js?v=${craftQualVer}`;
 ---
 
 {/* Das Stilblatt steht VOR dem Markup (27.10.2026): dahinter malte der Browser
@@ -606,6 +638,13 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
   .cbm__b0{color:var(--muted,#9ba2ae)}
   .cbm__b1{color:var(--text);font-size:1.06em}
   .cbm__idx{color:var(--accent-2,#1FA2FF);font-style:normal;font-size:.8em;vertical-align:super;margin-left:.1em}
+  /* Richtung je Wert (crafting-app.js, recompute): besser blau wie bisher,
+     schlechter warm. Der Zusatz unter dem Namen sagt, wo weniger besser ist. */
+  .cbm__dir{display:block;margin-top:.1rem;font-size:var(--fs-3,.72rem);font-weight:600;color:var(--muted,#9ba2ae)}
+  .cbm__dir--gegen{color:#ff8a70}
+  /* Urteil besser/schlechter als Text, nur fuer Screenreader */
+  .cbm__sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
+  .cbm__ostat.is-schlechter em{color:#ff8a70}
   /* mission-pool view */
   .cbm__pool{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.35rem}
   .cbm__pool li{display:flex;justify-content:space-between;align-items:center;gap:.6rem;background:var(--surface,#232329);border-radius:5px;padding:.1rem .5rem .1rem .1rem;border:1px solid var(--line-soft,var(--line-soft))}
@@ -1112,15 +1151,15 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
   <div class="cdb-toast" id="cdb-toast" role="status" hidden></div>
 </section>
 
-{/* Daten-URLs mit dem Patch-Stand versioniert (?v=<DB.version>): nginx cacht
-    JSON 1 Tag; ohne Version sähe neues Markup nach einem Datamine-Lauf u. U.
+{/* Daten-URLs mit dem Inhalt versioniert (?v=<sha1, 8 Zeichen>): nginx cacht
+    JSON 1 Tag; ohne Version sähe neues Markup nach einem Datenlauf u. U.
     die alte crafting-db.json OHNE dismantle_blacklist — die App fiele dann auf
     „nichts selten“ zurück (der Lindinium-Bug). Da das HTML no-cache ist, zieht
     jeder Aufruf so die zum Markup passende Datenversion. */}
 <script is:inline set:html={`window.__CRAFT=${jsonForScript({
   lang,
-  dbUrl: '/assets/crafting-db.json?v=' + version,
-  dismantleUrl: '/assets/dismantling-items.json?v=' + version,
+  dbUrl: '/assets/crafting-db.json?v=' + craftDbVer,
+  dismantleUrl: '/assets/dismantling-items.json?v=' + dismantleVer,
   dismantleEfficiency: dismantleEff,
   missionTitles,
   icons: { bp: ICON_BLUEPRINT, dis: ICON_DISMANTLE },
@@ -1151,4 +1190,5 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
     + PostgREST). Beide sind defer, und SiteNav steht im Dokument vor dieser
     Komponente — damit läuft account-lite garantiert zuerst. Zusätzlich wartet
     das Skript notfalls auf das Event 'vb-account-ready'. */}
+<script is:inline src={craftQualSrc} defer></script>
 <script is:inline src={craftAppSrc} defer></script>

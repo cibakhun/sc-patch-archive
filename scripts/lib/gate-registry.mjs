@@ -1499,6 +1499,60 @@ export const CHECKS = [
       'jeder relative Import in dist/assets/*.js (hangar-overview.js -> smart-suche.js) steht auf jeder Seite, die das importierende Skript laedt, mit seinem Ziel samt Abfrage in einer Import-Map vor dem ersten Modul mit der Versionsadresse, deren Hash zum Inhalt in dist/ passt; C.sucheUrl der Items-Werkbank beider Sprachen zeigt auf denselben Kern in dist/ mit passendem Hash; jeder Name, den Hangar und Werkbank vom Kern nutzen, ist in der gebauten Datei eine exportierte Funktion; das Vokabular der Werkbank ist in beiden Sprachen gleich, erkennt jedes Blatt des Kategoriebaums mit deutschem und englischem Namen und jede Gruppe ausser Sonstiges, meint keine Kategorie ausserhalb des Baums und gibt keinem gefalteten Wort zwei Bedeutungen; jedes deutsche Wort fuer einen englischen Namensteil (Gewehr -> rifle) ist kein Begriff des Vokabulars, und sein Ziel steht als Wort in einem Item-Namen des Katalogs; Klinken fuer Hangar-Seiten (nur Vorschau), Sprachen, genutzte Namen (Vorschau 7, live ohne Hangar 5), Eintraege, Blaetter, Gruppen, Woerter und deutsche Namenswoerter',
   },
   {
+    // Neuzugang 28.11.2026 (Krisz: „auf der crafting seite gehen die stats
+    // teilweise hoch wenn man quality runtermacht … diese art von
+    // fehlerkategorie soll nie wieder passieren“). Rueckstossglaettung und
+    // -kontrolle stiegen bei weniger Qualitaet: das Spiel zeigt sie negiert
+    // an, der Datenleser verschluckte diese Anweisung (Struct ohne Felder,
+    // scripts/lib/datacore.mjs, Option leere), und die Werkbank rechnete den
+    // Faktor stumpf auf 100. Rechenweg seitdem einmal in
+    // assets/crafting-qualitaet.js. Kindprozess nur esbuilds Dienst (im
+    // Pruefstand wie verify:clienttext, dazu fuer die Wertnamen-Tabelle);
+    // kein git, kein Netz.
+    // VORGEFUEHRT ROT 28.11.2026 am Live-Bau, sechs Eingriffe in dist/, jede
+    // Datei danach per Sicherung zurueck (sha1 vorher = nachher), gruen:
+    // (a) crafting-app.js von staging (alter Rechenweg): 11 FEHLER, [6] ruft
+    // simuliere nicht und rechnet selbst mit modifier_at, [8] keine Zeile.
+    // (b) crafting-db.json mit negated_percent_change -> value (Stand vor
+    // dem Datenleser-Fix): [5] Recoil Smoothness und Recoil Handling je 248
+    // von 248 gegen die Tabelle, dazu [7] auf 334 Blaettern (Vorzeichen, ‡).
+    // (c) crafting-qualitaet.js ohne Negation (return m - 1): 38 FEHLER,
+    // [3] Seite 20 % statt −20 % und Ergebnis 120 statt 80, dazu [5], [8].
+    // (d) Tabelle ohne Quantum Speed und Recoil Kick als hoch: [2] fehlt,
+    // [5] 248 von 248, [6] Hash passt nicht mehr, [7] 334 Blaetter.
+    // (e) DE-Blatt Warhawk mit altem Faktor "× 1,4" und ohne Zusatz:
+    // 1 FEHLER [7]. (f) /topics/crafting.html laedt den Rechenweg nach
+    // crafting-app.js und mit v=00000000: 2 FEHLER [6]. Alle Exit 1.
+    // NACHGESCHAERFT 29.11.2026 nach dem CodeRabbit-Review von PR #495, am
+    // neuen Bau wieder je Eingriff vorgefuehrt rot (Exit 1, sha1 zurueck
+    // gleich, danach gruen): (g) grundwert ohne Null-Abfang: [3] „Grundwert
+    // undefined statt null" an Arrowhead "Boneyard" Sniper Rifle, deren
+    // erster Feuermodus keine fire_rate traegt (1.298 Meldungen; so fand
+    // das Tor den Fall im Bestand). (h) zweite Zeile durch die erste
+    // ersetzt: [3] „Integrity steht zweimal", „Impact Force fehlt", [8].
+    // (i) Spanne ueberschrieben statt ueber die Zutaten addiert: [3] 659
+    // Spannen gegen die eigene Abtastung. (j) Hinweis ‡ nie gesetzt: [5]
+    // an den drei Aztalan-Beinteilen. (k) Urteil fuer Screenreader leer:
+    // [8] 96 Zeilen. (l) /topics/crafting.html laedt crafting-db.json mit
+    // dem Patch-Stand statt des Inhaltshashs: 1 FEHLER [6]. (m) DE-Blatt
+    // Warhawk mit Rueckstosskontrolle statt -glaettung bzw. ohne Platz FRAME:
+    // je 1 FEHLER [7]. Wertnamen liest das Tor als Erwartung aus
+    // src/i18n/craftingWerte.ts (esbuild streift den Typ-Import ab).
+    // Zweite Runde desselben Reviews: [3k] Kunstrezepte fuer mehrere
+    // Wirkungen je Zutat und Wert (der Bestand hat keine), [6] Datenverweise
+    // ueber alle Seiten in dist/. Vorgefuehrt rot am Vorschau-Bau: (n) ‡ je
+    // Wirkung statt je Summe: [3k] „Hinweis steht" an „gegenlaeufig, Summe
+    // gleich". (o) Spanne nur an den Enden 0/1000: [3k] -0,1..0,2 statt
+    // -0,1..0,5 an „versetzte Anker". (p) neue Seite dist/items/… mit
+    // crafting-db.json ohne Version: 1 FEHLER [6]. Alle Exit 1, gruen danach.
+    id: 'verify:crafting-richtung',
+    npm: 'verify:crafting-richtung',
+    script: 'scripts/verify-crafting-richtung.mjs',
+    rail: 'A',
+    checks:
+      'jede Qualitaetswirkung der Rezepte traegt eine Anzeigeart aus dem Datenlauf (value, percent_change, negated_percent_change) mit gueltigen Ankern, je Wert genau eine Anzeigeart und eine Art; jeder Wert steht in der Richtungstabelle von assets/crafting-qualitaet.js (hoch, niedrig, offen); fuer jedes Rezept und jede Zutat mit Wirkung zeigt der gebaute Rechenweg ueber den ganzen Regler (11 Schritte, die anderen Zutaten auf 500) je Wert genau eine Zeile mit derselben Veraenderung wie die Anzeige des Spiels (eigene Gegenrechnung), dem Grundwert aus den Item-Werten des Rezepts (eigene Abschrift) und der erreichbaren Spanne (je Zutat aus der Summe ihrer Wirkungen), dazu fuenf Kunstrezepte mit mehreren Wirkungen je Zutat und Wert gegen Werte von Hand, gleichsinnig und in dieselbe Richtung, mit Urteil besser/schlechter/gleich nach der Tabelle; mehr Qualitaet macht keine Zeile ohne Hinweis schlechter, jeder Wert, dessen Wirkungen an einer Zutat zusammen mit mehr Qualitaet schlechter werden, traegt den Hinweis (einzeln WARNUNG mit Namen, als Mehrheit eines Werts FEHLER); jede Seite mit crafting-app.js laedt crafting-qualitaet.js davor mit dem Hash ihres Inhalts, crafting-app.js ruft VBCraftQualitaet.simuliere, keine andere Datei in dist/assets rechnet mit den Ankern, jeder Verweis einer Seite in dist/ auf crafting-db.json und dismantling-items.json traegt den Hash ihres Inhalts; jedes Bauplan-Blatt beider Sprachen zeigt je Zeile Platz und Wertnamen der Sprache (Erwartung aus src/i18n/craftingWerte.ts), bei Q0 und Q1000 Zahl und Vorzeichen des Spiels und die Zusaetze weniger-ist-besser und ‡ genau dort, wo sie hingehoeren; die bediente Werkbank (Pruefstand) zeigt je Sprache fuer jeden Wert an einem Rezept bei Q0 und Q1000 Prozent, Farbe, Urteil als Text fuer Screenreader und Zusatz wie das Spiel und die Tabelle; Klinken fuer Rezepte, Wirkungen, Werte, Reglerlaeufe, Zeilen, Werkbank-Seiten, Datenverweise, Blaetter, Blattzeilen und bediente Werte',
+  },
+  {
     // Neuzugang 04.11.2026, ans Ende von Schiene A: mit ~90 s die langsamste
     // Strecke, und sie braucht dist/ nicht. Anlass: tsconfig.json stand seit
     // Beginn auf strict, aber kein Tor fuhr einen Typcheck; der erste Lauf fand
