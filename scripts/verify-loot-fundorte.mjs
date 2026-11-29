@@ -41,7 +41,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ORTSARTEN, VERSTECKT, KOERPER, ortsartVon, wendeFundorteAn } from './lib/loot-orte.mjs';
+import { ORTSARTEN, VERSTECKT, KOERPER, ortsartVon, wendeFundorteAn, belegungBasis } from './lib/loot-orte.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const FD = 'src/data/loot-fundorte.json';
@@ -54,7 +54,12 @@ const rd = (rel) => JSON.parse(readFileSync(resolve(ROOT, rel), 'utf8'));
 // @12913470): 4.398 Spiel-Items, 54 Belegungen, 3.068 Katalog-Items mit
 // bestaetigtem Fundort, 20 Ortsarten. Die grossen Zahlen knapp darunter —
 // ein Patch darf ein paar Items aus den Loot-Tabellen nehmen.
-const KLINKEN = { spielItems: 4300, belegungen: 50, katalogItems: 3000, ortsarten: 20 };
+// spielItems 4300 -> 4000 und katalogItems 3000 -> 2750 am 29.11.2026
+// (sc-alpha-4.10.3@13220821; gemessen 4.059 und 2.791): datamine:loot zaehlt
+// von einer Belegung mit Varianten nur noch die spezifischste Variante, die
+// ein Spawnpunkt waehlt, wendet die poolFilter an und schliesst mit negativen
+// Tags auch deren Unter-Tags aus. 404 Spiel-Items verlieren alle Fundorte.
+const KLINKEN = { spielItems: 4000, belegungen: 50, katalogItems: 2750, ortsarten: 20 };
 
 const fail = [];
 const need = (cond, msg) => { if (!cond) fail.push(msg); };
@@ -76,7 +81,7 @@ if (fd) {
   const profile = fd.profile ?? [];
   const items = Object.entries(fd.items ?? {});
   console.log(`    Patch ${patch}`);
-  console.log(`    Belegungen ${bel.length} (Klinke ${KLINKEN.belegungen})   Profile ${profile.length}   Spiel-Items ${items.length} (Klinke ${KLINKEN.spielItems})`);
+  console.log(`    Belegungen ${bel.length} (Klinke ${KLINKEN.belegungen}; davon Teil-Schluessel ${bel.filter((b) => b.includes('#')).length})   Profile ${profile.length}   Spiel-Items ${items.length} (Klinke ${KLINKEN.spielItems})`);
   need(bel.length >= KLINKEN.belegungen, `nur ${bel.length} Belegungen in ${FD}, Klinke ${KLINKEN.belegungen} — Ursache klaeren, nicht die Klinke senken`);
   need(items.length >= KLINKEN.spielItems, `nur ${items.length} Spiel-Items in ${FD}, Klinke ${KLINKEN.spielItems} — Ursache klaeren, nicht die Klinke senken`);
   // Form: Profile sind Listen bekannter Belegungen, Items zeigen auf ein Profil.
@@ -98,12 +103,14 @@ if (fd) {
 
   /* ---------- [3] Zombie-Waechter ---------- */
   console.log('\n[3] Zombie-Waechter: jede Zuordnung kommt in den Daten noch vor');
+  // Ein abgeleiteter Schluessel "<Belegung>#<kennung>" haelt seine Belegung am Leben.
+  const basisSet = new Set(bel.map(belegungBasis));
   const zugeordnet = [...ORTSARTEN.flatMap((a) => a.belegungen.map((b) => [a.key, b])), ...Object.keys(VERSTECKT).map((b) => ['VERSTECKT', b])];
-  const verwaist = zugeordnet.filter(([, b]) => !belSet.has(b));
+  const verwaist = zugeordnet.filter(([, b]) => !basisSet.has(b));
   console.log(`    Zuordnungen ${zugeordnet.length} (${ORTSARTEN.length} Ortsarten, ${Object.keys(VERSTECKT).length} versteckt)   verwaist — Soll: 0   Ist: ${verwaist.length}`);
   for (const [k, b] of verwaist)
     fail.push(`Zuordnung ${k} → "${b}" zeigt ins Leere — die Belegung steht nicht mehr in ${FD}; entfernen (oder die neue Schreibweise aus [2] dort eintragen)`);
-  const leereArt = ORTSARTEN.filter((a) => !a.belegungen.some((b) => belSet.has(b))).map((a) => a.key);
+  const leereArt = ORTSARTEN.filter((a) => !a.belegungen.some((b) => basisSet.has(b))).map((a) => a.key);
   need(!leereArt.length, `Ortsart ohne eine einzige Belegung in den Daten — ${leereArt.join(', ')}`);
 
   /* ---------- [4] Himmelskoerper benannt ---------- */

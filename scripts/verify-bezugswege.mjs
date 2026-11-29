@@ -112,15 +112,22 @@ const DIST = resolve(ROOT, 'dist');
 // Hangar Flair" oder „Subscriber Store" (10.932 -> 10.784): 62 haben weiter
 // ein Blatt ohne Tabelle, 12 kein Blatt mehr (die 11 Items, die nur in der
 // Recherche standen, und ready-up-helmet-pathfinder ohne jede Angabe).
+// 29.11.2026, Loot-Fundorte nur noch, was das Spiel erzeugt (datamine:loot:
+// je Spawnpunkt nur die spezifischste passende Variante, poolFilter, negative
+// Tags samt Unter-Tags, Himmelskoerper je Variante): 331 Katalog-Items
+// verlieren alle Fundorte. itemBlaetter 11500 -> 11400 (gemessen 11.418; 62
+// Items ohne Werte verlieren mit dem letzten Fundort ihr Blatt, je Sprache),
+// bezugsTabellen 10750 -> 10150 (gemessen 10.194), werkbankOhneMission
+// 820 -> 800 (gemessen 807: Rezepte, deren Item nur einen Fundort als Weg hatte).
 const KLINKEN = {
-  itemBlaetter: 11500, mitMission: 1350, bauplanSeiten: 3200, fahrzeugBlaetter: 350, katalogItems: 9000,
-  poolTabellen: 1350, materialSeiten: 3200, schiffsteile: 210, bezugsTabellen: 10750,
+  itemBlaetter: 11400, mitMission: 1350, bauplanSeiten: 3200, fahrzeugBlaetter: 350, katalogItems: 9000,
+  poolTabellen: 1350, materialSeiten: 3200, schiffsteile: 210, bezugsTabellen: 10150,
   waffenBlaetter: 700, missionsNamen: 10700,
   // [16] IA C8 26.11.2026: Flugblaetter (PHB/TSB) mit Flugwerten, beide
   // Sprachen. Steigt mit dem Datenlauf, der den Typ FlightController liest.
   flugblaetter: 128,
   // [17] 27.11.2026: Rezepte ohne Mission, deren Item einen Weg hat (846).
-  werkbankOhneMission: 820,
+  werkbankOhneMission: 800,
   // [17] 27.11.2026: Materialien der Bauplan-Seiten mit Fundort (36); die
   // Werkbank fuehrt sie ueber den Materialnamen zur Mining-Seite.
   werkbankFundorte: 34,
@@ -140,7 +147,21 @@ const KLINKEN = {
 // einem Datenlauf, der Panzerungen in der Grundausstattung liest.
 // nichtImSpiel 22 -> 0: die 11 Items ohne Record im Spiel standen nur in der
 // Recherche und sind mit ihr aus dem Katalog gegangen.
-const DECKEN = { ohneWeg: 320, ohneTechDaten: 0, nichtImSpiel: 0 };
+// ohneWeg 320 -> 350 am 29.11.2026 (gemessen 348 = 174 je Sprache, vorher
+// 159): 15 Items mit Werten hatten als einzigen Weg einen Fundort, den das
+// Spiel nicht erzeugt (datamine:loot, siehe bezugsTabellen oben).
+// - Absolution, Condemnation und Salvation Distortion Scattergun und die
+//   Scimitar-V-Rakete stehen nur in Varianten, die kein Spawnpunkt waehlt
+//   (Ship Weapon / Ship Missile).
+// - Ixonia Helm Desert Camo und Verdant Steel nur in
+//   LootGeneration_SlotPreset_ASDDelving, das keinen Spawnpunkt fuellt.
+// - Die poolFilter und Archetypen schliessen sie samt Unter-Tags aus: Aril
+//   Arms, DustUp Core, Karna, Ravager-212 und S71 Scorched
+//   (AI.Faction.ContestedZone), Voidripper Helmet Modified
+//   (AI.Faction.Ninetails), ANA Endro Arms und Legs
+//   (LootGeneration.Event.TheCollector), Vent Slug (Harvestable.*).
+// Einen Weg bekommen sie erst wieder mit einem belegten Fundort oder Shop.
+const DECKEN = { ohneWeg: 350, ohneTechDaten: 0, nichtImSpiel: 0 };
 
 const fail = [];
 const need = (cond, msg) => { if (!cond) fail.push(msg); };

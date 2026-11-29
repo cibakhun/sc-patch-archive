@@ -49,7 +49,11 @@ const DIST = arg('--dist') ? resolve(arg('--dist')) : resolve(ROOT, 'dist');
 
 // Klinken (Stand 24.11.2026: live 18.650, Vorschau 18.658 Seiten mit Umschalter):
 // Seiten mit Umschalter im Live-Bau; der Vorschau-Bau hat mehr.
-const MIN_MIT_UMSCHALTER = Number(arg('--klinke-seiten') ?? 18500);
+// 18500 -> 18400 am 29.11.2026 (gemessen 18.418): datamine:loot fuehrt nur
+// noch Fundorte, die das Spiel erzeugt; 62 Items ohne Werte (48 Rucksaecke,
+// darunter Geist und Chiron mit Event-Tag, 9 Waffenaufsaetze, 5 weitere)
+// verlieren ihren letzten Fundort und damit ihre Seite, je Sprache.
+const MIN_MIT_UMSCHALTER = Number(arg('--klinke-seiten') ?? 18400);
 // Eingehaengte Seiten mit Umschalter im Vorschau-Bau (Hangar, Loadout,
 // Patch 4.10.3 und Chronik, je zwei Sprachen; die Buchten haben keinen).
 const MIN_EINGEHAENGT = Number(arg('--klinke-eingehaengt') ?? 8);
