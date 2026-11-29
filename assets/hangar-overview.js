@@ -1294,8 +1294,10 @@ export function boot(doc) {
     // Halterung wie die der Eclipse): deren Auswahl bleibt offen. Ihre Zeilen
     // baut sie erst, wenn Modul und Daten geladen sind (Neuladen, geteilter
     // Link); bis dahin bleibt hp stehen, und danach fragt sie hier noch
-    // einmal (bridge.ready).
-    const shopOn = state.station === 'loadout' || main.dataset.st3d === '1';
+    // einmal (bridge.ready). Ob sie steht, sagt der Zustand wie in
+    // paintStation, nicht st3d: render() fragt hier vor paintStation, und beim
+    // Blaettern im Verlauf stuende in st3d noch der vorige Eintrag.
+    const shopOn = state.station === 'loadout' || holoOn();
     const built = shopOn && $('hgl')?.dataset.slots === state.ship;
     const inShop = built && state.hp && [...doc.querySelectorAll('.hgl-slot[data-key]')].some((li) => `hardpoint_${li.dataset.key.split('.')[0]}` === state.hp);
     if (state.hp && !open.size && !inShop && !(shopOn && !built)) {
