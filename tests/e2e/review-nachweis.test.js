@@ -3149,3 +3149,32 @@ describe('Review-Nachweis: Opus-Runde 26 (Review #477)', () => {
     assert.deepEqual(yamlListe("reviews:\n  path_filters:\n    - '!src/x.ts' # Kommentar\n", ['reviews', 'path_filters']), { muster: ['!src/x.ts'] }, 'Gegenprobe: Kommentar nach dem Eintrag');
   });
 });
+
+describe('Review-Nachweis: Opus-Runde 27 (Review #477)', () => {
+  const R471 = readFileSync(join(WURZEL, 'tests', 'e2e', 'helpers', 'coderabbit-review-471.md'), 'utf8');
+  const R457 = readFileSync(join(WURZEL, 'tests', 'e2e', 'helpers', 'coderabbit-review-457.md'), 'utf8');
+  const umbenannt = (t) => t.replace(/<summary>([^\n]*)Review info<\/summary>/, '<summary>$1Prüfinfo</summary>');
+  test('ROT: ohne "Review info" gilt die Positivliste schon vor "Files selected" (Files ignored)', () => {
+    const ohne = umbenannt(R471);
+    assert.notEqual(ohne, R471);
+    assert.ok(!ungeleseneAusText(ohne).unlesbar, 'Gegenprobe: nur umbenannt bleibt lesbar');
+    assert.deepEqual(ungeleseneAusText(ohne.replace('Files ignored due to path filters', 'Ignoriert per Pfadfilter')), { unlesbar: true });
+    // Mit erhaltenem "Review info" ebenso (Anker "Review info").
+    assert.deepEqual(ungeleseneAusText(R471.replace('Files ignored due to path filters', 'Ignoriert per Pfadfilter')), { unlesbar: true });
+  });
+  test('ROT: Anker "Review details", Kopf mit Attribut und Text nach dem letzten Tag', () => {
+    const SKIP = 'Files skipped from review as they are similar to previous changes';
+    const details = R457.replace(/<summary>([^\n]*)Review info<\/summary>/, '<summary>$1Review details</summary>');
+    assert.deepEqual(ungeleseneAusText(details).dateien, ['src/components/account/FriendsManager.astro'], 'Gegenprobe');
+    assert.deepEqual(ungeleseneAusText(details.replace(SKIP, 'Übersprungen')), { unlesbar: true });
+    // Attribut am Anker selbst.
+    const attr = R457.replace(/<summary>([^\n]*Review info<\/summary>)/, '<summary dir="auto">$1');
+    assert.notEqual(attr, R457);
+    assert.deepEqual(ungeleseneAusText(attr.replace(SKIP, 'Übersprungen')), { unlesbar: true });
+    // Text hinter dem letzten Tag gehoert zum Namen: so ist es kein bekannter Kopf mehr.
+    const nach = R457.replace(/(similar to previous changes: 1<\/summary>)/, '$1 extra');
+    assert.notEqual(nach, R457);
+    assert.deepEqual(ungeleseneAusText(nach), { unlesbar: true });
+  });
+});
+

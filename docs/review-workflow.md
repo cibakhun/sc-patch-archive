@@ -205,7 +205,8 @@ weil in `src/data/` und `assets/` auch von Hand gepflegte Daten liegen;
 `public/vendor/three/`), zählt dieser Prüfer nicht, und der Bericht nennt
 die Dateien. Lässt sich eine der beiden Dateien nicht sicher lesen
 (Fluss-Form auch eine Ebene über der Liste, Anker, doppelter Schlüssel,
-unbekannte Glob-Zeichen samt Extglobs wie `@(..)`), zählt der Prüfer gar
+unbekannte Glob-Zeichen samt Extglobs wie `@(..)`, Maskierung `''`
+oder `\`, `#` innerhalb von Anführungszeichen), zählt der Prüfer gar
 nicht. Ein Test hält beide Konfigurationen des Zweigs innerhalb von
 `PRUEFFREI`, Muster ohne Ordner auch in einem Unterordner geprüft. Eine
 neue Skriptausgabe gehört in `SKRIPTAUSGABEN` und in beide

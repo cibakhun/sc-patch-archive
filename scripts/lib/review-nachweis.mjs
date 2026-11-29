@@ -810,7 +810,6 @@ function kopfzeile(zeile) {
   return /<(?:summary|strong|b|h[1-6])\b/i.test(zeile) || /^\s*(?:#|>\s*#|\*\*|__)/.test(zeile) || /:\s*\d+\s*(?:<[^>]*>\s*)*$/.test(zeile);
 }
 
-const INFO_KOPF = /^(?:Review info|Review details|Recent review info)$/;
 const BEKANNTE_KOEPFE = new Set([
   'Review info', 'Review details', 'Recent review info', 'Run configuration', 'Commits',
   'Files selected for processing', 'Files skipped from review as they are similar to previous changes',
@@ -837,11 +836,13 @@ export function ungeleseneAusText(text) {
        <summary>-Kopf dort (eine Uebersetzung, eine neue Formulierung ohne
        "Files") macht die Runde unlesbar, statt seine Liste still als
        gelesen zu werten (Opus-Review #477, Runde 25). Gemessen an 142
-       echten Reviews mit Bereich (#400 bis #505): nur diese Koepfe. */
+       echten Reviews mit Bereich (#400 bis #505): keine anderen Koepfe
+       ("Review details" und "Recent review info" aus aelteren Fassungen). */
     if (zeile !== VERDECKT && /<summary\b[^>]*>/i.test(zeile)) {
       // Nur verglichen, nie ausgegeben: der Text zwischen den Tags.
       const name = (zeile.match(/[^<>]+(?=<|$)/g) || []).join('').trim().replace(/:\s*\d+$/, '');
-      if (INFO_KOPF.test(name) || name === 'Files selected for processing') info = true;
+      // Jeder bekannte Kopf ist Anker: "Files ignored" steht vor "Files selected" (Runde 27).
+      if (BEKANNTE_KOEPFE.has(name)) info = true;
       if (info && !BEKANNTE_KOEPFE.has(name)) return { unlesbar: true };
       if (name === 'Files selected for processing') gewaehltZahl++;
     }
