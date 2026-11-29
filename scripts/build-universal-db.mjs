@@ -157,11 +157,11 @@ function slugId(name) {
 //
 // ⚠ Wer nach dem Ort sucht, an dem gleichnamige Items zusammenfallen: der ist
 // NICHT hier, sondern eine Stufe frueher in `scripts/datamine-items.mjs`
-// (Dedupe ueber `byName` -> `best` + `variants`). Dort faellt je Name
-// hoechstens ein Eintrag samt Record-Id weg; die Zahl steht seit dem
-// 07.08.2026 als `counts.collapsedNames`/`collapsedEntries` in der Ausgabe.
-// Diese Datei sieht nur noch das Ergebnis und kann es nicht rueckgaengig
-// machen.
+// (Dedupe ueber `byName`, Regel in scripts/lib/item-ausfuehrung.mjs). Seit
+// dem 29.11.2026 geht dort keine Record-Id mehr verloren: verschiedene
+// Gegenstaende gleichen Namens stehen je als Ausfuehrung in `variants`,
+// Mehrfach-Records eines Gegenstands als `guidAliases`. Diese Datei sieht nur
+// noch das Ergebnis und kann es nicht rueckgaengig machen.
 const byName = new Map(); // key: name.toLowerCase()
 // Alte oder abweichende Namen einer Quelle landen beim Namen im Spiel
 // (scripts/lib/item-namen-aliase.mjs, IA C8 24.11.2026). Ohne das entstanden
@@ -212,12 +212,13 @@ let gameIdentity = null, gameJunkNames = null;
     const gm = {};
     // Tag-Facetten (weight/rarity/part/color/setId/lootable) reisen im selben Block
     // wie die Stats — die UI liest alles unter `item.game`.
-    // `sizes`/`variants` stehen nur an Namen, hinter denen mehrere Spiel-Items
-    // stecken (z. B. "Revenant Gatling" als S3/S4/S6). Dort ist `size` leer.
-    // `guidAliases` sind die Record-Ids gleichnamiger Geschwister, die der
-    // Dedupe in datamine-items.mjs zusammengezogen hat — mitgefuehrt NUR, wo
-    // sie in Groesse/Grade/Klasse uebereinstimmen. Wer ueber eine dieser Ids
-    // sucht, meint dieses Item; ohne sie ginge er leer aus.
+    // `sizes`/`variants` stehen nur an Namen, hinter denen mehrere Spiel-
+    // Gegenstaende stecken („Revenant Gatling“ als S3/S4/S6, „Jericho XL“ von
+    // Hurston und Firestorm). Jede Ausfuehrung traegt dort eigene Record-Id
+    // (`guid`), Record-Klasse (`cls`), Hersteller, Werte und `guidAliases`;
+    // oben bleiben nur die gemeinsamen Angaben. `guidAliases` am Eintrag sind
+    // die Record-Ids weiterer Records DESSELBEN Gegenstands (Sonderfassungen,
+    // Starter-Pakete). Wer ueber eine dieser Ids sucht, meint ihn.
     for (const k of ['gameType', 'subType', 'size', 'sizes', 'variants', 'guidAliases', 'grade', 'class', 'manufacturer', 'manufacturerCode', 'volumeScu', 'stats', 'nameDe', 'desc', 'descDe',
       'weight', 'part', 'rarity', 'archetype', 'specialization', 'color', 'lootable', 'lootReason', 'setId']) {
       if (g[k] != null) gm[k] = g[k];

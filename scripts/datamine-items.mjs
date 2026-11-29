@@ -144,9 +144,9 @@ function foodInfo(descEn) {
 // MaxOx und die Verzerrungs-Scatterguns von Preacher standen so als „Aegis
 // Dynamics“ im Katalog. Ihre eigenen Item-Texte nennen den richtigen
 // Hersteller in der Kopfzeile „Manufacturer: …“ (Firestorm 14 von 15, MaxOx
-// 7 von 7, Preacher 3 von 3). Fuer solche Saetze gilt deshalb, was die
-// Item-Texte mehrheitlich nennen (siehe herstellerRichten unten); fehlt das,
-// der eigene Schluessel „manufacturer_Name<CODE>“, sonst der Code.
+// 7 von 7, Preacher 3 von 3). Fuer solche Saetze gilt, was die Item-Texte
+// klar mehrheitlich nennen (Regel und Schwellen bei herstellerKorrektur
+// unten); sonst bleibt der Spielname.
 // Lackierungen haben je eigene „Hersteller“-Saetze (Paint_…_Logo), deren
 // Schluessel der Schiffshersteller ist: die zaehlen nicht als fremd.
 const manCache = new Map();
@@ -614,10 +614,20 @@ for (const c of candidates) {
 if (DEBUG) console.log(`Pass2: ${built.length} gebaut · ${Date.now() - t0}ms`);
 
 // ---- Hersteller mit fremdem Namensschluessel richtigstellen (siehe manCache) ----
-// Mehrheit der Kopfzeilen, Gross-/Kleinschreibung zusammengefasst: mindestens
-// zwei Texte und zwei Drittel aller Kopfzeilen dieses Codes. Ein einzelner
+// Ein fremder Schluessel allein ist kein Fehler: viele Hersteller fuehren
+// mehrere Codes mit demselben Namen (ORIG -> „Origin“, GAMA_2026 -> GAMA,
+// RSI_2025 -> RSI, GRIN_Weapons -> GRIN, XIAN -> XNAA „Aopoa“). Richtig-
+// gestellt wird nur, wo die eigenen Item-Texte dem Spielnamen klar
+// widersprechen: mindestens drei Kopfzeilen, davon zwei Drittel mit
+// demselben anderen Namen (Gross-/Kleinschreibung zusammengefasst; reine
+// Schreibweise wie „Curelife“/„CureLife“ aendert nichts). Ein einzelner
 // abweichender Text (der Firestorm-Werfer „Jericho XL“ traegt den Text des
-// Hurston-Werfers) kippt das nicht.
+// Hurston-Werfers) kippt das nicht. Ohne solche Texte bleibt der Spielname.
+// Gemessen CL 13220821: FSKI 14/15 Firestorm Kinetics, MXOX 7/7 MaxOx, PRAR
+// 3/3 Preacher Armaments, ASD 3/3 Associated Science & Development (im Spiel
+// der Platzhalter „PH Associated Science and Development“). XIAN hat nur zwei
+// Texte (beide Torral Aggregate, die uebrigen XIAN-Teile sind keine) und
+// bleibt „Aopoa“. Neue Faelle meldet verify:geschwister als WARNUNG.
 const herstellerKorrektur = new Map(); // code -> richtiger Name
 const herstellerKorrekturen = [];
 for (const [code, f] of fremdeHersteller) {
@@ -631,20 +641,14 @@ for (const [code, f] of fremdeHersteller) {
     g.schreib.set(n, (g.schreib.get(n) || 0) + k);
     gruppen.set(n.toLowerCase(), g);
   }
-  const top = [...gruppen.values()].sort((a, b) => b.n - a.n)[0];
-  let name = null, quelle = null;
-  if (top && top.n >= 2 && top.n * 3 >= alle * 2) {
-    name = [...top.schreib].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0];
-    quelle = `Item-Texte ${top.n}/${alle}`;
-  } else if (EN.get(`manufacturer_name${code.toLowerCase()}`)) {
-    name = EN.get(`manufacturer_name${code.toLowerCase()}`);
-    quelle = `eigener Schluessel manufacturer_Name${code}`;
-  } else {
-    name = code;
-    quelle = 'Code (kein Text, kein eigener Schluessel)';
+  const top = [...gruppen.entries()].sort((a, b) => b[1].n - a[1].n)[0];
+  if (!top || top[1].n < 3 || top[1].n * 3 < alle * 2 || top[0] === String(f.spielName || '').toLowerCase()) {
+    if (DEBUG) console.log(`Hersteller ${code}: Schluessel ${f.schluessel}, bleibt „${f.spielName}“ (Kopfzeilen ${top ? top[1].n : 0}/${alle})`);
+    continue;
   }
+  const name = [...top[1].schreib].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0];
   herstellerKorrektur.set(code, name);
-  herstellerKorrekturen.push({ code, spielName: f.spielName, schluessel: f.schluessel, name, quelle });
+  herstellerKorrekturen.push({ code, spielName: f.spielName, schluessel: f.schluessel, name, quelle: `Item-Texte ${top[1].n}/${alle}` });
 }
 const herstellerName = (code, name) => (code && herstellerKorrektur.has(code) ? herstellerKorrektur.get(code) : name);
 for (const it of built) if (it.manufacturerCode) it.manufacturer = herstellerName(it.manufacturerCode, it.manufacturer);

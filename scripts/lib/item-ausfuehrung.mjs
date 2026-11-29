@@ -41,9 +41,19 @@ export const kennung = (r) =>
   [r.category ?? '-', r.size ?? '-', r.grade ?? '-', r.class ?? '-', r.schaden ?? schadensarten(r.stats)].join('|');
 
 /**
+ * Zusaetze, die KEINE Sonderfassung bezeichnen, sondern das Nachfolgemodell:
+ * „_mk2“ (Hornet Mk II) und „_gs“ (Gold-Standard-Ueberarbeitung von
+ * Constellation, Aurora, Hammerhead). Dort ist der Stamm ohne Zusatz das
+ * aeltere Modell und darf den Nachfolger nicht verdraengen; beide bleiben
+ * gleichrangig, und die Wertigkeit entscheidet wie vor dem 29.11.2026.
+ */
+const NACHFOLGER = /^_(?:mk\d+|gs)(?:_|$)/;
+
+/**
  * Grundteil eines Records unter seinen Geschwistern: gleiche Groesse, und der
- * eigene Dateistamm ist der des Grundteils plus „_…“. Bei mehreren Kandidaten
- * der kuerzeste Stamm (der allgemeinste). null = selbst ein Grundteil.
+ * eigene Dateistamm ist der des Grundteils plus „_…“ (ausser NACHFOLGER). Bei
+ * mehreren Kandidaten der kuerzeste Stamm (der allgemeinste). null = selbst
+ * ein Grundteil.
  */
 export function grundteil(r, geschwister) {
   const s = stamm(r.file);
@@ -51,7 +61,8 @@ export function grundteil(r, geschwister) {
   for (const g of geschwister) {
     if (g === r || g.size !== r.size) continue;
     const gs = stamm(g.file);
-    if (gs && s.startsWith(gs + '_') && (!best || gs.length < stamm(best.file).length)) best = g;
+    if (!gs || !s.startsWith(gs + '_') || NACHFOLGER.test(s.slice(gs.length))) continue;
+    if (!best || gs.length < stamm(best.file).length) best = g;
   }
   return best;
 }
