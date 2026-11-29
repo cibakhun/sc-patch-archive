@@ -58,13 +58,25 @@ import { join, posix, relative, sep } from 'node:path';
 //       vom 28.11. 6 von 120 Farbkarten ab 512 px, im Median 29,3 dB als
 //       ETC1S und 40,6 dB als UASTC, gut viermal so schwer. Alle übrigen
 //       Zwillinge baut d2 wie d1; sie behalten HGbau d1.
-export const BAUTEN = ['d1', 'd2'];
+//   d3 (29.11.2026, Paket P4): Normal-Karten mit UASTC-RDO (Lambda 1) und
+//       Zstandard 19 statt UASTC mit Zstandard 6. Probe an 60 Normal-Karten
+//       (28.11.2026): 79 % der Bytes, PSNR am BC7-Umwandler im Median 44,1
+//       statt 44,4 dB, die schwächste unverändert 31,6 dB. Gebaut wird nur
+//       die Normal-Karte neu; Farbe und Daten behalten ihr HGbau.
+export const BAUTEN = ['d1', 'd2', 'd3'];
 export const BAU = BAUTEN.at(-1);
 // Schwelle 28 dB (28.11.2026): Mit 31 dB kamen 638 Farbkarten als UASTC, und
 // je Erstbesuch wuchs der Download um 5,4 bis 8,5 MB (Messung am PC; Halle,
 // Crew und Requisiten tragen solche Karten mit), der Plan hatte 1 bis 3 MB
 // genannt. Unter 28 dB sind es die 305 mit der gröbsten Schrift.
 export const FARBE_UASTC_DB = 28;
+// HGpsnr lesen: nur ein Wert der Form 27.43 ist ein Messwert. Fehlt der
+// Schlüssel, null; alles andere NaN. Number('') und Number(' ') wären 0,
+// Number('0x1A') 26, und jedes ginge als Messwert unter der Schwelle durch
+// (CodeRabbit auf PR #500, 29.11.2026).
+export const psnrWert = (v) => (v === undefined || v === null ? null : /^\d+(\.\d+)?$/.test(v) ? Number(v) : NaN);
+// Anlass einer Farbkarte als UASTC: ein Messwert unter FARBE_UASTC_DB
+export const uastcBegruendet = (kv) => { const p = psnrWert(kv?.HGpsnr); return Number.isFinite(p) && p < FARBE_UASTC_DB; };
 export const KTX_ORDNER = 'ktx';
 export const KTX_NAME = /^[0-9a-f]{16}\.ktx2$/;
 const POOL_URI = /^\.\.\/tex\/([0-9a-f]{16})\.webp$/;

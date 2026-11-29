@@ -12,7 +12,7 @@
    gebrochenem Join oder unter einer Klinke. Kein git, kein Netz, keine
    Data.p4k, kein Kindprozess — schienenfaehig fuer Schiene A.
 
-   DREIUNDZWANZIG ZUSICHERUNGEN, jede mit Soll-/Ist-Zeile:
+   ACHTUNDZWANZIG ZUSICHERUNGEN, jede mit Soll-/Ist-Zeile:
      1  Eine Id-Menge an vier Stellen, je Hangarseite: das Dock
         (li[data-id]), die Modellliste der Szene (#hg-stage, Form der
         StageConfig aus src/lib/hangar/stage.ts), die EN-Buchten, die
@@ -349,7 +349,20 @@
         (shieldHp > 0), hat in der Werkstatt einen Schildslot; die
         Generatoren der Bodenfahrzeuge haben Groesse 0 und fehlten.
         Klinke: Buchten mit Schild am Schiff.
-    27  Fernsteuer-Tuerme des Piloten (seit 28.11.2026): jeder
+    27  Dreiecksbudget der Schiffe (seit 29.11.2026, Paket Q3 der
+        zweiten Hangar-Runde, Krisz: „mach alle“). Regel und Liste in
+        scripts/lib/hangar-dreiecke.mjs: 200.000 Dreiecke, ab 60 m
+        Länge 400.000, doppelt für die am stärksten gekürzten (DOPPELT).
+        (a) Jedes Schiff im Manifest ist mit dem Budget seiner Länge
+        gebaut (Fahrzeugdaten, ohne sie die vom Bau am Rumpf gemessene);
+        Schiffe ganz ohne Länge haben einen Deckel, der nur sinkt.
+        (b) Jedes Schiff in DOPPELT trägt im ausgelieferten GLB
+        mindestens die Dreiecke seines Q3-Baus (Klinke je Schiff), und
+        Manifest und GLB nennen dieselbe Zahl (bis auf 1 ‰ entartete
+        Dreiecke, die Draco beim Packen verwirft). (c) Zombie-Wächter:
+        braucht ein Schiff in DOPPELT nicht mehr als das Vierfache des
+        normalen Budgets, ist der Anlass weg.
+    28  Fernsteuer-Tuerme des Piloten (seit 28.11.2026): jeder
         Waffenslot an einem Fernsteuer-Turm (src/data/ship-loadouts.json
         turretKind remote) steht in der Gruppe pilot, wenn laut
         src/data/ship-turret-control.json ein Pilotensitz ihn steuert,
@@ -371,7 +384,7 @@
         zusammen). Klinken: Slots an Fernsteuer-Tuermen, davon beim
         Piloten, Schiffe damit, stimmige Kacheln.
 
-   VORGEFUEHRT ROT (die Meldungen stehen in den Commit-Botschaften, ab er
+   VORGEFUEHRT ROT (die Meldungen stehen in den Commit-Botschaften, ab ev
    in Klammern hinter der Vorfuehrung):
      a  dist/hangar-bay/aegs-gladius.html nach dem Bauen loeschen   -> [1]
      b  toGltf() in src/lib/hangar/ports.ts auf (x, y, z), bauen    -> [3b]
@@ -876,75 +889,87 @@
         leer ist ein Zombie; mit Neubau reisst die Klinke leer)     -> [15]
     eq  dist/hangar-layouts.json: einen Schildslot der Ballista als
         leer markieren („leer gibt es nur an Raketenhalterungen“)   -> [15]
-    er  dort am cnou-mustang-delta rocket_wing_left die Art rocket
+    er  Stand vor dem Q3-Neubau (Galaxy und Liberator mit 200.000
+        Dreiecken bei 110 und 119 m, die fünf Schiffe in DOPPELT
+        normal gebaut, Javelin ohne Länge): 6 Abweichungen, 4 Schiffe
+        ohne Länge über dem Deckel 3, 5 Schiffe nicht doppelt gebaut  -> [27]
+    es  dist/hangar/ships/aegs-javelin.glb durch die Fassung vor Q3
+        ersetzen (370.396 Dreiecke): GLB und Manifest verschieden,
+        unter der Klinke 725.108                                    -> [27]
+    et  in scripts/lib/hangar-dreiecke.mjs die Carrack Expedition aus
+        DOPPELT nehmen: gebaut mit 800.000, die Regel gibt 400.000;
+        Klinke ohne Eintrag; nur 4 Schiffe, Klinke 5                -> [27]
+    eu  im Manifest trisRaw der Hammerhead auf 1.500.000 (nicht mehr
+        als das Vierfache von 400.000): der Anlass ist weg           -> [27]
+    ev  dort am cnou-mustang-delta rocket_wing_left die Art rocket
         auf gun setzen („Bordwaffen-Slot mit einem Raketenwerfer als
         Serienteil“, 2 statt 3 Werfer-Slots)                        -> [15]
-    es  dort den Heckturm der Redeemer in die Gruppe pilot, den
+    ew  dort den Heckturm der Redeemer in die Gruppe pilot, den
         Turm der Carrack in remote (2 Abweichungen, je mit der
         Begruendung aus der Steuerkette; Kacheln 236 unter 238, die
-        Redeemer weicht vom Kennwert ab)                            -> [27]
-    et  src/data/ship-turret-control.json weglegen („fehlt“, 62
+        Redeemer weicht vom Kennwert ab)                            -> [28]
+    ex  src/data/ship-turret-control.json weglegen („fehlt“, 62
         Abweichungen: 34 Gruppen und 28 Mal pilotTurm, 0 statt 34
         beim Piloten unter der Klinke, WARNUNG 116 Staende ohne
-        Steuerdaten)                                                -> [27]
-    eu  dort einen Turm fuer einen Port ohne Fernsteuer-Stand
-        (WARNUNG mit der Handlung, das Tor bleibt gruen)            -> [27]
-    ev  dist/hangar-layouts.json: pilotTurm der Redeemer um den
-        Heckturm erweitert („pilotTurm nennt …“, 1 Abweichung)      -> [27]
-    ew  src/data/ship-turret-control.json: die Carrack streichen
+        Steuerdaten)                                                -> [28]
+    ey  dort einen Turm fuer einen Port ohne Fernsteuer-Stand
+        (WARNUNG mit der Handlung, das Tor bleibt gruen)            -> [28]
+    ez  dist/hangar-layouts.json: pilotTurm der Redeemer um den
+        Heckturm erweitert („pilotTurm nennt …“, 1 Abweichung)      -> [28]
+    fa  src/data/ship-turret-control.json: die Carrack streichen
         (WARNUNG 1 Stand ohne Steuerdaten, Gruppe und pilotTurm
-        weichen ab, 33 statt 34 beim Piloten)                       -> [27]
-    ex  dist/assets/hangar-layouts.js: holoTiles zaehlt jeden Slot
+        weichen ab, 33 statt 34 beim Piloten)                       -> [28]
+    fb  dist/assets/hangar-layouts.js: holoTiles zaehlt jeden Slot
         der Gruppe pilot zur Feuerkraft ohne Tuerme (Probe „fest
         turm“, 28 Schiffe gegen die eigene Rechnung, Kacheln 229
-        unter 238)                                                  -> [27]
-    ey  dort in board() nach holoKacheln noch dps aus totals, in
+        unter 238)                                                  -> [28]
+    fc  dort in board() nach holoKacheln noch dps aus totals, in
         dist/assets/hangar-overview.js lo.totals statt lo.tiles
-        (beide Naehte)                                              -> [27]
-    ez  Klinke kacheln einmal auf 239 (238 unter der Klinke)        -> [27]
-    fa  dort summiert holoKacheln nur die Gruppe pilot (56
+        (beide Naehte)                                              -> [28]
+    fd  Klinke kacheln einmal auf 239 (238 unter der Klinke)        -> [28]
+    fe  dort summiert holoKacheln nur die Gruppe pilot (56
         Abweichungen gegen die eigene Rechnung, Kacheln 185 unter
-        238)                                                        -> [27]
-    fb  dort rechnet holoKacheln ohne den Stand der Werkstatt
-        (Probe: getauschte Kanone aendert jetzt um 0 statt -683)    -> [27]
-    fc  dort reicht holoKacheln shieldAct nicht an groupTotals (31
+        238)                                                        -> [28]
+    fg  dort rechnet holoKacheln ohne den Stand der Werkstatt
+        (Probe: getauschte Kanone aendert jetzt um 0 statt -683)    -> [28]
+    fh  dort reicht holoKacheln shieldAct nicht an groupTotals (31
         Schiffe mit mehr als zwei Generatoren, Starlifter A2 316800
-        statt 211200)                                               -> [27]
-    fd  dort laesst board() shieldAct beim Aufruf weg (Naht)        -> [27]
-    fe  dist/assets/hangar-loadout.js: mainWeapon ohne pilotTurm
-        („der Name eines Loadouts folgte dem Turm des Piloten“)     -> [27]
-    fg  dort in siblings platzGruppe durch s.group === slot.group
-        ersetzen („vergleicht die Plaetze nicht mit platzGruppe …“) -> [27]
-    fh  dort tt = new Set(data?.pilotTurm…) in einem Block vor dem
+        statt 211200)                                               -> [28]
+    fi  dort laesst board() shieldAct beim Aufruf weg (Naht)        -> [28]
+    fj  dist/assets/hangar-loadout.js: mainWeapon ohne pilotTurm
+        („der Name eines Loadouts folgte dem Turm des Piloten“)     -> [28]
+    fk  dort in siblings platzGruppe durch s.group === slot.group
+        ersetzen („vergleicht die Plaetze nicht mit platzGruppe …“) -> [28]
+    fl  dort tt = new Set(data?.pilotTurm…) in einem Block vor dem
         Aufruf, der davor schliesst, und mainWeapon(slots, current, tt)
         („mainWeapon ohne pilotTurm (slots, current, tt)“); dagegen
         bleibt tt gruen, wenn es in einer Komma-Liste ueber zwei
-        Zeilen im selben Geltungsbereich zugewiesen wird            -> [27]
-    fi  dist/assets/hangar-layouts.js: platzGruppe gibt nur s.group
+        Zeilen im selben Geltungsbereich zugewiesen wird            -> [28]
+    fm  dist/assets/hangar-layouts.js: platzGruppe gibt nur s.group
         zurueck (Probe „pilot pilot manned remote“, mainWeapon nennt
-        „gross“ statt „klein“)                                      -> [27]
-    fj  dort den richtigen Aufruf in board() als // frueher: stehen
+        „gross“ statt „klein“)                                      -> [28]
+    fn  dort den richtigen Aufruf in board() als // frueher: stehen
         lassen und darunter holoKacheln ohne pilotTurm und shieldAct
         („board() reicht … nicht unveraendert“, 1 Stellen); dagegen
         bleibt ein gross geschriebener Turm-Port in
-        src/data/ship-loadouts.json gruen                           -> [27]
-    fk  dist/assets/hangar-loadout.js: hinter einem Zeilenkommentar
+        src/data/ship-loadouts.json gruen                           -> [28]
+    fo  dist/assets/hangar-loadout.js: hinter einem Zeilenkommentar
         mit /* ein Aufruf mainWeapon(slots, current) („mainWeapon ohne
         pilotTurm (slots, current)“); dagegen bleibt ein Kommentar
         mit /* und dahinter einer mit mainWeapon(slots, current)
-        gruen                                                       -> [27]
-    fl  dort mainWeapon mit dem Array data.pilotTurm?.[draft.ship]
+        gruen                                                       -> [28]
+    fp  dort mainWeapon mit dem Array data.pilotTurm?.[draft.ship]
         ?? [] statt eines Sets („mainWeapon ohne pilotTurm“; der
         Client warf in platzGruppe); dagegen bleiben gruen: ein Aufruf
         in einer Zeichenkette, a++ / b vor einem // mainWeapon(slots,
         current) und eine ')' in einer Zeichenkette im ersten Argument
-        eines richtigen Aufrufs                                     -> [27]
-    fm  dort neben dem richtigen Aufruf ein zweiter mit Leerraum vor
+        eines richtigen Aufrufs                                     -> [28]
+    fq  dort neben dem richtigen Aufruf ein zweiter mit Leerraum vor
         der Klammer, mainWeapon (slots, current) („mainWeapon ohne
         pilotTurm (slots, current)“), ebenso mainWeapon?.(slots,
         current); dagegen bleiben gruen: der richtige Aufruf mit
         Leerraum vor der Klammer und ein Name mit $, dem davor das Set
-        zugewiesen wird                                             -> [27]
+        zugewiesen wird                                             -> [28]
 
      node scripts/verify-hangar.mjs            Tor
      node scripts/verify-hangar.mjs --report   nur Ist-Werte, kein Urteil
@@ -956,6 +981,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buehnenQuellen } from './lib/buehnen-quellen.mjs';
+import { DOPPELT, grundBudget, schiffDreiecke } from './lib/hangar-dreiecke.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(ROOT, 'dist');
@@ -3958,7 +3984,87 @@ const MINING = { schiffe: 8, ports: 10 };
   ist.miningSchiffe = schiffe; ist.miningPorts = ports;
 }
 
-say('\n[27] Fernsteuer-Türme des Piloten: Gruppe je Turm nach der Steuerkette des Spiels');
+say('\n[27] Dreiecksbudget der Schiffe: Regel nach Länge, doppelt für die am stärksten gekürzten');
+// Paket Q3 der zweiten Hangar-Runde (Krisz 28.11.2026: „mach alle“). Regel
+// und Liste stehen in scripts/lib/hangar-dreiecke.mjs, der Bau
+// (scripts/build-hangar-assets.mjs) schreibt Budget und Länge ins Manifest.
+// (a) Jedes Schiff ist mit dem Budget seiner Länge gebaut: die Länge aus
+// src/data/vehicles.json, ohne sie die vom Bau am Rumpf gemessene. Ein
+// Schiff, das vor der Regel gebaut wurde (Galaxy und Liberator standen mit
+// 110 und 119 m auf 200.000), oder eine Länge, die die Daten nachtragen,
+// reißt hier, bis es neu gebaut ist. Schiffe ohne jede Länge (nie neu
+// gebaut, seit der Bau misst) zählt das Tor und nennt sie; ihre Zahl hat
+// einen Deckel, der nur sinkt.
+// (b) Jedes Schiff in DOPPELT trägt im ausgelieferten GLB mindestens die
+// Dreiecke seines Q3-Baus (Klinke je Schiff, wandert nur nach oben), und
+// das Manifest nennt dieselbe Zahl wie das GLB (bis auf 1 ‰: Draco
+// verwirft beim Packen einzelne entartete Dreiecke).
+// (c) Zombie-Wächter: braucht ein Schiff in DOPPELT nicht mehr als das
+// Vierfache des normalen Budgets (trisRaw), behielte es auch normal ein
+// Viertel seines Exports, und der Anlass ist weg.
+const Q3 = { doppelt: 5, ohneLaenge: 3 };
+// Dreiecke im GLB, Bau auf Krisz' PC vom 29.11.2026 (vorher 370.396,
+// 593.057, 612.816, 605.497 und 605.509)
+const Q3_KLINKE = {
+  'aegs-javelin': 725108,
+  'aegs-hammerhead': 845577,
+  'aegs-tiburon': 853206,
+  'anvl-carrack': 850715,
+  'anvl-carrack-expedition': 850715,
+};
+{
+  const ships = JSON.parse(readFileSync(join(ROOT, 'src/data/hangar-assets.json'), 'utf8')).ships ?? {};
+  const laengeDaten = new Map(JSON.parse(readFileSync(join(ROOT, 'src/data/vehicles.json'), 'utf8')).vehicles.map((v) => [v.id, v.lengthM ?? 0]));
+  const glbDreiecke = (slug) => {
+    const f = join(DIST, 'hangar', 'ships', `${slug}.glb`);
+    if (!existsSync(f)) return null;
+    const buf = readFileSync(f);
+    const gltf = JSON.parse(buf.toString('utf8', 20, 20 + buf.readUInt32LE(12)));
+    let t = 0;
+    for (const m of gltf.meshes ?? []) for (const p of m.primitives) t += (p.indices != null ? gltf.accessors[p.indices].count : gltf.accessors[p.attributes.POSITION].count) / 3;
+    return Math.round(t);
+  };
+  const falsch = [], ohne = [], zeilen = [];
+  let geprueft = 0, ausModell = 0;
+  for (const [slug, x] of Object.entries(ships)) {
+    if (!x.budget) continue;
+    const daten = laengeDaten.get(slug) ?? 0;
+    const m = daten > 0 ? daten : x.budget.laenge?.m ?? 0;
+    if (!(m > 0)) { ohne.push(slug); continue; }
+    if (!(daten > 0)) ausModell++;
+    geprueft++;
+    const soll = schiffDreiecke(slug, m);
+    if (x.budget.tris !== soll) falsch.push(`${slug}: gebaut mit ${x.budget.tris.toLocaleString('de-DE')} Dreiecken, die Regel gibt ${soll.toLocaleString('de-DE')} (${m} m${daten > 0 ? '' : ', am Rumpf gemessen'}${Object.hasOwn(DOPPELT, slug) ? ', doppelt' : ''})`);
+  }
+  for (const t of falsch.slice(0, 8)) fail(`[27] ${t}: neu bauen (node scripts/build-hangar-alle.mjs --only <slug> --redo auf dem Rohbestand)`);
+  if (falsch.length > 8) fail(`[27] … und ${falsch.length - 8} weitere`);
+  say(`    Schiffe gegen die Regel geprüft: ${geprueft} (Länge am Rumpf gemessen: ${ausModell})   abweichend: ${falsch.length}   ohne Länge: ${ohne.length}${ohne.length ? ` (${ohne.join(', ')})` : ''}`);
+  sollIst(`abweichend 0, ohne Länge <= ${Q3.ohneLaenge}`, `${falsch.length}, ${ohne.length}`);
+  if (ohne.length > Q3.ohneLaenge) fail(`[27] ${ohne.length} Schiffe ohne Länge in den Fahrzeugdaten und ohne gemessene im Manifest (Deckel ${Q3.ohneLaenge}): ${ohne.join(', ')}. Neu bauen, der Bau misst die Länge selbst`);
+  for (const [slug, anlass] of Object.entries(DOPPELT)) {
+    const x = ships[slug];
+    if (!x) { fail(`[27] ${slug} steht in DOPPELT (scripts/lib/hangar-dreiecke.mjs), ist aber kein Hangar-Schiff mehr: Eintrag streichen`); continue; }
+    const daten = laengeDaten.get(slug) ?? 0;
+    const grund = grundBudget(daten > 0 ? daten : x.budget?.laenge?.m ?? 0);
+    if (x.trisRaw <= 4 * grund) fail(`[27] ${slug}: Rohexport ${x.trisRaw.toLocaleString('de-DE')} Dreiecke, nicht mehr als das Vierfache des normalen Budgets (${grund.toLocaleString('de-DE')}). Der Anlass (${anlass}) ist weg: aus DOPPELT streichen`);
+    if (!x.budget?.doppelt) fail(`[27] ${slug} steht in DOPPELT, das Manifest nennt den Bau nicht doppelt: neu bauen`);
+    const glb = glbDreiecke(slug), klinke = Q3_KLINKE[slug];
+    if (glb == null) { fail(`[27] dist/hangar/ships/${slug}.glb fehlt`); continue; }
+    // Draco verwirft beim Packen einzelne entartete Dreiecke (Javelin: 29 von 725.137)
+    if (Math.abs(glb - x.tris) > Math.max(1, x.tris / 1000)) fail(`[27] ${slug}: das GLB trägt ${glb.toLocaleString('de-DE')} Dreiecke, das Manifest nennt ${x.tris.toLocaleString('de-DE')}: GLB und Manifest stammen nicht aus demselben Bau`);
+    if (klinke == null) fail(`[27] ${slug} steht in DOPPELT ohne Klinke in Q3_KLINKE (verify-hangar.mjs): Dreiecke aus dem Bau eintragen`);
+    else if (glb < klinke) fail(`[27] ${slug}: ${glb.toLocaleString('de-DE')} Dreiecke im GLB, unter der Klinke ${klinke.toLocaleString('de-DE')} aus dem Q3-Bau: mit dem doppelten Budget neu bauen`);
+    zeilen.push(`${slug} ${glb.toLocaleString('de-DE')} von ${x.trisRaw.toLocaleString('de-DE')} (${(glb / x.trisRaw * 100).toFixed(1).replace('.', ',')} %, Budget ${(x.budget?.tris ?? 0).toLocaleString('de-DE')}, ${(x.bytes / 1048576).toFixed(1).replace('.', ',')} MB)`);
+  }
+  for (const slug of Object.keys(Q3_KLINKE)) if (!Object.hasOwn(DOPPELT, slug)) fail(`[27] Klinke für ${slug} in Q3_KLINKE, das Schiff steht nicht mehr in DOPPELT: Klinke streichen`);
+  const n = Object.keys(DOPPELT).length;
+  say(`    doppeltes Budget: ${n} Schiffe (Klinke ${Q3.doppelt})${zeilen.map((z) => `\n      ${z}`).join('')}`);
+  sollIst(`Schiffe mit doppeltem Budget >= ${Q3.doppelt}, je Schiff Dreiecke im GLB >= Klinke`, `${n}, ${zeilen.length} geprüft`);
+  if (n < Q3.doppelt) fail(`[27] nur ${n} Schiffe in DOPPELT (scripts/lib/hangar-dreiecke.mjs), Klinke ${Q3.doppelt}`);
+  ist.q3Geprueft = geprueft; ist.q3Doppelt = n; ist.q3Ohne = ohne.length;
+}
+
+say('\n[28] Fernsteuer-Türme des Piloten: Gruppe je Turm nach der Steuerkette des Spiels');
 // Seit 28.11.2026: Einen Fernsteuer-Turm, den ein Pilotensitz steuert, feuert
 // der Pilot mit seinem Abzug (Redeemer vorn, Carrack, A2-Nase, Paladin); die
 // Werkstatt fuehrt ihn bei den Waffen des Piloten. Ausnahme: ein Turm nur fuer
@@ -3978,7 +4084,7 @@ const KACHEL_WEG = 'erst die Befunde zu Gruppe, pilotTurm und holoTiles hier und
   // (hardpoint_GRIN_MTC_Turret), und still faende keiner den anderen.
   const klein = (o) => Object.fromEntries(Object.entries(o ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
   const ctl = existsSync(cf) ? Object.fromEntries(Object.entries(JSON.parse(readFileSync(cf, 'utf8')).ships ?? {}).map(([id, ps]) => [id, klein(ps)])) : null;
-  if (!ctl) fail('[27] src/data/ship-turret-control.json fehlt: ohne die Datei stuende jeder Fernsteuer-Turm bei den Tuermen, auch der des Piloten (aus git wiederherstellen; neu erzeugt sie npm run datamine:turrets auf dem Spielrechner)');
+  if (!ctl) fail('[28] src/data/ship-turret-control.json fehlt: ohne die Datei stuende jeder Fernsteuer-Turm bei den Tuermen, auch der des Piloten (aus git wiederherstellen; neu erzeugt sie npm run datamine:turrets auf dem Spielrechner)');
   const LOF = JSON.parse(readFileSync(join(ROOT, 'src/data/ship-loadouts.json'), 'utf8'));
   const LO = LOF.ships;
   const lf = join(DIST, 'hangar-layouts.json');
@@ -3991,7 +4097,7 @@ const KACHEL_WEG = 'erst die Befunde zu Gruppe, pilotTurm und holoTiles hier und
   };
   // Je Befund die Stelle, an der er zu beheben ist: Regel und Daten (Gruppe),
   // die Liste pilotTurm (build), die Naehte der Kachel (Werkstatt, Controller).
-  const REGEL = 'Regel in src/lib/hangar/layouts.ts (pilotSteers, typeOf) und ihr Abbild steuert hier in [27] (beide gleich halten), Port-Schluessel in src/data/ship-turret-control.json oder ein veraltetes dist/ (neu bauen)';
+  const REGEL = 'Regel in src/lib/hangar/layouts.ts (pilotSteers, typeOf) und ihr Abbild steuert hier in [28] (beide gleich halten), Port-Schluessel in src/data/ship-turret-control.json oder ein veraltetes dist/ (neu bauen)';
   const bad = [], fremd = [];
   let slots = 0, pilot = 0;
   const schiffe = new Set(), turm = new Map();
@@ -4087,7 +4193,7 @@ const KACHEL_WEG = 'erst die Befunde zu Gruppe, pilotTurm und holoTiles hier und
     // Regel etwas aendert (Turm des Piloten, Raketenwerfer), und den uebrigen.
     const vf = join(ROOT, 'src/data/vehicles.json');
     const veh = new Map(existsSync(vf) ? JSON.parse(readFileSync(vf, 'utf8')).vehicles.map((v) => [v.id, v]) : []);
-    if (!veh.size) bad.push('src/data/vehicles.json fehlt oder ist leer: ohne Kennwerte prueft [27] keine Kachel');
+    if (!veh.size) bad.push('src/data/vehicles.json fehlt oder ist leer: ohne Kennwerte prueft [28] keine Kachel');
     const serie = (list) => (list.length ? list.reduce((n, x) => n + lib.figure(items[x.stock]) * x.count, 0) : null);
     for (const [id, rows] of Object.entries(ld.ships ?? {})) {
       const sl = lib.shipSlots(rows);
@@ -4172,7 +4278,7 @@ const KACHEL_WEG = 'erst die Befunde zu Gruppe, pilotTurm und holoTiles hier und
   const roh = (f) => (existsSync(f) ? readFileSync(f, 'utf8') : '');
   const ovSrc = ohneKommentare(roh(join(DIST, 'assets', 'hangar-overview.js'))), wsSrc = ohneKommentare(roh(join(DIST, 'assets', 'hangar-layouts.js')));
   const kachelRufe = wsSrc.match(/tiles:\s*holoKacheln\s*(?:\?\.\s*)?\(/g) ?? [];
-  if (kachelRufe.length !== 1 || !/tiles:\s*holoKacheln\(slots,\s*draft\.slots,\s*data\.items,\s*new Set\(data\.pilotTurm\?\.\[draft\.ship\] \?\? \[\]\),\s*draft\.racks,\s*data\.racks,\s*data\.shieldAct\?\.\[draft\.ship\]\),/.test(wsSrc)) bad.push(`dist/assets/hangar-layouts.js: board() reicht holoKacheln mit Stand, pilotTurm, Halterungen und shieldAct nicht unveraendert als tiles weiter (${kachelRufe.length} Stellen tiles: holoKacheln; die Naht erwartet genau einen Aufruf mit dieser Argumentliste, ist er richtig und nur anders gebaut, sie in scripts/verify-hangar.mjs [27] mitziehen) — assets/hangar-layouts.js board`);
+  if (kachelRufe.length !== 1 || !/tiles:\s*holoKacheln\(slots,\s*draft\.slots,\s*data\.items,\s*new Set\(data\.pilotTurm\?\.\[draft\.ship\] \?\? \[\]\),\s*draft\.racks,\s*data\.racks,\s*data\.shieldAct\?\.\[draft\.ship\]\),/.test(wsSrc)) bad.push(`dist/assets/hangar-layouts.js: board() reicht holoKacheln mit Stand, pilotTurm, Halterungen und shieldAct nicht unveraendert als tiles weiter (${kachelRufe.length} Stellen tiles: holoKacheln; die Naht erwartet genau einen Aufruf mit dieser Argumentliste, ist er richtig und nur anders gebaut, sie in scripts/verify-hangar.mjs [28] mitziehen) — assets/hangar-layouts.js board`);
   // Der Name eines Loadouts: beide Clients reichen pilotTurm an mainWeapon (ein Turm des Piloten stellt die Hauptwaffe wie ein Fernsteuer-Turm)
   const loRoh = roh(join(DIST, 'assets', 'hangar-loadout.js')), loSrc = ohneKommentare(loRoh);
   // Jeder Aufruf ausser der Definition, mit geschachtelten Klammern und seiner
@@ -4215,23 +4321,23 @@ const KACHEL_WEG = 'erst die Befunde zu Gruppe, pilotTurm und holoTiles hier und
       return /^[A-Za-z_$][\w$]*$/.test(t) && new RegExp(`(?:^|[^\\w$.])(?:const|let|var)\\s(?:[^;]*?[\\s,])?${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*=\\s*${SET_TURM}`).test(sichtbar(leer, at));
     };
     const ohne = rufe.filter((r) => !traegt(r));
-    if (!rufe.length || ohne.length) bad.push(`dist/assets/${f}: mainWeapon ohne pilotTurm (${ohne.map((r) => r.a).join(' | ') || 'kein Aufruf'}): der Name eines Loadouts folgte dem Turm des Piloten. Die Naht erwartet als drittes Argument new Set(…pilotTurm?.[…]…) oder einen Namen, dem davor im selben Geltungsbereich so ein Set zugewiesen wird; ist der Aufruf richtig und nur anders gebaut (Helfer, Parameter), die Naht in scripts/verify-hangar.mjs [27] mitziehen — assets/${f}`);
+    if (!rufe.length || ohne.length) bad.push(`dist/assets/${f}: mainWeapon ohne pilotTurm (${ohne.map((r) => r.a).join(' | ') || 'kein Aufruf'}): der Name eines Loadouts folgte dem Turm des Piloten. Die Naht erwartet als drittes Argument new Set(…pilotTurm?.[…]…) oder einen Namen, dem davor im selben Geltungsbereich so ein Set zugewiesen wird; ist der Aufruf richtig und nur anders gebaut (Helfer, Parameter), die Naht in scripts/verify-hangar.mjs [28] mitziehen — assets/${f}`);
   }
   // „Gleiche Plaetze“ im Advanced Loadout: ein Turm des Piloten mit seinen Schwestertuermen (platzGruppe mit pilotTurm)
   const sib = /const siblings = \(slot, k\) => \{([\s\S]*?)\n\};/.exec(loSrc)?.[1] ?? '';
-  if (!/turm = new Set\(data\.pilotTurm\?\.\[draft\.ship\]/.test(sib) || !/platzGruppe\(s, turm\) === platzGruppe\(slot, turm\)/.test(sib)) bad.push('dist/assets/hangar-loadout.js: siblings vergleicht die Plaetze nicht mit platzGruppe und pilotTurm: Tuerme des Piloten verloeren ihre Schwestertuerme (Reclaimer: sechs) oder liefen mit den festen Waffen (Starlite, Hermes); die Naht erwartet turm = new Set(data.pilotTurm?.[draft.ship] …) und platzGruppe(s, turm) === platzGruppe(slot, turm), ist siblings richtig und nur anders gebaut, sie in scripts/verify-hangar.mjs [27] mitziehen — assets/hangar-loadout.js siblings');
+  if (!/turm = new Set\(data\.pilotTurm\?\.\[draft\.ship\]/.test(sib) || !/platzGruppe\(s, turm\) === platzGruppe\(slot, turm\)/.test(sib)) bad.push('dist/assets/hangar-loadout.js: siblings vergleicht die Plaetze nicht mit platzGruppe und pilotTurm: Tuerme des Piloten verloeren ihre Schwestertuerme (Reclaimer: sechs) oder liefen mit den festen Waffen (Starlite, Hermes); die Naht erwartet turm = new Set(data.pilotTurm?.[draft.ship] …) und platzGruppe(s, turm) === platzGruppe(slot, turm), ist siblings richtig und nur anders gebaut, sie in scripts/verify-hangar.mjs [28] mitziehen — assets/hangar-loadout.js siblings');
   if (!/const t = lo\?\.tiles\?\.\[k\]/.test(ovSrc)) bad.push('dist/assets/hangar-overview.js: die Kachel liest lo.tiles nicht — assets/hangar-overview.js holoData');
-  for (const t of bad.slice(0, 8)) fail(`[27] ${t}`);
-  if (bad.length > 8) fail(`[27] … und ${bad.length - 8} weitere`);
+  for (const t of bad.slice(0, 8)) fail(`[28] ${t}`);
+  if (bad.length > 8) fail(`[28] … und ${bad.length - 8} weitere`);
   say(`    Waffenslots an Fernsteuer-Tuermen: ${slots}   davon beim Piloten: ${pilot} (${schiffe.size} Schiffe)   Kacheln gleich dem Kennwert: ${kacheln}, davon ${kachelnRegel} an ${regelSchiffe} Schiffen mit Turm des Piloten oder Werfer (dazu ${leer} mit 0 gleich 0)   Schild-Kacheln gleich groupTotals: ${schildKacheln}   abweichend: ${bad.length}`);
   sollIst(`Slots >= ${TUERME.slots}, beim Piloten >= ${TUERME.pilot} auf >= ${TUERME.schiffe} Schiffen, Kacheln >= ${TUERME.kacheln}, abweichend 0`, `${slots}, ${pilot}, ${schiffe.size}, ${kacheln}, ${bad.length}`);
-  if (slots < TUERME.slots || pilot < TUERME.pilot || schiffe.size < TUERME.schiffe) fail(`[27] nur ${slots} Slots an Fernsteuer-Tuermen, ${pilot} beim Piloten auf ${schiffe.size} Schiffen (Klinken ${TUERME.slots}, ${TUERME.pilot}, ${TUERME.schiffe}): erst die WARNUNG oben zu Staenden ohne Steuerdaten pruefen (nach datamine:loadouts auch datamine:turrets laufen lassen) und ob das Tor Loadout und Steuerdaten noch liest; hat ein Datenlauf Tuerme oder Sitze wirklich geaendert, die Klinke per Commit mit der Ursache senken`);
-  if (kacheln < TUERME.kacheln) fail(`[27] nur ${kacheln} Kacheln Feuerkraft treffen in Serie den Kennwert (Klinke ${TUERME.kacheln}; abweichend an Schiffen mit Turm des Piloten oder Werfer: ${regelAb.join(', ') || 'keine'}; an den uebrigen: ${kachelAb.slice(0, 6).join(', ') || 'keine'}${kachelAb.length > 6 ? ', …' : ''}): ${KACHEL_WEG}`);
+  if (slots < TUERME.slots || pilot < TUERME.pilot || schiffe.size < TUERME.schiffe) fail(`[28] nur ${slots} Slots an Fernsteuer-Tuermen, ${pilot} beim Piloten auf ${schiffe.size} Schiffen (Klinken ${TUERME.slots}, ${TUERME.pilot}, ${TUERME.schiffe}): erst die WARNUNG oben zu Staenden ohne Steuerdaten pruefen (nach datamine:loadouts auch datamine:turrets laufen lassen) und ob das Tor Loadout und Steuerdaten noch liest; hat ein Datenlauf Tuerme oder Sitze wirklich geaendert, die Klinke per Commit mit der Ursache senken`);
+  if (kacheln < TUERME.kacheln) fail(`[28] nur ${kacheln} Kacheln Feuerkraft treffen in Serie den Kennwert (Klinke ${TUERME.kacheln}; abweichend an Schiffen mit Turm des Piloten oder Werfer: ${regelAb.join(', ') || 'keine'}; an den uebrigen: ${kachelAb.slice(0, 6).join(', ') || 'keine'}${kachelAb.length > 6 ? ', …' : ''}): ${KACHEL_WEG}`);
   ist.turmSlots = slots; ist.turmPilot = pilot;
 }
 
 say('\n[Selbstauskunft]');
-say(`    Hangarseiten: ${PAGES.length}   Buchten: EN ${BAYS.en.length}, DE ${BAYS.de.length}   Zeilen EN: ${ist.slotZeilen}   Marker EN: ${ist.marker}   Grafikchips: ${ist.chips}   Waffenmodelle: ${ist.tauschModelle}   Tauschports: ${ist.tauschPorts}   Komponentenmodelle: ${ist.kompModelle}   Serienanker: ${ist.kompSerie}   Lackierungen: ${ist.lackierungen} in ${ist.lackSchiffe} Schiffen   Raketenslots: ${ist.raketenSlots} in ${ist.raketenSchiffe} Schiffen   Einhaengepunkte: ${ist.haken ?? 0} von 2   Ton-Schalter: ${ist.tonSeiten ?? 0} Seiten   Klaenge: ${ist.tonDateien ?? 0} Dateien   Schiffe mit Bildablage: ${ist.bildSchiffe ?? 0} (${ist.bildDateien ?? 0} Bilder, ${ist.bildMB ?? 0} MB)   Platzhalter: ${ist.platzhalter ?? 0} Dreiecke in ${ist.platzhalterSchiffe ?? 0} Schiffen   Karten mit Bild: ${ist.wahlKarten ?? 0}   Proben der Suche: ${ist.wahlProben ?? 0}   Innenräume: ${ist.innen ?? 0} (${ist.innenLampen ?? 0} Lampen)   Stationen: ${ist.stationen ?? 0} (${ist.stationenProben ?? 0} Proben der Adresse)   Wörter der Werkstatt: ${ist.werkstattWoerter ?? 0}   Datenblatt: ${ist.blattKauf ?? 0} Bauteile mit Laden, ${ist.blattRezept ?? 0} mit Rezept, ${ist.blattSeite ?? 0} mit Item-Seite (${ist.blattProben ?? 0} Proben der Rang-Rechnung)   Raum der Kamera: ${ist.raumSchiffe ?? 0} Schiffe, ${ist.raumGang ?? 0} mit Gang (${ist.raumProben ?? 0} Proben, ${ist.raumRand ?? 0} Ziele am Rand), Federarm ruht in ${ist.raumRuhe ?? 0} Lagen   Mining-Laser: ${ist.miningPorts ?? 0} Ports in ${ist.miningSchiffe ?? 0} Buchten   Fernsteuer-Türme: ${ist.turmSlots ?? 0} Slots, ${ist.turmPilot ?? 0} beim Piloten   Hangargrößen: ${ist.grStufen ?? 0} Stufen, ${ist.grSchiffe ?? 0} Schiffe (S ${ist.grZahl?.S ?? 0}, M ${ist.grZahl?.M ?? 0}, L ${ist.grZahl?.L ?? 0}, XL ${ist.grZahl?.XL ?? 0}, nach Maß ${ist.grZahl?.[''] ?? 0}), ${ist.grHallen ?? 0} Hallen, Naht ${ist.grDraht ?? 0}, ${ist.grWorte ?? 0} Wörter`);
+say(`    Hangarseiten: ${PAGES.length}   Buchten: EN ${BAYS.en.length}, DE ${BAYS.de.length}   Zeilen EN: ${ist.slotZeilen}   Marker EN: ${ist.marker}   Grafikchips: ${ist.chips}   Waffenmodelle: ${ist.tauschModelle}   Tauschports: ${ist.tauschPorts}   Komponentenmodelle: ${ist.kompModelle}   Serienanker: ${ist.kompSerie}   Lackierungen: ${ist.lackierungen} in ${ist.lackSchiffe} Schiffen   Raketenslots: ${ist.raketenSlots} in ${ist.raketenSchiffe} Schiffen   Einhaengepunkte: ${ist.haken ?? 0} von 2   Ton-Schalter: ${ist.tonSeiten ?? 0} Seiten   Klaenge: ${ist.tonDateien ?? 0} Dateien   Schiffe mit Bildablage: ${ist.bildSchiffe ?? 0} (${ist.bildDateien ?? 0} Bilder, ${ist.bildMB ?? 0} MB)   Platzhalter: ${ist.platzhalter ?? 0} Dreiecke in ${ist.platzhalterSchiffe ?? 0} Schiffen   Karten mit Bild: ${ist.wahlKarten ?? 0}   Proben der Suche: ${ist.wahlProben ?? 0}   Innenräume: ${ist.innen ?? 0} (${ist.innenLampen ?? 0} Lampen)   Stationen: ${ist.stationen ?? 0} (${ist.stationenProben ?? 0} Proben der Adresse)   Wörter der Werkstatt: ${ist.werkstattWoerter ?? 0}   Datenblatt: ${ist.blattKauf ?? 0} Bauteile mit Laden, ${ist.blattRezept ?? 0} mit Rezept, ${ist.blattSeite ?? 0} mit Item-Seite (${ist.blattProben ?? 0} Proben der Rang-Rechnung)   Raum der Kamera: ${ist.raumSchiffe ?? 0} Schiffe, ${ist.raumGang ?? 0} mit Gang (${ist.raumProben ?? 0} Proben, ${ist.raumRand ?? 0} Ziele am Rand), Federarm ruht in ${ist.raumRuhe ?? 0} Lagen   Mining-Laser: ${ist.miningPorts ?? 0} Ports in ${ist.miningSchiffe ?? 0} Buchten   Dreiecksbudget: ${ist.q3Geprueft ?? 0} Schiffe geprüft, ${ist.q3Doppelt ?? 0} doppelt, ${ist.q3Ohne ?? 0} ohne Länge   Fernsteuer-Türme: ${ist.turmSlots ?? 0} Slots, ${ist.turmPilot ?? 0} beim Piloten   Hangargrößen: ${ist.grStufen ?? 0} Stufen, ${ist.grSchiffe ?? 0} Schiffe (S ${ist.grZahl?.S ?? 0}, M ${ist.grZahl?.M ?? 0}, L ${ist.grZahl?.L ?? 0}, XL ${ist.grZahl?.XL ?? 0}, nach Maß ${ist.grZahl?.[''] ?? 0}), ${ist.grHallen ?? 0} Hallen, Naht ${ist.grDraht ?? 0}, ${ist.grWorte ?? 0} Wörter`);
 
 if (REPORT) {
   say('\n(--report: nur Ist-Werte, kein Urteil)\n');

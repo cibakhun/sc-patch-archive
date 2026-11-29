@@ -42,6 +42,10 @@
         (SEITE_OK in FeedbackForm.astro); jedes Teil meldet sich im eigenen
         Blatt.
 
+   Eingeklappt zaehlt wie offen (Krisz 28.11.2026: Detailansicht mit
+   Knoepfen je Weg und eingeklappten Abschnitten): verglichen wird das
+   ganze gezeichnete Blatt, nicht was gerade aufgeklappt ist.
+
    Selbstauskunft: druckt je Sprache verglichene Items und je Pruefung die
    Zahl der Blaetter, auf denen es etwas zu vergleichen gab, und reisst
    unter den Klinken (ein leerlaufender Vergleich sieht sonst gruen aus).
@@ -178,14 +182,17 @@ function blattAntworten(html) {
 
 /** Was das Blatt der Werkbank beantwortet. */
 function werkbankAntworten(html) {
-  const wege = ab(html, 'id="wzb-wege"', 'id="wzb-quellen"') ?? '';
+  // Die Wege stehen seit dem 28.11.2026 als Knoepfe mit ihren Teilen
+  // (Verkaufsstellen, Fundorte, Missionen) vor „Mehr zum Item“.
+  const wege = ab(html, 'id="wzb-wege"', 'id="wzb-abs"') ?? '';
   const mis = /data-missionen="(\d+)"/.exec(wege);
   const aeh = ab(html, 'data-aehnlich', '</ul>') ?? '';
   const zw = ab(html, 'wzb-zw', '</p>') ?? '';
   const setp = /<p\b[^>]*data-set-preis[^>]*>([\s\S]*?)<\/p>/.exec(html);
   const serie = /data-serie="(\d+)"/.exec(html);
   const spanne = /data-spanne="?[^>]*>([^<]*)</.exec(html);
-  const liste = ab(html, 'class="wzb-q"', '</ul>') ?? '';
+  // Jede Bezugsliste: jeder Weg hat seine eigene (Kaufen, Finden, Sonderweg).
+  const liste = [...html.matchAll(/<ul class="wzb-q"[^>]*>[\s\S]*?<\/ul>/g)].map((m) => m[0]).join('');
   return {
     wege: alle(/data-weg="([a-z-]+)"/g, wege).sort().join(','),
     missionen: mis ? Number(mis[1]) : 0,
