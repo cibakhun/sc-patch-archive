@@ -14074,7 +14074,9 @@ void main() {
     // in hangar-overview.js): hier auch zufahrtAn, sonst stimmte die Bühne
     // nicht mehr mit der Seite überein. Bis das Laden um ist, bringt es nur
     // ein Zug des Zeigers zurück (zfNachpruefen nimmt es sonst nur zurück).
+    // Die Marke eines Zugs von vor dem Wechsel gilt nicht mehr.
     zufahrtZeige(false);
+    zfZug = false;
     // Das Hologramm des alten geht gleich ab, das neue steht erst mit dem Fahrzeug
     holo.text(o.id, o.label);
     holoShows++;
@@ -15864,14 +15866,17 @@ void main() {
       // schiffDavor hielte die Grafik an, während sie das Schiff hochlädt).
       // zfBild.b fasst das Laden, damit sein Ende nachmisst, auch wenn es
       // zwischen zwei Bildern begann und endete.
+      // Sonst gilt die Messung: ohne Laden, für einen Zug, und für ein Schild,
+      // das schon steht (es rückt mit oder geht).
       if (busy && !zufahrtAn && !ausZug) { zfBild.b = true; return; }
-      // die Marke des Zugs geht an eine Nachprüfung weiter, die schiffDavor
-      // von hier aus noch einmal anstößt (das letzte Bild war jünger als ein Takt)
+      // Die Marke geht an eine Nachprüfung weiter, die schiffDavor von hier aus
+      // noch einmal anstößt (das letzte Bild war jünger als ein Takt). Stand
+      // das Schild, gilt das auch: Nimmt es das alte Bild zurück, darf das
+      // neue es berichtigen.
       let an = false;
-      zfImZug = ausZug;
+      zfImZug = ausZug || zufahrtAn;
       try { an = zufahrtTrifft(p.clientX, p.clientY); } finally { zfImZug = false; }
-      // ein Schild, das schon steht, rückt mit (neue Größe der Bühne)
-      if (!an || !busy || ausZug || zufahrtAn) zufahrtZeige(an, p);
+      zufahrtZeige(an, p);
     }, Math.max(0, ms) + 1);
   }
   // Bewegt sich das Bild unter dem stehenden Zeiger ohne ein Ereignis des
