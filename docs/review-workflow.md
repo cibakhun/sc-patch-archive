@@ -170,7 +170,8 @@ dort, etwa eine Übersetzung, macht die Runde unlesbar. Ein Review mit
 Bereich ohne genau eine Liste „Files selected for processing“ zählt nicht.
 Dateinamen erscheinen roh im
 Text der Prüfer: Trägt ein geänderter Name (auch der alte einer
-Umbenennung) `<`, `>`, einen Backtick oder einen Zeilenumbruch, ist der
+Umbenennung) `<`, `>`, einen Backtick, einen Zeilenumbruch oder Leerraum
+am Anfang oder Ende, ist der
 Status rot („Dateiname nicht sicher lesbar“), bis er umbenannt ist.
 Zusammenfassung ist nur der früheste CodeRabbit-Kommentar, der mit ihrer
 Marke beginnt und keine Antwort-Marke trägt. cubic-Läufe zählen nur ab Eröffnung des PRs

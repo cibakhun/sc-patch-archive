@@ -3204,3 +3204,27 @@ describe('Review-Nachweis: Opus-Runde 28 (Review #477)', () => {
   });
 });
 
+describe('Review-Nachweis: Opus-Runde 29 (Review #477)', () => {
+  const R471 = readFileSync(join(WURZEL, 'tests', 'e2e', 'helpers', 'coderabbit-review-471.md'), 'utf8');
+  test('ROT: Leerraum am Rand eines Dateinamens macht rot', () => {
+    const h = (c) => c.repeat(40).slice(0, 40);
+    for (const n of ['docs/notiz.md ', ' docs/notiz.md', 'docs/notiz.md ']) {
+      assert.deepEqual(unsichereDateinamen([{ filename: n, status: 'modified', changes: 1, patch: '@@ -1 +1 @@\n-a\n+b' }]), [n]);
+      const u = bewerte({ pr: { number: 1, draft: false, base_ref: 'staging', head_ref: 'claude/x', head_sha: h('3'), labels: ['review-ready'] }, commits: [h('3')], dateien: [{ filename: n, status: 'modified', changes: 1, patch: '@@ -1 +1 @@\n-a\n+b' }], laeufeJeCommit: {}, bereiche: [], kommentare: [] });
+      assert.equal(u.state, 'failure');
+      assert.match(u.description, /Dateiname nicht sicher lesbar/);
+    }
+    assert.deepEqual(unsichereDateinamen([{ filename: 'docs/a b.md' }]), [], 'Gegenprobe: Leerzeichen innen');
+  });
+  test('ROT: umbenannte Liste zwischen "Review info" und "Commits" (Anker bekannter Kopf)', () => {
+    const block = '<details>\n<summary>Übersprungen: 1</summary>\n<dl>\n<dd>\n\n* `src/x.ts`\n\n</dd>\n</dl>\n</details>\n';
+    const t = R471.replace(/(<details>\n<summary>[^\n]*Commits<\/summary>)/, `${block}$1`);
+    assert.notEqual(t, R471);
+    // Vor die Bereichszeile verschoben, damit allein der Anker "Review info" greift.
+    const bereich = /^Reviewing files that changed[^\n]*\n/m.exec(t)[0];
+    const verschoben = t.replace(bereich, '').replace(/(<details>\n<summary>[^\n]*Files selected)/, `${bereich}\n$1`);
+    assert.deepEqual(ungeleseneAusText(verschoben), { unlesbar: true });
+    assert.deepEqual(ungeleseneAusText(t), { unlesbar: true });
+  });
+});
+

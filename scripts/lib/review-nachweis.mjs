@@ -350,9 +350,10 @@ export const BINAER_ENDUNG = /\.(webp|ktx2|glb|jpe?g|png|gif|avif|ico|woff2?|ttf
 
 /** Liste der Gruende, warum ein PR kritisch ist (leer = normal). */
 /** Namen geaenderter Dateien (auch alte Namen), die < > ` CR oder LF
-    tragen. */
+    tragen oder mit Leerraum beginnen oder enden: den schneidet der Leser
+    der Auslasslisten ab (Opus-Review #477, Runde 29). */
 export function unsichereDateinamen(dateien) {
-  return [...new Set((dateien || []).flatMap((f) => [f.filename, f.previous_filename].filter((n) => typeof n === 'string' && /[<>`\r\n]/.test(n))))];
+  return [...new Set((dateien || []).flatMap((f) => [f.filename, f.previous_filename].filter((n) => typeof n === 'string' && (/[<>`\r\n]/.test(n) || /^\s|\s$/.test(n)))))];
 }
 
 export function kritischeGruende(dateien, labels = []) {
@@ -1254,7 +1255,7 @@ export function bewerte(d) {
      23 552 Dateien des Repos traegt keine eines davon. */
   const unsicher = unsichereDateinamen(d.dateien);
   if (unsicher.length) {
-    return s('failure', 'Dateiname nicht sicher lesbar (< > ` oder Zeilenumbruch), bitte umbenennen', { bericht: [`${unsicher.length} Dateiname(n) mit < > \` oder Zeilenumbruch: ${unsicher.slice(0, 5).map((n) => JSON.stringify(n)).join(', ')}${unsicher.length > 5 ? ' …' : ''}. Der Text der Pruefer koennte sie als Struktur lesen; der Nachweis bleibt aus.`] });
+    return s('failure', 'Dateiname nicht sicher lesbar (< > `, Zeilenumbruch oder Leerraum am Rand), bitte umbenennen', { bericht: [`${unsicher.length} Dateiname(n) mit < > \` oder Zeilenumbruch: ${unsicher.slice(0, 5).map((n) => JSON.stringify(n)).join(', ')}${unsicher.length > 5 ? ' …' : ''}. Der Text der Pruefer koennte sie als Struktur lesen; der Nachweis bleibt aus.`] });
   }
 
   const gruende = [...kritischeGruende(d.dateien || [], labels), ...(d.zwischenKritisch || [])];
