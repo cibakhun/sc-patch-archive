@@ -77,6 +77,15 @@ export const WZ_BEDIEN: Record<string, string> = {
   // „In 3D ansehen“ im Blatt der Items-Werkbank (dasselbe Zeichen wie der
   // Knopf auf der Item-Seite, src/components/Item3d.astro).
   cube: '<path d="M12 2.8 20 7.4v9.2l-8 4.6-8-4.6V7.4z"/><path d="M12 12l8-4.6M12 12v9.2M12 12 4 7.4"/>',
+  // Schadensarten der Waffen (Krisz 28.11.2026: „wenns halt energy ist zb
+  // dann so ein energy symbol und 18“): Geschoss, Blitz, Wellen, Flamme,
+  // Tropfen, Funken. Farbe je Art an der Werkbank (--dmg-<art>).
+  'dmg-physical': '<path d="M8.5 20.5v-10c0-3.4 1.4-5.8 3.5-7.3 2.1 1.5 3.5 3.9 3.5 7.3v10z"/><path d="M8.5 16.5h7"/>',
+  'dmg-energy': '<path d="M13.5 2.8 5.5 13.6h6l-1 7.6 8-10.8h-6z"/>',
+  'dmg-distortion': '<path d="M3.5 9c1.4-2 2.8-2 4.2 0s2.8 2 4.3 0 2.8-2 4.3 0 2.8 2 4.2 0"/><path d="M3.5 15c1.4-2 2.8-2 4.2 0s2.8 2 4.3 0 2.8-2 4.3 0 2.8 2 4.2 0"/>',
+  'dmg-thermal': '<path d="M12 21c-3.5 0-6-2.5-6-5.8 0-3.5 2.6-5.4 3.4-8.7 1.9 1.3 2.7 3.1 2.7 4.8 1-1 1.6-2.5 1.6-4.2 2.5 1.9 4.3 4.8 4.3 8.1 0 3.3-2.5 5.8-6 5.8z"/>',
+  'dmg-biochemical': '<path d="M12 3.2c3.1 3.9 5.6 7.2 5.6 10.3a5.6 5.6 0 0 1-11.2 0c0-3.1 2.5-6.4 5.6-10.3z"/><path d="M9.6 14.2a2.6 2.6 0 0 0 2.4 2.6"/>',
+  'dmg-stun': '<circle cx="12" cy="12" r="2.2"/><path d="M12 3.5v3.5M12 17v3.5M3.5 12H7M17 12h3.5M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/>',
 };
 
 const SONDER: Record<string, [string, number, boolean]> = {

@@ -104,9 +104,13 @@
         Slot Halterungen an, steht jede in racks, die erste (Serie) traegt
         genau Art, Raketengroesse und Anzahl des Slots, keine kommt doppelt
         vor, und in jede passt mindestens eine Rakete des Katalogs.
-        Klinken: Schiffe mit Raketenslots, Raketenslots, Slots mit
-        mindestens einer Alternative zum Serienteil, Slots mit Wahl der
-        Halterung.
+        Ausnahme mit Anlass: eine Halterung, die das Schiff ab Werk leer
+        traegt (achtes Feld 1, Serienteil 0; Eclipse, Gladiator), hat in
+        src/data/ship-missile-racks.json eine freie Halterung mit genau
+        diesen Plaetzen, im Loadout keine Rakete am Port (sonst Zombie)
+        und Munition im Katalog. Klinken: Schiffe mit Raketenslots,
+        Raketenslots, Slots mit mindestens einer Alternative zum
+        Serienteil, Slots mit Wahl der Halterung, leere Halterungen.
     16  Bildlook, Ausgabe und Ton (Krisz 2026-10-20: „besseres Licht,
         Colorgrading, Geraeusche“). Die zwei Textstellen, mit denen der
         Viewer sich in three.js einhaengt (LOOK_HOOK in der Tonabbildung,
@@ -337,6 +341,10 @@
         Generatoren, als laufen. Schiffe, deren Generator in der
         Werkstatt kein Serienteil hat (Banu Defender, Javelin),
         summiert die Werkstatt nicht; sie werden gezählt und genannt.
+        Seit 28.11.2026: jede Bucht, deren Schiff einen Schild hat
+        (shieldHp > 0), hat in der Werkstatt einen Schildslot; die
+        Generatoren der Bodenfahrzeuge haben Groesse 0 und fehlten.
+        Klinke: Buchten mit Schild am Schiff.
 
    VORGEFUEHRT ROT (die Meldungen stehen in den Commit-Botschaften):
      a  dist/hangar-bay/aegs-gladius.html nach dem Bauen loeschen   -> [1]
@@ -437,6 +445,11 @@
      g36 dort const GERAET = TELEFON && !!kanal; durch !!kanal
         ersetzen (am PC hielte ein zweites Hangar-Fenster eines,
         das gerade laedt, fuer abgebrochen)                         -> [12]
+     g37 in dist/assets/hangar-viewer.js in renderMirror() die
+        Zeile for (const n of small) n.visible = false; streichen
+        (das Spiegelbild zeichnete wieder jedes Teil des Schiffs),
+        und getrennt MIRROR_MIN_PX = 40 (ihm fehlten sichtbare
+        Teile)                                                      -> [12]
      h  dist/hangar/weapons/ndb-30-repeater.glb loeschen             -> [13]
      i  in dist/hangar-layouts.json models leeren                    -> [13]
      i2 dist/hangar/components/POWR_AEGS_S04_Idris_SCItem.glb
@@ -825,6 +838,18 @@
     el  dort zusätzlich eine Zeile in der Gruppe pilot mit dem
         Port des Bergbaulasers (1 Abweichung: Laser doppelt, auch
         unter den Pilotenwaffen)                                    -> [26]
+    em  dist/hangar-layouts.json: die Schildslots der Ballista
+        streichen („1440 HP Schild, die Werkstatt keinen
+        Schildslot“, 209 statt 210 Schiffe mit Generatoren)         -> [25]
+    en  dort an der Eclipse das achte Feld (ab Werk leer) streichen
+        („Serienteil 0 fehlt im Katalog“, 1 statt 2 leere)          -> [15]
+    eo  dort die leeren Halterungen von Eclipse und Gladiator
+        streichen (7 Halterungen ohne Slot, 0 leere, Klinke 2)      -> [15]
+    ep  src/data/ship-loadouts.json: der Eclipse 3x Argos IX an
+        hardpoint_torpedorack geben, ohne neu zu bauen (Zeichen
+        leer ist ein Zombie; mit Neubau reisst die Klinke leer)     -> [15]
+    eq  dist/hangar-layouts.json: einen Schildslot der Ballista als
+        leer markieren („leer gibt es nur an Raketenhalterungen“)   -> [15]
 
      node scripts/verify-hangar.mjs            Tor
      node scripts/verify-hangar.mjs --report   nur Ist-Werte, kein Urteil
@@ -1476,6 +1501,22 @@ const LEVELS = ['niedrig', 'mittel', 'hoch'];
   const kugelOhne = kugelSeiten
     && /function envSeite\(cam, i\) \{[\s\S]{0,3000}?stLayer\?\.mirror\(true\);[\s\S]{0,400}?renderer\.setRenderTarget\(envCubeRT, i\);\s*renderer\.render\(scene, cam\);\s*\} finally \{[\s\S]{0,200}?stLayer\?\.mirror\(false\);/.test(viewer)
     && /mirror\(on\) \{ root\.visible = !on && alpha > 0\.001; \}/.test(holoQ);
+  // Spiegelbild des Bodens ohne Kleinteile des Schiffs (28.11.2026, Paket P2
+  // der zweiten Leistungsrunde). Der Spiegelpass zeichnete jedes Teil des
+  // Schiffs ein zweites Mal, mit der Polaris 715 Aufrufe je Bild (Zaehler am
+  // Zeichenkontext, Cloud), fast so viele wie das Schiff im Bild selbst.
+  // Jetzt bleibt draussen, was im halb so grossen Spiegelbild schmaler als
+  // MIRROR_MIN_PX ausfiele: 134 Aufrufe, im Spiegelbild 0,12 bis 0,16 % der
+  // Pixel anders. Faellt die Stelle weg, sieht kein Bild anders aus, die XL-Halle
+  // braucht nur wieder rund 580 Aufrufe je Bild mehr. Die Grenze bleibt in
+  // einem Band: darunter spart sie nichts, darueber fehlen sichtbare Teile.
+  const spiegelPx = Number(/const MIRROR = !SMALL, MIRROR_SCALE = 0\.5, MIRROR_MIN_PX = (\d+(?:\.\d+)?);/.exec(viewer)?.[1] ?? NaN);
+  const spiegelOhne = /const small = mirrorSmallParts\(h\);\s*for \(const n of small\) n\.visible = false;[\s\S]{0,600}?renderer\.render\(scene, mirrorCam\);[\s\S]{0,400}?for \(const n of small\) n\.visible = true;/.test(viewer)
+    && /function mirrorSmallParts\(h\) \{[\s\S]{0,400}?const lim = MIRROR_MIN_PX \/ \(camera\.projectionMatrix\.elements\[5\] \* h \/ 2\);[\s\S]{0,700}?if \(2 \* s\.radius \* o\.matrixWorld\.getMaxScaleOnAxis\(\) < lim \* mS\.distanceTo\(mC\)\) mirrorSmall\.push\(o\);/.test(viewer);
+  const SPIEGEL_PX = [3, 10];
+  sollIst(`Spiegelbild ohne Kleinteile des Schiffs, Grenze ${SPIEGEL_PX[0]} bis ${SPIEGEL_PX[1]} px`, spiegelOhne ? `ja, ${spiegelPx} px` : 'nein');
+  if (!spiegelOhne) fail('[12] dist/assets/hangar-viewer.js: renderMirror() laesst die Kleinteile des Schiffs nicht mehr aus (mirrorSmallParts(h) vor dem Zeichnen ausblenden und danach wieder einblenden, gemessen an Huellkugel und Abstand zur Kamera): das Spiegelbild zeichnet jedes Teil ein zweites Mal, mit der Polaris rund 580 Aufrufe je Bild mehr (28.11.2026)');
+  else if (!(spiegelPx >= SPIEGEL_PX[0] && spiegelPx <= SPIEGEL_PX[1])) fail(`[12] dist/assets/hangar-viewer.js: MIRROR_MIN_PX ist ${spiegelPx}, erlaubt ${SPIEGEL_PX[0]} bis ${SPIEGEL_PX[1]} px: darunter spart das Spiegelbild kaum etwas, darueber fehlen ihm Teile, die man sieht (28.11.2026)`);
   sollIst('Umgebungskugel der Halle ohne Hologramme aufgenommen', kugelOhne ? 'ja' : 'nein');
   if (!kugelOhne) fail('[12] dist/assets/hangar-viewer.js: captureHallEnv() nimmt die Umgebungskugel nicht mehr ohne die Hologramme der Stationen auf (stLayer?.mirror um jede Seite in envSeite, captureHallEnv nicht mehr aus den sechs Seiten, oder mirror() in hangar-holo3d.js blendet die Tafeln nicht mehr aus): Tafeln und Lichtlinien stuenden im Licht, das die Halle zurueckwirft (13.11.2026)');
   // Die Halle steht mit und ohne Hologramme gleich hell (Krisz 18.11.2026:
@@ -2108,6 +2149,10 @@ const OHNE_ANKER = new Set([
   'misc-starfarer powerplant_b', 'misc-starfarer shield_generator_b', 'misc-starfarer shield_generator_c',
   'misc-starfarer-gemini powerplant_b', 'misc-starfarer-gemini shield_generator_b', 'misc-starfarer-gemini shield_generator_c',
   'orig-400i cooler_2', 'orig-400i power_plant_2',
+  // Seit 28.11.2026 (Komponenten der Groesse 0 in der Werkstatt): der ATLS GEO
+  // ist ein Power-Suit, sein Modell traegt gar keine Tauschteile, also auch
+  // keinen Helfer fuer das Radar (gemessen am selben Tag).
+  'argo-atls-geo radar', 'argo-atls-geo-collector-grad01 radar', 'argo-atls-geo-collector-grad03 radar',
 ]);
 {
   const lf = join(DIST, 'hangar-layouts.json');
@@ -2255,11 +2300,26 @@ const LACK = { schiffe: 207, lackierungen: 2103, umfaerbbar: 203 };
 }
 
 say('\n[15] Raketen der Werkstatt: Serienteil, Art, Groesse und Gruppe je Halterung');
-// Sperrklinken (Grundsatz 5), Startwerte aus dem ersten Bau am 19.10.2026.
-const RAKETEN = { schiffe: 152, slots: 464, tauschbar: 458, halterWahl: 210 };
+// Sperrklinken (Grundsatz 5), Startwerte aus dem ersten Bau am 19.10.2026;
+// leer seit 28.11.2026 (Eclipse 3x S9, Gladiator 4x S5).
+const RAKETEN = { schiffe: 152, slots: 464, tauschbar: 458, halterWahl: 210, leer: 2 };
 {
   const lf = join(DIST, 'hangar-layouts.json');
   const ld = existsSync(lf) ? JSON.parse(readFileSync(lf, 'utf8')) : {};
+  // Ab Werk leere Halterungen (achtes Feld 1, Serienteil 0): das Spiel setzt
+  // die Halterung, aber keine Munition. Die Ausnahme traegt ihren Anlass in
+  // den Spieldaten: Halterung frei am Port, Loadout ohne Rakete dort. Kommt
+  // im Loadout eine Rakete hinzu, ist das Zeichen ein Zombie und reisst.
+  const srcOf = (f) => (existsSync(join(ROOT, f)) ? JSON.parse(readFileSync(join(ROOT, f), 'utf8')) : {});
+  const rackSrc = srcOf('src/data/ship-missile-racks.json');
+  const loSrc = srcOf('src/data/ship-loadouts.json').ships ?? {};
+  let leer = 0;
+  for (const [ship, rows] of Object.entries(ld.ships ?? {})) {
+    for (const r of rows) {
+      if (r.length > 8 || (r.length === 8 && r[7] !== 1)) fail(`[15] ${ship} ${r[0]}: achtes Feld ${JSON.stringify(r[7])}, erlaubt ist nur 1 (ab Werk leer)`);
+      else if (r[7] === 1 && !['missile', 'torpedo', 'gmissile', 'bomb'].includes(r[1])) fail(`[15] ${ship} ${r[0]}: ${r[1]} als ab Werk leer markiert; leer gibt es nur an Raketenhalterungen`);
+    }
+  }
   const ORD = new Set(['missile', 'torpedo', 'gmissile', 'bomb']);
   const items = ld.items ?? {};
   // Kandidaten je Art und Groesse, wie candidates() im Client
@@ -2273,11 +2333,22 @@ const RAKETEN = { schiffe: 152, slots: 464, tauschbar: 458, halterWahl: 210 };
     const mine = rows.filter((r) => ORD.has(r[1]));
     if (!mine.length) continue;
     ships++;
-    for (const [key, type, size, stock, group, count] of mine) {
+    for (const [key, type, size, stock, group, count, , empty] of mine) {
       slots++;
       byType[type] = (byType[type] ?? 0) + 1;
       const it = items[stock];
-      if (!it) fail(`[15] ${ship} ${key}: Serienteil ${JSON.stringify(stock)} fehlt im Katalog der Werkstatt`);
+      if (empty === 1) {
+        leer++;
+        const port = `hardpoint_${key}`;
+        const ports = Object.entries(rackSrc.ships?.[ship] ?? {}).filter(([k]) => k === port || k.startsWith(`${port}/`));
+        const halter = ports.length === 1 ? rackSrc.racks?.[ports[0][1].rack] : null;
+        const geladen = (loSrc[ship]?.[port] ?? []).filter((x) => x.cat === 'missile');
+        if (stock !== 0) fail(`[15] ${ship} ${key}: ab Werk leer und zugleich Serienteil ${JSON.stringify(stock)}`);
+        else if (geladen.length) fail(`[15] ${ship} ${key}: als ab Werk leer markiert, aber src/data/ship-loadouts.json traegt dort ${geladen.map((x) => `${x.count}x ${x.name}`).join(', ')}: das Serienteil gehoert in den Slot (Zeichen leer ist ein Zombie, src/lib/hangar/layouts.ts)`);
+        else if (!halter || ports[0][1].locked) fail(`[15] ${ship} ${key}: als ab Werk leer markiert, aber src/data/ship-missile-racks.json hat dort ${ports.length > 1 ? `${ports.length} Halterungen (Port und Traeger)` : ports.length ? 'eine gesperrte oder unbekannte Halterung' : 'keine Halterung'}`);
+        else if (halter.n !== count || halter.ms !== size) fail(`[15] ${ship} ${key}: leerer Slot ${count}x S${size}, die Halterung ${ports[0][1].rack} hat ${halter.n}x S${halter.ms}`);
+        if (!pool.get(`${type}|${size}`)) fail(`[15] ${ship} ${key}: leere Halterung ${type} S${size}, aber keine passende Munition im Katalog: der Slot bietet nichts an`);
+      } else if (!it) fail(`[15] ${ship} ${key}: Serienteil ${JSON.stringify(stock)} fehlt im Katalog der Werkstatt`);
       else if (it[2] !== type || it[3] !== size) fail(`[15] ${ship} ${key}: Serienteil ${stock} ist ${it[2]} S${it[3]}, der Slot ${type} S${size}`);
       if (group !== (type === 'bomb' ? 'bomb' : 'missile')) fail(`[15] ${ship} ${key}: Gruppe ${group} passt nicht zur Art ${type}`);
       if (!Number.isInteger(count) || count < 1) fail(`[15] ${ship} ${key}: Stueckzahl ${count}`);
@@ -2302,13 +2373,14 @@ const RAKETEN = { schiffe: 152, slots: 464, tauschbar: 458, halterWahl: 210 };
   }
   const idle = Object.keys(racks).filter((k) => !usedRacks.has(k));
   if (idle.length) fail(`[15] ${idle.length} Halterungen in racks, die kein Slot anbietet: ${idle.slice(0, 5).join(', ')}`);
-  say(`    Schiffe mit Raketenslots: ${ships}   Slots: ${slots} (${Object.entries(byType).map(([k, v]) => `${k} ${v}`).join(', ')})   mit Alternative: ${swappable}   mit Wahl der Halterung: ${rackPorts} (${Object.keys(racks).length} Halterungen)`);
-  sollIst(`Schiffe >= ${RAKETEN.schiffe}, Slots >= ${RAKETEN.slots}, mit Alternative >= ${RAKETEN.tauschbar}, mit Halterwahl >= ${RAKETEN.halterWahl}`, `${ships}, ${slots}, ${swappable}, ${rackPorts}`);
+  say(`    Schiffe mit Raketenslots: ${ships}   Slots: ${slots} (${Object.entries(byType).map(([k, v]) => `${k} ${v}`).join(', ')})   mit Alternative: ${swappable}   mit Wahl der Halterung: ${rackPorts} (${Object.keys(racks).length} Halterungen)   ab Werk leer: ${leer}`);
+  sollIst(`Schiffe >= ${RAKETEN.schiffe}, Slots >= ${RAKETEN.slots}, mit Alternative >= ${RAKETEN.tauschbar}, mit Halterwahl >= ${RAKETEN.halterWahl}, ab Werk leer >= ${RAKETEN.leer}`, `${ships}, ${slots}, ${swappable}, ${rackPorts}, ${leer}`);
+  if (leer < RAKETEN.leer) fail(`[15] nur ${leer} ab Werk leere Halterungen (Klinke ${RAKETEN.leer}): legt src/lib/hangar/layouts.ts die leeren Halterungen aus src/data/ship-missile-racks.json nicht mehr als Slot an? Traegt das Loadout nach einem Datenlauf dort Munition, ist die Halterung nicht mehr leer: dann die Klinke per Commit mit dieser Ursache senken.`);
   if (ships < RAKETEN.schiffe) fail(`[15] nur ${ships} Schiffe mit Raketenslots (Klinke ${RAKETEN.schiffe}): bricht der Join Rakete -> Katalog in src/lib/hangar/layouts.ts (itemType, typeOf)?`);
   if (slots < RAKETEN.slots) fail(`[15] nur ${slots} Raketenslots (Klinke ${RAKETEN.slots})`);
   if (swappable < RAKETEN.tauschbar) fail(`[15] nur ${swappable} Raketenslots mit einer Alternative zum Serienteil (Klinke ${RAKETEN.tauschbar}): fehlen Raketen oder Torpedos im Katalog?`);
   if (rackPorts < RAKETEN.halterWahl) fail(`[15] nur ${rackPorts} Raketenslots mit Wahl der Halterung (Klinke ${RAKETEN.halterWahl}): fehlt src/data/ship-missile-racks.json, oder passt die Serienhalterung nicht mehr zum Loadout (rackChoice in src/lib/hangar/layouts.ts)?`);
-  ist.raketenSchiffe = ships; ist.raketenSlots = slots; ist.raketenTauschbar = swappable; ist.halterWahl = rackPorts;
+  ist.raketenSchiffe = ships; ist.raketenSlots = slots; ist.raketenTauschbar = swappable; ist.halterWahl = rackPorts; ist.raketenLeer = leer;
 }
 
 // Sperrklinke (Grundsatz 5), Startwert 20.10.2026: Klaenge des Hangars in
@@ -3637,7 +3709,11 @@ say('\n[25] Schild: Serie der Werkstatt gleich dem Schildwert, die Bucht sagt, w
 // /hangar-layouts.json (ein Raumschiff nutzt hoechstens zwei, Zaehlregel D-20
 // wie im Schiffsblatt); die Bucht nennt dieselbe Zahl („2 von 3 laufen“).
 // Sperrklinken (Grundsatz 5), Startwerte aus dem Bau am 24.11.2026.
-const SCHILD = { schiffe: 188, mehr: 31 };
+// Seit 28.11.2026 jede Bucht, deren Schiff einen Schild hat, mit Schildslot:
+// 21 Bodenfahrzeuge und der X1 Force fehlten, ihre Generatoren haben
+// Groesse 0 und fielen in src/lib/hangar/layouts.ts heraus.
+// schiffe am 28.11.2026 von 188 auf 210 (dieselben 22 Fahrzeuge).
+const SCHILD = { schiffe: 210, mehr: 31, buchtSchiffe: 212 };
 {
   const wsFile = join(DIST, 'assets', 'hangar-layouts.js');
   let lib = null;
@@ -3694,6 +3770,17 @@ const SCHILD = { schiffe: 188, mehr: 31 };
       }
     }
   }
+  // Jede Bucht, deren Schiff einen Schild hat (vehicles.json shieldHp), hat in
+  // der Werkstatt einen Schildslot. Sonst zeigten Uebersicht und Schiffsblatt
+  // einen Schild, den Hangar und Loadout weder summieren noch tauschen.
+  const mitSchild = [...new Set(BAYS.en.map((b) => b.name))].filter((id) => (schiffswert.get(id) ?? 0) > 0);
+  const ohneSlot = mitSchild.filter((id) => !(ld.ships?.[id] ?? []).some((r) => r[1] === 'shield'));
+  for (const id of ohneSlot.slice(0, 8)) fail(`[25] ${id}: das Schiff hat ${schiffswert.get(id)} HP Schild, die Werkstatt keinen Schildslot. Passt die Groesse des Generators (minSize, Groesse 0 bei Bodenfahrzeugen) oder sein Name nicht zum Katalog (src/lib/hangar/layouts.ts)?`);
+  if (ohneSlot.length > 8) fail(`[25] … und ${ohneSlot.length - 8} weitere Schiffe mit Schild ohne Schildslot`);
+  say(`    Buchten mit Schild am Schiff: ${mitSchild.length}   davon ohne Schildslot in der Werkstatt: ${ohneSlot.length}`);
+  sollIst(`Buchten mit Schild am Schiff >= ${SCHILD.buchtSchiffe}, ohne Schildslot 0`, `${mitSchild.length}, ${ohneSlot.length}`);
+  if (BAYS.en.length && mitSchild.length < SCHILD.buchtSchiffe) fail(`[25] nur ${mitSchild.length} Buchten, deren Schiff einen Schild hat (Klinke ${SCHILD.buchtSchiffe}): liest das Tor die Buchten und vehicles.json noch?`);
+  ist.schildBuchten = mitSchild.length;
   for (const t of bad.slice(0, 8)) fail(`[25] ${t}: Hangar, Loadout und Schiffsblatt zeigten verschiedene Zahlen. activeShields und shieldAct (assets/hangar-layouts.js, src/lib/hangar/layouts.ts) oder bay.ts pruefen`);
   if (bad.length > 8) fail(`[25] … und ${bad.length - 8} weitere`);
   say(`    Schiffe mit Generatoren: ${schiffe}   davon mit mehr, als laufen: ${mehr}   Buchten mit Schild (EN, DE): ${buchten}   abweichend: ${bad.length}   ohne Serienteil (nicht geprüft): ${ohneSerie.length}${ohneSerie.length ? ` (${ohneSerie.join(', ')})` : ''}`);

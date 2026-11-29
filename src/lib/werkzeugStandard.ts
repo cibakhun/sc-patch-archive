@@ -318,7 +318,7 @@ button.wz-tag:hover{background:color-mix(in srgb,var(--akz) 20%,transparent);col
 .wzb-kenn{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(6rem,100%),1fr));border-bottom:1px solid var(--hl);background:rgba(0,0,0,.16)}
 .wzb-kenn > div{display:flex;flex-direction:column;gap:.25rem;min-width:0;padding:.7rem .6rem .75rem 1.1rem;border-left:1px solid var(--hl)}
 .wzb-kenn > div:first-child{border-left:0}
-.wzb-kenn span{overflow:hidden;font-size:var(--fs-1);font-weight:700;letter-spacing:var(--ls-8);text-transform:uppercase;text-overflow:ellipsis;white-space:nowrap;color:var(--mu)}
+.wzb-kenn > div > span{overflow:hidden;font-size:var(--fs-1);font-weight:700;letter-spacing:var(--ls-8);text-transform:uppercase;text-overflow:ellipsis;white-space:nowrap;color:var(--mu)}
 .wzb-kenn b{font-family:var(--font-display,inherit);font-size:var(--fs-11);font-weight:800;line-height:1.1;color:var(--tx);overflow-wrap:anywhere}
 .wzb-kenn b.is-wert{color:var(--wert)}
 .wzb-kenn b small{display:inline-block;margin-left:.2rem;font-family:var(--font-ui,inherit);font-size:var(--fs-4);font-weight:700;color:var(--mu);white-space:nowrap}
@@ -365,7 +365,7 @@ button.wz-tag:hover{background:color-mix(in srgb,var(--akz) 20%,transparent);col
 /* Werte: Bezeichnung klein oben, Wert darunter. */
 .wzb-werte{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(8.6rem,100%),1fr));gap:.45rem}
 .wzb-wert{display:flex;flex-direction:column;gap:.2rem;padding:.55rem .75rem .6rem;border:1px solid var(--hl);border-radius:8px;background:var(--e2)}
-.wzb-wert span{font-size:var(--fs-1);font-weight:700;letter-spacing:var(--ls-10);text-transform:uppercase;color:var(--mu)}
+.wzb-wert > span{font-size:var(--fs-1);font-weight:700;letter-spacing:var(--ls-10);text-transform:uppercase;color:var(--mu)}
 .wzb-wert b{font-size:var(--fs-8);font-weight:700;color:var(--tx);overflow-wrap:anywhere}
 .wzb-text{margin:0;font-size:var(--fs-7);line-height:1.6;color:#cfcedb;white-space:pre-line}
 .wzb-var{display:grid;gap:.6rem}

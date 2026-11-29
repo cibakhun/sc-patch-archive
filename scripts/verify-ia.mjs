@@ -84,6 +84,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
 import { HANGAR_DIST_DIRS, HANGAR_DIST_FILES } from './lib/hangar-switch.mjs';
 import { VORSCHAU_PATCH_DIST_FILES } from './lib/vorschau-patches.mjs';
+import { MENUETEST_DIST_FILES } from './lib/menuetest.mjs';
 import { zielImBau } from './lib/supabase-ziel.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -131,6 +132,11 @@ const RAHMENLOS = [
   {
     muster: /^\/onepager\/|^\/downloads\/onepager-[a-z0-9-]+\.html$/,
     anlass: 'Onepager: eigenstaendige Leitfaeden zum Herunterladen, ohne Layout (Heuristik P70, Paket H).',
+  },
+  {
+    muster: /^\/(?:de\/)?menuetest\.html$/,
+    nurVorschau: true,
+    anlass: 'Menuetest der Testpiloten: zeigt das Menue als Textliste und darf das echte deshalb nicht tragen (scripts/lib/menuetest.mjs, verify:menuetest).',
   },
 ];
 
@@ -461,7 +467,7 @@ function auflösen(href, von) {
 
 /* ---------- Indexierbarkeit ---------- */
 
-const NUR_VORSCHAU = new Set(VORSCHAU_PATCH_DIST_FILES.map((f) => '/' + f));
+const NUR_VORSCHAU = new Set([...VORSCHAU_PATCH_DIST_FILES, ...MENUETEST_DIST_FILES].map((f) => '/' + f));
 const nurVorschau = (url) => {
   const rel = url.slice(1);
   return NUR_VORSCHAU.has(url) || HANGAR_DIST_FILES.test(rel) || HANGAR_DIST_DIRS.some((d) => rel.startsWith(d));

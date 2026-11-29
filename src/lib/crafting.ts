@@ -27,7 +27,12 @@ export interface QualityEffect {
   modifier_at_min: number;
   modifier_at_max: number;
   multiplicative: boolean;
+  /** Anzeige wie im Spiel (datamine-crafting.mjs, anzeigeArt): bei
+   *  'negated_percent_change' zeigt das Spiel Faktor 0,6 als +40 %. */
+  display: CraftingAnzeige;
 }
+
+export type CraftingAnzeige = 'value' | 'percent_change' | 'negated_percent_change';
 
 export interface Ingredient {
   slot: string;

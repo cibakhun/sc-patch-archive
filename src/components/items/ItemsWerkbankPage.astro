@@ -6,7 +6,9 @@
 // Kopfband, das Werkzeug ist die Seite. Die Ueberschrift bleibt fuer
 // Vorleser und Suchmaschinen im Dokument; was man zum Bedienen nicht
 // braucht (Einleitung, Kennzahlen, Hinweise, Verzeichnisse, Datenstand),
-// steht darunter, als sichtbarer Text und echte Links.
+// steht darunter, als sichtbarer Text und echte Links. In grossen Fenstern
+// am Schreibtisch steht die Seite (seit 28.11.2026) und dieser Teil liegt im
+// Feld „Über diese Seite“ der schmalen Fusszeile, siehe .wz-fuss.
 // Ein Element auf OBERSTER Ebene darf keinen {ausdruck} als Kind haben —
 // Astro 5.18 verschluckt sonst dessen schliessendes Tag (siehe Sprungmarke).
 import SiteNav from '../SiteNav.astro';
@@ -14,7 +16,8 @@ import Attribution from '../Attribution.astro';
 import Datenstand from '../Datenstand.astro';
 import ItemsWerkbank from './ItemsWerkbank.astro';
 import { standItems, datumLang } from '../../lib/datenstand';
-import { localeFromPath, href } from '../../i18n/ui';
+import { localeFromPath, href, useTranslations } from '../../i18n/ui';
+import { feedbackHref } from '../../lib/bereiche';
 import { versioned } from '../../lib/assetVersion';
 import { ITEM_KENNUNG, db, num, roots } from '../../lib/items';
 import { patchLinkFromKennung } from '../../lib/patchPages';
@@ -22,6 +25,8 @@ import { patchLinkFromKennung } from '../../lib/patchPages';
 const lang = localeFromPath(Astro.url.pathname);
 const de = lang === 'de';
 const n = (x: number) => num(x, lang);
+const t = useTranslations(lang);
+const hinweis = de ? 'Inoffizielles Fan-Projekt, nicht mit Cloud Imperium Games verbunden' : 'Unofficial fan project, not affiliated with Cloud Imperium Games';
 const total = db.counts.items;
 const sourced = db.counts.withObtain;
 const unsourced = total - sourced;
@@ -63,6 +68,43 @@ body{background:var(--bg)}
   .wz-about > .wz-about__hinweise{grid-column:2;grid-row:1 / span 3}
   .wz-about > .vb-stand{grid-column:1 / -1}
 }
+/* Grosse Fenster am Schreibtisch (Krisz 28.11.2026: „dass man auf der
+   items seite nicht nach unten scrollen kann nur in den listen halt“): die
+   Seite steht, nur Liste, Leiste und Blatt rollen. Unter den Spalten eine
+   schmale Fusszeile (<footer>: ihre Links zaehlen wie jeder Fuss, nicht als
+   Inhaltslinks) mit Impressum und Datenschutz; Einleitung, Hinweise,
+   Datenstand und der volle Fuss liegen dort in einem Feld zum Aufklappen.
+   Am Telefon und in niedrigen Fenstern bleibt alles, wie es war: das Feld
+   steht als gewoehnlicher Block unter dem Werkzeug. */
+.wz-fuss{display:none}
+.wz-info{display:block;position:static;inset:auto;width:auto;height:auto;max-width:none;max-height:none;margin:0;padding:0;border:0;overflow:visible;color:inherit;background:none}
+.wz-info__kopf{display:none}
+/* Offen (nur ueber den Knopf der Fusszeile) ist es ein Feld ueber dem
+   Werkzeug, auch wenn das Fenster danach kleiner wird oder sich dreht. */
+.wz-info:popover-open{position:fixed;inset:0;width:min(64rem,calc(100vw - 2rem));height:fit-content;max-height:calc(100dvh - 2rem);margin:auto;padding:0 0 .4rem;overflow:auto;overscroll-behavior:contain;border:1px solid var(--line-soft);border-radius:14px;background:var(--bg-2);box-shadow:0 24px 80px rgba(0,0,0,.55)}
+.wz-info::backdrop{background:rgba(6,5,10,.6)}
+.wz-info:popover-open .wz-info__kopf{display:flex;justify-content:flex-end;position:sticky;top:0;z-index:1;padding:.6rem .7rem 0}
+.wz-info__zu{min-height:2.2rem;padding:.3rem .9rem;border:1px solid var(--line-soft);border-radius:999px;background:var(--bg-2);color:var(--text);font:inherit;font-size:var(--fs-5);cursor:pointer}
+.wz-info__zu:hover{border-color:var(--accent)}
+.wz-info__zu:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wz-info:popover-open .wz-about{margin-top:0;border-top:0;padding-top:.2rem}
+/* Die Seite steht erst, wenn das Skript der Werkbank laeuft (es setzt
+   .wz-seite--fest) und der Browser das Feld kann: ohne beides rollt sie
+   wie bisher, und Fuss und Hinweise stehen darunter. */
+@supports selector(:popover-open){
+  @media (min-width:821px) and (min-height:720px){
+    html:has(.wz-seite--fest){overflow:hidden}
+    html:has(.wz-seite--fest){--wz-fuss-h:2.2rem}
+    .wz-seite--fest .wz.wz--items{--wz-h:calc(100dvh - var(--wz-y,11rem) - .9rem - var(--wz-fuss-h))}
+    .wz-seite--fest ~ .wz-fuss{display:flex;align-items:center;justify-content:flex-end;gap:.3rem 1.1rem;height:var(--wz-fuss-h);padding:0 clamp(.75rem,1.6vw,1.5rem);border:0;background:none;font-size:var(--fs-4);color:var(--muted)}
+    .wz-fuss button{margin-right:auto;padding:0;border:0;background:none;color:var(--muted);font:inherit;cursor:pointer}
+    .wz-fuss__hinweis{flex:1;min-width:0;overflow:hidden;text-align:center;white-space:nowrap;text-overflow:ellipsis}
+    .wz-fuss a{color:var(--muted);text-decoration:none}
+    .wz-fuss button:hover,.wz-fuss a:hover{color:var(--text);text-decoration:underline;text-underline-offset:2px}
+    .wz-fuss button:focus-visible,.wz-fuss a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+    .wz-seite--fest ~ .wz-info:not(:popover-open){display:none}
+  }
+}
 @media (max-width:640px){
   .wz-about{margin-top:1.2rem;padding-top:1rem;gap:.6rem}
   .wz-about__lead{font-size:var(--fs-8);line-height:1.45}
@@ -83,7 +125,18 @@ body{background:var(--bg)}
   </section>
 
   <ItemsWerkbank lang={lang} />
+</main>
 
+<footer class="wz-fuss">
+  <button type="button" popovertarget="wz-info" set:text={de ? 'Über diese Seite und Datenstand' : 'About this page and data status'} />
+  <span class="wz-fuss__hinweis" title={hinweis} set:text={hinweis} />
+  <a href={href('/impressum.html', lang)} set:text={t('footer.imprint')} />
+  <a href={href('/datenschutz.html', lang)} set:text={t('footer.privacy')} />
+  <a href={feedbackHref(Astro.url.pathname, lang)} set:text={t('footer.feedback')} />
+</footer>
+
+<div id="wz-info" class="wz-info" popover data-name={de ? 'Über diese Seite und Datenstand' : 'About this page and data status'}>
+  <div class="wz-info__kopf"><button type="button" class="wz-info__zu" popovertarget="wz-info" popovertargetaction="hide" set:text={de ? 'Schließen' : 'Close'} /></div>
   <aside class="wz-about">
     <p class="wz-about__lead">{de ? 'Jedes Item in Star Citizen an einem Ort: Spielwerte, Kaufpreise, Shop-Orte und Loot-Fundorte.' : 'Every item in Star Citizen in one place: stats, buy prices, shop locations and loot spots.'}</p>
     <div class="qbar"><span>Items <b>{n(total)}</b></span><span>{de ? 'Mit Quellen' : 'With sources'} <b>{n(sourced)}</b></span><span>{de ? 'Kategorien' : 'Categories'} <b>{n(nKat)}</b></span><span>Patch {patchHref ? <a href={patchHref}><b>{patchLink.version}</b></a> : <b>{patchLink.version}</b>}</span></div>
@@ -99,8 +152,7 @@ body{background:var(--bg)}
     </div>
     <Datenstand lang={lang} innen zeilen={standItems(lang, { preise: true, schnappschuss: mitSchnappschuss, fundorte: true, fundorteSpiel: mitFundortSpiel })} />
   </aside>
-</main>
-
-<Attribution sources={[]} />
+  <Attribution sources={[]} />
+</div>
 
 <script is:inline defer src={versioned('assets/detail.js', '/assets/detail.js')}></script>

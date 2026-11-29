@@ -64,6 +64,9 @@
 //      treffer-offen (auch Enter und Leertaste), merken „erz“ bzw. „fundort“
 //      beim Anheften (nie welches), eigenes-fenster beim Oeffnen der Listen
 //      in einem eigenen Fenster.
+//    Ruestungs-Sets (seit 28.11.2026) sind das Werkzeug „ruestung“: ein
+//      Set-Teil mit eigener Item-Seite ist ein Link dorthin und zaehlt als
+//      treffer-offen; Teile ohne Seite sind Text.
 //  - Erste Bedienung eines Elements mit data-ev-filter="<name>" (filter) bzw.
 //    in einem Bereich mit data-ev-rechnung (rechnung) je Seitenaufruf, Klick
 //    auf data-ev-kopieren (kopieren-teilen). Nur echte Bedienung
@@ -74,7 +77,7 @@
   if (window.vbEreignis) return;
   var SEITE = 'item blueprint schiff mission werkzeug sonst';
   var DETAIL = 'item blueprint schiff mission';
-  var WZ = 'finder missionen crafting fracturing refinery mining sprung wikelo schiffe archiv evolution';
+  var WZ = 'finder missionen crafting fracturing refinery mining sprung wikelo schiffe archiv evolution ruestung';
   var LISTE = {
     'suche-offen': { seite: SEITE },
     'suche-treffer': { art: 'werkzeug schiff mission patch thema feature event item bauplan', platz: '1-3 4-10 11+' },
@@ -113,6 +116,7 @@
     '/schiffe.html': 'schiffe',
     '/archiv.html': 'archiv',
     '/evolution.html': 'evolution',
+    '/armor-sets.html': 'ruestung',
   };
   var KONTO = { '/account/login.html': 'anmelden', '/account/register.html': 'registrieren' };
   var EXTERN_HOSTS = {

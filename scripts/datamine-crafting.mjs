@@ -158,11 +158,49 @@ const GPP_LABEL = {
   GPP_Weapon_HullScraping_Efficiency: 'Efficiency',
   GPP_Weapon_HullScraping_Radius: 'Radius',
 };
+// Wie das Spiel einen Wert ANZEIGT (displayTransformation der Def). Der
+// Modifikator ist immer ein Faktor auf den Grundwert des Items; welche
+// Richtung „mehr" ist, entscheidet erst diese Umrechnung:
+//   keine / Scale                       -> 'value'   Wert x Faktor (Scale aendert nur die Einheit)
+//   ConvertFactorToPercentChange        -> 'percent_change'          (Faktor - 1) x 100 %
+//   ConvertFactorToNegatedPercentChange -> 'negated_percent_change'  (1 - Faktor) x 100 %
+//   ConvertValueToFactorOfBaseValue     -> Wert wird zum Faktor auf den Grundwert (dann wie oben)
+// Rueckstossglaettung und -kontrolle sind negiert: Faktor 0,6 bei Qualitaet
+// 1000 zeigt das Spiel als +40 %. Die Typen sind Structs OHNE Felder, sie
+// kommen nur mit `leere` aus dem Leser (scripts/lib/datacore.mjs). Ein
+// unbekannter Typ bricht den Lauf ab: er koennte die Richtung umdrehen, und
+// geraten wird hier nicht (Tor: verify:crafting-richtung).
+function anzeigeArt(t, gpp) {
+  if (t == null) return 'value';
+  switch (t.__type) {
+    case 'CraftingDisplayTransformation_Scale': return 'value';
+    case 'CraftingDisplayTransformation_ConvertValueToFactorOfBaseValue': return 'factor';
+    case 'CraftingDisplayTransformation_ConvertFactorToPercentChange': return 'percent_change';
+    case 'CraftingDisplayTransformation_ConvertFactorToNegatedPercentChange': return 'negated_percent_change';
+    case 'CraftingDisplayTransformation_Sequence': {
+      // Glieder nacheinander: Wert -> Faktor -> Prozent. Die letzte Richtung zaehlt.
+      let art = 'value';
+      for (const g of t.transformations ?? []) {
+        const a = anzeigeArt(g, gpp);
+        if (a !== 'value') art = a;
+      }
+      return art;
+    }
+    default:
+      throw new Error(`Crafting: unbekannte Anzeige-Umrechnung ${t.__type} an ${gpp} — Richtung pruefen und anzeigeArt() ergaenzen`);
+  }
+}
 const gppRecords = new Map(); // record.id -> gelesene Def
 for (const r of db.records) {
   if (sname(r) !== 'CraftingGameplayPropertyDef') continue;
-  gppRecords.set(r.id, { key: r.name.replace('CraftingGameplayPropertyDef.', ''), def: db.readRecord(r, { typed: true, maxDepth: 5 }) });
+  const key = r.name.replace('CraftingGameplayPropertyDef.', '');
+  const def = db.readRecord(r, { typed: true, maxDepth: 5, leere: true });
+  let display = anzeigeArt(def?.displayTransformation, key);
+  // Der Modifikator ist schon ein Faktor: „Wert -> Faktor" allein heisst Wert.
+  if (display === 'factor') display = 'value';
+  gppRecords.set(r.id, { key, def, display });
 }
+const gppDisplay = (ref) => (ref?.__ref ? gppRecords.get(ref.__ref)?.display : null) ?? null;
 function gppLabel(ref, itemType) {
   const g = ref?.__ref ? gppRecords.get(ref.__ref) : null;
   if (!g) return null;
@@ -474,6 +512,8 @@ for (const r of db.records) {
         modifier_at_min: r6(first.modifierAtStart ?? first.additiveModifierAtStart),
         modifier_at_max: r6(last.modifierAtEnd ?? last.additiveModifierAtEnd),
         multiplicative: first.__type === 'CraftingGameplayPropertyModifierValueRange_Linear',
+        // Anzeige wie im Spiel (anzeigeArt oben); bestimmt die Richtung.
+        display: gppDisplay(mod.gameplayPropertyRecord) ?? (() => { throw new Error(`Crafting: Wert ohne Def ${mod.gameplayPropertyRecord?.name ?? '?'} in ${r.name}`); })(),
       };
     }).filter(Boolean);
     const ing = { slot: slotName, options };

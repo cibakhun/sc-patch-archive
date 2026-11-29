@@ -104,7 +104,28 @@
        der Teil Halle voll, während die Bilder noch laden). Klinke
        MIN_ABLAGE. Ein Bau, der eine Halle wieder mit eingebetteten Bildern
        schreibt, reißt hier.
-   [8] Werkhalle (28.11.2026, Large-Ausbau; Krisz zur Bildtafel „passt“):
+   [8] Stücke (28.11.2026, Hangar-Leistung, Paket P3): Der Viewer
+       entpackt jedes Draco-Stück in einem Worker (Entpacker in
+       assets/hangar-viewer.js). Eines ab ENTPACKER.gross nimmt seinen
+       Worker aus dem Pool und läuft auf einem Kern allein, und der
+       Speicher eines Workers wächst mit dem größten Stück, das er je
+       hatte. Die XL-Halle trug zwei solche Stücke (3,5 und 3,1 MiB, je
+       ein Material über die ganze Halle), die noch liefen, als die
+       anderen Kerne längst fertig waren. Der Bau teilt darum jedes Stück
+       über TEIL_DREIECKE (scripts/lib/hall-teile.mjs), und jedes Teil
+       packt mit dem Raster des ganzen Stücks
+       (scripts/lib/draco-raster.mjs), sonst klafften die Kanten zwischen
+       den Teilen (die Falle aus verify:hangar-hall [6]). Je
+       ausgelieferter Halle aus GETEILT: kein Stück ab der Grenze, die
+       der ausgelieferte Viewer nennt; je geteiltem Stück alle Teile da
+       und richtig gezählt, ein Material, ein Raster in allen Teilen,
+       jeder Lagewert auf diesem Raster (Schritt Kante/(2^16-1), so packt
+       der Bau die Lage der vollen Hallen), und das Raster ist der Quader
+       aller Teile zusammen, also das, womit Draco das ungeteilte Stück
+       gepackt hätte. Eine Halle, die noch vor P3 gebaut ist, wird
+       genannt und ist kein FEHLER; ein Eintrag in GETEILT ohne
+       ausgelieferte Halle ist einer (Zombie). Klinke MIN_TEILE.
+   [9] Werkhalle (28.11.2026, Large-Ausbau; Krisz zur Bildtafel „passt“):
        Die Werkhalle der Bodenfahrzeuge steht nicht mehr nur hinter der
        Westnische der Halle von Revel & York (verify:hangar-hall [18]),
        sondern hinter der Drohnenbucht West der Large-Halle; die Kamera
@@ -770,30 +791,60 @@
        sie haben 8893878 …“, Klinke 2 von 4. Dazu verify:hangar [17] mit
        einem gelöschten Bild, das nur die Hallen nennen: je Halle „[17]
        hall/util-lrgtop.glb -> 005450171df51a1a.webp fehlt …“.
-   (ö) 28.11.2026, die Werkhalle in der Large-Halle ([8]) im Cloud-Rechner
+   (ö) 28./29.11.2026, die Stücke ([8]) im Cloud-Rechner gegen den
+       Vorschau-Bau, jede Gegenprobe in dist/ (die Bytes der XL-Halle in
+       beiden Seiten nachgezogen) und danach zurückgestellt. Die ersten
+       vier gegen eine im Cloud-Rechner geteilte Probe der XL-Halle, die
+       anderen gegen die am PC gebaute:
+       die ausgelieferte, ungeteilte XL-Halle: „[8] util-xltop: 2
+       Stueck(e) ab 1048576 Bytes (Netz 50.1 3.54 MB, Netz 63.1 3.10 MB)
+       — jedes nimmt beim Laden einen Worker des Entpackers aus dem Pool
+       …“ (die Meldung nennt seither MiB);
+       geteilt ohne den Mantel um Draco, jedes Teil auf seinem eigenen
+       Raster: je Stück „[8] util-xltop Netz 50, Stueck 2: 2150239 von
+       2498715 Lagewerten liegen nicht auf dem Raster ihres Stuecks (bis
+       0.48 Schritte daneben, Schritt 5.51 mm) …“ und „[8] nur 0 Teil(e)
+       auf dem Raster ihres Stuecks, Klinke 17 …“;
+       ein Teil mit einem anderen Raster in den extras: „[8] util-xltop
+       Netz 50, Stueck 2: die Teile nennen verschiedene Raster …“;
+       das Raster in allen Teilen eines Stücks um 5,5 cm verschoben: „[8]
+       util-xltop Netz 50, Stueck 2: das Raster ist nicht der Quader des
+       ganzen Stuecks (Raster ab -22.360, …; die Teile zusammen ab
+       -22.305, …) …“;
+       ein Teil entfernt: „[8] util-xltop Netz 63, Stueck 3: 4 Teil(e) im
+       Modell, die Teile nennen 5 — ein Teil fehlt oder steht doppelt“;
+       ENTPACKER im Viewer ohne gross: „[8] der ausgelieferte Viewer nennt
+       die Grenze seines Entpackers nicht mehr (ENTPACKER.gross) …“;
+       GETEILT um eine Halle util-xxl erweitert (Kopie des Tors): „[8]
+       util-xxl steht unter GETEILT, wird aber nicht als Halle fester
+       Groesse ausgeliefert — der Eintrag hat seinen Anlass verloren“.
+       Die Fälle mit weniger Teilen auf dem Raster nannten dazu die Klinke
+       (11 und 12 von 17). Ohne Eingriff: 5 geteilte Stücke in 17 Teilen
+       auf dem Raster ihres Stücks, größtes Stück 0,71 MiB.
+   (ö) 28.11.2026, die Werkhalle in der Large-Halle ([9]) im Cloud-Rechner
        gegen den Vorschau-Bau, je Gegenprobe der Viewer in dist/ geändert
-       und danach zurückgestellt: versatz 3 m in die Halle: „[8]
+       und danach zurückgestellt: versatz 3 m in die Halle: „[9]
        util-lrgtop: 0 Dreiecke der Stirnwand im Schnitt des Durchgangs,
        Klinke 1752 …“ und je Leiste „… sitzt nicht am Rahmen des
        Durchgangs …“; das Torlicht an seiner ersten Stelle (x −71,12, in
        der Stirnwand): „… die Leiste des Torlichts (x -71.12, z 35.08, …)
        sitzt nicht am Rahmen …“; die Zeile mit hgWerkG aus dem Shader
-       genommen: „[8] util-lrgtop: 18 Dreiecke der Halle stehen im
+       genommen: „[9] util-lrgtop: 18 Dreiecke der Halle stehen im
        Innenraum der Garage …, und der Shader der Halle verwirft sie nicht
-       mehr“; der Ort der Large-Halle umbenannt: „[8] WERK_ORTE nennt
-       util-lrgtop-alt, HALL_FEST kennt die Halle nicht …“ und „[8]
+       mehr“; der Ort der Large-Halle umbenannt: „[9] WERK_ORTE nennt
+       util-lrgtop-alt, HALL_FEST kennt die Halle nicht …“ und „[9]
        util-lrgtop: die Seite gibt der Halle die Garage mit, der Viewer
        kennt keinen Ort dafuer …“; das Schild 1,7 m vor die Wand: „…
        hinter dem Schild (x -49.5) liegt auf 0,6 m keine Wand …“; ein
        Pfeil 0,4 m hoch: „… der Pfeil bei x -62 liegt an 25 von 25
-       Messpunkten nicht auf dem Boden …“. Jedes Mal dazu „[8] nur 0
+       Messpunkten nicht auf dem Boden …“. Jedes Mal dazu „[9] nur 0
        Halle(n) fester Groesse mit Werkhalle in Ordnung, Klinke 1“.
        Ungestellt rot war die erste Fassung selbst: Sie fand das Torlicht
        in der Stirnwand, das Rohr der Halle in der Garage und eine Fahrt
        durch Flächen, die der Schnitt verwirft (seither zählen sie nicht).
-       29.11.2026: Die Ränder von hgWerkG liest [8] aus der Zuweisung in
+       29.11.2026: Die Ränder von hgWerkG liest [9] aus der Zuweisung in
        werkBauen; deren Form im Viewer in dist/ geändert („- 0.3 - 0“):
-       „[8] util-lrgtop: 18 Dreiecke der Halle stehen im Innenraum der
+       „[9] util-lrgtop: 18 Dreiecke der Halle stehen im Innenraum der
        Garage …, (hgWerkG: Zeile im Shader oder Zuweisung in werkBauen
        nicht gefunden)“ (seit dem Review unten: „(hgWerkG: die Zuweisung
        von hallWerkG in werkBauen fehlt oder hat eine andere Form)“). Seither muss der Quader den gezählten Innenraum
@@ -802,7 +853,7 @@
        0.3, oben 0.5 m, erlaubt hoechstens 0.3 vor dem Tor …)“.
        29.11.2026, nach dem Review: Treffer im Türquader zählen nur nicht,
        wenn der Shader ihn wirklich verwirft. Gegenproben im Viewer in
-       dist/: die Zeile mit hgDoor aus hgCutOut genommen: „[8]
+       dist/: die Zeile mit hgDoor aus hgCutOut genommen: „[9]
        util-lrgtop: der Shader der Halle verwirft den Durchgang nicht (die
        Zeile mit hgDoor fehlt in hgCutOut oder steht hinter einem return
        oder #if)“, dazu fünf Fahrten durch die Wand mit „(Folge davon …)“; den Aufruf
@@ -865,7 +916,13 @@ const MIN_ANKUNFT = 5, ANKUNFT_MAX = 100 * 1024;
 const MIN_HALLEN = 4; // ausgelieferte Hallen fester Größe (14.11.2026: 1, die Large-Halle; 18.11.2026: 4, dazu Small, Medium und XL)
 const MIN_ABLAGE = 4; // [7] davon mit allen Bildern in der gemeinsamen Ablage (27.11.2026: alle vier)
 const MIN_DIENST = 4; // davon mit dem Gerätesatz des Wartungsplatzes am Schiff (18.11.2026: alle vier)
-// [8] Werkhalle in einer Halle fester Größe (28.11.2026: die Large-Halle, Krisz zur Bildtafel „passt“), und je
+// [8] Hallen, in denen kein Stück die Grenze des Entpackers erreicht (28.11.2026: XL, Paket P3; wächst mit jedem
+// Neubau einer Halle), und Teile auf dem Raster ihres Stücks im ganzen Bestand (28.11.2026: 17, alle in XL)
+const GETEILT = ['util-xltop'];
+const MIN_TEILE = 17;
+// so packt der Bau die Lage der vollen Hallen (quantizePosition in scripts/build-hangar-assets.mjs)
+const LAGE_BITS = 16;
+// [9] Werkhalle in einer Halle fester Größe (28.11.2026: die Large-Halle, Krisz zur Bildtafel „passt“), und je
 // Halle, gemessen am gebauten Stand: Dreiecke der Stirnwand im Schnitt des Durchgangs, freie Strecken der Fahrt
 // (je Strecke fünf Strahlen), Schild frei und an der Wand, Leisten des Torlichts, Pfeile auf dem Boden
 const MIN_WERK_FEST = 1;
@@ -1005,7 +1062,7 @@ const proSeite = PAGES.map((page) => {
   try { cfg = JSON.parse(/<script type="application\/json" id="hg-stage">([\s\S]*?)<\/script>/.exec(page.html)?.[1] ?? 'null'); } catch { /* unten */ }
   if (!cfg) { fail(`[1] ${page.file}: keine StageConfig (#hg-stage) — die Seite startet keine Buehne`); return null; }
   // Die Worte des Schilds ueber der Zufahrt zur Werkhalle stehen in der Sprache der Seite (werk.schild); alles
-  // andere ist in beiden Sprachen gleich. [8] prueft, dass beide Seiten Worte nennen
+  // andere ist in beiden Sprachen gleich. [9] prueft, dass beide Seiten Worte nennen
   const halls = JSON.parse(JSON.stringify(cfg.halls ?? {}));
   for (const h of Object.values(halls)) if (h?.werk) delete h.werk.schild;
   return halls;
@@ -1651,28 +1708,105 @@ for (const [id, { hall }] of HALLEN) {
 if (ablageGut < MIN_ABLAGE) fail(`[7] nur ${ablageGut} Halle(n) fester Groesse mit allen Bildern in der Ablage, Klinke ${MIN_ABLAGE}`);
 say(`    ${ablageGut} von ${HALLEN.size} Halle(n) mit allen Bildern in der Ablage (Klinke ${MIN_ABLAGE}), ${ablageBilder} Verweise, ${(ablageBytes / 1048576).toFixed(1)} MB, die am PC nicht mehr im GLB mitkommen${ablageZeilen.length ? `: ${ablageZeilen.join(', ')}` : ''}`);
 
-/* ---------- [8] Werkhalle ---------- */
-say('[8] Werkhalle: die Halle der Stufe werkHalle traegt die Garage hinter ihrer Zufahrt, gemessen am ausgelieferten Modell: Schnitt in der Stirnwand, Garage und Fahrt frei von der Halle, Schild und Torlicht sichtbar und an der Wand, Pfeile auf dem Boden');
+/* ---------- [8] Stücke ---------- */
+say('[8] Stuecke: in den geteilten Hallen keines ab der Grenze des Entpackers, jedes Teil auf dem Raster seines ganzen Stuecks');
+const grenze = viewer?.ENTPACKER?.gross;
+if (HALLEN.size && !(grenze > 0)) fail(`[8] der ausgelieferte Viewer nennt die Grenze seines Entpackers nicht mehr (ENTPACKER.gross) — ob ein Stueck einen Worker allein haelt, laesst sich nicht pruefen`);
+let stueckeGelesen = 0, teileGut = 0, familien = 0, groesstes = 0;
+const ungeteilt = [], geteiltZeilen = [], unterGrenze = [];
+for (const gid of GETEILT) if (!HALLEN.has(gid)) fail(`[8] ${gid} steht unter GETEILT, wird aber nicht als Halle fester Groesse ausgeliefert — der Eintrag hat seinen Anlass verloren`);
+for (const [id, { hall }] of HALLEN) {
+  const buf = readFileSync(inDist(hall.url));
+  let json = null;
+  try { json = buf.readUInt32LE(16) === 0x4e4f534a ? JSON.parse(buf.toString('utf8', 20, 20 + buf.readUInt32LE(12))) : null; } catch { /* unten */ }
+  if (!json) { fail(`[8] ${id}: ${hall.url} hat keinen lesbaren JSON-Teil`); continue; }
+  const st = [];
+  (json.meshes ?? []).forEach((m, mi) => m.primitives.forEach((pr, pi) => {
+    const d = pr.extensions?.KHR_draco_mesh_compression;
+    if (d) st.push({ mi, pi, bytes: json.bufferViews[d.bufferView]?.byteLength ?? 0 });
+  }));
+  stueckeGelesen += st.length;
+  if (!st.length) { fail(`[8] ${id}: kein Stueck mit Draco im Modell — die Pruefung liefe leer`); continue; }
+  const ueber = grenze > 0 ? st.filter((x) => x.bytes >= grenze) : [];
+  const mb = (b) => (b / 1048576).toFixed(2);  // MiB, wie die Grenze
+  if (GETEILT.includes(id)) {
+    groesstes = Math.max(groesstes, ...st.map((x) => x.bytes));
+    if (!ueber.length) unterGrenze.push(id);
+    if (ueber.length) fail(`[8] ${id}: ${ueber.length} Stueck(e) ab ${grenze} Bytes (${ueber.map((x) => `Netz ${x.mi}.${x.pi} ${mb(x.bytes)} MiB`).join(', ')}) — jedes nimmt beim Laden einen Worker des Entpackers aus dem Pool, haelt dessen Speicher und laeuft auf einem Kern allein; die Halle mit scripts/build-hangar-assets.mjs --kind hall --only ${id} neu bauen (teileStuecke, scripts/lib/hall-teile.mjs)`);
+  } else if (ueber.length) ungeteilt.push(`${id} ${ueber.length} (${ueber.map((x) => `${mb(x.bytes)} MiB`).join(', ')})`);
+  // Teile eines Stücks: gleiche Zahl, gleiches Material, gleiches Raster, jede Ecke darauf
+  const doc = DOCS.get(id);
+  if (!doc) continue;
+  const fam = new Map();
+  doc.getRoot().listMeshes().forEach((m, mi) => m.listPrimitives().forEach((pr) => {
+    const x = pr.getExtras();
+    if (!x?.teil) return;
+    const k = `${mi}/${x.stueck}`;
+    if (!fam.has(k)) fam.set(k, []);
+    fam.get(k).push({ pr, x });
+  }));
+  let gut = 0;
+  for (const [k, ps] of fam) {
+    const n = ps[0].x.teil?.[1], wo = `${id} Netz ${k.split('/')[0]}, Stueck ${k.split('/')[1]}`;
+    const nummern = new Set(ps.map((t) => t.x.teil?.[0]));
+    if (ps.length !== n || nummern.size !== n || ps.some((t) => t.x.teil?.[1] !== n)) { fail(`[8] ${wo}: ${ps.length} Teil(e) im Modell, die Teile nennen ${[...new Set(ps.map((t) => t.x.teil?.[1]))].join('/')} — ein Teil fehlt oder steht doppelt`); continue; }
+    // die Nummern laufen von 0 bis n-1 (teileStuecke zaehlt ab 0): mit Anzahl und Eindeutigkeit genau diese Reihe
+    const ausser = [...nummern].filter((i) => !Number.isInteger(i) || i < 0 || i >= n);
+    if (ausser.length) { fail(`[8] ${wo}: Teilnummer(n) ${ausser.join('/')} ausserhalb 0 bis ${n - 1} — die Teile eines Stuecks zaehlen ab 0`); continue; }
+    const r0 = JSON.stringify(ps[0].x.raster), mat0 = ps[0].pr.getMaterial();
+    if (ps.some((t) => JSON.stringify(t.x.raster) !== r0)) { fail(`[8] ${wo}: die Teile nennen verschiedene Raster — Kanten, die sie sich teilen, klafften (verify:hangar-hall [6])`); continue; }
+    if (ps.some((t) => t.pr.getMaterial() !== mat0)) { fail(`[8] ${wo}: die Teile tragen verschiedene Materialien — ein Stueck ist ein Material`); continue; }
+    const r = ps[0].x.raster?.POSITION;
+    if (!Array.isArray(r) || r.length !== 4 || !r.every(Number.isFinite) || !(r[3] > 0)) { fail(`[8] ${wo}: kein Raster der Lage in den extras (raster.POSITION [min x, y, z, Kante])`); continue; }
+    const q = r[3] / (2 ** LAGE_BITS - 1);
+    let schief = 0, ecken = 0, worst = 0;
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (const { pr } of ps) {
+      const P = pr.getAttribute('POSITION')?.getArray();
+      if (!P) continue;
+      for (let i = 0; i < P.length; i++) {
+        const c = i % 3, v = P[i];
+        if (v < lo[c]) lo[c] = v;
+        if (v > hi[c]) hi[c] = v;
+        const f = Math.abs((v - r[c]) / q - Math.round((v - r[c]) / q));
+        if (f > worst) worst = f;
+        if (f > 0.05) schief++;
+      }
+      ecken += P.length / 3;
+    }
+    if (schief) { fail(`[8] ${wo}: ${schief} von ${ecken * 3} Lagewerten liegen nicht auf dem Raster ihres Stuecks (bis ${worst.toFixed(2)} Schritte daneben, Schritt ${(q * 1000).toFixed(2)} mm) — die Teile packten auf eigene Raster, und wo sie sich eine Kante teilen, klafft sie (scripts/lib/draco-raster.mjs greift nicht)`); continue; }
+    const kante = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+    if (lo.some((v, c) => Math.abs(v - r[c]) > q) || Math.abs(kante - r[3]) > q) { fail(`[8] ${wo}: das Raster ist nicht der Quader des ganzen Stuecks (Raster ab ${r.slice(0, 3).map((v) => v.toFixed(3)).join(', ')}, Kante ${r[3].toFixed(3)}; die Teile zusammen ab ${lo.map((v) => v.toFixed(3)).join(', ')}, Kante ${kante.toFixed(3)}) — so packte Draco das ungeteilte Stueck nicht`); continue; }
+    gut += ps.length;
+    familien++;
+  }
+  teileGut += gut;
+  if (fam.size) geteiltZeilen.push(`${id} ${fam.size} Stuecke in ${gut} Teilen`);
+}
+if (HALLEN.size && teileGut < MIN_TEILE) fail(`[8] nur ${teileGut} Teil(e) auf dem Raster ihres Stuecks, Klinke ${MIN_TEILE} — eine geteilte Halle kam ungeteilt zurueck, oder die Pruefung liefe leer`);
+say(`    ${stueckeGelesen} Stuecke in ${HALLEN.size} Halle(n) gelesen; ${unterGrenze.length} von ${GETEILT.length} geteilten Halle(n) ohne Stueck ab ${grenze} Bytes${unterGrenze.length ? ` (${unterGrenze.join(', ')})` : ''}, ihr groesstes ${(groesstes / 1048576).toFixed(2)} MiB; ${familien} geteilte Stuecke in ${teileGut} Teilen auf dem Raster ihres Stuecks (Klinke ${MIN_TEILE})${geteiltZeilen.length ? `: ${geteiltZeilen.join(', ')}` : ''}${ungeteilt.length ? `; noch ungeteilt, Bau vor Paket P3 (kein FEHLER): ${ungeteilt.join('; ')}` : ''}`);
+/* ---------- [9] Werkhalle ---------- */
+say('[9] Werkhalle: die Halle der Stufe werkHalle traegt die Garage hinter ihrer Zufahrt, gemessen am ausgelieferten Modell: Schnitt in der Stirnwand, Garage und Fahrt frei von der Halle, Schild und Torlicht sichtbar und an der Wand, Pfeile auf dem Boden');
 const worteM = /\/\* werk-orte \*\/([\s\S]*?)\/\* \/werk-orte \*\//.exec(viewerSrc), werkM = /\/\* werk \*\/([\s\S]*?)\/\* \/werk \*\//.exec(viewerSrc);
 let ORTE = null, WERKB = null;
-try { ORTE = worteM ? JSON.parse(worteM[1]) : null; } catch (e) { fail(`[8] WERK_ORTE im ausgelieferten Viewer ist kein JSON mehr (${e.message})`); }
-try { WERKB = werkM ? JSON.parse(werkM[1]) : null; } catch (e) { fail(`[8] WERK im ausgelieferten Viewer ist kein JSON mehr (${e.message})`); }
+try { ORTE = worteM ? JSON.parse(worteM[1]) : null; } catch (e) { fail(`[9] WERK_ORTE im ausgelieferten Viewer ist kein JSON mehr (${e.message})`); }
+try { WERKB = werkM ? JSON.parse(werkM[1]) : null; } catch (e) { fail(`[9] WERK im ausgelieferten Viewer ist kein JSON mehr (${e.message})`); }
 const werkHallen = ankSeiten.map((c) => c?.werkHalle ?? null);
-if (werkHallen[0] !== werkHallen[1]) fail(`[8] ${PAGES[0].file} nennt die Werkhalle in Stufe ${werkHallen[0] ?? '(keiner)'}, ${PAGES[1].file} in ${werkHallen[1] ?? '(keiner)'} — je nach Sprache stuenden Bodenfahrzeuge in einer anderen Halle`);
+if (werkHallen[0] !== werkHallen[1]) fail(`[9] ${PAGES[0].file} nennt die Werkhalle in Stufe ${werkHallen[0] ?? '(keiner)'}, ${PAGES[1].file} in ${werkHallen[1] ?? '(keiner)'} — je nach Sprache stuenden Bodenfahrzeuge in einer anderen Halle`);
 const werkHalle = werkHallen[0];
 const hallenMitWerk = [...HALLEN].filter(([, H]) => H.hall.werk);
 const werkZeilen = [];
 let werkGut = 0;
-if (werkHalle != null && !STUFEN.includes(werkHalle)) fail(`[8] werkHalle nennt die Stufe „${werkHalle}“, die es nicht gibt (${STUFEN.join(', ')})`);
-if (werkHalle != null && !hallenMitWerk.some(([, H]) => H.stufe === werkHalle)) fail(`[8] die Seite schickt Bodenfahrzeuge in die Halle der Stufe ${werkHalle} (werkHalle), gibt dieser Halle aber keine Garage mit (halls.${werkHalle}.werk) — sie stuenden in der leeren Halle`);
-for (const [id, H] of hallenMitWerk) if (H.stufe !== werkHalle) fail(`[8] ${id}: die Seite gibt der Halle der Stufe ${H.stufe} die Garage mit, Bodenfahrzeuge gehen aber in ${werkHalle ?? 'die Halle von Revel & York'} (werkHalle) — die Garage luede mit dieser Halle, ohne dass je ein Fahrzeug hineinkommt`);
-if (hallenMitWerk.length && !worteM) fail('[8] die Seite gibt einer Halle fester Groesse die Garage mit, der ausgelieferte Viewer traegt keinen Block /* werk-orte */ … /* /werk-orte */ — umbenannt oder entfernt? Dann dieses Tor mitnehmen');
-if (hallenMitWerk.length && typeof viewer?.werkOrt !== 'function') fail('[8] der ausgelieferte Viewer nennt die Lage der Werkhalle je Halle nicht mehr (werkOrt) — wo die Buehne Garage, Schild und Fahrt hinstellt, liesse sich nur raten');
+if (werkHalle != null && !STUFEN.includes(werkHalle)) fail(`[9] werkHalle nennt die Stufe „${werkHalle}“, die es nicht gibt (${STUFEN.join(', ')})`);
+if (werkHalle != null && !hallenMitWerk.some(([, H]) => H.stufe === werkHalle)) fail(`[9] die Seite schickt Bodenfahrzeuge in die Halle der Stufe ${werkHalle} (werkHalle), gibt dieser Halle aber keine Garage mit (halls.${werkHalle}.werk) — sie stuenden in der leeren Halle`);
+for (const [id, H] of hallenMitWerk) if (H.stufe !== werkHalle) fail(`[9] ${id}: die Seite gibt der Halle der Stufe ${H.stufe} die Garage mit, Bodenfahrzeuge gehen aber in ${werkHalle ?? 'die Halle von Revel & York'} (werkHalle) — die Garage luede mit dieser Halle, ohne dass je ein Fahrzeug hineinkommt`);
+if (hallenMitWerk.length && !worteM) fail('[9] die Seite gibt einer Halle fester Groesse die Garage mit, der ausgelieferte Viewer traegt keinen Block /* werk-orte */ … /* /werk-orte */ — umbenannt oder entfernt? Dann dieses Tor mitnehmen');
+if (hallenMitWerk.length && typeof viewer?.werkOrt !== 'function') fail('[9] der ausgelieferte Viewer nennt die Lage der Werkhalle je Halle nicht mehr (werkOrt) — wo die Buehne Garage, Schild und Fahrt hinstellt, liesse sich nur raten');
 // Zombie-Waechter: jeder Eintrag ausser der Halle von Revel & York (WERK.halle, verify:hangar-hall [18]) hat seine Halle mit Garage
 for (const id of Object.keys(ORTE ?? {})) {
   if (id === WERKB?.halle) continue;
-  if (!FEST[id]) fail(`[8] WERK_ORTE nennt ${id}, HALL_FEST kennt die Halle nicht — ein Ort ohne Halle (Zombie): Eintrag entfernen oder an den neuen Namen anpassen`);
-  else if (HALLEN.has(id) && !HALLEN.get(id).hall.werk) fail(`[8] WERK_ORTE nennt ${id}, die Seite gibt der Halle aber keine Garage mit — ein Eintrag ohne Anlass (Zombie): herausnehmen, oder HangarApp.astro gibt sie wieder mit (WERK_SIZE)`);
+  if (!FEST[id]) fail(`[9] WERK_ORTE nennt ${id}, HALL_FEST kennt die Halle nicht — ein Ort ohne Halle (Zombie): Eintrag entfernen oder an den neuen Namen anpassen`);
+  else if (HALLEN.has(id) && !HALLEN.get(id).hall.werk) fail(`[9] WERK_ORTE nennt ${id}, die Seite gibt der Halle aber keine Garage mit — ein Eintrag ohne Anlass (Zombie): herausnehmen, oder HangarApp.astro gibt sie wieder mit (WERK_SIZE)`);
 }
 // Dreieck gegen Strecke (Moeller-Trumbore), T im Raster (je 9 Zahlen)
 const streckeTrifft = (T, o, a, b) => {
@@ -1751,7 +1885,7 @@ const tuerFehlt = [cutFehlt, cutKopf && !tuerGlsl && 'die Zeile mit hgDoor fehlt
 const FOLGE = ' (Folge davon, dass der Shader den Durchgang nicht verwirft: erst diesen Befund beheben)';
 const quader = (x0, x1, z0, z1) => ({ c: [(x0 + x1) / 2, (z0 + z1) / 2], a: 0, hx: (x1 - x0) / 2, hz: (z1 - z0) / 2 });
 for (const [id, H] of hallenMitWerk) {
-  const tag = `[8] ${id}`, hall = H.hall, K = KLINKE_WERK_FEST[id];
+  const tag = `[9] ${id}`, hall = H.hall, K = KLINKE_WERK_FEST[id];
   const O = typeof viewer?.werkOrt === 'function' ? viewer.werkOrt(id) : null;
   if (!O) { fail(`${tag}: die Seite gibt der Halle die Garage mit, der Viewer kennt keinen Ort dafuer (WERK_ORTE, werkOrt) — die Buehne baute keine Werkhalle, Bodenfahrzeuge stuenden in der leeren Halle`); continue; }
   if (!K) { fail(`${tag}: die Halle traegt die Werkhalle, hat aber keine Klinke (KLINKE_WERK_FEST) — schnitte der Durchgang wieder ins Leere, bliebe das Tor gruen`); continue; }
@@ -1786,7 +1920,7 @@ for (const [id, H] of hallenMitWerk) {
         const Pa = prim.getAttribute('POSITION')?.getArray(), I = prim.getIndices()?.getArray();
         if (!Pa) continue;
         const cnt = I ? I.length : Pa.length / 3;
-        const at = (i) => { const x = Pa[i * 3], y = Pa[i * 3 + 1], z = Pa[i * 3 + 2]; return [m[0] * x + m[4] * y + m[8] * z + m[12] - Og[0], m[1] * x + m[5] * y + m[9] * z + m[13] - Og[1], m[2] * x + m[6] * y + m[10] * z + m[14] - Og[2]]; };
+        const at = (i) => { const x = Pa[i * 3], y = Pa[i * 3 + 1], z = Pa[i * 3 + 2]; return [m[0] * x + m[4] * y + m[9] * z + m[12] - Og[0], m[1] * x + m[5] * y + m[9] * z + m[13] - Og[1], m[2] * x + m[6] * y + m[10] * z + m[14] - Og[2]]; };
         for (let i = 0; i + 2 < cnt; i += 3) {
           const a = at(I ? I[i] : i), b = at(I ? I[i + 1] : i + 1), c = at(I ? I[i + 2] : i + 2);
           R.dazu(a, b, c);
@@ -1854,7 +1988,7 @@ for (const [id, H] of hallenMitWerk) {
   if (!bruch.length) werkGut++;
   werkZeilen.push(`    ${id} (Stufe ${H.stufe}): ${ist.schnitt} Dreiecke im Schnitt (Klinke ${K.schnitt}); Garage ${GA.id} mit ${ist.garage} Dreiecken der Halle im Innenraum${ist.garage ? (garageVerworfen ? ', die der Shader verwirft' : ', NICHT verworfen') : ''}; Durchgang ${tuerVerworfen ? 'vom Shader verworfen' : 'NICHT verworfen'}; ${ist.strecken} von ${ist.geprueft} Strecken der Fahrt frei; Schild ${ist.schild ? 'frei und an der Wand' : 'NICHT in Ordnung'}; ${ist.torlicht} Leisten des Torlichts, ${ist.pfeile} Pfeile auf dem Boden; gegen ${R.tris.length / 9} Dreiecke der Halle um die Zufahrt gemessen`);
 }
-if (werkGut < MIN_WERK_FEST) fail(`[8] nur ${werkGut} Halle(n) fester Groesse mit Werkhalle in Ordnung, Klinke ${MIN_WERK_FEST}`);
+if (werkGut < MIN_WERK_FEST) fail(`[9] nur ${werkGut} Halle(n) fester Groesse mit Werkhalle in Ordnung, Klinke ${MIN_WERK_FEST}`);
 for (const z of werkZeilen) say(z);
 if (!werkZeilen.length) say('    keine Halle fester Groesse traegt die Werkhalle');
 

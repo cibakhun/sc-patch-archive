@@ -1296,7 +1296,17 @@ export function boot(doc) {
     const panel = $(`hgx-tp-${state.tab}`);
     const rows = [...host.querySelectorAll('.hgx-slot')];
     const open = new Set(state.hp ? rows.filter((li) => li.closest('[role="tabpanel"]') === panel && li.dataset.ports.split(' ').includes(state.hp)) : []);
-    if (state.hp && !open.size) {
+    // Die Werkstatt kennt Ports, die die Bucht nicht zeigt (eine ab Werk leere
+    // Halterung wie die der Eclipse): deren Auswahl bleibt offen. Ihre Zeilen
+    // baut sie erst, wenn Modul und Daten geladen sind (Neuladen, geteilter
+    // Link); bis dahin bleibt hp stehen, und danach fragt sie hier noch
+    // einmal (bridge.ready). Ob sie steht, sagt der Zustand wie in
+    // paintStation, nicht st3d: render() fragt hier vor paintStation, und beim
+    // Blaettern im Verlauf stuende in st3d noch der vorige Eintrag.
+    const shopOn = state.station === 'loadout' || holoOn();
+    const built = shopOn && $('hgl')?.dataset.slots === state.ship;
+    const inShop = built && state.hp && [...doc.querySelectorAll('.hgl-slot[data-key]')].some((li) => `hardpoint_${li.dataset.key.split('.')[0]}` === state.hp);
+    if (state.hp && !open.size && !inShop && !(shopOn && !built)) {
       setState({ hp: null });
       return;
     }
@@ -2262,6 +2272,8 @@ export function boot(doc) {
     // (holoData liest workshop.board()); changed: ihr Stand ist neu
     holo: () => holoOn(),
     changed: () => paintHolo(),
+    // Die Daten sind da und die Zeilen gebaut: ein hp, das nur sie kennen, bleibt offen
+    ready: () => applyHp(),
   };
   let fitting = { ship: '', list: [] };
   let fitKey = '';
@@ -2363,6 +2375,8 @@ export function boot(doc) {
   // Leitstand dann fuer den alten Ort: Die Erklaerung bliebe ueber dem Monitor
   // offen (gesehen 15.11.2026 in der echten Halle).
   let ortGemalt;
+  // ob die zuletzt gemalte Station die Werkstatt zeigte (Station Loadout oder Tafel in 3D)
+  let shopGemalt = false;
   function paintStation() {
     main.dataset.station = state.station;
     const holo = holoOn(), orte = canOrte(), at = placeNow(), leit = at === 'leit';
@@ -2402,6 +2416,12 @@ export function boot(doc) {
       workshopLoad.then(() => { workshop.render(state); paintHolo(); }, () => { workshopLoad = null; });
     }
     paintHolo();
+    // Verschwindet die Werkstatt (andere Station, „Als Tafel“, Einsteigen,
+    // Buehne weg), verliert ein hp, das nur sie kannte, seinen Halt.
+    const shop = state.station === 'loadout' || holo;
+    const shopWar = shopGemalt;
+    shopGemalt = shop;
+    if (shopWar && !shop) applyHp();
   }
   stBtns[0]?.parentElement.addEventListener('click', (e) => {
     const b = e.target.closest('[data-station]');

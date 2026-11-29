@@ -548,14 +548,19 @@ Entpacker.AB = 'der Entpacker der Geometrie ist abgebaut';
 // GLB (SHA-256, erste 16 Hex-Zeichen). embeddedImages() fragt je Bild erst
 // den Zwilling (twin, nur wenn die Grafikkarte ein komprimiertes Format
 // kann) und geht ohne ihn den Weg über das WebP.
-// KTX_BAU ist das Rezept der Zwillinge (BAU in scripts/lib/hangar-ktx.mjs,
-// verify:hangar-ktx vergleicht beide) und hängt als ?v= an jeder URL:
-// /hangar/ wird ein Jahr unveränderlich gecacht.
+// KTX_BAU ist das jüngste Rezept der Zwillinge (BAU in
+// scripts/lib/hangar-ktx.mjs, verify:hangar-ktx vergleicht beide) und hängt
+// als ?v= an jeder URL: /hangar/ wird ein Jahr unveränderlich gecacht.
+// KTX_BAUTEN sind alle Rezepte, deren Dateien noch gelten (BAUTEN dort):
+// Ein neues Rezept baut nur neu, was es anders macht (d2, 28.11.2026: die
+// Farbkarten mit feiner Schrift als UASTC; d3, 29.11.2026: die Normal-Karten
+// mit RDO), der Rest behält sein HGbau.
 // Am Telefon kommt die kleine Fassung des Zwillings aus
 // /hangar/ktx-klein/ (seit 15.11.2026; KTX_TEL in initHangar): dieselbe
 // Datei ohne die Mip-Stufen über KTX_KLEIN px. Ihre URL trägt Rezept und
 // Kante (KTX_KLEIN_MAX in scripts/lib/hangar-ktx.mjs, verify:hangar-ktx [8]).
-export const KTX_BAU = 'd1';
+export const KTX_BAU = 'd3';
+export const KTX_BAUTEN = ['d1', 'd2', 'd3'];
 export const KTX_KLEIN = 256;
 const KTX_ABLAGE = /(?:^|\/)([0-9a-f]{16})\.webp$/;
 const hex16 = (hash) => Array.from(new Uint8Array(hash, 0, 8), (v) => v.toString(16).padStart(2, '0')).join('');
@@ -7309,7 +7314,7 @@ const WERK = /* werk */ {
 //     „Drone Repair“), Pfeile am Boden (je Mitte x/y/z, Länge in x, Breite),
 //     Torlicht: zwei Leisten innen am Rahmen des Durchgangs (x, z beider Seiten, y
 //     von bis)
-// verify:hangar-hallen [8] liest diesen Block und misst ihn am Modell der
+// verify:hangar-hallen [9] liest diesen Block und misst ihn am Modell der
 // Halle nach (werkOrt).
 const WERK_ORTE = /* werk-orte */ {
   "revelyork-single": { "versatz": [0, 0, 0] },
@@ -9177,7 +9182,7 @@ export async function initHangar(container, opts = {}) {
         const buf = await r.arrayBuffer();
         // vor dem Umwandeln lesen: parse() gibt den Puffer an den Worker ab
         const kv = ktxKv(buf);
-        if (kv.HGbau !== KTX_BAU) throw new Error(`Rezept ${kv.HGbau ?? 'fehlt'} statt ${KTX_BAU}`);
+        if (!KTX_BAUTEN.includes(kv.HGbau)) throw new Error(`Rezept ${kv.HGbau ?? 'fehlt'} statt eines aus ${KTX_BAUTEN.join(', ')}`);
         stage = 'Umwandeln';
         const t = await ktxWandle(L, buf);
         if (!t?.isCompressedTexture || !t.mipmaps?.length) { t?.dispose?.(); throw new Error('kein komprimiertes Bild'); }
@@ -10396,7 +10401,7 @@ ${hgUvAdd('hgUo')}
   // Innenraum der Garage hinter der Torebene (Hallenmeter): x der Torebene,
   // Mitte und halbe Breite in z, Decke; an, wenn die halbe Breite > 0. Was
   // die Halle dorthin ragen lässt (in der Large-Halle ein Rohr hinter der
-  // Außenhaut), stünde sonst in der Werkhalle; verify:hangar-hallen [8]
+  // Außenhaut), stünde sonst in der Werkhalle; verify:hangar-hallen [9]
   const hallWerkG = { value: new THREE.Vector4(0, 0, 0, 0) };
   const HALL_CUT_GLSL = `uniform vec4 hgCut, hgDoor, hgWerkG;
 uniform vec2 hgDoorB;
@@ -15940,8 +15945,41 @@ void main() {
   // das Schiff Teile hat. Erst mit dem Composer: Ohne ihn zeichnet das Bild
   // direkt auf den Schirm, mit anderen Programmen. Am Telefon nicht, dort
   // zählt jeder Zeichenaufruf, und unter der hohen Stufe auch nicht.
-  const MIRROR = !SMALL, MIRROR_SCALE = 0.5;
-  let mirrorRT = null;
+  // Kleinteile (28.11.2026, Paket P2 der zweiten Leistungsrunde): Ein Teil
+  // des Schiffs, das im Spiegelbild schmaler als MIRROR_MIN_PX ausfiele
+  // (Durchmesser seiner Hüllkugel über den Abstand zur Kamera, in Pixeln des
+  // halb so großen Bildes), zeichnet dort nicht. Die Polaris hat 716
+  // undurchsichtige Teile, die Hälfte unter 1 m; das Spiegelbild zeichnete
+  // sie alle (rund 700 der 1.959 Aufrufe je Bild in XL), auch wo sie nur
+  // ein, zwei Pixel decken. Gemessen wird je Bild: Kommt die Kamera näher,
+  // kehren die Teile zurück, sobald man sie sehen könnte.
+  const MIRROR = !SMALL, MIRROR_SCALE = 0.5, MIRROR_MIN_PX = 6;
+  let mirrorRT = null, mirrorShip = null;
+  const mirrorSmall = [], mS = new THREE.Vector3();
+  // Kleinteile des Schiffs für ein Spiegelbild der Höhe h (Pixel); nur, was
+  // gerade sichtbar ist (die durchsichtigen Teile sind schon aus)
+  function mirrorSmallParts(h) {
+    mirrorSmall.length = 0;
+    // Brennweite in Pixeln des Spiegelbilds (samt Zoom und Shift-Optik)
+    const lim = MIRROR_MIN_PX / (camera.projectionMatrix.elements[5] * h / 2);
+    let n = 0;
+    current.group.traverseVisible((o) => {
+      if (!o.isMesh || o.isInstancedMesh || o.isBatchedMesh) return;
+      const g = o.geometry;
+      if (!g?.attributes?.position) return;
+      n++;
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      const s = g.boundingSphere;
+      // Abstand zum Spiegelbild der Kamera = Abstand zur Kamera
+      mS.copy(s.center).applyMatrix4(o.matrixWorld);
+      if (2 * s.radius * o.matrixWorld.getMaxScaleOnAxis() < lim * mS.distanceTo(mC)) mirrorSmall.push(o);
+    });
+    if (mirrorShip !== current) {
+      mirrorShip = current;
+      console.info(`[hangar] Spiegelbild: ${mirrorSmall.length} von ${n} Teilen des Schiffs als Kleinteile ausgelassen (unter ${MIRROR_MIN_PX} px im Spiegelbild)`);
+    }
+    return mirrorSmall;
+  }
   const mirrorCam = new THREE.PerspectiveCamera();
   const mN = new THREE.Vector3(0, 1, 0), mO = new THREE.Vector3(), mC = new THREE.Vector3(), mT = new THREE.Vector3();
   const mR = new THREE.Matrix4(), mK = new THREE.Matrix4(), mPlane = new THREE.Plane(), mClip = new THREE.Vector4(), mQ = new THREE.Vector4();
@@ -15986,6 +16024,8 @@ void main() {
     renderer.getClearColor(mClear);
     model.visible = false; crew.visible = false; scene.background = null;
     for (const n of clear) n.visible = false;
+    const small = mirrorSmallParts(h);
+    for (const n of small) n.visible = false;
     // Schattenkarten bleiben die des letzten Bilds (gleich darauf neu)
     renderer.shadowMap.needsUpdate = false;
     renderer.setClearColor(0x000000, 0);
@@ -15998,6 +16038,7 @@ void main() {
     renderer.setClearColor(mClear, alpha);
     model.visible = true; crew.visible = crewOn; scene.background = bg;
     for (const n of clear) n.visible = true;
+    for (const n of small) n.visible = true;
     hallRefl.tex.value = mirrorRT.texture;
     hallRefl.on.value = 1;
   }

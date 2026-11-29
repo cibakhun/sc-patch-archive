@@ -113,7 +113,8 @@ const MIN_EREIGNIS_MARKEN = 108;
 // der Seite: 13 Proben mehr, 45 Laeufe; Review: Pilotenprofil und mittlere
 // Taste, 3 Proben mehr, 48 Laeufe. 24.11.2026 (Messluecken K6): 4 Proben
 // mehr, 52 Laeufe; Mining-Teil (K6 Teil b): 2 Proben mehr, 55 Laeufe gemessen.
-const MIN_EREIGNIS_PROBEN = 55;
+// Ruestungs-Sets (K6 Teil c, 28.11.2026): 2 Proben mehr, 57 Laeufe.
+const MIN_EREIGNIS_PROBEN = 57;
 // Melde-Links (data-ev-melden, „Falschen Wert melden“ im Datenstand), Stand
 // 06.11.2026 (Build der Melde-Aenderung): 17.190 Detailseiten (Items,
 // Blueprints, Schiffe, Missionen, je DE und EN). Knapp darunter, ein Datenlauf
@@ -138,6 +139,10 @@ const MIN_BILD_AUSLOESER = 900;
 // Taste), 5.
 const MIN_DOWNLOAD_BEREICHE = 4;
 const MIN_TREFFER_AUFRUFE = 5;
+// Ruestungs-Sets (K6 Teil c, 28.11.2026, Build der Aenderung): 2.344
+// Set-Teile mit Link zur Item-Seite je Sprache. Knapp darunter, ein
+// Datenlauf darf ein paar Teile streichen.
+const MIN_SET_TEIL_LINKS = 2300;
 
 // Seiten OHNE Zaehler, je mit Anlass. Wer `analytics={false}` setzt,
 // traegt die Seite hier ein; faellt der Anlass weg, reisst [2]. Auch
@@ -592,7 +597,11 @@ for (const m of trefferMarken) {
   if (m.wert) { bedienFehler++; if (bedienFehler <= 10) fail(`${m.seite}: data-ev-treffer="${m.wert}" — diese Marke traegt keinen Wert`); continue; }
   if (!m.gezaehlt || !seiteZuWerkzeug(m.seite)) { bedienFehler++; if (bedienFehler <= 10) fail(`${m.seite}: data-ev-treffer auf einer Seite, die kein gezaehltes Werkzeug ist — assets/ereignisse.js sendet treffer-offen nur auf den Seiten aus WERKZEUG_SEITEN, die Marke waere tot`); }
 }
-console.log(`    Bedienung: Hilfe-Marken ${hilfeMarken.length} (${HILFE_ART.map((a) => `${a} ${hilfeMarken.filter((m) => m.wert === a).length}`).join(', ')})   Trefferbereiche ${trefferMarken.length}   Video-Fassaden ${videoFassaden}   Bild-Ausloeser ${bildAusloeser}   fehlerhafte Marken — Soll: 0   Ist: ${bedienFehler}`);
+// Hilfe auf einer gezaehlten Seite ohne Werkzeug geht als „sonst“ raus (HILFE_WZ);
+// im Live-Bau gibt es seit K6 Teil c keine solche Seite mehr, die Zahl macht
+// eine neue sichtbar.
+const hilfeSonst = hilfeMarken.filter((m) => m.gezaehlt && !seiteZuWerkzeug(m.seite));
+console.log(`    Bedienung: Hilfe-Marken ${hilfeMarken.length} (${HILFE_ART.map((a) => `${a} ${hilfeMarken.filter((m) => m.wert === a).length}`).join(', ')}; ausserhalb der Werkzeugseiten, zaehlt als „sonst“: ${hilfeSonst.length}${hilfeSonst.length ? ` auf ${[...new Set(hilfeSonst.map((m) => m.seite))].slice(0, 3).join(', ')}` : ''})   Trefferbereiche ${trefferMarken.length}   Video-Fassaden ${videoFassaden}   Bild-Ausloeser ${bildAusloeser}   fehlerhafte Marken — Soll: 0   Ist: ${bedienFehler}`);
 console.log(`    Links nach draussen auf gezaehlten Seiten: ${externLinksGesamt} (${EXTERN.map((z) => `${z} ${proZiel[z] ?? 0}`).join(', ')})   Ziel-Marken data-ev-extern: ${externMarken.length}   Hosts ohne Link — Soll: 0   Ist: ${hostOhneLink.length}   fehlerhafte Marken — Soll: 0   Ist: ${externFehler}`);
 // 7.2e Downloads (seit 24.11.2026): Bereiche nur mit freigegebener Art und
 // nur auf gezaehlten Seiten, jede Art aus DOWNLOAD an einem Bereich (sonst
@@ -620,6 +629,21 @@ for (const p of Object.keys(WERKZEUG_SEITEN)) {
     if (!EREIGNIS_TAG.test(readFileSync(datei, 'utf8'))) fail(`${s}: Werkzeugseite ohne assets/ereignisse.js`);
   }
 }
+// 7.2f Ruestungs-Sets (K6 Teil c, 28.11.2026): freigegeben ist treffer-offen
+// „ruestung“ fuer den Klick auf ein Set-Teil, also die Links der Set-Teile zur
+// Item-Seite (Listen .as-parts); die Hilfe zaehlt getrennt. Werden die Teile
+// Text oder Knoepfe oder wandern sie in einen Bereich, den
+// assets/ereignisse.js auslaesst, gehen keine Treffer mehr raus, und kein
+// anderes Tor merkt es. Deshalb klickt 7.4 jeden dieser Links auf der
+// gebauten Seite mit der ausgelieferten Datei einzeln an und zaehlt, was
+// wirklich rausgeht (Klinke MIN_SET_TEIL_LINKS), danach jeden anderen Link
+// der Seite (WARNUNG, wenn einer ebenfalls als Treffer zaehlt). Die Seiten
+// kommen aus WERKZEUG_SEITEN (Wert „ruestung“): ein umbenannter Pfad wird
+// mitgeprueft, ein gestrichener Eintrag reisst hier.
+const RUESTUNG_PFADE = Object.entries(WERKZEUG_SEITEN).filter(([, w]) => w === 'ruestung').map(([p]) => p);
+const SET_TEIL_LISTE = '.as-parts';
+if (RUESTUNG_PFADE.length === 0) fail('WERKZEUG_SEITEN nennt keine Seite fuer das Werkzeug „ruestung“ (Soll /armor-sets.html) — ohne Eintrag zaehlt kein Klick auf ein Set-Teil; wer die Messung dort beendet, streicht auch diese Pruefung');
+if (RUESTUNG_PFADE.length > 1) fail(`WERKZEUG_SEITEN nennt ${RUESTUNG_PFADE.length} Seiten fuer das Werkzeug „ruestung“ (${RUESTUNG_PFADE.join(', ')}), freigegeben ist nur /armor-sets.html — eine weitere Seite unter diesem Namen vermischt die Zahlen und braucht Krisz' Ja; mit seinem Ja diese Pruefung und SET_TEIL_LISTE anpassen`);
 
 // 7.3 Jeder Aufruf von vbEreignis im gebauten Stand nennt ein freigegebenes Ereignis.
 // Seit 11.11.2026 auch die gebuendelten Skripte unter _astro/ (Refinery-Tracker).
@@ -712,7 +736,8 @@ if (!zSrc || !eSrc || !existsSync(join(DIST, eSrc))) {
       el.dispatchEvent(ev);
     };
     const warte = () => new Promise((r) => setTimeout(r, 20));
-    const gesendet = () => posts.map((p) => { try { return JSON.parse(p.opts?.body ?? ''); } catch { return null; } });
+    // ab: nur die Posts ab dieser Stelle lesen (der Klicklauf fragt je Klick).
+    const gesendet = (ab = 0) => posts.slice(ab).map((p) => { try { return JSON.parse(p.opts?.body ?? ''); } catch { return null; } });
     return { ctx, doc, posts, ereignis, warte, gesendet };
   }
 
@@ -794,8 +819,17 @@ if (!zSrc || !eSrc || !existsSync(join(DIST, eSrc))) {
       [{ name: 'hilfe', data: { werkzeug: 'missionen', art: 'anleitung' }, url: '/missionen.html' }, { name: 'hilfe', data: { werkzeug: 'missionen', art: 'elemente' }, url: '/missionen.html' }]],
     ['Hilfe schliessen und Elemente ausschalten', { pfad: '/missionen.html', html: MAIN(HILFE(true, 'true')) },
       (p) => { p.ereignis('click', p.doc.getElementById('h')); p.ereignis('click', p.doc.getElementById('e')); }, []],
-    ['Hilfe auf einer Seite ohne Werkzeug (Ruestungs-Sets)', { pfad: '/de/armor-sets.html', html: MAIN(HILFE(false, 'false')) },
-      (p) => p.ereignis('click', p.doc.getElementById('h')), [{ name: 'hilfe', data: { werkzeug: 'sonst', art: 'anleitung' }, url: '/de/armor-sets.html' }]],
+    ['Hilfe auf einer Seite ohne Werkzeug (Hangar im Vorschau-Bau)', { pfad: '/de/hangar.html', html: MAIN(HILFE(false, 'false')) },
+      (p) => p.ereignis('click', p.doc.getElementById('h')), [{ name: 'hilfe', data: { werkzeug: 'sonst', art: 'anleitung' }, url: '/de/hangar.html' }]],
+    // Ruestungs-Sets (K6 Teil c): Werkzeug „ruestung“. Set-Teil mit Item-Seite
+    // zaehlt; Sprungmarke, Item-Link in einer nav, Link zur Items-Seite und
+    // Teil ohne Seite nicht.
+    ['Ruestungs-Sets: Hilfe und Set-Teil zaehlen, Sprungmarke, Item-Link in nav, Items-Link und Teil ohne Seite nicht', { pfad: '/de/armor-sets.html',
+      html: MAIN(HILFE(false, 'false') + '<nav class="as-jump"><a id="j" href="#hersteller">H</a><a id="n" href="/de/items/probe-arme.html">Arme</a></nav><ul class="as-parts"><li><a id="t" href="/de/items/probe-helm.html">Helm</a></li><li><span id="o">Ohne Seite</span></li></ul><a id="i" href="/de/items.html">Items</a>') },
+      (p) => { for (const id of ['h', 't', 'j', 'n', 'o', 'i']) p.ereignis('click', p.doc.getElementById(id)); },
+      [{ name: 'hilfe', data: { werkzeug: 'ruestung', art: 'anleitung' }, url: '/de/armor-sets.html' }, { name: 'treffer-offen', data: { werkzeug: 'ruestung' }, url: '/de/armor-sets.html' }]],
+    ['Item-Seite: Link zu einem Set der Ruestungs-Sets zaehlt als Wechsel ins Werkzeug', { pfad: '/de/items/probe-helm.html', html: MAIN('<div class="dp-actions"><a id="s" href="/de/armor-sets.html#probe-set">Set</a></div>') },
+      (p) => p.ereignis('click', p.doc.getElementById('s')), [{ name: 'weiter-werkzeug', data: { seite: 'item', werkzeug: 'ruestung' }, url: '/de/items/' }]],
     ['Video: Knopf in der Fassade einer Patch-Seite', { pfad: '/patches/sc-4-0-0.html', html: MAIN('<div class="video" data-yt="abc"><button id="v" class="play">Abspielen</button></div>') },
       (p) => p.ereignis('click', p.doc.getElementById('v')), [{ name: 'video', data: { seite: 'sonst' }, url: '/patches/sc-4-0-0.html' }]],
     ['Video auf einer Schiffsseite', { pfad: '/de/schiffe/aegs-gladius.html', html: MAIN('<button id="holoytgo" type="button">▶</button>') },
@@ -908,6 +942,84 @@ if (!zSrc || !eSrc || !existsSync(join(DIST, eSrc))) {
     });
   }
   console.log(`    ${eSrc} mit ${zSrc} ausgefuehrt: ${probenGelaufen} Laeufe (Liste gegen SOLL + ${PROBEN.length} Proben, davon ${PROBEN.filter((x) => !x[3].length).length} mit Soll 0)   EINMAL je Seitenaufruf: ${EINMAL.join(', ')}`);
+
+  // 7.2f am Artefakt: die gebaute Ruestungs-Sets-Seite mit der ausgelieferten
+  // Datei laden und jeden Link einzeln anklicken: erst die der Set-Teil-Listen,
+  // dann alle anderen. ereignisse.js sendet im Klick selbst; nach einem
+  // Durchlauf der Ereignisschleife ist alles da, was der Klick ausloest (der
+  // erste Klick prueft das, siehe klicke).
+  const istTreffer = (b) => b?.payload?.name === 'treffer-offen' && b.payload.data?.werkzeug === 'ruestung';
+  const setTeile = [];
+  for (const p of RUESTUNG_PFADE) {
+    for (const s of [p.slice(1), `de${p}`]) {
+      const datei = join(DIST, s);
+      if (!existsSync(datei)) continue; // die Pruefung der Werkzeugseiten nennt die fehlende Datei
+      const body = readFileSync(datei, 'utf8').match(/<body[^>]*>([\s\S]*)<\/body>/i)?.[1] ?? '';
+      try {
+        const sp = await seite({ pfad: `/${s}`, html: body });
+        // Eichung: der erste Klick, der etwas sendet, muss es im Klick selbst
+        // tun. Kommt nach sp.warte() noch etwas nach, landete jeder Treffer
+        // beim falschen Link. Hoechstens 20 Versuche, sonst kostet eine Seite,
+        // deren Links nichts senden, je Klick die Wartezeit.
+        let geeicht = false;
+        let eichVersuche = 0;
+        const klicke = async (a) => {
+          const vorher = sp.posts.length;
+          sp.ereignis('click', a);
+          await new Promise((r) => setImmediate(r));
+          if (!geeicht && eichVersuche++ < 20) {
+            const sofort = sp.posts.length;
+            await sp.warte();
+            if (sp.posts.length !== sofort) throw new Error('ein Link sendet erst nach einem Durchlauf der Ereignisschleife — ereignisse.js oder der Zaehler senden nicht mehr im Klick selbst, die Zuordnung je Link stimmt so nicht; im Klicklauf (klicke) je Link mit sp.warte() warten');
+            if (sofort > vorher) geeicht = true;
+          }
+          return sp.gesendet(vorher);
+        };
+        const alle = [...sp.doc.querySelectorAll('a[href]')];
+        const links = alle.filter((a) => a.closest(SET_TEIL_LISTE));
+        const fall = () => ({ n: 0, bsp: [] });
+        const t = { s, links: links.length, treffer: 0, andere: 0, ohne: fall(), mehrfach: fall(), mitAnderen: fall(), weitere: 0, fremd: fall() };
+        const merke = (f, a) => { f.n++; if (f.bsp.length < 3) f.bsp.push(a.getAttribute('href')); };
+        for (const a of links) {
+          const neu = await klicke(a);
+          const n = neu.filter(istTreffer).length;
+          t.treffer += n;
+          t.andere += neu.length - n;
+          if (n === 0) merke(t.ohne, a);
+          else if (n > 1) merke(t.mehrfach, a);
+          else if (neu.length > n) merke(t.mitAnderen, a);
+        }
+        for (const a of alle) {
+          if (a.closest(SET_TEIL_LISTE)) continue;
+          t.weitere++;
+          if ((await klicke(a)).some(istTreffer)) merke(t.fremd, a);
+        }
+        const gesehen = sp.posts.length;
+        await sp.warte();
+        if (sp.posts.length !== gesehen) fail(`[7] Ruestungs-Sets ${s}: ${sp.posts.length - gesehen} Ereignis(se) erst nach dem Klicklauf gesendet — ereignisse.js oder der Zaehler senden nicht mehr im Klick selbst, die Zuordnung je Link stimmt nicht; im Klicklauf (klicke) je Link mit sp.warte() warten`);
+        setTeile.push(t);
+      } catch (e) { fail(`[7] Ruestungs-Sets ${s}: Klicklauf laeuft nicht (${e.message})`); }
+    }
+  }
+  console.log(`    Ruestungs-Sets am Artefakt: ${setTeile.map((t) => `${t.s} ${t.links} Set-Teil-Links einzeln angeklickt, ${t.treffer} treffer-offen „ruestung“, ${t.andere} andere, Links mit Abweichung ${t.ohne.n + t.mehrfach.n + t.mitAnderen.n}; ${t.weitere} weitere Links, davon als Treffer gezaehlt ${t.fremd.n}`).join('; ') || '—'} (Klinke je Sprache ${MIN_SET_TEIL_LINKS})`);
+  // Erwartet: je Set-Teil-Link genau ein treffer-offen und sonst nichts, und
+  // kein Treffer von anderen Links. Abweichung nur WARNUNG: ein einzelner
+  // Teil-Link nach draussen zaehlt richtig als extern, und ein neuer Link im
+  // Inhalt kann gewollt sein. Reisst die Klinke, steht der Hinweis im FEHLER.
+  const hinweis = (t) => {
+    if (t.links === 0) return 'Keine Links in den Set-Teil-Listen: sind die Teile Text oder Knoepfe geworden, oder traegt die Liste eine andere Klasse (dann SET_TEIL_LISTE hier mitziehen)?';
+    const teile = [];
+    if (t.ohne.n) teile.push(`${t.ohne.n} Link(s) ohne Treffer, etwa ${t.ohne.bsp.join(', ')}: liegen sie in einem Bereich, den assets/ereignisse.js auslaesst (Kopf, Navigation, Fuss, Fenster, Leuchtkasten …), oder zeigen sie auf keine Detailseite mehr (DETAIL_PFADE in assets/ereignisse.js)? Ein Teil-Link nach draussen zaehlt richtig als extern.`);
+    if (t.mehrfach.n) teile.push(`${t.mehrfach.n} Link(s) mit mehr als einem Treffer, etwa ${t.mehrfach.bsp.join(', ')}: doppelt gezaehlt, klick() in assets/ereignisse.js pruefen.`);
+    if (t.mitAnderen.n) teile.push(`${t.mitAnderen.n} Link(s) mit weiteren Ereignissen neben dem Treffer, etwa ${t.mitAnderen.bsp.join(', ')}: liegt die Liste in einem Bereich mit data-ev-rechnung, data-ev-kopieren oder einer anderen Marke, die bedienung() in assets/ereignisse.js mitzaehlt?`);
+    return teile.join(' ');
+  };
+  for (const t of setTeile) {
+    const reisst = t.treffer < MIN_SET_TEIL_LINKS;
+    if (!reisst && t.ohne.n + t.mehrfach.n + t.mitAnderen.n > 0) console.log(`    WARNUNG ${t.s}: von ${t.links} Set-Teil-Links senden ${t.ohne.n + t.mehrfach.n + t.mitAnderen.n} nicht genau ein treffer-offen „ruestung“ und sonst nichts — gewollt? ${hinweis(t)}`);
+    if (t.fremd.n > 0) console.log(`    WARNUNG ${t.s}: ${t.fremd.n} Link(s) ausserhalb der Set-Teil-Listen zaehlen ebenfalls als treffer-offen „ruestung“, etwa ${t.fremd.bsp.join(', ')} — freigegeben ist der Klick auf ein Set-Teil (Krisz 28.11.2026). Ist es ein Set-Teil, gehoert es in die Liste; ein anderer Link im Inhalt zu einer Detailseite zaehlt erst mit Krisz' Ja, sonst ihn in Kopf, Navigation oder Fuss fuehren`);
+    if (reisst) fail(`${t.s}: ${t.links} Links in den Set-Teil-Listen (${SET_TEIL_LISTE}) angeklickt, nur ${t.treffer} senden treffer-offen „ruestung“, Klinke ${MIN_SET_TEIL_LINKS} — ${hinweis(t)} ${t.links > 0 && t.links < MIN_SET_TEIL_LINKS ? 'Hat ein Datenlauf Teile gestrichen, die Klinke per Commit mit dieser Ursache senken, sonst die Ursache beheben' : 'Ursache beheben, nicht die Klinke senken'}`);
+  }
 }
 
 /* ---- Selbstauskunft + Klinken ---- */
