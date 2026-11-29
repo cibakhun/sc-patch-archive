@@ -7436,13 +7436,17 @@ export const HALL_LEIT = {
   // Small- und Medium-Halle (18.11.2026): derselbe Kontrollraum wie in der
   // Large-Halle, um 180° gedreht vor dem Bug (-z), das Gesicht des Monitors
   // nach +z zur Halle. Gemessen an den gebauten Modellen: Monitor (6,2808,
-  // 19,6969, -43,837) und (6,2808, 19,7159, -67,837), 2,6661 × 1,5403 m, 15°
-  // geneigt; Glasfront bei z -31,175 und -55,176, Boden des Raums 17,5 und
-  // 17,519 über dem Boden der Halle (Medium lotet ihren Boden bei 6,481, der
-  // Raum steht wie in Small auf 24,0). Alles Übrige wie in Large, gespiegelt
+  // 19,6969, -43,837) und (6,2808, 19,6969, -67,837), 2,6661 × 1,5403 m, 15°
+  // geneigt; Glasfront bei z -31,175 und -55,176, Boden des Raums in beiden
+  // 17,5 über dem Boden der Halle. Alles Übrige wie in Large, gespiegelt
   // (x → −x, z → 60 − z und 36 − z).
+  // Medium stand bis zum 29.11.2026 1,9 cm höher (Monitor 19,7159, Raum ab
+  // 17,519): Ihre leichtere Stufe LOD 1 lotete den Boden bei 6,481 statt
+  // 6,5. Seit Medium aus der vollen Stufe kommt (Paket Q5), lotet sie 6,5
+  // wie Small, und verify:hangar-orte [8] fand das Glas 1,8 cm unter dem
+  // Fenster der Seite („… am Glas hinauf von -0.788 bis 0.752 …“).
   'util-smltop': { schirm: { x: 6.2808, y: 19.6969, z: -43.837, b: 2.6661, h: 1.5403, ecke: 0.087, fase: true, saum: 0.03, neig: 15, mat: 'screen_off_01' }, form: [0.5, 0.8], fov: 40, d: [2, 4.4], rand: 18, glas: { z: -31.175, y: 19.9, x: 4.8 }, innen: 19.75, raum: { x: [4, 8], y: [17.5, 20.5], z: [-44.1, -37.5] }, voll: [{ x: [4.4, 8], y: [17.5, 18.95], z: [-44.1, -42.45] }] },
-  'util-medtop': { schirm: { x: 6.2808, y: 19.7159, z: -67.837, b: 2.6661, h: 1.5403, ecke: 0.087, fase: true, saum: 0.03, neig: 15, mat: 'screen_off_01' }, form: [0.5, 0.8], fov: 40, d: [2, 4.4], rand: 18, glas: { z: -55.176, y: 19.92, x: 4.8 }, innen: 19.77, raum: { x: [4, 8], y: [17.52, 20.52], z: [-68.1, -61.5] }, voll: [{ x: [4.4, 8], y: [17.52, 18.97], z: [-68.1, -66.45] }] },
+  'util-medtop': { schirm: { x: 6.2808, y: 19.6969, z: -67.837, b: 2.6661, h: 1.5403, ecke: 0.087, fase: true, saum: 0.03, neig: 15, mat: 'screen_off_01' }, form: [0.5, 0.8], fov: 40, d: [2, 4.4], rand: 18, glas: { z: -55.176, y: 19.9, x: 4.8 }, innen: 19.75, raum: { x: [4, 8], y: [17.5, 20.5], z: [-68.1, -61.5] }, voll: [{ x: [4.4, 8], y: [17.5, 18.95], z: [-68.1, -66.45] }] },
   // XL-Halle (18.11.2026): zwei Kontrollräume wie der der Large-Halle, einer
   // an jeder Stirnseite. Der Terminal sitzt im Raum hinter dem Heck (+z),
   // wie in Large: dort Monitor (-6,2808, 19,7039, 175,837), Glasfront bei z

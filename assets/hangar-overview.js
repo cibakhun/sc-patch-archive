@@ -2598,8 +2598,6 @@ export function boot(doc) {
   // den Entwuerfen (Tafel 7): Tempo, Feuerkraft, Schild, Rumpf mit dem Platz
   // in der Klasse; links die Systeme mit Nummern, die am Port wiederkehren.
   const HOLO_TILES = [['scm', 'speed'], ['dps', 'fire'], ['shield', 'shield'], ['hull', 'hull']];
-  // Kachel -> Gruppen der Werkstatt, deren Summe sie zeigt (groupTotals)
-  const HOLO_LAYOUT = { dps: ['pilot'], tdps: ['manned', 'remote'], shield: ['shield'] };
   // Schiffe ohne Pilotenwaffen (Carrack, Polaris, Hull …): statt „Feuerkraft —“
   // zeigt die Kachel die Feuerkraft der Tuerme, wenn es welche gibt.
   const holoTile = (k, w, stat) => (k === 'dps' && !(stat.dps > 0) && stat.tdps > 0 ? ['tdps', 'fireT'] : [k, w]);
@@ -2612,10 +2610,6 @@ export function boot(doc) {
     const used = new Set(ks.map(([k]) => k));
     const spare = HOLO_SPARE.filter(([k]) => stat[k] > 0 && !used.has(k));
     return ks.map(([k, w]) => (stat[k] == null && spare.length ? spare.shift() : [k, w]));
-  };
-  const sumTotals = (totals, gs) => {
-    const ts = (gs ?? []).map((g) => totals?.[g]).filter(Boolean);
-    return ts.length ? { now: ts.reduce((s, t) => s + t.now, 0), stock: ts.reduce((s, t) => s + t.stock, 0) } : null;
   };
   const HOLO_SYS_MAX = 8, HOLO_DETAIL_MAX = 6;
   const textOf = (n) => (n?.nodeType === 3 ? n.textContent.trim() : '');
@@ -2638,7 +2632,8 @@ export function boot(doc) {
       const r = cls && row.better !== 0 && rankIn(dock, cls.ids, id, k);
       // Was das Layout aendert: Feuerkraft (Pilotenwaffen) und Schild mit
       // dem Abstand zur Serie statt des Rangs, der nur fuer die Serie gilt
-      const t = sumTotals(lo?.totals, HOLO_LAYOUT[k]);
+      // gezaehlt wie der Kennwert der Kachel (holoTiles in der Werkstatt)
+      const t = lo?.tiles?.[k] ?? null;
       const d = t && Number.isFinite(x) ? Math.round(t.now) - Math.round(t.stock) : 0;
       if (d) {
         const p = x > 0 ? Math.round((Math.abs(d) / x) * 100) : 0;
@@ -2707,7 +2702,7 @@ export function boot(doc) {
   // ihres Ports am Schiff (Region marks) und am offenen Serienteil die Links
   // seiner Zeile in der Bucht (Item Finder, Item-Seite).
   function holoLoadout(lo, panel, marks) {
-    const { totals, sheet, ...out } = lo;
+    const { tiles, sheet, ...out } = lo;
     const at = new Map();
     for (const mk of marks.querySelectorAll(`.hgx-mk[data-tab="${lo.cat}"]`)) {
       const p = nums(mk.dataset.p);

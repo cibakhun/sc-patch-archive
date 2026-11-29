@@ -46,6 +46,7 @@ import { teileStuecke, TEIL_DREIECKE } from './lib/hall-teile.mjs';
 import { rasterEncoder, rasterAnmelden, gepackt } from './lib/draco-raster.mjs';
 import { bodyFiles, findBodyCopies } from './lib/hangar-huellkopie.mjs';
 import { repairSwapped } from './lib/hangar-netztausch.mjs';
+import { DREIECKE, DOPPELT, schiffDreiecke } from './lib/hangar-dreiecke.mjs';
 import { initGear, poseShip, underInterior, worldOf } from './lib/landing-gear.mjs';
 import { gearPlane, GEAR_TILT_MAX, palettePbr } from '../assets/hangar-viewer.js';
 import { openP4k, DEFAULT_P4K } from './lib/p4k.mjs';
@@ -72,7 +73,8 @@ const FORCE = argv.includes('--force');
 
 // Budget je Art: Dreiecke nach der Dezimierung, Kantenlänge der Texturen.
 const BUDGET = {
-  ships: { tris: 200000, tex: 1024, ntex: 512 },
+  // Dreiecke nach Länge und doppelt für die stark gekürzten: shipBudget
+  ships: { tris: DREIECKE.klein, tex: 1024, ntex: 512 },
   // begehbarer Innenraum je Schiff (Quelle: derselbe Rohexport in ships/,
   // nur mit --kind interior gebaut; .planning/notes/hangar-innenleben.md)
   interior: { tris: 500000, tex: 1024, ntex: 512 },
@@ -1148,13 +1150,25 @@ function interiorBudget(slug) {
   return { ...BUDGET.interior, tris: (SHIP_LEN.get(slug) ?? 0) >= 60 ? 1000000 : BUDGET.interior.tris, tex, ntex: Math.min(BUDGET.interior.ntex, tex), q: process.env.HANGAR_SHIP_Q ? Number(process.env.HANGAR_SHIP_Q) : null };
 }
 
-// Budget je Schiff: 200 000 Dreiecke, ab 60 m Länge 400 000; Farbe/Leuchten
-// 1024 px, übrige Karten 512 px. HANGAR_SHIP_TEX / HANGAR_SHIP_Q verkleinern
-// Farbkarten und WebP-Qualität (Stufen gegen die 16 MB je Schiff).
+// Budget je Schiff (scripts/lib/hangar-dreiecke.mjs): 200 000 Dreiecke, ab
+// 60 m Länge 400 000, doppelt für die Schiffe in DOPPELT (Paket Q3);
+// Farbe/Leuchten 1024 px, übrige Karten 512 px. HANGAR_SHIP_TEX /
+// HANGAR_SHIP_Q verkleinern Farbkarten und WebP-Qualität (Stufen gegen die
+// 16 MB je Schiff). Ohne Länge in den Fahrzeugdaten misst der Bau den Rumpf
+// entlang der Bugachse (z), nach dem Abräumen unerreichbarer Teile und der
+// Rumpfkopien; das Manifest nennt, woher die Länge kam, und trägt sie
+// ungerundet: verify:hangar [27] rechnet das Budget daraus nach, und auf
+// 0,1 m gerundet stünde ein Rumpf von 59,96 m dort schon bei 60 m (Review
+// von #504).
 const SHIP_LEN = new Map(JSON.parse(readFileSync(new URL('../src/data/vehicles.json', import.meta.url), 'utf8')).vehicles.map((v) => [v.id, v.lengthM ?? 0]));
-function shipBudget(slug) {
+function rumpfLaenge(doc) {
+  try { const bb = getBounds(doc.getRoot().listScenes()[0]); return bb.max[2] - bb.min[2]; } catch { return 0; }
+}
+function shipBudget(slug, doc) {
   const tex = Number(process.env.HANGAR_SHIP_TEX || BUDGET.ships.tex);
-  return { ...BUDGET.ships, tris: (SHIP_LEN.get(slug) ?? 0) >= 60 ? 400000 : BUDGET.ships.tris, tex, ntex: Math.min(BUDGET.ships.ntex, tex), q: process.env.HANGAR_SHIP_Q ? Number(process.env.HANGAR_SHIP_Q) : null };
+  const daten = SHIP_LEN.get(slug) ?? 0;
+  const m = daten > 0 ? daten : rumpfLaenge(doc);
+  return { ...BUDGET.ships, tris: schiffDreiecke(slug, m), laenge: { m, aus: daten > 0 ? 'daten' : 'modell' }, doppelt: Object.hasOwn(DOPPELT, slug), tex, ntex: Math.min(BUDGET.ships.ntex, tex), q: process.env.HANGAR_SHIP_Q ? Number(process.env.HANGAR_SHIP_Q) : null };
 }
 
 // Fahrwerk: dieselbe Pose wie die Geometrie-Fassung (scripts/lib/landing-gear.mjs),
@@ -2404,7 +2418,7 @@ async function buildOne(kind, name, inPath) {
   const bodyCopy = ship ? dropBodyCopies(doc) : null;
   const placement = ship ? placeContainers(doc, name) : null;
   const compPorts = ship ? componentPorts(doc, name) : [];
-  const b = inner ? interiorBudget(name) : kind === 'ships' ? shipBudget(name) : BUDGET[kind];
+  const b = inner ? interiorBudget(name) : kind === 'ships' ? shipBudget(name, doc) : BUDGET[kind];
   const interior = kind === 'ships' ? dropInterior(doc, name, tris0, b.tris) : null;
   const innerInfo = inner ? keepInteriorOnly(doc) : null;
   if (inner && !innerInfo.containers) throw new Error('Rohexport ohne Container interior_* (kein Innenraum)');
@@ -2613,7 +2627,7 @@ async function buildOne(kind, name, inPath) {
     // gezählt in der geschriebenen Datei (prune nimmt leer gewordene Netze heraus)
     ...(interiorMarked ? { interiorMarked: written.getRoot().listNodes().filter((n) => n.getExtras()?.interior).length } : {}),
     ...(inner ? { containers: innerInfo.containers, trisInterior: trisInner, lights: innerInfo.lights, spots: innerInfo.spots, outside: innerInfo.outside.length, outsideTop: innerInfo.outside.slice(0, 5), inHull: await insideHull(written, name) } : {}),
-    ...(gearTest ? { ...(gearTest.ok ? { gear: true } : {}), gearCheck: gearTest, budget: { tris: b.tris, tex: b.tex, ...(b.q ? { q: b.q } : {}) } } : {}),
+    ...(gearTest ? { ...(gearTest.ok ? { gear: true } : {}), gearCheck: gearTest, budget: { tris: b.tris, tex: b.tex, ...(b.q ? { q: b.q } : {}), laenge: b.laenge, ...(b.doppelt ? { doppelt: true } : {}) } } : {}),
     ...(paints ? { paints: { url: paints.url, v: paints.v } } : {}),
     ...(paints ? { paintReport: paints } : {}),
     ...(crease ? { crease: { corners: crease.corners, changedPct: Math.round(crease.changed / Math.max(1, crease.corners) * 1000) / 10 } } : {}),

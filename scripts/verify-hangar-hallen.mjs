@@ -60,7 +60,10 @@
        aus Lampenlicht und Grundlicht; die Flächenlichter strahlen
        entlang ihrer eigenen Achse, und die Lampen, die im Spiel in Ruhe
        dunkel sind, stehen nicht in der Datei (beides nennt die Datei
-       selbst, Klinken je Halle)
+       selbst, Klinken je Halle). Seit Paket Q5 (29.11.2026) kommen Small
+       und Medium aus der vollen Stufe LOD 0 (VOLLE_STUFE): Dreiecke über
+       ihrer Klinke, und keine nachgeholten Schilder (die Klinke schilder
+       gilt nur für Hallen aus LOD 1)
    [4] Kein Ballast: keine Einrichtungs-, Telefon- oder zweite Stufe einer
        solchen Halle in dist/, und keine Datei mit Bahnen eines Aufzugs,
        die keine Hangarseite nennt
@@ -821,7 +824,23 @@
        Die Fälle mit weniger Teilen auf dem Raster nannten dazu die Klinke
        (11 und 12 von 17). Ohne Eingriff: 5 geteilte Stücke in 17 Teilen
        auf dem Raster ihres Stücks, größtes Stück 0,71 MiB.
-   (ö) 28.11.2026, die Werkhalle in der Large-Halle ([9]) im Cloud-Rechner
+   (ü) 29.11.2026, die volle Stufe der Hallen S und M ([3], VOLLE_STUFE)
+       im Cloud-Rechner gegen den Vorschau-Bau, jede Gegenprobe in dist/
+       und danach zurückgestellt: die ausgelieferte LOD-1-Halle S mit
+       ihrem alten Manifest-Eintrag zurück (ihre Bytes in beiden Seiten
+       nachgezogen), 6 FEHLER, darunter die beiden neuen: „[3]
+       util-smltop: 929357 Dreiecke, Klinke der vollen Stufe 2306760
+       (VOLLE_STUFE) — die Halle kam aus einer leichteren Stufe zurueck
+       …“ und „[3] util-smltop: das Manifest nennt 4 aus der vollen Stufe
+       geholte Schilder (schriftVoll), eine Halle aus der vollen Stufe
+       holt keine nach …“, die Selbstauskunft „1 von 2 Halle(n)“; dazu
+       die alte Halle in [7] (Bildsumme) und [8] (ungeteilt, Klinke 41).
+       VOLLE_STUFE um eine Halle util-xxl erweitert (Kopie des Tors): „[3]
+       util-xxl steht unter VOLLE_STUFE, wird aber nicht als Halle fester
+       Groesse ausgeliefert — der Eintrag hat seinen Anlass verloren“.
+       Ohne Eingriff: 2 von 2 Hallen über ihrer Klinke, 13 geteilte
+       Stücke in 41 Teilen, größtes 0,88 MiB.
+   (üi) 28.11.2026, die Werkhalle in der Large-Halle ([9]) im Cloud-Rechner
        gegen den Vorschau-Bau, je Gegenprobe der Viewer in dist/ geändert
        und danach zurückgestellt: versatz 3 m in die Halle: „[9]
        util-lrgtop: 0 Dreiecke der Stirnwand im Schnitt des Durchgangs,
@@ -917,9 +936,10 @@ const MIN_HALLEN = 4; // ausgelieferte Hallen fester Größe (14.11.2026: 1, die
 const MIN_ABLAGE = 4; // [7] davon mit allen Bildern in der gemeinsamen Ablage (27.11.2026: alle vier)
 const MIN_DIENST = 4; // davon mit dem Gerätesatz des Wartungsplatzes am Schiff (18.11.2026: alle vier)
 // [8] Hallen, in denen kein Stück die Grenze des Entpackers erreicht (28.11.2026: XL, Paket P3; wächst mit jedem
-// Neubau einer Halle), und Teile auf dem Raster ihres Stücks im ganzen Bestand (28.11.2026: 17, alle in XL)
-const GETEILT = ['util-xltop'];
-const MIN_TEILE = 17;
+// Neubau einer Halle), und Teile auf dem Raster ihres Stücks im ganzen Bestand (28.11.2026: 17, alle in XL;
+// 29.11.2026, Paket Q5: S und M in der vollen Stufe neu gebaut, S 3 Stücke in 9 Teilen, M 5 in 15, zusammen 41)
+const GETEILT = ['util-smltop', 'util-medtop', 'util-xltop'];
+const MIN_TEILE = 41;
 // so packt der Bau die Lage der vollen Hallen (quantizePosition in scripts/build-hangar-assets.mjs)
 const LAGE_BITS = 16;
 // [9] Werkhalle in einer Halle fester Größe (28.11.2026: die Large-Halle, Krisz zur Bildtafel „passt“), und je
@@ -993,10 +1013,19 @@ const OBERGRENZE = {
   // 18.11.2026 gemessen: Small 929 357 Dreiecke, 16,1 MB, 245 Texturen, 0,16 % ins Leere; Medium 1 334 693, 19,1 MB,
   // 250, 0,02 %; XL 3 514 537, 35,7 MB, 258, 0,06 %. Die XL liegt über der Warnschwelle des Builds (1,6 Mio., nicht
   // dezimiert): Sie ist doppelt so lang wie Large und trägt zwei Kontrollräume, zwei Frachtaufzüge und 20 Türen.
-  'util-smltop': { tris: 950000, bytes: 17e6, texturen: 252, leck: 0.3 },
-  'util-medtop': { tris: 1360000, bytes: 20e6, texturen: 257, leck: 0.3 },
+  // 29.11.2026 (Paket Q5): Small und Medium in der vollen Stufe LOD 0 (VOLLE_STUFE), Small 2 306 760 Dreiecke,
+  // 17,1 MB, 253 Texturen; Medium 3 432 897, 24,9 MB, 261. Vorher (LOD 1) 0,93 und 1,33 Mio. bei 7,9 und 10,7 MB.
+  'util-smltop': { tris: 2400000, bytes: 18e6, texturen: 256, leck: 0.3 },
+  'util-medtop': { tris: 3550000, bytes: 26e6, texturen: 265, leck: 0.3 },
   'util-xltop': { tris: 3550000, bytes: 37e6, texturen: 265, leck: 0.3 },
 };
+// [3] Hallen aus der vollen Stufe LOD 0 (lod in HALLS, scripts/extract-hangar-sources.mjs; Paket Q5 der
+// zweiten Hangar-Runde, 29.11.2026): Fasen, Schrauben und Kantenprofile, die LOD 1 fehlen. Klinke je Halle:
+// Dreiecke im Manifest (gemessen am Bau vom 29.11.2026). Ein Neubau aus LOD 1 fiele still auf 0,93 bzw.
+// 1,33 Mio. zurück; die Obergrenzen allein sähen das nicht. Eine Halle aus der vollen Stufe holt keine Schilder
+// nach (die Klinke schilder gilt für sie nicht): nennt ihr Manifest doch welche (schriftVoll), stammt sie aus
+// LOD 1. Ein Eintrag ohne ausgelieferte Halle ist ein FEHLER (Zombie).
+const VOLLE_STUFE = { 'util-smltop': 2306760, 'util-medtop': 3432897 };
 // Arbeitsszenen je Halle (WORK_DEKO_FEST im Viewer, [5]): Zonen, Stücke, davon auf der mittleren Stufe (der
 // Rest steht erst auf der hohen), Fahrzeuge mit freier Fahrspur, und Zonen, an deren Bezugspunkt die Messung
 // gegen das Modell die Wand trifft (anWand, die Gegenprobe: 0 hieße, sie liefe leer).
@@ -1264,6 +1293,8 @@ say('[3] Bestand: Schrift und Schirme am Modell, Lampen in der ausgelieferten Da
 let manifest = null;
 try { manifest = JSON.parse(readFileSync(join(ROOT, 'src/data/hangar-assets.json'), 'utf8')); } catch (e) { if (HALLEN.size) fail(`[3] src/data/hangar-assets.json ist nicht lesbar (${e.message})`); }
 const zeilen = [];
+let vollGut = 0;
+for (const v of Object.keys(VOLLE_STUFE)) if (HALLEN.size && !HALLEN.has(v)) fail(`[3] ${v} steht unter VOLLE_STUFE, wird aber nicht als Halle fester Groesse ausgeliefert — der Eintrag hat seinen Anlass verloren`);
 for (const [id, { bytes }] of HALLEN) {
   const K = KLINKE[id], G = OBERGRENZE[id], doc = DOCS.get(id), M = manifest?.hall?.[id];
   if (!K || !G) { fail(`[3] ${id}: keine Klinken und Obergrenzen fuer diese Halle (KLINKE, OBERGRENZE in diesem Skript) — eine neue Halle traegt ihre gemessenen Zahlen ein`); continue; }
@@ -1450,7 +1481,13 @@ for (const [id, { bytes }] of HALLEN) {
   // im Manifest: was der Build gezaehlt hat (die Lampen aus der ausgelieferten Datei)
   const ist = { lampen: lampen.length, tor: M.aufzug?.teile, schirme: M.schirme?.aus, tafeln: M.logo?.tafeln, aufkleber: M.aufkleber?.netze, schilder: M.schriftVoll?.teilnetze, kinder: M.kinder?.exemplare };
   for (const [k, was] of [['lampen', gilt ? `Lampen des Spiels, die die Buehne setzt (von ${lampenRoh?.length ?? 0} in der ausgelieferten Datei${lampenAus ? `; ${lampenAus} laesst sie weg: Umgebungslicht, ohne Staerke oder Flaechenlicht unter ${viewer?.LAMP_MIN_RADIUS ?? '?'} m` : ''})` : 'Lampen des Spiels gezaehlt (ohne die Regel des Viewers zaehlt das Tor keine)'], ['tor', 'Teile des Bodentors'], ['schirme', 'vom Build ausgeschaltete Schirme'], ['tafeln', 'Tafeln mit dem Logo des Betreibers'], ['aufkleber', 'Netze mit Aufklebern'], ['schilder', 'aus der vollen Stufe geholte Schilder'], ['kinder', `Kind-Container mit Geometrie eingehaengt (${Object.entries(M.kinder?.je ?? {}).map(([k, e]) => `${k} ${e?.exemplare}`).join(', ') || 'das Manifest nennt keinen'}; es sind Frachtaufzuege, ihre Kabinen und die Tueren der Personenaufzuege und der Abgabe, wo einer fehlt, steht ein Loch in der Wand)`]]) {
+    if (k === 'schilder' && Object.hasOwn(VOLLE_STUFE, id)) continue;
     if (!(ist[k] >= K[k])) fail(`[3] ${id}: ${ist[k] ?? 'keine'} ${was}, Klinke ${K[k]}`);
+  }
+  if (Object.hasOwn(VOLLE_STUFE, id)) {
+    if (!(M.tris >= VOLLE_STUFE[id])) fail(`[3] ${id}: ${M.tris} Dreiecke, Klinke der vollen Stufe ${VOLLE_STUFE[id]} (VOLLE_STUFE) — die Halle kam aus einer leichteren Stufe zurueck; lod 0 in HALLS (scripts/extract-hangar-sources.mjs) und neu exportieren`);
+    if (M.schriftVoll) fail(`[3] ${id}: das Manifest nennt ${M.schriftVoll.teilnetze ?? '?'} aus der vollen Stufe geholte Schilder (schriftVoll), eine Halle aus der vollen Stufe holt keine nach — sie stammt aus LOD 1`);
+    else vollGut++;
   }
   const fremd = [...(M.aufkleber?.fremd ?? []), ...(M.schriftVoll?.fremd ?? [])];
   if (fremd.length) fail(`[3] ${id}: ${fremd.length} Netz(e), an denen Aufkleber oder Schrift ihren Platz nicht fanden (${fremd.slice(0, 4).join(', ')}) — der Extraktor und der Build sehen nicht dasselbe Modell`);
@@ -1463,6 +1500,7 @@ for (const [id, { bytes }] of HALLEN) {
   zeilen.push(`    ${id}: ${schrift} Dreiecke Schrift (Klinke ${K.schriftTris}), ${aus} Schirme ohne Bild aus mit ${ausTris} Dreiecken (Klinke ${K.schirmTris}), 0 hell; ${lampenRoh?.length ?? 0} Lampen in der ausgelieferten Datei, davon setzt die Buehne ${ist.lampen}${dazu ? ` (${dazu})` : ''}${gedaempft ? `, gedaempft ${gedaempft} (Klinke ${K.gedaempft})` : ''}${strahler ? `, ${strahler}` : ''}${gitterMal ? `, ${gitterMal}` : ''}${flaechen !== null ? `, ${flaechen} Flaechenlichter entlang ihrer eigenen Achse (Klinke ${K.flaechen})` : ''}${ruhe ? `, ${ruhe.weg} in Ruhe dunkle Lampen weggelassen (${ruhe.namen} Namen in ${ruhe.gruppen} Lichtgruppen, Klinke ${K.ruhe})` : ''}, Bodentor ${ist.tor} Teile, ${ist.schirme} Schirme vom Build ausgeschaltet, ${ist.tafeln} Tafeln mit Logo, ${ist.aufkleber} Netze mit Aufklebern, ${ist.schilder} Schilder aus der vollen Stufe, ${ist.kinder} Kind-Container eingehaengt; ${M.tris} Dreiecke, ${(bytes / 1e6).toFixed(1)} MB, ${M.textures} Texturen, ${M.hull?.pct} % ins Leere`);
 }
 for (const z of zeilen) say(z);
+say(`    volle Stufe LOD 0 (VOLLE_STUFE): ${vollGut} von ${Object.keys(VOLLE_STUFE).length} Halle(n) ueber ihrer Klinke und ohne nachgeholte Schilder${Object.keys(VOLLE_STUFE).length ? ` (${Object.entries(VOLLE_STUFE).map(([k, v]) => `${k} ${manifest?.hall?.[k]?.tris ?? '?'} >= ${v}`).join(', ')})` : ''}`);
 if (!zeilen.length) say(`    ${HALLEN.size ? 'keine Halle vollstaendig gemessen' : 'keine Halle ausgeliefert, nichts zu messen'}`);
 
 /* ---------- [4] Kein Ballast ---------- */

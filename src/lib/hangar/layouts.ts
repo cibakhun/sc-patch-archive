@@ -10,7 +10,7 @@
 //
 // Tauschbar ist, was ein Spieler am Terminal tauscht und was der Katalog mit
 // Zahlen kennt: Waffen des Piloten und bemannter oder ferngesteuerter Tuerme,
-// Raketen, Torpedos und Bomben je Halterung, Generator, Kuehler, Schild,
+// Raketenwerfer, Raketen, Torpedos und Bomben je Halterung, Generator, Kuehler, Schild,
 // Quantum-Antrieb, Radar. Taeuschkoerper und Tanks sind im Spiel fest
 // verbaut; Punktverteidigung und Bergbaulaser bleiben in Serie. Passend
 // heisst: dieselbe Art und dieselbe Groesse wie das Serienteil. Bei Raketen
@@ -19,6 +19,8 @@
 // Traegt ein Schiff eine Halterung ab Werk leer (Eclipse, Gladiator), ist
 // sie ein leerer Slot mit der Munition, die sie aufnimmt. Komponenten der
 // Bodenfahrzeuge haben Groesse 0 und passen nur in Slots der Groesse 0.
+// Einen Fernsteuer-Turm, den der Pilot mit seinem Abzug feuert (pilotSteers),
+// fuehrt die Werkstatt bei den Waffen des Piloten.
 //
 // Neben dem Kennwert traegt jedes Bauteil seine weiteren Zahlen (Schaden je
 // Art, Feuerrate, Magazin, Schildaufladung, Haltbarkeit, Preis); die Ansicht
@@ -38,8 +40,13 @@ import { items, pageItemIds, type Item, type ItemStats } from '../items';
 import { HANGAR_IDS } from './catalog';
 import { shipGeometry, type StockItem } from './ports';
 
-/** Art eines tauschbaren Slots. Die Werkstatt waehlt danach Gruppe, Kennwert und Kandidaten. */
-export type LayoutType = 'gun' | OrdnanceType | 'power' | 'cooler' | 'shield' | 'quantum' | 'radar';
+/**
+ * Art eines tauschbaren Slots. Die Werkstatt waehlt danach Gruppe, Kennwert und Kandidaten.
+ * rocket: Raketenwerfer (Rocket Pods). Sie feuern wie Bordwaffen und zaehlen
+ * zur Feuerkraft, tauschen aber nur gegen andere Werfer: welche Bordwaffen-
+ * Ports Werfer aufnehmen, sagen die Daten nicht.
+ */
+export type LayoutType = 'gun' | 'rocket' | OrdnanceType | 'power' | 'cooler' | 'shield' | 'quantum' | 'radar';
 /** Raketen und ihre Verwandten, getrennt nach dem Untertyp des Spiels (gmissile: Rakete fuer Bodenfahrzeuge). */
 export type OrdnanceType = 'missile' | 'torpedo' | 'gmissile' | 'bomb';
 /** Gruppe in der Werkstatt, dieselben Schluessel wie die Gruppen der Bucht (bay.ts GroupKey). */
@@ -47,6 +54,7 @@ export type LayoutGroup = 'pilot' | 'manned' | 'remote' | 'missile' | 'bomb' | '
 
 const CATEGORY: Readonly<Record<string, LayoutType>> = {
   'Vehiclegear / Weapons / Guns': 'gun',
+  'Vehiclegear / Weapons / Rockets': 'rocket',
   'Vehiclegear / Powerplant': 'power',
   'Vehiclegear / Cooler': 'cooler',
   'Vehiclegear / Shield': 'shield',
@@ -128,6 +136,13 @@ export interface LayoutData {
    * wie shieldHp im Schiffsblatt). Schild und Aufladung zaehlen die staerksten.
    */
   readonly shieldAct: Readonly<Record<string, number>>;
+  /**
+   * Fernsteuer-Tuerme, die der Pilot feuert (pilotSteers), je Schiff als
+   * Slot-Schluessel. Sie stehen in der Gruppe pilot; der Kennwert
+   * Feuerkraft des Schiffs (pilotDps) zaehlt sie aber zu den Tuermen
+   * (turretDps). Die Kachel der Halle rechnet ihre Abweichung damit dort.
+   */
+  readonly pilotTurm: Readonly<Record<string, readonly string[]>>;
 }
 
 /**
@@ -151,7 +166,7 @@ export interface ShipPaints {
 type Finish = Partial<Record<'a' | 'b' | 'c', { specular?: string; gloss?: number }>>;
 type PaintRow = { id: string; name: string; a: string; b: string; c: string; pattern?: boolean; finish?: Finish };
 type PaintFile = { ships?: Record<string, { base: { a: string; b: string; c: string }; paints: PaintRow[] }> };
-// Beide Spieldateien (diese und die Halterungen unten) liest erst build(),
+// Die Spieldateien (diese, die Halterungen und die Turmsteuerung unten) liest erst build(),
 // nicht das Laden des Moduls: import.meta.glob gibt es nur im Vite-Bau.
 // bay.ts zieht diese Datei herein, und Tests buendeln bay.ts mit esbuild;
 // auf Modulebene brach dort schon der Import ab, und die Suite lief still
@@ -172,6 +187,32 @@ type RackRow = { name?: string; size?: number; n?: number; ms?: number; types?: 
 type RackFile = { ships?: Record<string, Record<string, RackPort>>; racks?: Record<string, RackRow> };
 const rackFile = (): RackFile => (Object.values(import.meta.glob('../../data/ship-missile-racks.json', { eager: true, import: 'default' }))[0] ?? {}) as RackFile;
 const RACK_CATEGORIES = new Set(['Vehiclegear / Weapons / Missile Racks', 'Vehiclegear / Weapons / Bomb Racks']);
+
+// Optional wie die Halterungen: src/data/ship-turret-control.json entsteht auf
+// dem Rechner mit den Spieldaten (npm run datamine:turrets). Je Fernsteuer-Turm
+// die Sitze, die ihn steuern koennen, mit Rolle und Steuerprioritaet (der Sitz
+// mit der hoeheren uebernimmt, sobald jemand darin sitzt), und cam: der Turm
+// laesst sich nur ueber die Fernkamera bedienen. Ohne die Datei bleiben alle
+// Fernsteuer-Tuerme in ihrer eigenen Gruppe.
+type TurretSeat = readonly [port: string, role: 'pilot' | 'crew', prio: number];
+type TurretControl = { by?: readonly TurretSeat[]; cam?: boolean };
+type TurretFile = { ships?: Record<string, Record<string, TurretControl>> };
+const turretFile = (): TurretFile => (Object.values(import.meta.glob('../../data/ship-turret-control.json', { eager: true, import: 'default' }))[0] ?? {}) as TurretFile;
+
+/**
+ * Feuert der Pilot diesen Fernsteuer-Turm mit seinem Abzug? Ja, wenn ein
+ * Pilotensitz ihn steuert. Ausnahme: ein Turm nur fuer die Fernkamera, an dem
+ * ein Schuetzensitz ueber dem Piloten steht (Redeemer hinten, Spirit-Heck,
+ * Scorpius). Dort reicht nur der Sammelgriff des Piloten-Controllers an den
+ * Turm, mit der Standardprioritaet; dass das Spiel ihn den Turm damit feuern
+ * laesst, ist nicht belegt. Er bleibt beim Schuetzen.
+ */
+export function pilotSteers(t: TurretControl | undefined): boolean {
+  const by = t?.by ?? [];
+  const pilot = by.find((b) => b[1] === 'pilot');
+  if (!pilot) return false;
+  return !(t?.cam && by.some((b) => b[1] === 'crew' && b[2] > pilot[2]));
+}
 
 /** Munitionstypen des Spiels (Port-Typ 'Missile.Torpedo', 'Bomb', ...) als Arten der Werkstatt; ohne Untertyp jede Rakete. */
 function ammoTypes(types: readonly string[] | undefined): Set<OrdnanceType> {
@@ -200,13 +241,20 @@ const norm = (s: string) => s.toLowerCase().replace(/["'`„“”‚‘’]/g, 
 const PLACEHOLDER = /placeholder|<=|=>|\bTBD\b/i;
 const r1 = (x: number) => Math.round(x * 10) / 10;
 
-/** Art und Gruppe eines Serienteils; bei Raketen entscheidet das Katalog-Item (stock) die Art. */
-function typeOf(it: StockItem, stock: LayoutItem | undefined): { type: LayoutType; group: LayoutGroup } | null {
+/**
+ * Art und Gruppe eines Serienteils; bei Raketen entscheidet das Katalog-Item (stock) die Art.
+ * pilot: der Pilot feuert diesen Fernsteuer-Turm mit seinem Abzug (pilotSteers).
+ */
+function typeOf(it: StockItem, stock: LayoutItem | undefined, pilot = false): { type: LayoutType; group: LayoutGroup } | null {
   switch (it.cat) {
-    case 'weapon':
-      if (it.carrier !== 'turret') return { type: 'gun', group: 'pilot' };
+    case 'weapon': {
+      // Raketenwerfer fuehrt das Loadout als Waffe; das Katalogteil sagt, was er ist.
+      const type = stock?.[2] === 'rocket' ? 'rocket' : 'gun';
+      if (it.carrier !== 'turret') return { type, group: 'pilot' };
       if (it.turretKind === 'pdc') return null;
-      return { type: 'gun', group: it.turretKind === 'remote' ? 'remote' : 'manned' };
+      if (it.turretKind !== 'remote') return { type, group: 'manned' };
+      return { type, group: pilot ? 'pilot' : 'remote' };
+    }
     case 'missile':
       if (!stock || !isOrdnance(stock[2])) return null;
       return { type: stock[2], group: stock[2] === 'bomb' ? 'bomb' : 'missile' };
@@ -255,7 +303,7 @@ function figures(type: LayoutType, s: ItemStats, it: Item): { f: number | 0; x: 
       put('lkR', s.lockRange); put2('lkT', s.lockTime); put('lkA', s.lockAngle);
       return { f: Math.round(totalDamage(s)), x };
     }
-    case 'gun': {
+    case 'gun': case 'rocket': {
       const d = s.damage ?? {};
       const ch = (['physical', 'energy', 'distortion'] as const).filter((k) => (d[k] ?? 0) > 0)
         .sort((a, b) => (d[b] ?? 0) - (d[a] ?? 0))[0];
@@ -326,6 +374,8 @@ let memo: { data: LayoutData; json: string; hash: string } | null = null;
 function build(): LayoutData {
   const PAINT_FILE = paintFile();
   const RACK_FILE = rackFile();
+  // Ports klein wie im Loadout: der Datenlauf schreibt sie so, aeltere Staende nicht.
+  const TURRETS = Object.fromEntries(Object.entries(turretFile().ships ?? {}).map(([id, ps]) => [id, Object.fromEntries(Object.entries(ps).map(([k, v]) => [k.toLowerCase(), v]))]));
   // Katalog: je Art und Groesse ein Eintrag; Namen mit mehreren Groessen
   // bekommen je Groesse einen eigenen Schluessel '<id>~<groesse>'.
   const out: Record<string, LayoutItem> = {};
@@ -438,6 +488,7 @@ function build(): LayoutData {
 
   // Slots: je Schiff die tauschbaren Items in Loadout-Reihenfolge.
   const ships: Record<string, LayoutSlot[]> = {};
+  const turmKeys = new Map<string, string[]>();
   for (const id of HANGAR_IDS) {
     const slots: LayoutSlot[] = [];
     for (const port of shipGeometry(id).ports) {
@@ -454,7 +505,7 @@ function build(): LayoutData {
         // RADR_S02_Fake an der Mole) ist kein Bauteil und kein Slot.
         if (/_fake$/i.test(it.cls)) return;
         const stock = it.name ? byName.get(norm(it.name))?.get(it.size) : undefined;
-        const t = typeOf(it, stock ? out[stock] : undefined);
+        const t = typeOf(it, stock ? out[stock] : undefined, pilotSteers(TURRETS[id]?.[port.name.toLowerCase()]));
         if (!t) return;
         // Eine Waffe, die der Katalog nicht als Bordwaffe fuehrt (Bergbau-,
         // Bergungs- oder Traktorlaser), ist kein Slot der Werkstatt; eine
@@ -464,6 +515,7 @@ function build(): LayoutData {
         const key = port.items.length > 1 ? `${base}.${i}` : base;
         const rk = ordnance === 1 && isOrdnance(t.type) ? rackChoice(id, port.name, t.type, it.size, it.count) : undefined;
         slots.push(rk ? [key, t.type, it.size, stock ?? 0, t.group, it.count, rk] : [key, t.type, it.size, stock ?? 0, t.group, it.count]);
+        if (t.group === 'pilot' && it.carrier === 'turret') turmKeys.set(id, [...(turmKeys.get(id) ?? []), key]);
       });
     }
     // Halterungen, die das Schiff ab Werk leer traegt: das Spiel setzt die
@@ -559,7 +611,12 @@ function build(): LayoutData {
     if (n > 2 && spaceship.get(id) !== false) shieldAct[id] = 2;
   }
 
-  return { v: 1, items: used, ships, models, paints, racks: rackOut, pdc, shieldAct };
+  const pilotTurm: Record<string, string[]> = {};
+  for (const id of HANGAR_IDS) {
+    const keys = turmKeys.get(id);
+    if (keys?.length) pilotTurm[id] = keys;
+  }
+  return { v: 1, items: used, ships, models, paints, racks: rackOut, pdc, shieldAct, pilotTurm };
 }
 
 function ensure() {
