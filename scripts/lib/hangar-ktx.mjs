@@ -58,7 +58,12 @@ import { join, posix, relative, sep } from 'node:path';
 //       vom 28.11. 6 von 120 Farbkarten ab 512 px, im Median 29,3 dB als
 //       ETC1S und 40,6 dB als UASTC, gut viermal so schwer. Alle übrigen
 //       Zwillinge baut d2 wie d1; sie behalten HGbau d1.
-export const BAUTEN = ['d1', 'd2'];
+//   d3 (29.11.2026, Paket P4): Normal-Karten mit UASTC-RDO (Lambda 1) und
+//       Zstandard 19 statt UASTC mit Zstandard 6. Probe an 60 Normal-Karten
+//       (28.11.2026): 79 % der Bytes, PSNR am BC7-Umwandler im Median 44,1
+//       statt 44,4 dB, die schwächste unverändert 31,6 dB. Gebaut wird nur
+//       die Normal-Karte neu; Farbe und Daten behalten ihr HGbau.
+export const BAUTEN = ['d1', 'd2', 'd3'];
 export const BAU = BAUTEN.at(-1);
 // Schwelle 28 dB (28.11.2026): Mit 31 dB kamen 638 Farbkarten als UASTC, und
 // je Erstbesuch wuchs der Download um 5,4 bis 8,5 MB (Messung am PC; Halle,

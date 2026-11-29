@@ -553,13 +553,14 @@ Entpacker.AB = 'der Entpacker der Geometrie ist abgebaut';
 // als ?v= an jeder URL: /hangar/ wird ein Jahr unveränderlich gecacht.
 // KTX_BAUTEN sind alle Rezepte, deren Dateien noch gelten (BAUTEN dort):
 // Ein neues Rezept baut nur neu, was es anders macht (d2, 28.11.2026: die
-// Farbkarten mit feiner Schrift als UASTC), der Rest behält sein HGbau.
+// Farbkarten mit feiner Schrift als UASTC; d3, 29.11.2026: die Normal-Karten
+// mit RDO), der Rest behält sein HGbau.
 // Am Telefon kommt die kleine Fassung des Zwillings aus
 // /hangar/ktx-klein/ (seit 15.11.2026; KTX_TEL in initHangar): dieselbe
 // Datei ohne die Mip-Stufen über KTX_KLEIN px. Ihre URL trägt Rezept und
 // Kante (KTX_KLEIN_MAX in scripts/lib/hangar-ktx.mjs, verify:hangar-ktx [8]).
-export const KTX_BAU = 'd2';
-export const KTX_BAUTEN = ['d1', 'd2'];
+export const KTX_BAU = 'd3';
+export const KTX_BAUTEN = ['d1', 'd2', 'd3'];
 export const KTX_KLEIN = 256;
 const KTX_ABLAGE = /(?:^|\/)([0-9a-f]{16})\.webp$/;
 const hex16 = (hash) => Array.from(new Uint8Array(hash, 0, 8), (v) => v.toString(16).padStart(2, '0')).join('');

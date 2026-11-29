@@ -45,6 +45,12 @@
    Zstandard-Stufe sparten an sieben Farbkarten der Halle 12 bis 18 % der
    Bytes; die BC7-Fassung blieb bei 37 bis 48 dB (ohne sie 38 bis 48 dB,
    als ETC1S 23 bis 30 dB).
+   Seit d3 (29.11.2026, Paket P4) packen die Normal-Karten ebenso:
+     n  -uastc -uastc_level 2 -uastc_rdo_l 1 -ktx2_zstandard_level 19
+        -linear
+   Jede Normal-Karte eines älteren Rezepts gilt als nicht aktuell und wird
+   neu gebaut; der Lauf misst sie mit -stats und druckt die Verteilung der
+   PSNR (BC7, linear), gespeichert wird der Wert nicht.
    ============================================================ */
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -68,7 +74,7 @@ const ZUGLEICH = Number(flag('--zugleich', '4')), NUR = Number(flag('--nur', '0'
 if (!Number.isInteger(ZUGLEICH) || ZUGLEICH < 1 || !Number.isInteger(NUR) || NUR < 0) { console.error('\n--zugleich und --nur erwarten eine ganze Zahl\n'); process.exit(2); }
 
 const REZEPT = {
-  n: ['-uastc', '-uastc_level', '2', '-linear'],
+  n: ['-uastc', '-uastc_level', '2', '-uastc_rdo_l', '1', '-ktx2_zstandard_level', '19', '-linear'],
   c: ['-q', '128', '-mip_srgb'],
   d: ['-q', '128', '-linear'],
   cu: ['-uastc', '-uastc_level', '2', '-uastc_rdo_l', '1', '-ktx2_zstandard_level', '19', '-mip_srgb'],
@@ -99,7 +105,9 @@ const kvVon = (id) => { const f = join(ZIEL, `${id}.ktx2`); return existsSync(f)
 // verify:hangar-ktx [3] verwürfe die Farbkarte als UASTC ohne Anlass, obwohl
 // die Messung unter der Schwelle lag (CodeRabbit auf PR #499, 29.11.2026).
 const psnrText = (db) => (Math.floor(db * 100) / 100).toFixed(2);
-const aktuell = (b, kv) => !!kv && BAUTEN.includes(kv.HGbau) && kv.HGart === b.art && Number(kv.HGwebp) === b.webp;
+// Normal-Karten erst ab d3 (RDO); Farbe und Daten aus jedem gültigen Rezept
+const AB_D3 = BAUTEN.indexOf('d3');
+const aktuell = (b, kv) => !!kv && BAUTEN.includes(kv.HGbau) && kv.HGart === b.art && Number(kv.HGwebp) === b.webp && (b.art !== 'n' || BAUTEN.indexOf(kv.HGbau) >= AB_D3);
 let offen = [...inv.bilder].filter(([id, b]) => !aktuell(b, kvVon(id)));
 const schonDa = inv.bilder.size - offen.length;
 // --farbe-nachpruefen: dazu jede stehende Farbkarte als ETC1S (Superkompression
@@ -118,7 +126,7 @@ if (NACHPRUEFEN) {
 if (NUR) { const schritt = Math.max(1, Math.floor(offen.length / NUR)); offen = offen.filter((_, i) => i % schritt === 0).slice(0, NUR); }
 console.log(`Zwillinge: ${schonDa} stehen, ${offen.length} zu bauen${vorher.size ? `, davon ${vorher.size} stehende Farbkarten nachzuprüfen` : ''}${NUR ? ` (--nur ${NUR})` : ''}`);
 let gebaut = 0, fehler = 0, geprueft = 0, alsUastc = 0;
-const farbePsnr = [];
+const farbePsnr = [], normalPsnr = [];
 if (offen.length) {
   if (!BASISU || !existsSync(BASISU)) { console.error(`\nDer Kodierer fehlt: --basisu <pfad> (oder BASISU) muss auf basisu zeigen${BASISU ? `, ${BASISU} gibt es nicht` : ''}.\n`); process.exit(2); }
   const werk = mkdtempSync(join(tmpdir(), 'hangar-ktx-'));
@@ -143,6 +151,9 @@ if (offen.length) {
             if (db < FARBE_UASTC_DB) await kodiere('cu');
             // nachgeprüft und stark genug: der Zwilling bleibt, wie er ist
             else if (vorher.has(id)) continue;
+          } else if (b.art === 'n') {
+            const n = psnrAus(await kodiere('n', ['-stats']));
+            if (n != null) normalPsnr.push(n);
           } else await kodiere(b.art);
           const k = ktxKopf(readFileSync(roh));
           if (!k || k.breite !== width || k.hoehe !== height || k.stufen < 1) throw new Error(`Ausgabe passt nicht zum Bild (${width} x ${height}, gelesen ${k ? `${k.breite} x ${k.hoehe}, ${k.stufen} Stufen` : 'nichts'})`);
@@ -160,6 +171,10 @@ if (offen.length) {
   if (geprueft) {
     const s = farbePsnr.slice().sort((x, y) => x - y), q = (f) => s[Math.floor(f * (s.length - 1))].toFixed(1);
     console.log(`Farbkarten gemessen: ${geprueft}, ETC1S am BC7-Umwandler 10 % ${q(0.1)} dB, Median ${q(0.5)} dB; unter ${FARBE_UASTC_DB} dB und darum als UASTC gebaut: ${alsUastc}`);
+  }
+  if (normalPsnr.length) {
+    const s = normalPsnr.slice().sort((x, y) => x - y), q = (f) => s[Math.floor(f * (s.length - 1))].toFixed(1);
+    console.log(`Normal-Karten gemessen: ${s.length}, am BC7-Umwandler schwächste ${q(0)} dB, 10 % ${q(0.1)} dB, Median ${q(0.5)} dB`);
   }
 }
 

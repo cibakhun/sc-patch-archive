@@ -39,7 +39,10 @@
          ein Rezept ab d2; eine als ETC1S traegt kein HGpsnr. Klinke
          MIN_FARBE_UASTC: so viele Farbkarten mit feiner Schrift stehen als
          UASTC (baut jemand mit einem Rezept ohne die Messung, fallen sie
-         still auf ETC1S zurueck).
+         still auf ETC1S zurueck). Seit d3 (29.11.2026, Paket P4) traegt
+         jede Normal-Karte ein Rezept ab d3 (UASTC mit RDO), und alle
+         zusammen wiegen hoechstens MAX_NORMAL_MB (Klinke nach unten: ein
+         Bau ohne RDO legte gut ein Fuenftel zu).
      [4] Farbmittel: Jede Grundfarben-Karte traegt HGmittel, drei Zahlen
          zwischen 0 und 1; nicht jede dieselben (mindestens MIN_MITTEL
          verschiedene Werte).
@@ -161,6 +164,11 @@
      q2 VOLL_TEX um ein Schiff gekuerzt                  -> [9]
      q3 Schiff in VOLL_TEX ohne Klinke in VOLL_KANTE     -> [9]
      q4 eine UASTC-Farbkarte in dist/ ohne HGpsnr        -> [3]
+     p4a (29.11.2026, Rezept d3) einer Normal-Karte HGbau
+         d2 geben                                       -> [3]
+     p4b alle Normal-Karten durch ihre Fassung ohne RDO
+         ersetzen, als d3 beschriftet                   -> [3], [8]
+     p4c KTX_BAUTEN im Viewer ohne d3                   -> [5]
    NICHT ERFASST [9]: die WebP-Qualitaet. Die Quellen von Idris-M,
    Idris-P, Perseus und Constellation Mk5 Centaurus tragen hoechstens
    512 px; bei ihnen bringt das volle Budget nur die Qualitaet 82 statt
@@ -208,6 +216,9 @@ const MIN_PROBEN = 40;
 // ihre Farbkarten jetzt mit 1.024 px. Mit den 512-px-Bildern gingen 35
 // UASTC-Farbkarten, unter den 427 neuen Farbkarten liegen 23 unter 28 dB.
 const MIN_FARBE_UASTC = 293;
+// [3]: Normal-Karten zusammen (Rezept d3 mit RDO, 29.11.2026: 198,2 MB, vorher
+// ohne RDO 246,9 MB); wandert nur nach unten
+const MAX_NORMAL_MB = 205;
 // [9]: Schiffe mit vollem Texturbudget (28.11.2026: Polaris, Idris-M, Idris-P,
 // Perseus, Ironclad, Ironclad Assault, Constellation Mk5 Centaurus)
 const MIN_VOLL = 7;
@@ -279,7 +290,7 @@ let gut = 0, mitMittel = 0, bytes = 0, webpBytes = 0, schlecht = 0;
 const groesse = { n: 0, c: 0, d: 0 }, mittelWerte = new Set(), gross = [];
 const farbeUastc = [];   // Kennungen der Farbkarten als UASTC, für [7]
 let farbeUastcBytes = 0;
-const AB_D2 = BAUTEN.indexOf('d2');
+const AB_D2 = BAUTEN.indexOf('d2'), AB_D3 = BAUTEN.indexOf('d3');
 let erster = null;   // Bytes eines guten Zwillings mit Farbmittel, für [5]
 const gekuerzt = new Map();   // Kennung -> gestrichene Stufen, für [8] (nur gute Zwillinge, die gekürzt werden)
 const melde = (id, text) => { if (++schlecht <= 12) fail(text); };
@@ -308,6 +319,7 @@ for (const [id, b] of inv.bilder) {
     : !soll.includes(k.super) ? `Superkompression ${k.super}, für Art ${b.art} erwartet ${soll.join(' oder ')}`
     : b.art === 'c' && k.super === 2 && !(Number.isFinite(psnr) && psnr < FARBE_UASTC_DB) ? `Farbkarte als UASTC ohne Anlass (HGpsnr ${k.kv.HGpsnr ?? 'fehlt'}, UASTC nur unter ${FARBE_UASTC_DB} dB der ETC1S-Fassung): viermal so schwer wie nötig`
     : b.art === 'c' && k.super === 2 && BAUTEN.indexOf(k.kv.HGbau) < AB_D2 ? `Farbkarte als UASTC mit Rezept ${k.kv.HGbau}, das erst d2 kennt: ihre URL hätte sich nicht geändert, der Browser zeigte ein Jahr lang die alte Datei`
+    : b.art === 'n' && BAUTEN.indexOf(k.kv.HGbau) < AB_D3 ? `Normal-Karte mit Rezept ${k.kv.HGbau}, seit d3 packen sie mit RDO (rund ein Fünftel kleiner)`
     : k.super === 1 && psnr !== null ? `HGpsnr ${k.kv.HGpsnr} an einer Datei als ETC1S: der Wert ist der Anlass für UASTC, hier stimmt eines von beidem nicht`
     : Number(k.kv.HGwebp) !== b.webp ? `HGwebp ${k.kv.HGwebp}, sein WebP hat ${b.webp} Bytes`
     : null;
@@ -327,6 +339,8 @@ if (schlecht > 12) fail(`[3] … und ${schlecht - 12} weitere Zwillinge mit Mang
 say(`    ${gut} von ${inv.bilder.size} Zwillingen in Ordnung: ${mb(bytes)} MB (Deckel ${MAX_MB} MB; ihre WebP ${mb(webpBytes)} MB); Normal ${mb(groesse.n)} MB, Farbe ${mb(groesse.c)} MB, Daten ${mb(groesse.d)} MB`);
 say(`    ${mitMittel} von ${grund} Grundfarben-Karten mit Farbmittel, ${mittelWerte.size} verschiedene Werte (Klinke ${MIN_MITTEL})`);
 say(`    ${farbeUastc.length} Farbkarten als UASTC (ETC1S unter ${FARBE_UASTC_DB} dB, Klinke ${MIN_FARBE_UASTC}), ${mb(farbeUastcBytes)} MB`);
+say(`    Normal-Karten zusammen ${mb(groesse.n)} MB (Deckel ${MAX_NORMAL_MB} MB, Rezept d3 mit RDO)`);
+if (groesse.n > MAX_NORMAL_MB * 1048576) fail(`[3] die Normal-Karten wiegen zusammen ${mb(groesse.n)} MB, Deckel ${MAX_NORMAL_MB} MB: gebaut ohne RDO (Rezept n in scripts/build-hangar-ktx.mjs)? — ${BAUEN}`);
 if (farbeUastc.length < MIN_FARBE_UASTC) fail(`[3] nur ${farbeUastc.length} Farbkarten als UASTC, Klinke ${MIN_FARBE_UASTC}: Farbkarten mit feiner Schrift sind auf ETC1S zurückgefallen (gebaut ohne die Messung des Rezepts d2?) — node scripts/build-hangar-ktx.mjs --basisu <pfad> --farbe-nachpruefen`);
 if (bytes > MAX_MB * 1048576) fail(`[3] die Zwillinge wiegen zusammen ${mb(bytes)} MB, Deckel ${MAX_MB} MB (Repo und Image): neue Bilder kleiner bauen oder den Deckel mit Krisz heben`);
 for (const g of gross.slice(0, 5)) fail(`[3] ${g} über ${MAX_DATEI_MB} MB: so groß wird kein Zwilling einer Karte bis 2048 px`);
