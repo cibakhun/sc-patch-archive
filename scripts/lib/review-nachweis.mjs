@@ -832,12 +832,15 @@ export function ungeleseneAusText(text) {
   let info = false;
   let gewaehltZahl = 0;
   for (const zeile of zeilen) {
-    /* Positivliste der Koepfe ab dem Block "Review info": jeder andere
+    /* Positivliste der Koepfe ab der Bereichszeile oder dem ersten bekannten
+       Kopf: jeder andere
        <summary>-Kopf dort (eine Uebersetzung, eine neue Formulierung ohne
        "Files") macht die Runde unlesbar, statt seine Liste still als
        gelesen zu werten (Opus-Review #477, Runde 25). Gemessen an 142
        echten Reviews mit Bereich (#400 bis #505): keine anderen Koepfe
-       ("Review details" und "Recent review info" aus aelteren Fassungen). */
+       ("Review details" und "Recent review info" nur vorsorglich, nicht gemessen). */
+    // Die Bereichszeile ist Anker: alle Listenkoepfe stehen danach (142 von 142, Runde 28).
+    if (zeile !== VERDECKT && /^Reviewing files that changed\b.*?\bbetween [0-9a-f]{40} and [0-9a-f]{40}\b/.test(zeile)) info = true;
     if (zeile !== VERDECKT && /<summary\b[^>]*>/i.test(zeile)) {
       // Nur verglichen, nie ausgegeben: der Text zwischen den Tags.
       const name = (zeile.match(/[^<>]+(?=<|$)/g) || []).join('').trim().replace(/:\s*\d+$/, '');
@@ -887,10 +890,10 @@ export function ungeleseneAusText(text) {
   if (block || gewaehlt) return { unlesbar: true };
   // Zwei Listen der gewaehlten Dateien in einem Text: Form unbekannt.
   if (gewaehltZahl > 1) return { unlesbar: true };
-  /* Ohne beide Anker greift die Positivliste nicht: ein Review mit Bereich
-     muss einen tragen (142 von 142), sonst ist die Form unbekannt
-     (Opus-Review #477, Runde 26). */
-  if (!info && bereicheAusText(text).length) return { unlesbar: true };
+  /* Ein Review mit Bereich traegt genau eine Liste "Files selected for
+     processing" (142 von 142); fehlt sie, ist die Form unbekannt
+     (Opus-Review #477, Runden 26 und 28). */
+  if (gewaehltZahl !== 1 && bereicheAusText(text).length) return { unlesbar: true };
   return { dateien: [...new Set(dateien)], nurGeloescht: [...new Set(nurGeloescht)] };
 }
 

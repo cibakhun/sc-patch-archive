@@ -3154,7 +3154,7 @@ describe('Review-Nachweis: Opus-Runde 27 (Review #477)', () => {
   const R471 = readFileSync(join(WURZEL, 'tests', 'e2e', 'helpers', 'coderabbit-review-471.md'), 'utf8');
   const R457 = readFileSync(join(WURZEL, 'tests', 'e2e', 'helpers', 'coderabbit-review-457.md'), 'utf8');
   const umbenannt = (t) => t.replace(/<summary>([^\n]*)Review info<\/summary>/, '<summary>$1Prüfinfo</summary>');
-  test('ROT: ohne "Review info" gilt die Positivliste schon vor "Files selected" (Files ignored)', () => {
+  test('ROT: ohne "Review info" gilt die Positivliste schon vor "Files selected" (Anker Bereichszeile)', () => {
     const ohne = umbenannt(R471);
     assert.notEqual(ohne, R471);
     assert.ok(!ungeleseneAusText(ohne).unlesbar, 'Gegenprobe: nur umbenannt bleibt lesbar');
@@ -3162,7 +3162,7 @@ describe('Review-Nachweis: Opus-Runde 27 (Review #477)', () => {
     // Mit erhaltenem "Review info" ebenso (Anker "Review info").
     assert.deepEqual(ungeleseneAusText(R471.replace('Files ignored due to path filters', 'Ignoriert per Pfadfilter')), { unlesbar: true });
   });
-  test('ROT: Anker "Review details", Kopf mit Attribut und Text nach dem letzten Tag', () => {
+  test('ROT: "Review details" bekannt, Kopf mit Attribut und Text nach dem letzten Tag', () => {
     const SKIP = 'Files skipped from review as they are similar to previous changes';
     const details = R457.replace(/<summary>([^\n]*)Review info<\/summary>/, '<summary>$1Review details</summary>');
     assert.deepEqual(ungeleseneAusText(details).dateien, ['src/components/account/FriendsManager.astro'], 'Gegenprobe');
@@ -3175,6 +3175,32 @@ describe('Review-Nachweis: Opus-Runde 27 (Review #477)', () => {
     const nach = R457.replace(/(similar to previous changes: 1<\/summary>)/, '$1 extra');
     assert.notEqual(nach, R457);
     assert.deepEqual(ungeleseneAusText(nach), { unlesbar: true });
+  });
+});
+
+describe('Review-Nachweis: Opus-Runde 28 (Review #477)', () => {
+  const R471 = readFileSync(join(WURZEL, 'tests', 'e2e', 'helpers', 'coderabbit-review-471.md'), 'utf8');
+  test('ROT: umbenannte Koepfe vor einem erhaltenen spaeten Kopf machen die Runde unlesbar', () => {
+    let t = R471;
+    for (const [a, b] of [['Review info', 'Prüfinfo'], ['Run configuration', 'Konfiguration'], ['Commits', 'Stände'], ['Files ignored due to path filters', 'Per Pfadfilter ignoriert'], ['Files selected for processing', 'Ausgewählt']]) t = t.replace(new RegExp(`(<summary>[^\\n]*)${a}`), `$1${b}`);
+    assert.notEqual(t, R471);
+    // Dahinter ein echter, bekannter Block (Form wie in #480): er darf die umbenannten nicht verdecken.
+    t += '\n\n<details>\n<summary><picture><img src="x" alt=""></picture> Files with no reviewable changes: 1</summary>\n<dl>\n<dd>\n<br>\n\n* `scripts/alt.mjs`\n\n</dd>\n</dl>\n</details>';
+    assert.deepEqual(ungeleseneAusText(t), { unlesbar: true });
+    // Nur "Files selected" fehlt (umbenannt), sonst echt: ebenfalls unlesbar.
+    assert.deepEqual(ungeleseneAusText(R471.replace(/(<summary>[^\n]*)Files selected for processing/, '$1Ausgewählt')), { unlesbar: true });
+    assert.ok(!ungeleseneAusText(R471).unlesbar, 'Gegenprobe: echter Text');
+  });
+  test('ROT: Bereichszeile ist Anker, und ohne Liste der gewaehlten Dateien zaehlt die Runde nicht', () => {
+    // Alles vor "Files selected" umbenannt, "Files selected" echt: die umbenannte Pfadfilter-Liste faellt nicht still heraus.
+    let t = R471;
+    for (const [a, b] of [['Review info', 'Prüfinfo'], ['Run configuration', 'Konfiguration'], ['Commits', 'Stände'], ['Files ignored due to path filters', 'Per Pfadfilter ignoriert']]) t = t.replace(new RegExp(`(<summary>[^\\n]*)${a}`), `$1${b}`);
+    assert.notEqual(t, R471);
+    assert.deepEqual(ungeleseneAusText(t), { unlesbar: true });
+    // Liste der gewaehlten Dateien ganz entfernt: unlesbar.
+    const ohne = R471.replace(/<details>\n<summary>[^\n]*Files selected for processing[\s\S]*?<\/details>\n/, '');
+    assert.notEqual(ohne, R471);
+    assert.deepEqual(ungeleseneAusText(ohne), { unlesbar: true });
   });
 });
 

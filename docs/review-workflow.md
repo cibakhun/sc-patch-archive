@@ -164,10 +164,10 @@ Erwähnung mit einer passenden Zeile bestellen) und nie aus Codeblöcken.
 Ein Review-Text mit mehr als einem Bereich zählt gar nicht (echte nennen
 höchstens einen); ebenso ein Text mit einem bis zum Ende offenen
 Codeblock oder `<pre>`, und die Liste „Files selected for processing“
-muss genau ihre Zahl an Einträgen tragen. Ab dem Block „Review info“
-(oder der Liste der gewählten Dateien) gilt eine Positivliste der Köpfe:
-jeder andere Kopf dort, etwa eine Übersetzung, macht die Runde unlesbar.
-Fehlen in einem Review mit Bereich beide Anker, zählt die Runde nicht.
+muss genau ihre Zahl an Einträgen tragen. Ab der Bereichszeile (oder dem
+ersten bekannten Kopf) gilt eine Positivliste der Köpfe: jeder andere Kopf
+dort, etwa eine Übersetzung, macht die Runde unlesbar. Ein Review mit
+Bereich ohne genau eine Liste „Files selected for processing“ zählt nicht.
 Dateinamen erscheinen roh im
 Text der Prüfer: Trägt ein geänderter Name (auch der alte einer
 Umbenennung) `<`, `>`, einen Backtick oder einen Zeilenumbruch, ist der
