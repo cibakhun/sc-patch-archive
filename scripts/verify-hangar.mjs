@@ -12,7 +12,7 @@
    gebrochenem Join oder unter einer Klinke. Kein git, kein Netz, keine
    Data.p4k, kein Kindprozess — schienenfaehig fuer Schiene A.
 
-   DREIUNDZWANZIG ZUSICHERUNGEN, jede mit Soll-/Ist-Zeile:
+   SIEBENUNDZWANZIG ZUSICHERUNGEN, jede mit Soll-/Ist-Zeile:
      1  Eine Id-Menge an vier Stellen, je Hangarseite: das Dock
         (li[data-id]), die Modellliste der Szene (#hg-stage, Form der
         StageConfig aus src/lib/hangar/stage.ts), die EN-Buchten, die
@@ -345,6 +345,19 @@
         (shieldHp > 0), hat in der Werkstatt einen Schildslot; die
         Generatoren der Bodenfahrzeuge haben Groesse 0 und fehlten.
         Klinke: Buchten mit Schild am Schiff.
+    27  Dreiecksbudget der Schiffe (seit 29.11.2026, Paket Q3 der
+        zweiten Hangar-Runde, Krisz: „mach alle“). Regel und Liste in
+        scripts/lib/hangar-dreiecke.mjs: 200.000 Dreiecke, ab 60 m
+        Länge 400.000, doppelt für die am stärksten gekürzten (DOPPELT).
+        (a) Jedes Schiff im Manifest ist mit dem Budget seiner Länge
+        gebaut (Fahrzeugdaten, ohne sie die vom Bau am Rumpf gemessene);
+        Schiffe ganz ohne Länge haben einen Deckel, der nur sinkt.
+        (b) Jedes Schiff in DOPPELT trägt im ausgelieferten GLB
+        mindestens die Dreiecke seines Q3-Baus (Klinke je Schiff), und
+        Manifest und GLB nennen dieselbe Zahl (bis auf 1 ‰ entartete
+        Dreiecke, die Draco beim Packen verwirft). (c) Zombie-Wächter:
+        braucht ein Schiff in DOPPELT nicht mehr als das Vierfache des
+        normalen Budgets, ist der Anlass weg.
 
    VORGEFUEHRT ROT (die Meldungen stehen in den Commit-Botschaften):
      a  dist/hangar-bay/aegs-gladius.html nach dem Bauen loeschen   -> [1]
@@ -850,6 +863,18 @@
         leer ist ein Zombie; mit Neubau reisst die Klinke leer)     -> [15]
     eq  dist/hangar-layouts.json: einen Schildslot der Ballista als
         leer markieren („leer gibt es nur an Raketenhalterungen“)   -> [15]
+    er  Stand vor dem Q3-Neubau (Galaxy und Liberator mit 200.000
+        Dreiecken bei 110 und 119 m, die fünf Schiffe in DOPPELT
+        normal gebaut, Javelin ohne Länge): 6 Abweichungen, 4 Schiffe
+        ohne Länge über dem Deckel 3, 5 Schiffe nicht doppelt gebaut  -> [27]
+    es  dist/hangar/ships/aegs-javelin.glb durch die Fassung vor Q3
+        ersetzen (370.396 Dreiecke): GLB und Manifest verschieden,
+        unter der Klinke 725.108                                    -> [27]
+    et  in scripts/lib/hangar-dreiecke.mjs die Carrack Expedition aus
+        DOPPELT nehmen: gebaut mit 800.000, die Regel gibt 400.000;
+        Klinke ohne Eintrag; nur 4 Schiffe, Klinke 5                -> [27]
+    eu  im Manifest trisRaw der Hammerhead auf 1.500.000 (nicht mehr
+        als das Vierfache von 400.000): der Anlass ist weg           -> [27]
 
      node scripts/verify-hangar.mjs            Tor
      node scripts/verify-hangar.mjs --report   nur Ist-Werte, kein Urteil
@@ -861,6 +886,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buehnenQuellen } from './lib/buehnen-quellen.mjs';
+import { DOPPELT, grundBudget, schiffDreiecke } from './lib/hangar-dreiecke.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(ROOT, 'dist');
@@ -3840,8 +3866,88 @@ const MINING = { schiffe: 8, ports: 10 };
   ist.miningSchiffe = schiffe; ist.miningPorts = ports;
 }
 
+say('\n[27] Dreiecksbudget der Schiffe: Regel nach Länge, doppelt für die am stärksten gekürzten');
+// Paket Q3 der zweiten Hangar-Runde (Krisz 28.11.2026: „mach alle“). Regel
+// und Liste stehen in scripts/lib/hangar-dreiecke.mjs, der Bau
+// (scripts/build-hangar-assets.mjs) schreibt Budget und Länge ins Manifest.
+// (a) Jedes Schiff ist mit dem Budget seiner Länge gebaut: die Länge aus
+// src/data/vehicles.json, ohne sie die vom Bau am Rumpf gemessene. Ein
+// Schiff, das vor der Regel gebaut wurde (Galaxy und Liberator standen mit
+// 110 und 119 m auf 200.000), oder eine Länge, die die Daten nachtragen,
+// reißt hier, bis es neu gebaut ist. Schiffe ohne jede Länge (nie neu
+// gebaut, seit der Bau misst) zählt das Tor und nennt sie; ihre Zahl hat
+// einen Deckel, der nur sinkt.
+// (b) Jedes Schiff in DOPPELT trägt im ausgelieferten GLB mindestens die
+// Dreiecke seines Q3-Baus (Klinke je Schiff, wandert nur nach oben), und
+// das Manifest nennt dieselbe Zahl wie das GLB (bis auf 1 ‰: Draco
+// verwirft beim Packen einzelne entartete Dreiecke).
+// (c) Zombie-Wächter: braucht ein Schiff in DOPPELT nicht mehr als das
+// Vierfache des normalen Budgets (trisRaw), behielte es auch normal ein
+// Viertel seines Exports, und der Anlass ist weg.
+const Q3 = { doppelt: 5, ohneLaenge: 3 };
+// Dreiecke im GLB, Bau auf Krisz' PC vom 29.11.2026 (vorher 370.396,
+// 593.057, 612.816, 605.497 und 605.509)
+const Q3_KLINKE = {
+  'aegs-javelin': 725108,
+  'aegs-hammerhead': 845577,
+  'aegs-tiburon': 853206,
+  'anvl-carrack': 850715,
+  'anvl-carrack-expedition': 850715,
+};
+{
+  const ships = JSON.parse(readFileSync(join(ROOT, 'src/data/hangar-assets.json'), 'utf8')).ships ?? {};
+  const laengeDaten = new Map(JSON.parse(readFileSync(join(ROOT, 'src/data/vehicles.json'), 'utf8')).vehicles.map((v) => [v.id, v.lengthM ?? 0]));
+  const glbDreiecke = (slug) => {
+    const f = join(DIST, 'hangar', 'ships', `${slug}.glb`);
+    if (!existsSync(f)) return null;
+    const buf = readFileSync(f);
+    const gltf = JSON.parse(buf.toString('utf8', 20, 20 + buf.readUInt32LE(12)));
+    let t = 0;
+    for (const m of gltf.meshes ?? []) for (const p of m.primitives) t += (p.indices != null ? gltf.accessors[p.indices].count : gltf.accessors[p.attributes.POSITION].count) / 3;
+    return Math.round(t);
+  };
+  const falsch = [], ohne = [], zeilen = [];
+  let geprueft = 0, ausModell = 0;
+  for (const [slug, x] of Object.entries(ships)) {
+    if (!x.budget) continue;
+    const daten = laengeDaten.get(slug) ?? 0;
+    const m = daten > 0 ? daten : x.budget.laenge?.m ?? 0;
+    if (!(m > 0)) { ohne.push(slug); continue; }
+    if (!(daten > 0)) ausModell++;
+    geprueft++;
+    const soll = schiffDreiecke(slug, m);
+    if (x.budget.tris !== soll) falsch.push(`${slug}: gebaut mit ${x.budget.tris.toLocaleString('de-DE')} Dreiecken, die Regel gibt ${soll.toLocaleString('de-DE')} (${m} m${daten > 0 ? '' : ', am Rumpf gemessen'}${Object.hasOwn(DOPPELT, slug) ? ', doppelt' : ''})`);
+  }
+  for (const t of falsch.slice(0, 8)) fail(`[27] ${t}: neu bauen (node scripts/build-hangar-alle.mjs --only <slug> --redo auf dem Rohbestand)`);
+  if (falsch.length > 8) fail(`[27] … und ${falsch.length - 8} weitere`);
+  say(`    Schiffe gegen die Regel geprüft: ${geprueft} (Länge am Rumpf gemessen: ${ausModell})   abweichend: ${falsch.length}   ohne Länge: ${ohne.length}${ohne.length ? ` (${ohne.join(', ')})` : ''}`);
+  sollIst(`abweichend 0, ohne Länge <= ${Q3.ohneLaenge}`, `${falsch.length}, ${ohne.length}`);
+  if (ohne.length > Q3.ohneLaenge) fail(`[27] ${ohne.length} Schiffe ohne Länge in den Fahrzeugdaten und ohne gemessene im Manifest (Deckel ${Q3.ohneLaenge}): ${ohne.join(', ')}. Neu bauen, der Bau misst die Länge selbst`);
+  for (const [slug, anlass] of Object.entries(DOPPELT)) {
+    const x = ships[slug];
+    if (!x) { fail(`[27] ${slug} steht in DOPPELT (scripts/lib/hangar-dreiecke.mjs), ist aber kein Hangar-Schiff mehr: Eintrag streichen`); continue; }
+    const daten = laengeDaten.get(slug) ?? 0;
+    const grund = grundBudget(daten > 0 ? daten : x.budget?.laenge?.m ?? 0);
+    if (x.trisRaw <= 4 * grund) fail(`[27] ${slug}: Rohexport ${x.trisRaw.toLocaleString('de-DE')} Dreiecke, nicht mehr als das Vierfache des normalen Budgets (${grund.toLocaleString('de-DE')}). Der Anlass (${anlass}) ist weg: aus DOPPELT streichen`);
+    if (!x.budget?.doppelt) fail(`[27] ${slug} steht in DOPPELT, das Manifest nennt den Bau nicht doppelt: neu bauen`);
+    const glb = glbDreiecke(slug), klinke = Q3_KLINKE[slug];
+    if (glb == null) { fail(`[27] dist/hangar/ships/${slug}.glb fehlt`); continue; }
+    // Draco verwirft beim Packen einzelne entartete Dreiecke (Javelin: 29 von 725.137)
+    if (Math.abs(glb - x.tris) > Math.max(1, x.tris / 1000)) fail(`[27] ${slug}: das GLB trägt ${glb.toLocaleString('de-DE')} Dreiecke, das Manifest nennt ${x.tris.toLocaleString('de-DE')}: GLB und Manifest stammen nicht aus demselben Bau`);
+    if (klinke == null) fail(`[27] ${slug} steht in DOPPELT ohne Klinke in Q3_KLINKE (verify-hangar.mjs): Dreiecke aus dem Bau eintragen`);
+    else if (glb < klinke) fail(`[27] ${slug}: ${glb.toLocaleString('de-DE')} Dreiecke im GLB, unter der Klinke ${klinke.toLocaleString('de-DE')} aus dem Q3-Bau: mit dem doppelten Budget neu bauen`);
+    zeilen.push(`${slug} ${glb.toLocaleString('de-DE')} von ${x.trisRaw.toLocaleString('de-DE')} (${(glb / x.trisRaw * 100).toFixed(1).replace('.', ',')} %, Budget ${(x.budget?.tris ?? 0).toLocaleString('de-DE')}, ${(x.bytes / 1048576).toFixed(1).replace('.', ',')} MB)`);
+  }
+  for (const slug of Object.keys(Q3_KLINKE)) if (!Object.hasOwn(DOPPELT, slug)) fail(`[27] Klinke für ${slug} in Q3_KLINKE, das Schiff steht nicht mehr in DOPPELT: Klinke streichen`);
+  const n = Object.keys(DOPPELT).length;
+  say(`    doppeltes Budget: ${n} Schiffe (Klinke ${Q3.doppelt})${zeilen.map((z) => `\n      ${z}`).join('')}`);
+  sollIst(`Schiffe mit doppeltem Budget >= ${Q3.doppelt}, je Schiff Dreiecke im GLB >= Klinke`, `${n}, ${zeilen.length} geprüft`);
+  if (n < Q3.doppelt) fail(`[27] nur ${n} Schiffe in DOPPELT (scripts/lib/hangar-dreiecke.mjs), Klinke ${Q3.doppelt}`);
+  ist.q3Geprueft = geprueft; ist.q3Doppelt = n; ist.q3Ohne = ohne.length;
+}
+
 say('\n[Selbstauskunft]');
-say(`    Hangarseiten: ${PAGES.length}   Buchten: EN ${BAYS.en.length}, DE ${BAYS.de.length}   Zeilen EN: ${ist.slotZeilen}   Marker EN: ${ist.marker}   Grafikchips: ${ist.chips}   Waffenmodelle: ${ist.tauschModelle}   Tauschports: ${ist.tauschPorts}   Komponentenmodelle: ${ist.kompModelle}   Serienanker: ${ist.kompSerie}   Lackierungen: ${ist.lackierungen} in ${ist.lackSchiffe} Schiffen   Raketenslots: ${ist.raketenSlots} in ${ist.raketenSchiffe} Schiffen   Einhaengepunkte: ${ist.haken ?? 0} von 2   Ton-Schalter: ${ist.tonSeiten ?? 0} Seiten   Klaenge: ${ist.tonDateien ?? 0} Dateien   Schiffe mit Bildablage: ${ist.bildSchiffe ?? 0} (${ist.bildDateien ?? 0} Bilder, ${ist.bildMB ?? 0} MB)   Platzhalter: ${ist.platzhalter ?? 0} Dreiecke in ${ist.platzhalterSchiffe ?? 0} Schiffen   Karten mit Bild: ${ist.wahlKarten ?? 0}   Proben der Suche: ${ist.wahlProben ?? 0}   Innenräume: ${ist.innen ?? 0} (${ist.innenLampen ?? 0} Lampen)   Stationen: ${ist.stationen ?? 0} (${ist.stationenProben ?? 0} Proben der Adresse)   Wörter der Werkstatt: ${ist.werkstattWoerter ?? 0}   Datenblatt: ${ist.blattKauf ?? 0} Bauteile mit Laden, ${ist.blattRezept ?? 0} mit Rezept, ${ist.blattSeite ?? 0} mit Item-Seite (${ist.blattProben ?? 0} Proben der Rang-Rechnung)   Raum der Kamera: ${ist.raumSchiffe ?? 0} Schiffe, ${ist.raumGang ?? 0} mit Gang (${ist.raumProben ?? 0} Proben, ${ist.raumRand ?? 0} Ziele am Rand), Federarm ruht in ${ist.raumRuhe ?? 0} Lagen   Mining-Laser: ${ist.miningPorts ?? 0} Ports in ${ist.miningSchiffe ?? 0} Buchten   Hangargrößen: ${ist.grStufen ?? 0} Stufen, ${ist.grSchiffe ?? 0} Schiffe (S ${ist.grZahl?.S ?? 0}, M ${ist.grZahl?.M ?? 0}, L ${ist.grZahl?.L ?? 0}, XL ${ist.grZahl?.XL ?? 0}, nach Maß ${ist.grZahl?.[''] ?? 0}), ${ist.grHallen ?? 0} Hallen, Naht ${ist.grDraht ?? 0}, ${ist.grWorte ?? 0} Wörter`);
+say(`    Hangarseiten: ${PAGES.length}   Buchten: EN ${BAYS.en.length}, DE ${BAYS.de.length}   Zeilen EN: ${ist.slotZeilen}   Marker EN: ${ist.marker}   Grafikchips: ${ist.chips}   Waffenmodelle: ${ist.tauschModelle}   Tauschports: ${ist.tauschPorts}   Komponentenmodelle: ${ist.kompModelle}   Serienanker: ${ist.kompSerie}   Lackierungen: ${ist.lackierungen} in ${ist.lackSchiffe} Schiffen   Raketenslots: ${ist.raketenSlots} in ${ist.raketenSchiffe} Schiffen   Einhaengepunkte: ${ist.haken ?? 0} von 2   Ton-Schalter: ${ist.tonSeiten ?? 0} Seiten   Klaenge: ${ist.tonDateien ?? 0} Dateien   Schiffe mit Bildablage: ${ist.bildSchiffe ?? 0} (${ist.bildDateien ?? 0} Bilder, ${ist.bildMB ?? 0} MB)   Platzhalter: ${ist.platzhalter ?? 0} Dreiecke in ${ist.platzhalterSchiffe ?? 0} Schiffen   Karten mit Bild: ${ist.wahlKarten ?? 0}   Proben der Suche: ${ist.wahlProben ?? 0}   Innenräume: ${ist.innen ?? 0} (${ist.innenLampen ?? 0} Lampen)   Stationen: ${ist.stationen ?? 0} (${ist.stationenProben ?? 0} Proben der Adresse)   Wörter der Werkstatt: ${ist.werkstattWoerter ?? 0}   Datenblatt: ${ist.blattKauf ?? 0} Bauteile mit Laden, ${ist.blattRezept ?? 0} mit Rezept, ${ist.blattSeite ?? 0} mit Item-Seite (${ist.blattProben ?? 0} Proben der Rang-Rechnung)   Raum der Kamera: ${ist.raumSchiffe ?? 0} Schiffe, ${ist.raumGang ?? 0} mit Gang (${ist.raumProben ?? 0} Proben, ${ist.raumRand ?? 0} Ziele am Rand), Federarm ruht in ${ist.raumRuhe ?? 0} Lagen   Mining-Laser: ${ist.miningPorts ?? 0} Ports in ${ist.miningSchiffe ?? 0} Buchten   Dreiecksbudget: ${ist.q3Geprueft ?? 0} Schiffe geprüft, ${ist.q3Doppelt ?? 0} doppelt, ${ist.q3Ohne ?? 0} ohne Länge   Hangargrößen: ${ist.grStufen ?? 0} Stufen, ${ist.grSchiffe ?? 0} Schiffe (S ${ist.grZahl?.S ?? 0}, M ${ist.grZahl?.M ?? 0}, L ${ist.grZahl?.L ?? 0}, XL ${ist.grZahl?.XL ?? 0}, nach Maß ${ist.grZahl?.[''] ?? 0}), ${ist.grHallen ?? 0} Hallen, Naht ${ist.grDraht ?? 0}, ${ist.grWorte ?? 0} Wörter`);
 
 if (REPORT) {
   say('\n(--report: nur Ist-Werte, kein Urteil)\n');
