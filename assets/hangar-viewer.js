@@ -14079,6 +14079,8 @@ void main() {
     // Die Marke eines Zugs von vor dem Wechsel gilt nicht mehr.
     zufahrtZeige(false);
     zfZug = false;
+    // das Ende dieses Ladens misst nach, auch wenn es vor dem nächsten Bild kommt
+    zfBild.b = true;
     // Das Hologramm des alten geht gleich ab, das neue steht erst mit dem Fahrzeug
     holo.text(o.id, o.label);
     holoShows++;
@@ -15871,8 +15873,9 @@ void main() {
       // gab ihm das letzte Bild): Der darf es zurückbringen wie pointermove.
       // Ist das Schild sonst schon aus, gibt es nichts zu messen (der Weg über
       // schiffDavor hielte die Grafik an, während sie das Schiff hochlädt).
-      // zfBild.b fasst das Laden, damit sein Ende nachmisst, auch wenn es
-      // zwischen zwei Bildern begann und endete.
+      // Wie show() setzt eine hier übersprungene Prüfung zfBild.b, damit das
+      // Ende des Ladens nachmisst, auch wenn es zwischen zwei Bildern begann
+      // und endete.
       // Sonst gilt die Messung: ohne Laden, für einen Zug, und für ein Schild,
       // das schon steht (es rückt mit oder geht).
       if (busy && !zufahrtAn && !ausZug) { zfBild.b = true; return; }
