@@ -31,8 +31,8 @@ export const BEZUGSWEGE_UI = {
     // Tabellen sagen „kann dort entstehen", nicht wie oft.
     findConfirmed: 'Laut Spiel an {n} Ortsarten möglich',
     findConfirmedOne: 'Laut Spiel an einer Ortsart möglich',
-    findUnknown: 'Kann laut Spiel als Beute entstehen, einen Fundort nennt das Spiel nicht.',
-    findUnknownRarity: 'Kann laut Spiel als Beute entstehen, Seltenheitsstufe „{r}“. Einen Fundort nennt das Spiel nicht.',
+    findUnknown: 'Kann laut Spiel als Beute entstehen. Ein Fundort ist nicht bekannt.',
+    findUnknownRarity: 'Kann laut Spiel als Beute entstehen, Seltenheitsstufe „{r}“. Ein Fundort ist nicht bekannt.',
     findAll: 'Alle Fundorte',
     // Herstellen
     craft: 'Herstellen',
@@ -132,8 +132,8 @@ export const BEZUGSWEGE_UI = {
     find: 'Find',
     findConfirmed: 'Possible per the game at {n} location types',
     findConfirmedOne: 'Possible per the game at one location type',
-    findUnknown: 'Per the game it can spawn as loot; the game names no location.',
-    findUnknownRarity: 'Per the game it can spawn as loot, rarity tier “{r}”. The game names no location.',
+    findUnknown: 'Per the game it can spawn as loot. No location is known.',
+    findUnknownRarity: 'Per the game it can spawn as loot, rarity tier “{r}”. No location is known.',
     findAll: 'All locations',
     craft: 'Craft',
     craftMissions: 'The blueprint is a reward of these missions:',

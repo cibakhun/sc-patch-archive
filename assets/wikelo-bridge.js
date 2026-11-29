@@ -27,10 +27,12 @@
   var ITEMS_BY_NAME = null;
   var FUNDORTE = null;
   var itemsPromise = null;
+  // Scheitert der Abruf (Netz, Torseite, 5xx), sagt das Fenster genau das,
+  // nicht „kein Shop, kein Fundort“; der naechste Klick versucht es neu.
   function loadItems() {
     if (!itemsPromise) {
       itemsPromise = fetch(CFG.itemsUrl || '/assets/universal-items.json')
-        .then(function (r) { return r.json(); })
+        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
         .then(function (j) {
           FUNDORTE = j.fundorte || null;
           ITEMS_BY_NAME = {};
@@ -38,7 +40,7 @@
             if (it.name) ITEMS_BY_NAME[it.name.toLowerCase()] = it;
           });
         })
-        .catch(function () { ITEMS_BY_NAME = {}; });
+        .catch(function () { ITEMS_BY_NAME = null; itemsPromise = null; });
     }
     return itemsPromise;
   }
@@ -66,7 +68,13 @@
     document.body.style.overflow = 'hidden';
     loadItems().then(function () {
       if (modal.hidden) return; // inzwischen geschlossen
-      var it = ITEMS_BY_NAME && ITEMS_BY_NAME[name.toLowerCase()];
+      if (!ITEMS_BY_NAME) {
+        body.innerHTML = '<h2 class="wkb__name">' + esc(name) + '</h2>' +
+          '<p class="wkb__note" data-ladefehler>' + esc(tr('loadError', 'Die Item-Datenbank konnte nicht geladen werden. Bitte später erneut versuchen.')) + '</p>' +
+          '<p class="wkb__links">' + sheetLink(sheet) + mineLink(mine) + '</p>';
+        return;
+      }
+      var it = ITEMS_BY_NAME[name.toLowerCase()];
       if (it) { renderPopup(it, sheet, mine); return; }
       body.innerHTML = '<h2 class="wkb__name">' + esc(name) + '</h2>' +
         '<p class="wkb__note">' + esc(leerNote(mine)) + '</p>' +
@@ -130,7 +138,9 @@
   // src/lib/items.ts und assets/items-werkbank.js: Ortsarten hinter die
   // Kaufzeilen, vor die uebrigen.
   function zeilen(it) {
-    var obtain = (it.obtain || []).slice();
+    // Eine Loot-Zeile ohne Ortsart waere ein Ort ohne Beleg (etwa aus einer
+    // zwischengespeicherten alten Datei): sie faellt weg, wie in der Werkbank.
+    var obtain = (it.obtain || []).filter(function (o) { return o.kind !== 'loot' || o.ort; });
     var p = FUNDORTE && it.fund != null ? FUNDORTE.profile[it.fund] : null;
     if (!p) return obtain;
     var neu = [];
@@ -170,7 +180,11 @@
         html += '<p class="wkb__note">' + esc(tr('more', '+{n} weitere Quellen auf der Items-Seite').replace('{n}', obtain.length - shown.length)) + '</p>';
       }
     } else if (!mine && it.game && it.game.lootable === true) {
-      html += '<p class="wkb__note">' + esc(tr('lootUnknown', 'Kann laut Spiel als Beute entstehen, einen Fundort nennt das Spiel nicht.')) + '</p>';
+      // Wortlaut und Seltenheit wie Datenblatt und Werkbank (findUnknown*).
+      var r = it.game.rarity ? tr('r' + it.game.rarity, it.game.rarity) : '';
+      var satz = r ? tr('lootUnknownRarity', 'Kann laut Spiel als Beute entstehen, Seltenheitsstufe „{r}“. Ein Fundort ist nicht bekannt.').replace('{r}', r)
+        : tr('lootUnknown', 'Kann laut Spiel als Beute entstehen. Ein Fundort ist nicht bekannt.');
+      html += '<p class="wkb__note" data-unbekannt>' + esc(satz) + '</p>';
     } else {
       html += '<p class="wkb__note">' + esc(leerNote(mine)) + '</p>';
     }

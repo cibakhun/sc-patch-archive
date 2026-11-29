@@ -23,9 +23,23 @@ const SKRIPT = '/assets/wikelo-bridge.js';
 const QUELLE = fs.readFileSync(path.resolve('assets/wikelo-bridge.js'), 'utf8');
 const SEITEN = { de: 'de/topics/wikelo-emporium.html', en: 'topics/wikelo-emporium.html' };
 
-async function fenster(lang, item) {
+// Ein klickbarer Name ohne Mining-Weg (data-mine), damit das Fenster die
+// Item-Zeilen zeigt, und einer mit; beide aus der gebauten Seite.
+function namen(lang) {
+  const html = fs.readFileSync(path.join(DIST, SEITEN[lang]), 'utf8');
+  const tags = [...html.matchAll(/<[a-z]+\b[^>]*\bdata-item="([^"]+)"[^>]*>/g)];
+  const ohne = tags.find((m) => !/\bdata-mine=/.test(m[0]));
+  const mit = tags.find((m) => /\bdata-mine=/.test(m[0]));
+  assert.ok(ohne && mit, `${lang}: Wikelo-Seite ohne klickbare Namen`);
+  const ent = (x) => x.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+  return { ohne: ent(ohne[1]), mit: ent(mit[1]) };
+}
+
+async function fenster(lang, item, opt = {}) {
+  const ziel = namen(lang)[opt.mine ? 'mit' : 'ohne'];
+  item.name = ziel;
   const antworten = new Map();
-  antworten.set('/assets/universal-items.json', JSON.stringify({
+  antworten.set('/assets/universal-items.json', opt.antwort || JSON.stringify({
     items: [item],
     fundorte: {
       systeme: { stanton: 'Stanton' },
@@ -43,16 +57,14 @@ async function fenster(lang, item) {
     umbau: (name, code) => (name === SKRIPT ? QUELLE : code),
   });
   await p.settle(300);
-  // Ein Name ohne Mining-Weg, damit das Fenster die Item-Zeilen zeigt.
-  const el = [...p.document.querySelectorAll('#wk-tc-grid [data-item]')].find((x) => !x.hasAttribute('data-mine'));
-  assert.ok(el, `${lang}: kein klickbarer Item-Name auf der Wikelo-Seite`);
-  item.name = el.getAttribute('data-item');
-  antworten.set('/assets/universal-items.json', JSON.stringify({ ...JSON.parse(antworten.get('/assets/universal-items.json')), items: [item] }));
+  const el = [...p.document.querySelectorAll('#wk-tc-grid [data-item]')].find((x) => x.getAttribute('data-item') === ziel);
+  assert.ok(el, `${lang}: Name „${ziel}" nicht im Raster`);
   p.fire(el, 'click');
   await p.settle(500);
   const body = p.document.getElementById('wkb-modal-body');
   assert.ok(body, `${lang}: Fenster fehlt`);
-  return { text: body.textContent, T: p.window.__WKB.t, fehler: p.fehler };
+  const klick = async () => { p.fire(el, 'click'); await p.settle(500); return body.textContent; };
+  return { text: body.textContent, body, T: p.window.__WKB.t, fehler: p.fehler, antworten, klick };
 }
 
 describe('Wikelo: Bezugsquellen-Fenster', () => {
@@ -71,14 +83,44 @@ describe('Wikelo: Bezugsquellen-Fenster', () => {
     assert.ok(f.text.indexOf('Shop A') >= 0 && f.text.indexOf('Shop A') < f.text.indexOf('Bunker'), f.text);
   });
 
-  test('3. Loot laut Spiel ohne Fundort: der belegte Satz statt „keine Daten"', async () => {
-    const f = await fenster('de', { id: 'x', name: '', category: 'Armour', obtain: [], game: { lootable: true } });
-    assert.ok(f.text.includes(f.T.lootUnknown), f.text);
-    assert.ok(!f.text.includes(f.T.catalogNote), f.text);
+  test('3. Loot laut Spiel ohne Fundort: der belegte Satz mit Seltenheit, wie auf dem Datenblatt', async () => {
+    for (const [lang, selten] of [['de', 'Seltenheitsstufe „Selten“'], ['en', 'rarity tier “Rare”']]) {
+      const f = await fenster(lang, { id: 'x', name: '', category: 'Armour', obtain: [], game: { lootable: true, rarity: 'Rare' } });
+      assert.ok(f.body.querySelector('[data-unbekannt]'), `${lang}: ${f.text}`);
+      assert.ok(f.text.includes(selten), `${lang}: ${f.text}`);
+      assert.ok(!f.text.includes(f.T.catalogNote), `${lang}: ${f.text}`);
+    }
+    const ohne = await fenster('de', { id: 'x', name: '', category: 'Armour', obtain: [], game: { lootable: true } });
+    assert.ok(ohne.text.includes(ohne.T.lootUnknown), ohne.text);
   });
 
-  test('4. Ohne jede Angabe: der Hinweis, dass wir keinen Weg kennen', async () => {
+  test('4. Ohne jede Angabe: der Hinweis, dass wir keinen Weg kennen, im Fenster des Items', async () => {
     const f = await fenster('en', { id: 'x', name: '', category: 'Armour', obtain: [] });
+    assert.strictEqual(f.body.querySelector('.wkb__cat')?.textContent, 'Armour', `Fenster des Items fehlt: ${f.text}`);
     assert.ok(f.text.includes(f.T.catalogNote), f.text);
+  });
+
+  test('5. Abbaubares Material: der Mining-Hinweis, nicht der Loot-Satz', async () => {
+    const f = await fenster('de', { id: 'x', name: '', category: 'Commodity', obtain: [], game: { lootable: true } }, { mine: true });
+    assert.ok(f.text.includes(f.T.mineNote), f.text);
+    assert.ok(!f.body.querySelector('[data-unbekannt]'), f.text);
+  });
+
+  test('6. Eine Loot-Zeile ohne Ortsart (alte Datei im Zwischenspeicher) erscheint nicht', async () => {
+    const f = await fenster('de', { id: 'x', name: '', category: 'Armour', obtain: [{ kind: 'loot', loc: 'Hawthor Orbital Lasers (Santin System)' }], fund: 0 });
+    assert.ok(!f.text.includes('Santin'), f.text);
+    assert.ok(f.text.includes('Bunker'), f.text);
+  });
+
+  test('7. Laedt die Item-Datei nicht, sagt das Fenster das, und der naechste Klick versucht es neu', async () => {
+    const f = await fenster('de', { id: 'x', name: '', category: 'Armour', obtain: [], fund: 0 }, { antwort: { status: 503, body: '' } });
+    assert.ok(f.body.querySelector('[data-ladefehler]'), f.text);
+    assert.ok(!f.text.includes(f.T.catalogNote), `„kein Shop, kein Fundort" nach einem Ladefehler: ${f.text}`);
+    f.antworten.set('/assets/universal-items.json', JSON.stringify({
+      items: [{ id: 'x', name: namen('de').ohne, category: 'Armour', obtain: [], fund: 0 }],
+      fundorte: { systeme: {}, arten: { bunker: { en: 'Bunkers', de: 'Bunker' } }, profile: [[['bunker', {}]]] },
+    }));
+    const zweiter = await f.klick();
+    assert.ok(zweiter.includes('Bunker'), `kein neuer Versuch: ${zweiter}`);
   });
 });

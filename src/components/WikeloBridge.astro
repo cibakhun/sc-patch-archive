@@ -26,6 +26,9 @@ const JS_T = {
     // Fundorte aus `fund`: Wortlaut wie Datenblatt und Werkbank (eine Quelle).
     lootPossible: ITEM_UI.de.lootConfirmed,
     lootUnknown: BEZUGSWEGE_UI.de.findUnknown,
+    lootUnknownRarity: BEZUGSWEGE_UI.de.findUnknownRarity,
+    rCommon: ITEM_UI.de.rCommon, rUncommon: ITEM_UI.de.rUncommon, rRare: ITEM_UI.de.rRare, rEpic: ITEM_UI.de.rEpic, rLegendary: ITEM_UI.de.rLegendary,
+    loadError: ITEM_UI.de.loadError,
     openFinder: 'Auf der Items-Seite öffnen',
     openSheet: 'Zum Datenblatt',
     mineNote: 'Kein Shop: Dieses Material wird abgebaut. Fundorte und Werte stehen in der Mining-Datenbank.',
@@ -40,6 +43,9 @@ const JS_T = {
     catalogNote: 'We know no shop and no loot location for this item.',
     lootPossible: ITEM_UI.en.lootConfirmed,
     lootUnknown: BEZUGSWEGE_UI.en.findUnknown,
+    lootUnknownRarity: BEZUGSWEGE_UI.en.findUnknownRarity,
+    rCommon: ITEM_UI.en.rCommon, rUncommon: ITEM_UI.en.rUncommon, rRare: ITEM_UI.en.rRare, rEpic: ITEM_UI.en.rEpic, rLegendary: ITEM_UI.en.rLegendary,
+    loadError: ITEM_UI.en.loadError,
     openFinder: 'Open on the items page',
     openSheet: 'Data sheet',
     mineNote: 'No shop: this material is mined. Locations and values are in the mining database.',
@@ -82,5 +88,5 @@ const closeLabel = lang === 'de' ? 'Schließen' : 'Close';
   .wkb__links{display:flex;flex-wrap:wrap;gap:.4rem 1.4rem;margin:0}
 </style>
 
-<script is:inline set:html={`window.__WKB=${jsonForScript({ lang, itemsUrl: '/assets/universal-items.json', itemPage: lang === 'de' ? '/de/items.html' : '/items.html', t: JS_T })};`} />
+<script is:inline set:html={`window.__WKB=${jsonForScript({ lang, itemsUrl: versioned('assets/universal-items.json', '/assets/universal-items.json'), itemPage: lang === 'de' ? '/de/items.html' : '/items.html', t: JS_T })};`} />
 <script is:inline src={versioned('assets/wikelo-bridge.js', '/assets/wikelo-bridge.js')}></script>
