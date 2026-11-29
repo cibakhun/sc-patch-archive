@@ -14073,7 +14073,7 @@ void main() {
     // Die Seite nimmt das Schild an der Mündung bei jedem Wechsel mit (render
     // in hangar-overview.js): hier auch zufahrtAn, sonst stimmte die Bühne
     // nicht mehr mit der Seite überein. Bis das Laden um ist, bringt es nur
-    // ein Zug des Zeigers zurück (zfNachpruefen nimmt es dann nur zurück).
+    // ein Zug des Zeigers zurück (zfNachpruefen nimmt es sonst nur zurück).
     zufahrtZeige(false);
     // Das Hologramm des alten geht gleich ab, das neue steht erst mit dem Fahrzeug
     holo.text(o.id, o.label);
@@ -15845,22 +15845,28 @@ void main() {
   const ZF_TAKT = 90, zfCam = new THREE.PerspectiveCamera(), zfPx = new Uint8Array(4), zfMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
   const zfScene = new THREE.Scene();
   zfScene.overrideMaterial = zfMat;
-  let zfRT = null, zfLetzt = { t: -1e9, an: false, k: '' }, zfNach = 0, zfZeiger = null;
+  // zfImZug: zufahrtTrifft läuft gerade für einen Zug des Zeigers
+  // (pointermove); zfZug: die wartende Nachprüfung gehört (auch) einem Zug
+  let zfRT = null, zfLetzt = { t: -1e9, an: false, k: '' }, zfNach = 0, zfZeiger = null, zfImZug = false, zfZug = false;
   const zfSchluessel = (c, px, py, w, h) => `${Math.floor(px)},${Math.floor(py)},${w},${h},${c.group.id},${camera.matrixWorld.elements.join()},${camera.projectionMatrix.elements.join()},${c.group.matrixWorld.elements.join()}`;
-  function zfNachpruefen(ms) {
+  function zfNachpruefen(ms, zug = false) {
+    if (zug) zfZug = true;
     if (zfNach) return;
     zfNach = setTimeout(() => {
       zfNach = 0;
-      const p = zfZeiger;
+      const p = zfZeiger, ausZug = zfZug;
+      zfZug = false;
       if (tot || !p) return;
-      // Während eines Ladens (busy, etwa des nächsten Schiffs) nur zurücknehmen:
-      // Ist das Schild schon aus, gibt es nichts zu messen (der Weg über
+      // Während eines Ladens (busy, etwa des nächsten Schiffs) nur zurücknehmen,
+      // außer die Nachprüfung schließt einen Zug des Zeigers ab (schiffDavor
+      // gab ihm das letzte Bild): Der darf es zurückbringen wie pointermove.
+      // Ist das Schild sonst schon aus, gibt es nichts zu messen (der Weg über
       // schiffDavor hielte die Grafik an, während sie das Schiff hochlädt).
       // zfBild.b fasst das Laden, damit sein Ende nachmisst, auch wenn es
       // zwischen zwei Bildern begann und endete.
-      if (busy && !zufahrtAn) { zfBild.b = true; return; }
+      if (busy && !zufahrtAn && !ausZug) { zfBild.b = true; return; }
       const an = zufahrtTrifft(p.clientX, p.clientY);
-      if (!an || !busy) zufahrtZeige(an, p);
+      if (!an || !busy || ausZug) zufahrtZeige(an, p);
     }, Math.max(0, ms) + 1);
   }
   // Bewegt sich das Bild unter dem stehenden Zeiger ohne ein Ereignis des
@@ -15906,7 +15912,7 @@ void main() {
   function schiffDavor(c, px, py, w, h, dist) {
     const jetzt = performance.now(), k = zfSchluessel(c, px, py, w, h);
     if (jetzt - zfLetzt.t < ZF_TAKT) {
-      if (k !== zfLetzt.k) zfNachpruefen(ZF_TAKT - (jetzt - zfLetzt.t));
+      if (k !== zfLetzt.k) zfNachpruefen(ZF_TAKT - (jetzt - zfLetzt.t), zfImZug);
       return zfLetzt.an;
     }
     zfRT ??= new THREE.WebGLRenderTarget(1, 1);
@@ -15957,11 +15963,15 @@ void main() {
   cvs.addEventListener('pointermove', (e) => {
     if (!zufahrtFn || e.buttons) { zfZeiger = null; if (zufahrtAn && e.buttons) zufahrtZeige(false, e); return; }
     zfZeiger = { clientX: e.clientX, clientY: e.clientY };
-    zufahrtZeige(zufahrtTrifft(e.clientX, e.clientY), e);
+    zfImZug = true;
+    let an = false;
+    try { an = zufahrtTrifft(e.clientX, e.clientY); } finally { zfImZug = false; }
+    zufahrtZeige(an, e);
   });
   cvs.addEventListener('pointerleave', (e) => { zfZeiger = null; zufahrtZeige(false, e); });
-  // Drücken und Rad bewegen die Ansicht unter dem stehenden Zeiger: Das Schild
-  // gilt dann nicht mehr, bis der Zeiger sich wieder bewegt
+  // Drücken (Beginn von Drehen oder Schieben, OrbitControls meldet 'start'
+  // schon beim Druck) und Rad: Die Ansicht kann sich unter dem stehenden
+  // Zeiger bewegen, das Schild gilt dann nicht mehr, bis er sich wieder bewegt
   controls.addEventListener('start', () => { zfZeiger = null; zufahrtZeige(false); });
   cvs.addEventListener('pointerup', (e) => {
     const d = zufahrtDown;
