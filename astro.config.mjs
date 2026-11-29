@@ -3,6 +3,7 @@ import { defineConfig } from 'astro/config';
 import { hangarImBau, HANGAR_ROUTES } from './scripts/lib/hangar-switch.mjs';
 import { zielImBau } from './scripts/lib/supabase-ziel.mjs';
 import { VORSCHAU_PATCH_ROUTES } from './scripts/lib/vorschau-patches.mjs';
+import { MENUETEST_ROUTES } from './scripts/lib/menuetest.mjs';
 
 // All-in-One SC site — static, hand-built.
 // Data is baked at BUILD time (Phase 1+); the live site never calls an API
@@ -137,6 +138,22 @@ export function vorschauPatchRoutes(env = process.env) {
   };
 }
 
+// Der Menuetest der Testpiloten nur im Vorschau-Bau (staging, hinter dem
+// Tor); Begruendung in scripts/lib/menuetest.mjs.
+/** @returns {import('astro').AstroIntegration} */
+export function menuetestRoutes(env = process.env) {
+  return {
+    name: 'vb-menuetest',
+    hooks: {
+      'astro:config:setup': ({ injectRoute, logger }) => {
+        if (!hangarImBau(env)) return;
+        for (const r of MENUETEST_ROUTES) injectRoute({ pattern: r.pattern, entrypoint: r.entrypoint, prerender: true });
+        logger.info(`Vorschau-Bau: ${MENUETEST_ROUTES.length} Seiten des Menuetests eingehaengt`);
+      },
+    },
+  };
+}
+
 /** Was Seiten und Client-Bundles vom Supabase-Ziel brauchen — nicht mehr. */
 function supabaseFuerSeite() {
   const { url, publishableKey, storageKey } = zielImBau();
@@ -162,7 +179,7 @@ export default defineConfig({
   server: ({ command }) => ({
     allowedHosts: TUNNEL && command === 'preview' ? TUNNEL_HOSTS : [],
   }),
-  integrations: [hangarRoutes(), vorschauPatchRoutes()],
+  integrations: [hangarRoutes(), vorschauPatchRoutes(), menuetestRoutes()],
   vite: {
     plugins: [blockOpenInEditor(), devLocalOnly()],
     // Browserseite des Hangar-Schalters (src/lib/hangarFlag.ts) und das

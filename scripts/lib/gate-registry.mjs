@@ -259,6 +259,28 @@ export const CHECKS = [
       'Patch-Seiten vor der Abnahme (scripts/lib/vorschau-patches.mjs) stehen genau im Vorschau-Bau: live keine dieser Seiten und kein Verweis darauf in Seiten, Suchregister und Sitemaps; in der Vorschau beide Sprachen, die weiteren Vorschauseiten (Chronik 4.10.3) mit noindex und in keiner Sitemap; Klinke fuer gelesene Seiten',
   },
   {
+    // Neuzugang (28.11.2026): der 3-Minuten-Menuetest der Testpiloten,
+    // derselbe STAGING-Schalter am Artefakt. Kein env-Feld: nur dist/.
+    // VORGEFUEHRT ROT am 28.11.2026 gegen den Vorschau-Bau: im ersten Lauf
+    // von selbst (Feedback traegt im Menue ?seite=, die Testseite nicht; der
+    // Vergleich laesst den Parameter seitdem weg), dann absichtlich in
+    // dist/: „Refinery“ in der Testliste zu „Raffinerie“ -> [4] Zeile 10 und
+    // [6] Stand; Ziel von Aufgabe 6 zu wikelo-x -> [5]; ein Link auf
+    // /menuetest.html in archiv.html -> [8]. Je exit 1, zurueckgestellt gruen.
+    // Zweite Runde (Review #492): Kennung in de/menuetest.html um ein Zeichen
+    // geaendert -> [6] Kennung und [6] DE ≠ EN; relativer Link
+    // href="menuetest.html" in archiv.html -> [8] (vorher nicht erkannt).
+    // exit 1, zurueckgestellt gruen. Dritte Runde: href="menuetest&#46;html"
+    // in archiv.html des Live-Baus -> [2]; exit 1, zurueckgestellt gruen;
+    // ebenso href="menuetest&#46html" (ohne Semikolon) -> [2].
+    id: 'verify:menuetest',
+    npm: 'verify:menuetest',
+    script: 'scripts/verify-menuetest.mjs',
+    rail: 'A',
+    checks:
+      'der Menuetest (scripts/lib/menuetest.mjs) steht genau im Vorschau-Bau: live keine Seite und kein Verweis; in der Vorschau beide Sprachen mit noindex, ohne echtes Menue, Suche und Zaehler, seine Liste gleich dem ausgelieferten Menue derselben Sprache (Gruppe, Adresse, Name, Unterzeile, Reihenfolge), jede Aufgabe mit Text und einem Ziel in der Liste, Stand passend zu Liste und Aufgaben, Kennung ohne Namen und Sprache in beiden Sprachen gleich, Wertung an Probefaellen, und keine andere Seite verlinkt ihn (auch nicht relativ oder mit Zeichenreferenzen); Klinken fuer Gruppen, Seiten und gelesene Seiten',
+  },
+  {
     // Neuzugang (24.11.2026, UX-Audit Paket C1): direkt nach den beiden
     // Schaltern, weil der Fehler genau an ihren eingehaengten Seiten lag —
     // DE/EN auf Hangar, Advanced Loadout, Patch 4.10.3 und Chronik 4.10.3

@@ -1,0 +1,408 @@
+---
+// MenueTest.astro — der 3-Minuten-Menuetest der Testpiloten (beide Sprachen).
+//
+// Nur im Vorschau-Bau (Routen in scripts/lib/menuetest.mjs, eingehaengt von
+// astro.config.mjs); staging liegt hinter dem Testpiloten-Tor.
+//
+// EIGENES Dokument ohne Layout.astro: das Layout bringt das echte Menue und
+// die Suche mit, und wer beides sieht, sucht nicht mehr in der Liste. Das
+// Menue steht hier als reine Textliste: dieselben Gruppen und Seiten in
+// derselben Reihenfolge wie das Menue (SiteNav, deckGroups), nur ohne Bild,
+// Symbol und Suche. verify:menuetest vergleicht beides am Artefakt.
+//
+// Kein Zaehler (Umami): die Seite zaehlt nur, was der Test speichert.
+// Gespeichert wird je Lauf eine Zeile ohne Namen und ohne Konto
+// (menuetest_laeufe, nur Einfuegen, kein Lesen von der Seite aus).
+import { createHash } from 'node:crypto';
+import { bereiche, dienste, recht } from '../../lib/bereiche';
+import { assertLocale, useTranslations } from '../../i18n/ui';
+import { versioned } from '../../lib/assetVersion';
+import { MENUETEST_AUFGABEN, MAX_ANMERKUNG, kennungQuelle, standQuelle } from '../../../scripts/lib/menuetest.mjs';
+
+interface Props {
+  lang: 'de' | 'en';
+}
+const lang = assertLocale(Astro.props.lang, 'MenueTest.astro');
+const t = useTranslations(lang);
+
+// Die Gruppen des Menues, wie SiteNav sie baut: ein Eintrag je Bereich,
+// dazu Konto & Service. Die Sprungmarke „Alle Themen“ traegt im Menue noch
+// die Zahl der Themen; hier steht nur ihre Unterzeile.
+const baum = [
+  ...bereiche(lang).map((b) => ({ key: b.key, name: b.name, seiten: b.seiten.map((s) => ({ key: s.key, href: s.href, name: s.name, sub: s.sub })) })),
+  {
+    key: 'konto',
+    name: t('nav.deck.grp.account'),
+    seiten: dienste(lang).map((s) => ({ key: s.key, href: s.href, name: s.name, sub: s.sub })),
+  },
+];
+const stand = createHash('sha256').update(standQuelle(baum, lang)).digest('hex').slice(0, 8);
+// Ohne Sprache: erkennt einen zweiten Lauf auch in der anderen Sprache.
+const kennung = createHash('sha256').update(kennungQuelle(baum)).digest('hex').slice(0, 8);
+const aufgaben = MENUETEST_AUFGABEN.map((a) => ({ nr: a.nr, ziel: a.ziel, text: a.text[lang] }));
+
+const T = {
+  de: {
+    title: 'Menütest · VerseBase',
+    desc: 'Drei Minuten, sechs Aufgaben: Findest du dich im neuen Menü zurecht?',
+    kicker: 'Testpiloten',
+    h1: 'Menütest',
+    intro: 'Sechs kurze Aufgaben, zusammen etwa drei Minuten. Zu jeder Aufgabe klickst du dich durch das Menü, bis du glaubst, dort die Antwort zu finden.',
+    regeln: 'Zurückgehen ist erlaubt. Wenn du es nicht weißt, sag es einfach mit „Weiß ich nicht“. Es gibt kein Richtig oder Falsch: Du testest das Menü, nicht dich.',
+    datenschutz: 'Gespeichert werden nur deine Klicks im Test und die Zeit, ohne Namen und ohne Konto.',
+    schon: 'Du hast den Test auf diesem Gerät schon gemacht. Danke! Ein zweiter Lauf wird als Wiederholung markiert.',
+    probe: 'Probelauf: wird gespeichert, aber als Probe markiert.',
+    los: 'Los geht’s',
+    nochmal: 'Trotzdem noch einmal',
+    aufgabe: 'Aufgabe',
+    von: 'von',
+    menue: 'Menü',
+    zurueck: '‹ Zurück',
+    hier: 'Hier finde ich es',
+    weiss: 'Weiß ich nicht',
+    frage: 'Was hat dich am Menü gestört?',
+    frei: 'Freiwillig. Bitte keine Namen.',
+    senden: 'Abschicken',
+    leer: 'Ohne Antwort abschicken',
+    danke: 'Danke, fertig!',
+    dankeText: 'Deine Antworten sind gespeichert. Du kannst das Fenster schließen.',
+    speichert: 'Wird gespeichert …',
+    fehler: 'Speichern ging gerade nicht. Deine Antworten sind noch da.',
+    anmelden: 'Speichern geht nur angemeldet. Melde dich neu an und mach den Test dann noch einmal:',
+    ohneSitzung: 'Du bist auf diesem Gerät nicht mehr angemeldet, und ohne Anmeldung lässt sich der Test nicht speichern.',
+    anmeldenLink: 'Zur Anmeldung',
+    erneut: 'Noch einmal versuchen',
+  },
+  en: {
+    title: 'Menu test · VerseBase',
+    desc: 'Three minutes, six tasks: can you find your way through the new menu?',
+    kicker: 'Test Pilots',
+    h1: 'Menu test',
+    intro: 'Six short tasks, about three minutes in total. For each task, click through the menu until you think you would find the answer there.',
+    regeln: 'Going back is allowed. If you are not sure, just say so with “I don’t know”. There is no right or wrong: you are testing the menu, not yourself.',
+    datenschutz: 'Only your clicks in this test and the time are stored, without names and without an account.',
+    schon: 'You already took the test on this device. Thank you! A second run is marked as a repeat.',
+    probe: 'Trial run: it is stored, but marked as a trial.',
+    los: 'Start',
+    nochmal: 'Take it again',
+    aufgabe: 'Task',
+    von: 'of',
+    menue: 'Menu',
+    zurueck: '‹ Back',
+    hier: 'I’d find it here',
+    weiss: 'I don’t know',
+    frage: 'What bothered you about the menu?',
+    frei: 'Optional. Please no names.',
+    senden: 'Send',
+    leer: 'Send without an answer',
+    danke: 'Thank you, all done!',
+    dankeText: 'Your answers are stored. You can close this window.',
+    speichert: 'Saving …',
+    fehler: 'Saving did not work just now. Your answers are still here.',
+    anmelden: 'Saving only works while signed in. Sign in again, then take the test once more:',
+    ohneSitzung: 'You are no longer signed in on this device, and without signing in the test cannot be stored.',
+    anmeldenLink: 'Sign in',
+    erneut: 'Try again',
+  },
+}[lang];
+
+const gateHref = `/gate.html?next=${encodeURIComponent(lang === 'de' ? '/de/menuetest.html' : '/menuetest.html')}`;
+---
+
+<!doctype html>
+<html lang={lang}>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <meta name="description" content={T.desc} />
+  <title>{T.title}</title>
+  <link href={versioned('assets/theme.css', '/assets/theme.css')} rel="stylesheet" />
+  <link href={versioned('assets/fonts.css', '/assets/fonts.css')} rel="stylesheet" />
+  <style is:inline>
+    :root{
+      --bg:#05070d;--surface:#0f1524;--accent:#2dd4ff;--accent-2:#6ea8ff;
+      --text:#e8eefc;--muted:#a7b6cf;--line:rgba(110,168,255,.16);--err:#ff8a8a;
+      --font-display:'Orbitron',sans-serif;--font-ui:'Rajdhani',sans-serif;--font-body:'Barlow',system-ui,sans-serif;
+    }
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{min-height:100svh;background:var(--bg);color:var(--text);font-family:var(--font-body);line-height:1.5;padding:2rem 1rem 1.5rem;display:flex;flex-direction:column;align-items:center;gap:2rem}
+    main{width:100%;max-width:34rem}
+    [hidden]{display:none!important}
+    .kicker{font-family:var(--font-ui);font-weight:700;letter-spacing:var(--ls-16);text-transform:uppercase;font-size:var(--fs-6);color:var(--accent)}
+    h1{font-family:var(--font-display);font-weight:700;font-size:var(--fs-16);letter-spacing:var(--ls-4);margin:.3rem 0 1rem}
+    section > p{margin-bottom:.8rem;font-size:var(--fs-10)}
+    .leise{color:var(--muted);font-size:var(--fs-8)}
+    .knopf{font-family:var(--font-ui);font-weight:700;letter-spacing:var(--ls-8);font-size:var(--fs-10);color:#05070d;background:var(--accent);border:0;border-radius:6px;padding:.7rem 1.2rem;cursor:pointer;margin-top:.4rem}
+    .knopf--still{background:none;color:var(--text);border:1px solid var(--line)}
+    .knopf:disabled{opacity:.6;cursor:progress}
+    :focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+    .zaehler{font-family:var(--font-ui);font-weight:700;letter-spacing:var(--ls-10);text-transform:uppercase;font-size:var(--fs-7);color:var(--muted)}
+    .frage{font-size:var(--fs-13);line-height:1.35;margin:.4rem 0 1.2rem;font-weight:600}
+    .frage:focus{outline:none}
+    .baum{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:.5rem 0;margin-bottom:1rem}
+    .baum__kopf{font-family:var(--font-ui);font-weight:700;font-size:var(--fs-8);letter-spacing:var(--ls-8);text-transform:uppercase;color:var(--muted);padding:.3rem 0}
+    .baum ul{list-style:none}
+    .baum li{border-bottom:1px solid rgba(110,168,255,.07)}
+    .baum li:last-child{border-bottom:0}
+    .zeile{display:block;width:100%;text-align:left;background:none;border:0;color:var(--text);font:inherit;font-size:var(--fs-11);padding:.65rem .25rem;cursor:pointer}
+    /* Nur mit Maus: am Handy bliebe der Hover nach dem Tippen auf der naechsten Liste stehen. */
+    @media (hover:hover){.zeile:hover{color:var(--accent)}}
+    .zeile__sub{display:block;font-size:var(--fs-8);color:var(--muted)}
+    .zeile[aria-pressed="true"]{color:var(--accent);font-weight:600}
+    .zeile--zurueck{font-size:var(--fs-9);color:var(--muted);padding:.4rem .25rem}
+    .wahl{padding:0 .25rem .7rem}
+    .wahl .knopf{margin-top:0}
+    textarea{width:100%;min-height:7rem;font:inherit;font-size:var(--fs-10);padding:.6rem .7rem;border-radius:6px;border:1px solid var(--line);background:var(--surface);color:var(--text);margin:.3rem 0 .6rem}
+    label{display:block;font-weight:600;font-size:var(--fs-11)}
+    .knopfreihe{display:flex;flex-wrap:wrap;gap:.6rem}
+    .status{min-height:1.5em;font-size:var(--fs-9);color:var(--muted);margin-top:.8rem}
+    .status[data-ton="fehler"]{color:var(--err)}
+    .status a{color:var(--accent-2)}
+    footer{font-size:var(--fs-5);color:var(--muted);display:flex;gap:1rem}
+    footer a{color:var(--muted);text-underline-offset:3px}
+  </style>
+</head>
+<body>
+  <main id="mt" data-stand={stand} data-kennung={kennung} data-sprache={lang} data-max-anmerkung={MAX_ANMERKUNG}>
+    <section id="mt-start" aria-labelledby="mt-h1">
+      <div class="kicker">{T.kicker}</div>
+      <h1 id="mt-h1">{T.h1}</h1>
+      <p>{T.intro}</p>
+      <p>{T.regeln}</p>
+      <p class="leise">{T.datenschutz}</p>
+      <p class="leise" id="mt-schon" hidden>{T.schon}</p>
+      <p class="leise" id="mt-probe" hidden>{T.probe}</p>
+      <p class="status" data-ton="fehler" id="mt-ohne-sitzung" hidden>{T.ohneSitzung} <a href={gateHref}>{T.anmeldenLink}</a></p>
+      <button type="button" class="knopf" id="mt-los" data-nochmal={T.nochmal} disabled>{T.los}</button>
+    </section>
+
+    <section id="mt-aufgabe" hidden>
+      <p class="zaehler">{T.aufgabe} <span id="mt-nr">1</span> {T.von} {aufgaben.length}</p>
+      <p class="frage" id="mt-frage" tabindex="-1" aria-live="polite"></p>
+      <nav class="baum" aria-label={T.menue}>
+        <button type="button" class="zeile zeile--zurueck" id="mt-zurueck" hidden>{T.zurueck}</button>
+        <p class="baum__kopf" id="mt-kopf">{T.menue}</p>
+        <ul id="mt-gruppen">
+          {baum.map((g) => (
+            <li><button type="button" class="zeile" data-gruppe={g.key}>{g.name}</button></li>
+          ))}
+        </ul>
+        {baum.map((g) => (
+          <ul class="mt-seiten" data-in={g.key} data-name={g.name} hidden>
+            {g.seiten.map((s) => (
+              <li>
+                <button type="button" class="zeile" data-seite={s.key} data-pfad={s.href} aria-pressed="false">
+                  {s.name}<span class="zeile__sub">{s.sub}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ))}
+        <div class="wahl" id="mt-wahl" hidden><button type="button" class="knopf" id="mt-hier">{T.hier}</button></div>
+      </nav>
+      <button type="button" class="knopf knopf--still" id="mt-weiss">{T.weiss}</button>
+    </section>
+
+    <section id="mt-schluss" hidden>
+      <label for="mt-anmerkung">{T.frage}</label>
+      <p class="leise">{T.frei}</p>
+      <textarea id="mt-anmerkung" maxlength={MAX_ANMERKUNG}></textarea>
+      <div class="knopfreihe">
+        <button type="button" class="knopf" id="mt-senden" data-leer={T.leer} data-text={T.senden}>{T.leer}</button>
+      </div>
+      <p class="status" id="mt-status" role="status" data-speichert={T.speichert} data-fehler={T.fehler} data-anmelden={T.anmelden}></p>
+      <p class="status" id="mt-anmelden" hidden><a href={gateHref}>{T.anmeldenLink}</a></p>
+    </section>
+
+    <section id="mt-fertig" hidden>
+      <h1 tabindex="-1" id="mt-danke">{T.danke}</h1>
+      <p>{T.dankeText}</p>
+    </section>
+
+    <ol id="mt-aufgaben" hidden>
+      {aufgaben.map((a) => (
+        <li data-nr={a.nr} data-ziel={a.ziel}>{a.text}</li>
+      ))}
+    </ol>
+  </main>
+  <footer>
+    {recht(lang).map((r) => <a href={r.href}>{r.name}</a>)}
+  </footer>
+
+  <script>
+    import { supabase } from '../../lib/supabase';
+    import { wertung, MAX_MS } from '../../../scripts/lib/menuetest.mjs';
+
+    const MERK = 'vb-menuetest';
+    const $ = (id: string) => document.getElementById(id) as HTMLElement;
+    const root = $('mt');
+    const stand = root.dataset.stand ?? '';
+    const sprache = root.dataset.sprache === 'en' ? 'en' : 'de';
+    const maxAnmerkung = Number(root.dataset.maxAnmerkung) || 1000;
+    const probe = new URLSearchParams(location.search).has('probe');
+
+    const lies = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
+    const schreib = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* privat */ } };
+    const kennung = root.dataset.kennung ?? '';
+    // Beim Start fuer den Hinweis; vor dem Speichern noch einmal, falls ein
+    // anderer Tab den Test inzwischen abgeschlossen hat (CodeRabbit, #492).
+    const schonGemacht = () => lies(MERK) === kennung;
+    const wiederholtBeimStart = schonGemacht();
+
+    type Aufgabe = { nr: number; ziel: string; text: string };
+    type Ergebnis = { nr: number; platz: number; gewaehlt: string | null; richtig: boolean; direkt: boolean; erster: string | null; ms: number };
+
+    // Reihenfolge je Person zufaellig (Fisher-Yates mit Zufall des Browsers).
+    const aufgaben: Aufgabe[] = [...document.querySelectorAll<HTMLElement>('#mt-aufgaben > li')].map((li) => ({
+      nr: Number(li.dataset.nr), ziel: li.dataset.ziel ?? '', text: li.textContent ?? '',
+    }));
+    for (let i = aufgaben.length - 1; i > 0; i--) {
+      const r = new Uint32Array(1);
+      crypto.getRandomValues(r);
+      const j = r[0] % (i + 1);
+      [aufgaben[i], aufgaben[j]] = [aufgaben[j], aufgaben[i]];
+    }
+
+    const ergebnisse: Ergebnis[] = [];
+    let jetzt = 0;
+    let weg: [string, string?][] = [];
+    let gewaehlt: string | null = null;
+    let start = 0;
+
+    const gruppen = $('mt-gruppen');
+    const seitenListen = [...document.querySelectorAll<HTMLElement>('.mt-seiten')];
+    const zurueck = $('mt-zurueck');
+    const kopf = $('mt-kopf');
+    const kopfMenue = kopf.textContent ?? '';
+    const wahl = $('mt-wahl');
+
+    function zeigeAbschnitt(id: string) {
+      for (const s of ['mt-start', 'mt-aufgabe', 'mt-schluss', 'mt-fertig']) $(s).hidden = s !== id;
+    }
+
+    function zeigeGruppen() {
+      gruppen.hidden = false;
+      for (const l of seitenListen) l.hidden = true;
+      zurueck.hidden = true;
+      kopf.textContent = kopfMenue;
+      waehle(null);
+    }
+
+    function waehle(key: string | null) {
+      gewaehlt = key;
+      for (const b of document.querySelectorAll<HTMLElement>('[data-seite]')) b.setAttribute('aria-pressed', String(b.dataset.seite === key));
+      if (!key) { wahl.hidden = true; return; }
+      const knopf = [...document.querySelectorAll<HTMLElement>('.mt-seiten:not([hidden]) [data-seite]')].find((b) => b.dataset.seite === key);
+      knopf?.closest('li')?.append(wahl);
+      wahl.hidden = false;
+    }
+
+    function zeigeAufgabe() {
+      const a = aufgaben[jetzt];
+      $('mt-nr').textContent = String(jetzt + 1);
+      const frage = $('mt-frage');
+      frage.textContent = a.text;
+      weg = [];
+      zeigeGruppen();
+      zeigeAbschnitt('mt-aufgabe');
+      frage.focus();
+      start = performance.now();
+    }
+
+    function antwort(key: string | null) {
+      const a = aufgaben[jetzt];
+      const w = wertung(a.ziel, weg, key);
+      ergebnisse.push({ nr: a.nr, platz: jetzt + 1, gewaehlt: key, ...w, ms: Math.min(MAX_MS, Math.round(performance.now() - start)) });
+      jetzt++;
+      if (jetzt < aufgaben.length) zeigeAufgabe();
+      else {
+        zeigeAbschnitt('mt-schluss');
+        $('mt-anmerkung').focus();
+      }
+    }
+
+    gruppen.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-gruppe]');
+      if (!b) return;
+      const key = b.dataset.gruppe ?? '';
+      weg.push(['g', key]);
+      gruppen.hidden = true;
+      const liste = seitenListen.find((l) => l.dataset.in === key);
+      if (liste) { liste.hidden = false; kopf.textContent = liste.dataset.name ?? ''; }
+      zurueck.hidden = false;
+      (liste?.querySelector('[data-seite]') as HTMLElement | null)?.focus();
+    });
+    zurueck.addEventListener('click', () => {
+      weg.push(['z']);
+      zeigeGruppen();
+      (gruppen.querySelector('[data-gruppe]') as HTMLElement | null)?.focus();
+    });
+    for (const l of seitenListen) l.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-seite]');
+      if (!b) return;
+      weg.push(['s', b.dataset.seite]);
+      waehle(b.dataset.seite ?? null);
+    });
+    $('mt-hier').addEventListener('click', () => { if (gewaehlt) antwort(gewaehlt); });
+    $('mt-weiss').addEventListener('click', () => antwort(null));
+
+    // Start
+    const los = $('mt-los');
+    if (wiederholtBeimStart) { $('mt-schon').hidden = false; los.textContent = los.dataset.nochmal ?? los.textContent; }
+    if (probe) $('mt-probe').hidden = false;
+    los.addEventListener('click', () => { jetzt = 0; ergebnisse.length = 0; zeigeAufgabe(); });
+    // Ohne Sitzung liesse sich der Lauf am Ende nicht speichern: lieber
+    // vorher sagen als nach drei Minuten.
+    // Der Knopf steht im HTML gesperrt und wird erst nach der Pruefung frei
+    // (CodeRabbit, #492). Bricht die Pruefung selbst (Fehler oder Wurf, etwa
+    // ein Netzfehler beim Auffrischen), gibt er frei, ohne den Hinweis: das
+    // Speichern prueft die Sitzung noch einmal und behaelt die Antworten.
+    const frei = () => { (los as HTMLButtonElement).disabled = false; };
+    supabase.auth.getSession().then(({ data, error }) => {
+      if (error || data.session) { frei(); return; }
+      $('mt-ohne-sitzung').hidden = false;
+    }).catch(frei);
+
+    // Schlussfrage und Speichern
+    const feld = $('mt-anmerkung') as HTMLTextAreaElement;
+    const senden = $('mt-senden') as HTMLButtonElement;
+    const status = $('mt-status');
+    feld.addEventListener('input', () => {
+      senden.textContent = (feld.value.trim() ? senden.dataset.text : senden.dataset.leer) ?? '';
+    });
+
+    async function speichern(): Promise<'ok' | 'fehler' | 'anmelden'> {
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (!data.session) return 'anmelden';
+        const anmerkung = feld.value.trim().slice(0, maxAnmerkung) || null;
+        const { error } = await supabase.from('menuetest_laeufe').insert({
+          stand, sprache, aufgaben: ergebnisse, anmerkung, wiederholt: wiederholtBeimStart || schonGemacht(), probe,
+        });
+        return error ? 'fehler' : 'ok';
+      } catch {
+        return 'fehler';
+      }
+    }
+
+    senden.addEventListener('click', async () => {
+      senden.disabled = true;
+      status.removeAttribute('data-ton');
+      status.textContent = status.dataset.speichert ?? '';
+      $('mt-anmelden').hidden = true;
+      const r = await speichern();
+      senden.disabled = false;
+      if (r === 'ok') {
+        schreib(MERK, kennung);
+        zeigeAbschnitt('mt-fertig');
+        $('mt-danke').focus();
+        return;
+      }
+      status.dataset.ton = 'fehler';
+      status.textContent = (r === 'anmelden' ? status.dataset.anmelden : status.dataset.fehler) ?? '';
+      if (r === 'anmelden') $('mt-anmelden').hidden = false;
+    });
+  </script>
+</body>
+</html>
