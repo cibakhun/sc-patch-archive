@@ -11,8 +11,9 @@
 // abgeleitet, und leere Felder bleiben leer statt "0" oder "—" zu behaupten.
 
 import type { Locale } from '../i18n/ui';
-import { itemT } from '../i18n/itemText';
-import { hasGradeSemantics, hasMeaningfulGrade, num, sizeLabel, type DamageMap, type Item, type ItemStats, type ResistMap } from './items';
+import { itemT, type ItemUIKey } from '../i18n/itemText';
+import { hasGradeSemantics, hasMeaningfulGrade, num, sizeLabel, type DamageMap, type Item, type ItemStats, type ItemVariant, type ResistMap } from './items';
+import { blattName } from './itemKategorien';
 
 export type Row = [label: string, value: string];
 
@@ -113,12 +114,57 @@ export function mfrName(m: string | null | undefined): string | null {
  * ausnahmslos "A"; als Unterscheidungsmerkmal zwischen den Ausfuehrungen taugt
  * er dann gerade nicht.
  */
-export function variantHead(i: Item, v: { size: number; manufacturer: string | null; grade: string | null }, lang: Locale): string {
+export function variantHead(i: Item, v: ItemVariant, lang: Locale): string {
+  const vs = i.game?.variants ?? [];
+  const k = vs.indexOf(v);
+  return k >= 0 ? variantHeads(i, lang)[k] : variantHeads({ ...i, game: { ...i.game, variants: [v] } }, lang)[0];
+}
+
+/** Schadensarten eines Wertesatzes, sortiert ('energy+physical'), '' ohne Schaden. */
+const schadensSchluessel = (s: ItemStats | null | undefined) =>
+  Object.keys(s?.damage ?? {}).filter((k) => (s!.damage as Record<string, number>)[k] > 0).sort().join('+');
+const DMG_KEY: Record<string, ItemUIKey> = {
+  physical: 'dmgPhysical', energy: 'dmgEnergy', distortion: 'dmgDistortion',
+  thermal: 'dmgThermal', biochemical: 'dmgBio', stun: 'dmgStun',
+};
+
+/**
+ * Kopfzeilen ALLER Ausfuehrungen eines Items, in der Reihenfolge von
+ * `game.variants`. Gleich grosse Ausfuehrungen tragen dazu, worin sie sich
+ * unterscheiden — sonst stuenden zwei gleiche Ueberschriften untereinander
+ * („S7 · Behring“ fuer die Laser- und die ballistische M9A):
+ *   - das Teil, wenn es ein anderes ist („Helme“ / „Beine“ / „Torso“),
+ *   - die Schadensart („Energie“ / „Physisch“),
+ *   - die Klasse, wenn das Spiel sie verschieden fuehrt.
+ * Bleiben zwei Kopfzeilen trotzdem gleich, zaehlt eine Nummer sie durch.
+ * Zwilling in assets/items-werkbank.js (variantKoepfe).
+ */
+export function variantHeads(i: Item, lang: Locale): string[] {
   const t = itemT(lang);
-  const grade = v.grade && hasMeaningfulGrade(i) ? v.grade : null;
-  return [`S${v.size}`, mfrName(v.manufacturer), grade ? `${t('specGrade')} ${grade}` : null]
-    .filter(Boolean)
-    .join(' · ');
+  const vs = i.game?.variants ?? [];
+  const kat = (v: ItemVariant) => v.category ?? i.category;
+  const koepfe = vs.map((v) => {
+    const grade = v.grade && hasMeaningfulGrade(i) ? v.grade : null;
+    const teile = [`S${v.size}`, mfrName(v.manufacturer), grade ? `${t('specGrade')} ${grade}` : null];
+    const gleich = vs.filter((x) => x !== v && x.size === v.size);
+    if (gleich.length) {
+      if (gleich.some((x) => kat(x) !== kat(v))) teile.push(blattName(kat(v), lang));
+      const sch = schadensSchluessel(v.stats);
+      if (sch && gleich.some((x) => schadensSchluessel(x.stats) !== sch))
+        teile.push(sch.split('+').map((d) => (DMG_KEY[d] ? t(DMG_KEY[d]) : d)).join(' / '));
+      if (v.class && gleich.some((x) => (x.class ?? null) !== v.class)) teile.push(v.class);
+    }
+    return teile.filter(Boolean).join(' · ');
+  });
+  const zahl = new Map<string, number>();
+  for (const k of koepfe) zahl.set(k, (zahl.get(k) ?? 0) + 1);
+  const lauf = new Map<string, number>();
+  return koepfe.map((k) => {
+    if ((zahl.get(k) ?? 0) < 2) return k;
+    const n = (lauf.get(k) ?? 0) + 1;
+    lauf.set(k, n);
+    return `${k} · ${n}`;
+  });
 }
 
 /** Alle darstellbaren Werte des Items, in der Reihenfolge des Finder-Modals. */

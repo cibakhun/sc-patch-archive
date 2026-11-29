@@ -16,6 +16,7 @@ import { spawnSync } from 'node:child_process';
 import { inflateRawSync } from 'node:zlib';
 import { dirname } from 'node:path';
 import { clientManifest } from './lib/p4k.mjs';
+import { ausfuehrungsSchluessel } from './lib/item-ausfuehrung.mjs';
 import { fileURLToPath } from 'node:url';
 import { NodeIO, Document } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
@@ -393,7 +394,8 @@ if (want('weapons')) {
   for (const it of Array.isArray(all) ? all : all.items ?? Object.values(all)) {
     if (it.category !== 'Vehiclegear / Weapons / Guns' || /placeholder|<=|=>|\bTBD\b/i.test(it.name)) continue;
     const g = it.game ?? {};
-    const vs = g.variants?.length ? g.variants.map((v) => ({ size: v.size, guid: v.guid, key: `${it.id}~${v.size}` })) : [{ size: g.size, guid: g.guid, key: it.id }];
+    const vk = g.variants?.length ? ausfuehrungsSchluessel(it.id, g.variants) : [];
+    const vs = g.variants?.length ? g.variants.map((v, vi) => ({ size: v.size, guid: v.guid, key: vk[vi] })) : [{ size: g.size, guid: g.guid, key: it.id }];
     for (const v of vs) if (sizes.has(v.size) && v.guid) want2.push(v);
   }
   console.log(`  ${want2.length} Waffen in den Größen ${[...sizes].sort((a, b) => a - b).join(', ')} (aus ${raw.length} Schiffen)`);
@@ -404,7 +406,7 @@ if (want('weapons')) {
   for (const v of want2) {
     const stem = db.recordById.get(v.guid)?.name?.replace(/^EntityClassDefinition\./, '');
     if (!stem) { console.error(`  ! ${v.key}: kein Record`); fail++; continue; }
-    const file = `${SRC}weapons/${v.key.replace('~', '-s')}.glb`;
+    const file = `${SRC}weapons/${v.key.replace(/~(\d+)/, '-s$1').replace(/~/g, '-')}.glb`;
     try {
       exportTo(file, ['entity', 'export', stem]);
       writeFileSync(file.replace(/\.glb$/, '.json'), JSON.stringify({ key: v.key, stem }) + '\n');
@@ -442,7 +444,8 @@ if (want('components')) {
     const cat = COMPONENT_CATS[it.category];
     if (!cat || /placeholder|<=|=>|\bTBD\b/i.test(it.name)) continue;
     const g = it.game ?? {};
-    const vs = g.variants?.length ? g.variants.map((v) => ({ size: v.size, guid: v.guid, key: `${it.id}~${v.size}` })) : [{ size: g.size, guid: g.guid, key: it.id }];
+    const vk = g.variants?.length ? ausfuehrungsSchluessel(it.id, g.variants) : [];
+    const vs = g.variants?.length ? g.variants.map((v, vi) => ({ size: v.size, guid: v.guid, key: vk[vi] })) : [{ size: g.size, guid: g.guid, key: it.id }];
     for (const v of vs) {
       const stem = v.guid && db.recordById.get(v.guid)?.name?.replace(/^EntityClassDefinition\./, '');
       if (stem && (sizes.get(cat)?.has(v.size) || stockCls.has(stem.toLowerCase()))) want2.push({ ...v, cat, stem });
@@ -454,7 +457,7 @@ if (want('components')) {
   console.log(`  ${want2.length} Komponenten (${want2.filter((v) => v.stock).length} Serienklassen ohne Werkstatt-Teil) aus ${raw.length} Schiffen`);
   let fail = 0;
   for (const v of want2) {
-    const file = `${SRC}components/${v.key.replace('~', '-s')}.glb`;
+    const file = `${SRC}components/${v.key.replace(/~(\d+)/, '-s$1').replace(/~/g, '-')}.glb`;
     try {
       exportTo(file, ['entity', 'export', v.stem]);
       writeFileSync(file.replace(/\.glb$/, '.json'), JSON.stringify({ key: v.key, stem: v.stem, cat: v.cat }) + '\n');

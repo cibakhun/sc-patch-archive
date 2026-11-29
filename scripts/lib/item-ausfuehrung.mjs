@@ -13,7 +13,10 @@
 
    Eine AUSFUEHRUNG ist hier, was ein Spieler als eigenen Gegenstand erlebt:
      Kategorie | Groesse | Grade | Klasse | Hersteller | Schadensarten.
-   Ein unbekannter Hersteller (null) widerspricht keinem bekannten.
+   Ein unbekannter Hersteller (null) widerspricht keinem bekannten. Verglichen
+   wird der HerstellerNAME, nicht der Code: dieselbe Firma fuehrt im Spiel
+   oft mehrere Codes (XIAN/XNAA „Aopoa“, GRIN/GRIN_Weapons, CRLF/CRLF_Medgun),
+   und die sind fuer den Spieler kein anderer Hersteller.
 
    Nicht jede Wertabweichung ist ein eigener Gegenstand. Das Spiel fuehrt
    zu vielen Teilen Sonderfassungen: fuer Geschuetztuerme, NPC, Arena
@@ -35,6 +38,10 @@ export const stamm = (file) => String(file || '').replace(/\.xml$/i, '').toLower
 
 /** Schadensarten eines Wertesatzes, sortiert ('physical+energy' …), '' ohne Schaden. */
 export const schadensarten = (stats) => Object.keys(stats?.damage ?? {}).sort().join('+');
+
+/** Hersteller als Vergleichsschluessel: Name (klein), sonst Code; null = unbekannt. */
+export const herstellerSchluessel = (r) =>
+  String(r.manufacturer || r.manufacturerCode || '').trim().toLowerCase() || null;
 
 /** Alles ausser dem Hersteller, was eine Ausfuehrung ausmacht. */
 export const kennung = (r) =>
@@ -71,7 +78,7 @@ export function grundteil(r, geschwister) {
  * Teilt die Records EINES Anzeigenamens in Ausfuehrungen.
  *
  * @param recs  Records mit { id, file, category, size, grade, class,
- *              manufacturerCode, stats | schaden }. Requisiten/Hologramme
+ *              manufacturer, manufacturerCode, stats | schaden }. Requisiten/Hologramme
  *              (`nurAlias`) bilden nie eine eigene Ausfuehrung; sie haengen
  *              sich an eine passende an oder bleiben draussen.
  * @param score Wertigkeit eines Records (mehr Werte = besser), fuer die Wahl
@@ -93,7 +100,7 @@ export function ausfuehrungen(recs, score, nurAlias = () => false) {
   const reihe = echt.map((r, i) => ({ r, i }));
   const ord = (a, b) =>
     (wurzel.get(a.r) === a.r ? 0 : 1) - (wurzel.get(b.r) === b.r ? 0 : 1) ||
-    (a.r.manufacturerCode ? 0 : 1) - (b.r.manufacturerCode ? 0 : 1) ||
+    (herstellerSchluessel(a.r) ? 0 : 1) - (herstellerSchluessel(b.r) ? 0 : 1) ||
     score(b.r) - score(a.r) || a.i - b.i;
   reihe.sort(ord);
   const ausf = [];
@@ -102,9 +109,10 @@ export function ausfuehrungen(recs, score, nurAlias = () => false) {
     const w = wurzel.get(r);
     if (w !== r) continue;
     const k = kennung(r);
-    let a = ausf.find((x) => x.k === k && (!r.manufacturerCode || !x.hersteller || x.hersteller === r.manufacturerCode));
-    if (!a) ausf.push((a = { k, hersteller: r.manufacturerCode ?? null, recs: [] }));
-    else if (!a.hersteller && r.manufacturerCode) a.hersteller = r.manufacturerCode;
+    const h = herstellerSchluessel(r);
+    let a = ausf.find((x) => x.k === k && (!h || !x.hersteller || x.hersteller === h));
+    if (!a) ausf.push((a = { k, hersteller: h, recs: [] }));
+    else if (!a.hersteller && h) a.hersteller = h;
     a.recs.push(r);
     von.set(r, a);
   }
@@ -118,8 +126,36 @@ export function ausfuehrungen(recs, score, nurAlias = () => false) {
   // Requisiten: an die erste Ausfuehrung mit gleicher Kennung, sonst draussen
   const draussen = [];
   for (const r of recs.filter(nurAlias)) {
-    const a = ausf.find((x) => x.k === kennung(r) && (!r.manufacturerCode || !x.hersteller || x.hersteller === r.manufacturerCode));
+    const h = herstellerSchluessel(r);
+    const a = ausf.find((x) => x.k === kennung(r) && (!h || !x.hersteller || x.hersteller === h));
     if (a) a.recs.push(r); else draussen.push(r);
   }
   return { ausf: ausf.map(({ vertreter, recs: rs, hersteller }) => ({ vertreter, recs: rs, hersteller })), draussen };
+}
+
+/**
+ * Schluessel je Ausfuehrung fuer die Hangar-Werkstatt (src/lib/hangar/
+ * layouts.ts, scripts/extract-hangar-sources.mjs). Gespeicherte Loadouts
+ * tragen diese Schluessel, sie muessen also stabil bleiben:
+ *   - mehrere Groessen: '<id>~<groesse>' wie seit jeher,
+ *   - nur eine Groesse: '<id>' wie zuvor fuer den einzelnen Eintrag.
+ * Die erste Ausfuehrung einer Groesse (der Vertreter, siehe Sortierung in
+ * datamine-items.mjs) behaelt diesen Schluessel; jede weitere gleich grosse
+ * haengt ihre Record-Klasse an ('jericho-xl~rpod_s3_hrst_18x_s1').
+ *
+ * @param {string} id
+ * @param {{ size: number|null, cls?: string|null, guid?: string|null }[]} variants
+ * @returns {string[]} in der Reihenfolge von `variants`
+ */
+export function ausfuehrungsSchluessel(id, variants) {
+  const groessen = new Set(variants.map((v) => v.size));
+  const vergeben = new Set();
+  return variants.map((v, i) => {
+    const grund = groessen.size > 1 ? `${id}~${v.size}` : id;
+    if (!vergeben.has(grund)) { vergeben.add(grund); return grund; }
+    let k = `${grund}~${String(v.cls || v.guid || i).toLowerCase()}`;
+    while (vergeben.has(k)) k += `-${i}`;
+    vergeben.add(k);
+    return k;
+  });
 }

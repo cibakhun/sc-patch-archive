@@ -36,6 +36,7 @@ import VEHICLES from '../../data/vehicles.json';
 import { craftEntryPath, recipeForItem } from '../crafting';
 import { items, pageItemIds, type Item, type ItemStats } from '../items';
 import { HANGAR_IDS } from './catalog';
+import { ausfuehrungsSchluessel } from '../../../scripts/lib/item-ausfuehrung.mjs';
 import { shipGeometry, type StockItem } from './ports';
 
 /** Art eines tauschbaren Slots. Die Werkstatt waehlt danach Gruppe, Kennwert und Kandidaten. */
@@ -335,8 +336,12 @@ function build(): LayoutData {
     if (!type || PLACEHOLDER.test(it.name)) continue;
     const g = it.game ?? {};
     const ways = waysOf(it);
+    // Gleich grosse Ausfuehrungen („Jericho XL“ von Hurston und Firestorm)
+    // bekommen eigene Schluessel; die erste je Groesse behaelt den bisherigen
+    // (scripts/lib/item-ausfuehrung.mjs), gespeicherte Loadouts bleiben gueltig.
+    const vkeys = g.variants?.length ? ausfuehrungsSchluessel(it.id, g.variants) : [];
     const variants = g.variants?.length
-      ? g.variants.map((v) => ({ size: v.size, grade: v.grade, maker: v.manufacturer, stats: v.stats, key: `${it.id}~${v.size}` }))
+      ? g.variants.map((v, vi) => ({ size: v.size, grade: v.grade, maker: v.manufacturer, stats: v.stats, key: vkeys[vi] }))
       : [{ size: g.size, grade: g.grade ?? null, maker: g.manufacturer ?? null, stats: g.stats ?? null, key: it.id }];
     for (const v of variants) {
       // Groesse 0 sind die Komponenten der Bodenfahrzeuge und der kleinsten

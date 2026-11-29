@@ -105,18 +105,34 @@ export interface ItemStats {
   [k: string]: unknown;
 }
 
-/** Eine von mehreren Ausführungen, die sich einen Anzeigenamen teilen. */
+/**
+ * Eine von mehreren Ausführungen, die sich einen Anzeigenamen teilen — ein
+ * eigener Gegenstand im Spiel (Regel: scripts/lib/item-ausfuehrung.mjs).
+ * Verschieden gross („Revenant Gatling“ S3/S4/S6) oder gleich gross und doch
+ * verschieden: anderer Hersteller („Jericho XL“ Hurston/Firestorm), anderes
+ * Teil („ADP-mk4 Core Justified“ Helm/Torso/Beine), andere Schadensart
+ * („M9A Cannon“ S7 Laser und ballistisch).
+ */
 export interface ItemVariant {
   size: number;
   /**
    * Record-Id dieser Ausfuehrung. Erst damit kann ein Aufrufer, der ein
-   * bestimmtes Spiel-Item meint, sagen WELCHE der Groessen seine ist — statt
-   * nur "S3 / S4 / S6" zu sehen. Aeltere Snapshots fuehren sie nicht.
+   * bestimmtes Spiel-Item meint, sagen WELCHE der Ausfuehrungen seine ist —
+   * statt nur "S3 / S4 / S6" zu sehen. Aeltere Snapshots fuehren sie nicht.
    */
   guid?: string | null;
+  /** Record-Klasse wie in ship-loadouts.json (`cls`), klein geschrieben. */
+  cls?: string;
   grade: string | null;
   manufacturer: string | null;
+  manufacturerCode?: string | null;
+  /** Nur, wo die Ausfuehrung ein anderes Teil ist als der Eintrag. */
+  category?: string;
+  /** Nur, wo sich die Klassen der Ausfuehrungen unterscheiden. */
+  class?: string;
   stats: ItemStats | null;
+  /** Weitere Records DIESER Ausfuehrung (Sonderfassungen, Starter-Pakete). */
+  guidAliases?: string[];
 }
 
 export interface ItemGame {
@@ -140,11 +156,11 @@ export interface ItemGame {
   nameDe?: string;
   guid?: string;
   /**
-   * Record-Ids gleichnamiger Geschwister, die `datamine-items.mjs` beim Dedupe
-   * zusammengezogen hat — mitgefuehrt NUR, wo sie in Groesse, Grade und Klasse
-   * mit diesem Eintrag uebereinstimmen (gemessen 07.08.2026: 265 Faelle, 501
-   * Geschwister, davon 0 abweichend). Wer ueber eine dieser Ids sucht, meint
-   * dieses Item; ohne sie ginge er leer aus.
+   * Record-Ids weiterer Records DESSELBEN Gegenstands (Sonderfassungen fuer
+   * Tuerme, NPC, Arena, Starter-Pakete), die `datamine-items.mjs` unter
+   * diesem Eintrag zusammenfasst. Wer ueber eine dieser Ids sucht, meint
+   * dieses Item; ohne sie ginge er leer aus. Bei mehreren Ausfuehrungen
+   * traegt jede ihre eigenen (`variants[].guidAliases`).
    */
   guidAliases?: string[];
   /* -- Tag-Facetten aus der spiel-eigenen Tag-Datenbank (scripts/lib/tags.mjs) -- */
@@ -362,7 +378,10 @@ export function isIndexable(i: Item): boolean {
   // das" damit sogar ausfuehrlicher als ein einzelner Wertesatz — ohne diese
   // Zeile faelt genau die Gruppe durch die Schwelle, fuer die es die
   // Varianten-Sektion ueberhaupt gibt.
-  if (g?.variants?.length) return true;
+  // Nur mit Werten: „Concept Shirt“ (Hemd und Jacke) traegt zwei Ausfuehrungen
+  // ohne einen einzigen Wert — eine Seite dafuer waere so duenn wie jede
+  // andere ohne Antwort.
+  if (g?.variants?.some((v) => v.stats && Object.keys(v.stats).length > 0)) return true;
   return !!(g && g.stats && Object.keys(g.stats).length > 0);
 }
 

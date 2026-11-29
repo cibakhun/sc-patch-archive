@@ -735,7 +735,7 @@ for (const e of byName.values()) {
   const { best, ausf, draussen } = e;
   geschwisterNachweis.push({
     name: best.name,
-    recs: e.all.map((x) => [x.id, x.file, x.category, x.size ?? null, x.grade ?? null, x.class ?? null, x.manufacturerCode ?? null, schadensarten(x.stats), score(x), istRequisite(x) ? 1 : 0]),
+    recs: e.all.map((x) => [x.id, x.file, x.category, x.size ?? null, x.grade ?? null, x.class ?? null, x.manufacturerCode ?? null, x.manufacturer ?? null, schadensarten(x.stats), score(x), istRequisite(x) ? 1 : 0]),
   });
   draussenIds += draussen.length;
   for (const a of ausf) {
@@ -934,7 +934,7 @@ console.log(`OK: ${OUT}`);
 writeFileSync(GESCHWISTER_NACHWEIS, JSON.stringify({
   generator: 'scripts/datamine-items.mjs',
   patch: patchLabel,
-  felder: ['guid', 'datei', 'kategorie', 'groesse', 'grade', 'klasse', 'hersteller', 'schaden', 'score', 'requisite'],
+  felder: ['guid', 'datei', 'kategorie', 'groesse', 'grade', 'klasse', 'herstellerCode', 'hersteller', 'schaden', 'score', 'requisite'],
   herstellerKorrekturen,
   gruppen: geschwisterNachweis,
 }, null, 0).replace(/\{"name"/g, '\n{"name"') + '\n');
