@@ -267,14 +267,20 @@ export const GUN_TYPES = new Set(['gun', 'rocket']);
  * 3 DPS zu viel), sonst der Kennwert.
  */
 export const figure = (it) => (it ? (GUN_TYPES.has(it[2]) ? it[8]?.dps ?? it[7] : it[7]) : 0);
+/**
+ * Bordwaffe mit Schaden, aber ohne eindeutige DPS (Ladewaffe, offene
+ * Feuerfolge, Treffer plus Explosion): sie zaehlt in der Feuerkraft 0, die
+ * Summe ist dann nur eine Untergrenze und steht mit „≥“ (29.11.2026).
+ */
+export const feuerOffen = (it) => !!it && GUN_TYPES.has(it[2]) && it[8]?.offen === 1;
 // Komponenten, die der Hangar als Teil ans Schiff setzt (wie die Bordwaffen)
 const COMPONENT_TYPES = new Set(['power', 'cooler', 'shield', 'quantum', 'radar']);
 
 /**
  * Summe des Kennwerts je Gruppe, jetzt und in Serie (Kennwert mal Stueckzahl;
  * jetzt mit der Anzahl der gewaehlten Halterung). Slots ohne bekanntes Teil
- * zaehlen 0.
- * @returns {Map<string, { now: number, stock: number }>}
+ * zaehlen 0. offen (nur wenn > 0): Waffen ohne eindeutige DPS in der Summe (jetzt).
+ * @returns {Map<string, { now: number, stock: number, offen?: number }>}
  */
 export function groupTotals(slots, layout, items, rackSel = null, racks = null, shieldAct = 0) {
   const out = new Map();
@@ -292,6 +298,7 @@ export function groupTotals(slots, layout, items, rackSel = null, racks = null, 
     const t = out.get(s.group) ?? { now: 0, stock: 0 };
     t.now += figure(items[now]) * n;
     t.stock += figure(items[s.stock]) * s.count;
+    if (feuerOffen(items[now])) t.offen = (t.offen ?? 0) + n;
     out.set(s.group, t);
   }
   if (out.has('shield')) out.set('shield', { now: activeShields(gens.now, shieldAct)[0], stock: activeShields(gens.stock, shieldAct)[0] });
@@ -1274,7 +1281,11 @@ export function initWorkshop(doc, bridge) {
     const totals = groupTotals(slots, draft.slots, data.items, draft.racks, data.racks, data.shieldAct?.[draft.ship]);
     for (const [g, t] of totals) {
       const b = slotsHost.querySelector(`[data-total="${g}"]`);
-      if (b) b.textContent = `${nf.format(Math.round(t.now))} ${groupUnit(g)}`;
+      if (b) {
+        b.textContent = `${t.offen ? '≥ ' : ''}${nf.format(Math.round(t.now))} ${groupUnit(g)}`;
+        if (t.offen) b.title = m('tot.offen');
+        else b.removeAttribute('title');
+      }
       const gd = slotsHost.querySelector(`[data-gd="${g}"]`);
       if (!gd) continue;
       const d = Math.round(t.now - t.stock);

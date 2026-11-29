@@ -429,7 +429,8 @@ if (gameIdentity) {
     const g = nachName.get(k) ?? nachLose.get(lose(e.name));
     if (g) {
       const gm = {};
-      for (const f of ['gameType', 'subType', 'size', 'class', 'manufacturer', 'manufacturerCode', 'volumeScu', 'nameDe', 'desc', 'descDe']) if (g[f] != null) gm[f] = g[f];
+      for (const f of ['gameType', 'subType', 'size', 'class', 'manufacturer', 'manufacturerCode', 'volumeScu', 'nameDe', 'desc', 'descDe',
+        'rarity', 'lootable', 'lootReason', 'color', 'weight', 'part']) if (g[f] != null) gm[f] = g[f];
       gm.guid = g.id;
       gm.ohneWerte = true;
       for (const f of ['desc', 'descDe']) if (gm[f]) gm[f] = ohneDoppelteZeilen(gm[f], gm);

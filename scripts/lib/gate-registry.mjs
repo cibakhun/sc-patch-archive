@@ -1658,6 +1658,29 @@ export const CHECKS = [
     // Datei, die still aus dem Programm fiel.
   },
 
+  {
+    // Neuzugang 29.11.2026 (Krisz: „bei jedem item MUSS jede datenpunkt IMMER
+    // stimmen!“). Die Gegenprobe gegen die Spieldaten (verify:item-spieldaten)
+    // laeuft nur auf dem Betreiber-Rechner; dieses Tor haelt jede Auslieferung
+    // an ihrem Stempel scripts/lib/item-gegenprobe.json und am Feldregister
+    // scripts/lib/item-feldregister.mjs. Kein git, kein Netz, kein
+    // Kindprozess; unter 2 s.
+    // VORGEFUEHRT ROT (29.11.2026, Katalog des Probelaufs 3 mit Stempel):
+    // ein Schadenswert der BR-2 Shotgun um 1 erhoeht -> „[5] 1 Item(s) mit
+    // Werten, die seit der letzten Gegenprobe ... anders aussehen — br-2-shotgun";
+    // DPS der BR-2 „Blacklist" auf 140 -> „[3] dps: 1 Wert(e) rechnen nicht
+    // auf (140, soll 132)"; Feld stats.ruecklauf eingefuegt -> „[1] Feld
+    // stats.ruecklauf ... steht nicht im Register"; statEntries liest
+    // s.verborgenerWert -> „[2] ... zeigt stats.verborgenerWert, das nicht im
+    // Register steht"; Exit 1.
+    id: 'verify:item-felder',
+    npm: 'verify:item-felder',
+    script: 'scripts/verify-item-felder.mjs',
+    rail: 'A',
+    checks:
+      'jedes Feld des Item-Katalogs (Eintrag, game, game.stats, game.variants[] samt stats) und jedes Feld der Typen in src/lib/items.ts steht mit Quelle im Feldregister scripts/lib/item-feldregister.mjs; ein Tor-Feld nennt nur npm-Skripte, die es gibt, ein Regel-Feld ein Modul, das es gibt, und eine Ausnahme ohne Katalogwert ist ein Zombie; Datenblatt (statRows, primaryStat, specChips) und Werkbank (statEntries, kennStats, primaryStat, primaryStatOhneArt) lesen nur Felder, die das Register als angezeigt fuehrt; DPS = Schaden je Schuss x Feuerrate / 60 und steht genau dann, wenn beides steht und keine Explosion, Reichweite = Geschwindigkeit x Flugzeit, sizes = Groessen der Ausfuehrungen, Kugeln ganzzahlig ab 2, voll geladen nur mit Ladezeit; keine Kopfzeile der Spielbeschreibung neben einem Wert, den die Seite strukturiert zeigt; jedes Item mit Spieldaten in assets/ und dist/assets/universal-items.json traegt die Pruefsumme des letzten gruenen Laufs von verify:item-spieldaten (Stempel scripts/lib/item-gegenprobe.json, gleicher Katalogstand), und jedes Spielfeld mit Katalogwerten wurde dort geprueft; Klinken fuer Items, Registerfelder, Anzeigefelder, Rechnungen und Stempel-Items; Registereintraege ohne Katalogwert und angezeigte Felder ohne Leser als WARNUNG',
+  },
+
   // ---------------------------------------------------------------
   // Schiene B — der Datenlauf. Laeuft NUR lokal (npm run gate:data),
   // nach jedem datamine:*/sync:*-Lauf.
@@ -1686,6 +1709,30 @@ export const CHECKS = [
     checks:
       'flugfaehige /spaceships/- und /groundvehicles/-Records im DataCore (nach dem isVariantJunk-Filter aus datamine-vehicles.mjs) ohne Katalog-Eintrag und ohne benannte Ausnahme — WARNUNG; FEHLER nur bei Zombie-Ausnahmen oder Leser unter der Klinke',
     env: 'Data.p4k: oeffnet das Archiv selbst (DataCore + englische Lokalisierung) — gibt es nur auf dem Betreiber-Rechner, deshalb Schiene B. Anlass: Sabre Raven EX und S-65 Stingray fehlten still im zirkulaer geschlossenen Katalog (07.10.2026)',
+  },
+  {
+    // Neuzugang 29.11.2026 (Krisz: „bei jedem item MUSS jede datenpunkt IMMER
+    // stimmen!“). Anlass: eine Nachrechnung fand Schrotflinten mit einem
+    // Zwoelftel ihres Schadens, Feuerfolgen mit der Kadenz eines Laufs,
+    // Temperaturwerte aus veraltetem Text und fehlenden Stauraum.
+    // VORGEFUEHRT ROT: gegen den Katalog vor dem Datenlauf (CL 13220821,
+    // Rohauszug /mnt/project-files/item-felder/rohwerte-13220821.json.gz):
+    // 42 FEHLER, darunter wert:dps 63 abweichend (BR-2 Shotgun 16.5 statt
+    // 132), wert:tempMin 213 abweichend, wert:storageScu 1974 Luecken; Exit 1.
+    // Gegen den neuen Katalog: Magazin der BR-2 „Blacklist" auf 15 -> „[3]
+    // wert:magazine: 1 Wert(e) weichen vom Record ab (ist 15, soll 12)";
+    // erfundenes Feld -> „[3] wert:ruecklauf: ... ohne Beleg im Record";
+    // [6] gegen den Katalog vor der Repraesentanten-Regel: „4 Seite(n) zeigen
+    // die Werte eines Records, der kein Spieler-Item ist ... BR-2 Shotgun
+    // (vlk_spewgun_ballistic_reference.xml: Referenz-Record ...)"; Exit 1.
+    id: 'verify:item-spieldaten',
+    npm: 'verify:item-spieldaten',
+    script: 'scripts/verify-item-spieldaten.mjs',
+    rail: 'B',
+    checks:
+      'jeder Spielwert des Item-Katalogs gegen seinen Record, unabhaengig vom Datenlauf nachgerechnet (scripts/lib/item-feldpruefung.mjs aus dem Rohauszug scripts/lib/item-rohwerte.mjs): Name, Texte (jede gezeigte Zeile steht im Spieltext, keine Kopfzeile neben strukturiertem Wert), Identitaet, Tag-Facetten, Grade und Klasse aus dem Kopf des Spieltexts, Naehrwert und Effekte, jeder Wert je Ausfuehrung (Schaden je Schuss mit Kugeln und Schadensfaktor, Kadenz aus der abdrueckenden Feuerart, Explosion getrennt, DPS nur bei eindeutiger Kadenz, Ruestung, Temperatur, Strahlung, Stauraum, Bauteile, Raketen); FEHLER fuer abweichende und unbelegte Werte und fuer Datenluecken ueber der Decke je Feld (Decken nur nach unten), benannte Ausnahmen mit Zombie-Waechter, Klinken fuer Records, Felder und Pruefungen; Sammelseiten: kein Nicht-Spieler-Record (scripts/lib/record-art.mjs) vertritt eine Seite vor einem Spieler-Record, Spieler-Records unter einer Seite mit anderen Werten unter einer Decke; Katalog und Spieldaten verschiedener Changelist: Exit 2 „nicht geprueft“. Gruen schreibt es den Stempel scripts/lib/item-gegenprobe.json, an dem verify:item-felder jede Auslieferung haelt',
+    env:
+      'Data.p4k: oeffnet das Archiv selbst (DataCore, englische und deutsche Lokalisierung) — gibt es nur auf dem Betreiber-Rechner, deshalb Schiene B. Offline: --roh <datei.json.gz> mit einem Rohauszug derselben Changelist (geschrieben mit --roh-schreiben)',
   },
   {
     id: 'datamine:paints',

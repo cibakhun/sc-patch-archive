@@ -16,7 +16,7 @@ const doc = document;
 const $ = (id) => doc.getElementById(id);
 const root = $('lo');
 const lib = await import(root.dataset.lib);
-const { encodeLayout, decodeLayout, EMPTY_CODE, shipSlots, rackSlot, rackMissile, cleanSlots, candidates, fits, deltaPct, sameLayout, changeCount, accountStore, newId, WEAPON_TYPES, GUN_TYPES, LOWER, figure, activeShields, mainWeapon, platzGruppe, loadoutName, shipShort } = lib;
+const { encodeLayout, decodeLayout, EMPTY_CODE, shipSlots, rackSlot, rackMissile, cleanSlots, candidates, fits, deltaPct, sameLayout, changeCount, accountStore, newId, WEAPON_TYPES, GUN_TYPES, LOWER, figure, feuerOffen, activeShields, mainWeapon, platzGruppe, loadoutName, shipShort } = lib;
 
 const loc = root.dataset.loc;
 const de = root.dataset.lang === 'de';
@@ -216,14 +216,15 @@ function specs(k) {
 // list/ship: die Plaetze eines anderen Schiffs (Meine Layouts), sonst die des offenen.
 // Schild und Aufladung nur aus den Generatoren, die zugleich arbeiten (activeShields).
 function tally(pick, list = slots, ship = draft.ship) {
-  const t = { fire: 0, alpha: 0, ord: 0, ordn: 0, shield: 0, regen: 0, power: 0, cool: 0, qt: 0 };
+  // fireOffen: Bordwaffen ohne eindeutige DPS (zaehlen 0, die Feuerkraft ist dann eine Untergrenze)
+  const t = { fire: 0, fireOffen: 0, alpha: 0, ord: 0, ordn: 0, shield: 0, regen: 0, power: 0, cool: 0, qt: 0 };
   const gens = [];
   for (const s of list) {
     const [k, n] = pick(s);
     const it = data.items[k];
     if (!it) continue;
     const x = it[8] ?? {};
-    if (GUN_TYPES.has(it[2])) { t.fire += figure(it) * n; t.alpha += alphaOf(x) * n; }
+    if (GUN_TYPES.has(it[2])) { t.fire += figure(it) * n; t.alpha += alphaOf(x) * n; if (feuerOffen(it)) t.fireOffen += n; }
     else if (WEAPON_TYPES.has(it[2])) { t.ord += it[7] * n; t.ordn += n; }
     else if (it[2] === 'shield') for (let i = 0; i < n; i++) gens.push([it[7], x.regen ?? 0]);
     else if (it[2] === 'power') t.power += it[7] * n;
@@ -337,9 +338,10 @@ function paintSum() {
     const rows = keys.filter((k) => now[k] || stock[k]).map((k) => {
       const [, lk, unit] = byKey.get(k);
       const top = Math.max(now[k], stock[k]) || 1;
-      return el('div', { class: 'lo-st', title: m(`ex.${k}`) },
+      const offen = k === 'fire' && now.fireOffen;
+      return el('div', { class: 'lo-st', title: offen ? `${m(`ex.${k}`)} ${m('tot.offen')}` : m(`ex.${k}`) },
         el('span', { class: 'lo-st__l' }, m(lk)),
-        el('b', { class: 'lo-st__v' }, f1.format(Math.round(now[k] * 10) / 10), unit ? el('small', {}, ` ${unit}`) : null),
+        el('b', { class: 'lo-st__v' }, `${offen ? '≥ ' : ''}${f1.format(Math.round(now[k] * 10) / 10)}`, unit ? el('small', {}, ` ${unit}`) : null),
         deltaEl(Math.round(now[k] - stock[k]), false, Math.abs(now[k] - stock[k]) >= 1e5 ? fc : nf),
         el('span', { class: `lo-st__bar${now[k] < stock[k] ? ' is-low' : now[k] > stock[k] ? ' is-up' : ' is-even'}`, 'aria-hidden': 'true', style: `--w:${(now[k] / top) * 100}%;--s:${(stock[k] / top) * 100}%` }));
     });
@@ -796,7 +798,7 @@ function savedFacts(e) {
   if (!rows) return null;
   const list = shipSlots(rows);
   const t = tally((s) => [e.slots?.[s.key] ?? s.stock, rackSlot(s, e.racks?.[s.key], data.racks).count], list, e.ship);
-  const nums = [t.fire ? `${m('tot.fire')} ${nf.format(Math.round(t.fire))} DPS` : '', t.shield ? `${m('tot.shield')} ${nf.format(Math.round(t.shield))} HP` : ''].filter(Boolean).join(' · ');
+  const nums = [t.fire ? `${m('tot.fire')} ${t.fireOffen ? '≥ ' : ''}${nf.format(Math.round(t.fire))} DPS` : '', t.shield ? `${m('tot.shield')} ${nf.format(Math.round(t.shield))} HP` : ''].filter(Boolean).join(' · ');
   const used = new Map();
   for (const k of Object.values(e.slots ?? {})) used.set(k, (used.get(k) ?? 0) + 1);
   const named = [...used].map(([k, c]) => `${c > 1 ? `${nf.format(c)}×\u00a0` : ''}${itemName(k)}`);

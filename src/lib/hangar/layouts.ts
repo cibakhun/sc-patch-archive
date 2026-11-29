@@ -312,6 +312,10 @@ function figures(type: LayoutType, s: ItemStats, it: Item): { f: number | 0; x: 
       // DPS genau: der Kennwert ist gerundet (455,25 und 455,40 waeren
       // gleichauf), der Rang im Datenblatt zaehlt mit dieser Zahl
       put2('dps', s.dps);
+      // Schaden, aber keine eindeutige DPS (Ladewaffe, offene Feuerfolge,
+      // Treffer plus Explosion; scripts/lib/waffen-feuer.mjs): Summen der
+      // Feuerkraft sind dann nur eine Untergrenze
+      if (s.damage && s.dps == null) x.offen = 1;
       put('rate', s.fireRate);
       put('mag', s.magazine);
       put('spd', s.speed); put('rng', s.range);

@@ -214,7 +214,7 @@
     if (s.resist && typeof s.resist.physical === 'number') { var red = Math.round((1 - s.resist.physical) * 100); return { l: tr('statResist', 'Reduktion'), v: red + '%', n: red }; }
     if (s.ndr) return { l: tr('statNdr', 'NDR'), v: fmt(s.ndr) + ' NDR', n: s.ndr };
     if (s.sensitivity) return { l: tr('statSensitivity', 'Empfindlichkeit'), v: fmt(s.sensitivity), n: s.sensitivity };
-    if (s.storageScu) return { l: tr('statStorage', 'Stauraum'), v: fmt(s.storageScu) + ' SCU', n: s.storageScu };
+    if (s.storageScu) return { l: tr('statStorage', 'Stauraum'), v: fmt(s.storageScu, 6) + ' SCU', n: s.storageScu };
     if (s.health) return { l: tr('statHealth', 'HP'), v: fmt(s.health) + ' HP', n: s.health };
     return null;
   }
@@ -285,6 +285,10 @@
     var g = it.game, s = g && g.stats; if (!s) return [];
     var out = [];
     if (s.damage) { var d = fmtDamage(s.damage); if (d) out.push([tr('statDamage', 'Schaden'), d, fmtDamageHtml(s.damage)]); }
+    // Spiegel von statRows (src/lib/itemStats.ts): Kugeln, voll geladen, Explosion
+    if (s.pellets) out.push([tr('statPellets', 'Kugeln je Schuss'), fmt(s.pellets)]);
+    if (s.damageCharged) { var dc = fmtDamage(s.damageCharged); if (dc) out.push([tr('statDamageCharged', 'Schaden voll geladen'), dc, fmtDamageHtml(s.damageCharged)]); }
+    if (s.explosionDamage) { var de = fmtDamage(s.explosionDamage); if (de) out.push([tr('statExplosion', 'Explosionsschaden'), de, fmtDamageHtml(s.explosionDamage)]); }
     if (s.blastRadius) out.push([tr('statBlast', 'Explosionsradius'), fmt(s.blastRadius) + ' m']);
     if (s.fireRate) out.push([tr('statFireRate', 'Feuerrate'), fmt(s.fireRate) + ' ' + tr('unitRpm', 'Schuss/min')]);
     if (s.dps) out.push([tr('statDps', 'DPS'), fmt(s.dps)]);
@@ -313,7 +317,7 @@
     if (s.radiation) out.push([tr('statRadiation', 'Strahlungsschutz'), fmt(s.radiation) + ' REM']);
     if (s.ndr) out.push([tr('statNdr', 'Nährwert (NDR)'), fmt(s.ndr)]);
     if (s.effects && s.effects.length) out.push([tr('statEffects', 'Effekte'), s.effects.join(', ')]);
-    if (s.storageScu) out.push([tr('statStorage', 'Stauraum'), fmt(s.storageScu) + ' SCU']);
+    if (s.storageScu) out.push([tr('statStorage', 'Stauraum'), fmt(s.storageScu, 6) + ' SCU']);
     if (s.lifetime) out.push([tr('statLifetime', 'Flugzeit'), fmt(s.lifetime) + ' s']);
     if (s.health) out.push([tr('statHealth', 'Bauteil-HP'), fmt(s.health)]);
     return out;
@@ -334,7 +338,7 @@
     if (s.powerOutput) add(tr('statPower', 'Leistung'), fmt(s.powerOutput));
     if (s.resist && typeof s.resist.physical === 'number') add(tr('statResist', 'Reduktion'), Math.round((1 - s.resist.physical) * 100), '%');
     if (s.tempMin != null && s.tempMax != null) add(tr('statTemp', 'Temp.'), s.tempMin + ' / ' + s.tempMax, '°C');
-    if (s.storageScu) add(tr('statStorage', 'Stauraum'), fmt(s.storageScu), 'SCU');
+    if (s.storageScu) add(tr('statStorage', 'Stauraum'), fmt(s.storageScu, 6), 'SCU');
     if (s.radiation) add(tr('statRadiation', 'Strahlung'), fmt(s.radiation), 'REM');
     if (s.ndr) add('NDR', fmt(s.ndr));
     if (s.fuelCapacity) add(tr('statFuel', 'Treibstoff'), fmt(s.fuelCapacity));

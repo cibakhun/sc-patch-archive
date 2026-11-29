@@ -68,7 +68,14 @@ export interface DamageMap {
 export type ResistMap = { [K in keyof DamageMap]?: number | [number, number] };
 
 export interface ItemStats {
+  /** Schaden je Schuss: je Geschoss x Kugeln x Schadensfaktor (29.11.2026) */
   damage?: DamageMap;
+  /** Kugeln je Schuss (Schrot), nur wenn mehr als eine */
+  pellets?: number;
+  /** Ladewaffen: Schaden je Schuss bei voller Ladung */
+  damageCharged?: DamageMap;
+  /** Munition mit Treffer UND Detonation: Schaden der Explosion */
+  explosionDamage?: DamageMap;
   resist?: ResistMap;
   blastRadius?: number;
   fireRate?: number;
