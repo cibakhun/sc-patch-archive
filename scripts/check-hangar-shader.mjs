@@ -515,7 +515,10 @@
    ein (scharf in assets/hangar-viewer.js). Er meldet je Schiff eine Zeile
    "[hangar] Schärfere Karten: N von M …" (oder "… keine für dieses
    Schiff"). FEHLER, wenn sie fehlt, wo Zwillinge laden (dann laedt keine
-   schaerfere Karte, oder der Viewer meldet es nicht mehr), wenn N unter M
+   schaerfere Karte, oder der Viewer meldet es nicht mehr), nach --wechsel
+   auch, wenn das Zielschiff keine eigene meldet (die Zeilen vor seiner
+   Wahl gehoeren dem ersten; Review von #510; ein Auftrag, den die Wahl
+   eines anderen Schiffs abloest, endet ohne Zeile), wenn N unter M
    bleibt, wenn eine Karte nicht laedt ("[hangar] Schärfere Karte … nicht
    geladen"), die Liste nicht kommt ("… aus:") oder der Tausch abbricht
    ("… abgebrochen:"). Getauschte Karten zaehlen zu den Programmen und
@@ -524,7 +527,10 @@
    Vorgefuehrt rot (29.11.2026, gegen den Vorschau-Bau, Gladius): im
    gebauten Viewer den Aufruf scharfNach in showShip gestrichen (keine
    Zeile: 1 FEHLER); eine Fassung der Gladius aus dist/ genommen (Antwort
-   404, 34 von 35: 2 FEHLER).
+   404, 34 von 35: 2 FEHLER). Review von #510: im gebauten Viewer
+   scharfNach nur fuer das erste Schiff, --wechsel orig-300i von der
+   Gladius aus (das Zielschiff meldet keine Zeile, die der Gladius
+   davor schon: 1 FEHLER).
      CHROME_PATH=/pfad/zu/chromium npm run check:hangar-shader -- --base …
    ============================================================ */
 import { existsSync } from 'node:fs';
@@ -714,8 +720,10 @@ const kam = {};
 // Modelle unter /hangar/hall/, die die Seite geholt hat (welche Halle steht)
 const hallen = new Set();
 const verlangt = [], geoVerlangt = [], ktxFehlt = [];
-// Zeilen zu den schaerferen Schiffskarten (Kopf: Paket Q4), jede, in der Reihenfolge des Laufs
+// Zeilen zu den schaerferen Schiffskarten (Kopf: Paket Q4), jede, in der Reihenfolge des Laufs, mit der Zeile, bei der sie kam
 const scharfZeilen = [];
+// --wechsel: bei welcher Zeile das Zielschiff gewaehlt wurde, und ob es ankam (die Zeilen davor gehoeren dem ersten)
+let wechsel = null;
 // Jede Zeile "[hangar] Lack:" des Laufs (eine je Schiff, das eine Buehne laedt) mit der Zeile, bei der sie kam
 const lacke = [];
 const shaderFehler = [];
@@ -748,7 +756,7 @@ page.on('console', (m) => {
   if (/^\[hangar\] \d+ Lampen aus \d+ Spiellampen /.test(t)) { lampen = t; kam.lampen = zeilen; }
   if (t.startsWith('[hangar] Arbeitsszenen der Halle ')) { szenen = t; kam.szenen = zeilen; }
   if (t.startsWith('[hangar] Zwilling ')) ktxFehlt.push(t.slice(9, 200));
-  if (t.startsWith('[hangar] Schärfere Karte')) scharfZeilen.push(t);
+  if (t.startsWith('[hangar] Schärfere Karte')) scharfZeilen.push({ t, bei: zeilen });
 });
 const bildFehler = [];
 const fehler = [];
@@ -858,11 +866,12 @@ try {
     if (!erst) fehler.push(`--wechsel: nach ${WARTE_MS / 60000} min steht das erste Schiff nicht (die Leiste der Marken traegt kein data-live)`);
     else if (erst === WECHSEL) fehler.push(`--wechsel ${WECHSEL}: dieses Schiff steht schon, ein Wechsel findet nicht statt`);
     else {
+      wechsel = { bei: zeilen, da: false };
       await frage('--wechsel, Schiff waehlen', (id) => { const u = new URL(location.href); u.searchParams.set('ship', id); history.pushState(null, '', u); dispatchEvent(new PopStateEvent('popstate')); }, WECHSEL);
       while ((dann = await aufDemFeld()) !== WECHSEL && Date.now() - t1 < WARTE_MS) await page.waitForTimeout(2000);
       if (dann !== WECHSEL) fehler.push(`--wechsel: nach ${WARTE_MS / 60000} min steht ${WECHSEL} nicht auf dem Feld (kein Schiff mit dieser Kennung, oder das Modell laedt nicht)`);
       else {
-        kam1 = Date.now() - t1;
+        kam1 = Date.now() - t1; wechsel.da = true;
         await ruhe(`Wechsel auf ${WECHSEL}`, true);
         // Die Zeile zum Wartungsplatz davor gehoert dem ersten Schiff; ohne eine neue des Zielschiffs gilt sie
         // nicht (auch ohne Hallenwechsel: die Buehne stellt den Platz fuer jedes Schiff neu)
@@ -1069,13 +1078,17 @@ else if (steht && !(ktxOhne === 0)) fehler.push(`${Number.isFinite(ktxOhne) ? kt
 else if (steht && mitKtx && !(ktxN >= K.ktx)) fehler.push(K.ktx === undefined ? `die Halle ${fest} hat keine Klinke ktx (KLINKE_FEST), und dieser Lauf (ohne --ship und --layout) braucht sie: ${ktxN} Bilder aus komprimierten Zwillingen gemessen` : `nur ${ktxN} Bilder aus komprimierten Zwillingen, Klinke ${K.ktx}`);
 // Schaerfere Schiffskarten: je Schiff eine Zeile, jede Karte getauscht, keine Stoerung
 const SCHARF_KOPF = '[hangar] Schärfere Karten: ';
-const scharfJe = scharfZeilen.filter((z) => z.startsWith(SCHARF_KOPF)), scharfStoer = scharfZeilen.filter((z) => !z.startsWith(SCHARF_KOPF));
-console.log(`  Schärfere Karten: ${scharfJe.length ? scharfJe.map((z) => z.slice(SCHARF_KOPF.length, 200)).join(' · ') : 'keine Zeile'}${scharfStoer.length ? `; Störungen: ${scharfStoer.length}` : ''}`);
-for (const z of scharfStoer.slice(0, 5)) fehler.push(`${z.slice(9, 220)} (schärfere Schiffskarten, verify:hangar-ktx [10] prüft die Dateien in dist/)`);
+const scharfJe = scharfZeilen.filter((z) => z.t.startsWith(SCHARF_KOPF)), scharfStoer = scharfZeilen.filter((z) => !z.t.startsWith(SCHARF_KOPF));
+// nach --wechsel zaehlt fuer das Zielschiff nur eine Zeile seit seiner Wahl (Review von #510): die des ersten
+// sagte nichts darueber, ob es selbst seine Karten bekam, im selben Saal wie nach einem Hallenwechsel
+const scharfZiel = wechsel?.da ? scharfJe.filter((z) => z.bei > wechsel.bei) : null;
+console.log(`  Schärfere Karten: ${scharfJe.length ? scharfJe.map((z) => z.t.slice(SCHARF_KOPF.length, 200)).join(' · ') : 'keine Zeile'}${scharfZiel ? `; seit dem Wechsel ${scharfZiel.length} Zeile(n)` : ''}${scharfStoer.length ? `; Störungen: ${scharfStoer.length}` : ''}`);
+for (const z of scharfStoer.slice(0, 5)) fehler.push(`${z.t.slice(9, 220)} (schärfere Schiffskarten, verify:hangar-ktx [10] prüft die Dateien in dist/)`);
 if (steht && ktx && !scharfJe.length) fehler.push('der Viewer meldet keine Zeile "[hangar] Schärfere Karten:": das stehende Schiff bekam keine Karte mit 2.048 px (scharf in assets/hangar-viewer.js, die Liste opts.gross aus src/components/hangar/HangarApp.astro), oder er meldet es nicht mehr');
+else if (steht && ktx && scharfZiel && !scharfZiel.length) fehler.push(`nach --wechsel meldet der Viewer fuer ${WECHSEL} keine Zeile "[hangar] Schärfere Karten:" (die vor dem Wechsel gehoeren dem ersten Schiff): das Zielschiff bekam keine Karte mit 2.048 px, oder er meldet es nicht mehr`);
 for (const z of scharfJe) {
-  const m = /^(\d+) von (\d+) /.exec(z.slice(SCHARF_KOPF.length));
-  if (m ? Number(m[1]) < Number(m[2]) : !/keine für dieses Schiff/.test(z)) fehler.push(`${z.slice(9, 220)}: nicht jede Karte mit einer schärferen Fassung bekam sie`);
+  const m = /^(\d+) von (\d+) /.exec(z.t.slice(SCHARF_KOPF.length));
+  if (m ? Number(m[1]) < Number(m[2]) : !/keine für dieses Schiff/.test(z.t)) fehler.push(`${z.t.slice(9, 220)}: nicht jede Karte mit einer schärferen Fassung bekam sie`);
 }
 if (bildFehler.length) console.log(`  Bilder nicht geladen: ${bildFehler.length}`);
 if (steht && seit.length < K.programme) fehler.push(`nur ${seit.length} Programme ${vor ? 'seit dem Hallenwechsel ' : ''}gelinkt, Klinke ${K.programme}`);

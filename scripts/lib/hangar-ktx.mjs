@@ -365,7 +365,8 @@ export const ktxKleinUrl = (id) => posix.join(KTX_KLEIN_ORDNER, `${id}.ktx2`);
 // HGpsnr), Schlüssel HGart c und HGbau. HGabgleich trägt die PSNR der auf
 // die Größe des WebP verkleinerten Fassung gegen das WebP (dB, Form 27.43,
 // vormultipliziert mit dessen Alpha); unter GROSS_MIN_DB nimmt der Bau sie
-// nicht an. Die Liste public/hangar/ktx-gross.json ({ kante, ids }) nennt
+// nicht an, ebenso, wenn ihr Alpha das der Karte nicht mit GROSS_ALPHA_DB
+// trifft (alphaDb). Die Liste public/hangar/ktx-gross.json ({ kante, ids }) nennt
 // jede Kennung mit einer Fassung; der Viewer holt sie über die Seite
 // (opts.gross) und lädt die Fassungen erst, wenn das Schiff steht, nur am
 // PC in der hohen Stufe (scharf in assets/hangar-viewer.js).
@@ -374,3 +375,18 @@ export const KTX_GROSS_ORDNER = 'ktx-gross';
 export const KTX_GROSS_LISTE = 'ktx-gross.json';
 export const KTX_GROSS_KANTE = 2048;
 export const GROSS_MIN_DB = 25;
+// Alpha einer Fassung gegen das ihrer Karte (Review von #510): Die Farbe
+// misst der Abgleich unter dem Alpha der Karte, eine Quelle mit eigenem,
+// anderem Alpha bestünde ihn also. Gemessen am 29.11.2026 an allen 317
+// Fassungen mit Alpha: wie der Bau (PNG verkleinert gegen die Karte) ab
+// 27,3 dB, Median 43 dB; in der Größe der Karte ausgepackt gegen die Karte
+// ab 24,5 dB, gegen ihren Zwilling ab 23,9 dB (so misst das Tor). Eine
+// Fassung mit Alpha 128 über der ganzen Fläche liegt weit darunter
+// (Rotprobe g20 in verify-hangar-ktx).
+export const GROSS_ALPHA_DB = 20;
+// PSNR des Alphas zweier RGBA-Puffer gleicher Größe (dB, gleiche bei 99)
+export function alphaDb(a, b) {
+  let se = 0;
+  for (let i = 3; i < b.length; i += 4) { const d = a[i] - b[i]; se += d * d; }
+  return b.length ? Math.round(Math.min(99, 10 * Math.log10(65025 / Math.max(se / (b.length / 4), 1e-9))) * 100) / 100 : 0;
+}

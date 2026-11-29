@@ -128,11 +128,15 @@
          Zwillinge und Fassungen zusammen. Bild: MIN_PROBEN_GROSS Fassungen
          (dazu bis zu fuenf als UASTC) wandelt der ausgelieferte Umwandler
          ([7]) in der Stufe mit der Groesse der Karte nach RGBA um, und sie
-         trifft den ausgepackten Zwilling der Karte mit GROSS_BILD_DB.
-         Viewer: sechs Nahtstellen (Ort und Rezept an der URL; nur am PC,
+         trifft den ausgepackten Zwilling der Karte mit GROSS_BILD_DB, ihr
+         Alpha (wo eines von beiden welches traegt) seines mit
+         GROSS_ALPHA_DB (Review von #510).
+         Viewer: sieben Nahtstellen (Ort und Rezept an der URL; nur am PC,
          ohne Deckel, mit Zwillingen; erst nach dem Stehen und nur in der
-         hohen Stufe; Schluessel vor dem Umwandeln; erst hochgeladen, dann
-         getauscht, der Zwilling frei; die Kennung an der Textur). Seite:
+         hohen Stufe, Schluss bei der Wahl eines anderen Schiffs; die
+         Ruhezeit ab dem Stillstand; Schluessel vor dem Umwandeln; erst
+         hochgeladen, dann getauscht, der Zwilling frei; die Kennung an der
+         Textur). Seite:
          beide Hangar-Seiten geben dem Viewer die Liste mit der Version
          ihres Inhalts.
 
@@ -222,6 +226,12 @@
      g18 beide Seiten ohne ?v= an der Liste              -> [10]
      g19 MIN_GROSS und MIN_GROSS_1024 je eins ueber dem
          Bau, MAX_GROSS_MB 345, MAX_MB 779              -> [10]
+     g20 (Review von #510) eine Fassung mit Alpha
+         ausgepackt und mit Alpha 128 ueber der ganzen
+         Flaeche neu gepackt, Schluessel wie zuvor      -> [10]
+     g21 im Viewer in dist/ die Ruhezeit wieder ab der
+         Uebernahme (ohne scharfSteht)                  -> [10]
+     g22 im Viewer in dist/ weiter() ohne token        -> [10]
    NICHT ERFASST [9]: die WebP-Qualitaet in den Bildern selbst. Die
    Quellen von Idris-M, Idris-P, Perseus und Constellation Mk5 Centaurus
    tragen hoechstens 512 px; einen Rueckfall auf die Stufe mit 512 px und
@@ -242,7 +252,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
-import { BAU, BAUTEN, FARBE_UASTC_DB, GROSS_MIN_DB, KTX_GROSS_KANTE, KTX_GROSS_LISTE, KTX_GROSS_ORDNER, KTX_KLEIN_MAX, KTX_KLEIN_ORDNER, KTX_NAME, KTX_ORDNER, bestand, dateiAnfang, ktxKlein, ktxKleinWeg, ktxKopf, psnrWert, uastcBegruendet } from './lib/hangar-ktx.mjs';
+import { BAU, BAUTEN, FARBE_UASTC_DB, GROSS_ALPHA_DB, GROSS_MIN_DB, KTX_GROSS_KANTE, KTX_GROSS_LISTE, KTX_GROSS_ORDNER, KTX_KLEIN_MAX, KTX_KLEIN_ORDNER, KTX_NAME, KTX_ORDNER, bestand, dateiAnfang, ktxKlein, ktxKleinWeg, ktxKopf, alphaDb, psnrWert, uastcBegruendet } from './lib/hangar-ktx.mjs';
 import { BASIS_FORMATE, BASIS_FORMATE_TELEFON, basisStart } from './lib/hangar-basis.mjs';
 import { VOLL_TEX } from './lib/hangar-texturbudget.mjs';
 
@@ -762,7 +772,7 @@ say('[10] Schärfere Schiffskarten (2.048 px, nach dem Stehen)');
     const auswahl = [], schritt = Math.max(1, Math.floor(proben.length / MIN_PROBEN_GROSS));
     for (let i = 0; i < proben.length && auswahl.length < MIN_PROBEN_GROSS; i += schritt) auswahl.push(proben[i]);
     for (const p of proben.filter((x) => x.uastc).slice(0, 5)) if (!auswahl.includes(p)) auswahl.push(p);
-    const werte = [], schief = [];
+    const werte = [], schief = [], alphas = [];
     for (const p of auswahl) {
       try {
         const a = mein.bild(readFileSync(join(GROSS, `${p.id}.ktx2`)), p.stufe), z = mein.bild(readFileSync(join(ZIEL, `${p.id}.ktx2`)), 0);
@@ -772,12 +782,20 @@ say('[10] Schärfere Schiffskarten (2.048 px, nach dem Stehen)');
         const db = 10 * Math.log10(65025 / Math.max(se / (z.rgba.length / 4 * 3), 1e-9));
         werte.push(db);
         if (db < GROSS_BILD_DB) schief.push(`${p.id}: ${db.toFixed(1)} dB`);
+        // die Farbe zählt unter dem Alpha des Zwillings: ein anderes Alpha der Fassung fiele nur hier auf (Review von #510)
+        let mitAlpha = false;
+        for (let i = 3; i < z.rgba.length && !mitAlpha; i += 4) mitAlpha = z.rgba[i] < 255 || a.rgba[i] < 255;
+        if (mitAlpha) {
+          const dbA = alphaDb(a.rgba, z.rgba);
+          alphas.push(dbA);
+          if (dbA < GROSS_ALPHA_DB) schief.push(`${p.id}: Alpha ${dbA.toFixed(1)} dB (Grenze ${GROSS_ALPHA_DB} dB)`);
+        }
       } catch (e) { schief.push(`${p.id}: ${String(e?.message ?? e).slice(0, 120)}`); }
     }
     for (const z of schief.slice(0, 5)) fail(`[10] eine schärfere Fassung trägt nicht das Bild ihrer Karte (ausgepackt gegen ihren Zwilling, Grenze ${GROSS_BILD_DB} dB): ${z} — ${BAUEN_GROSS}`);
     if (auswahl.length < Math.min(MIN_PROBEN_GROSS, proben.length) || (ids.length >= MIN_GROSS && auswahl.length < MIN_PROBEN_GROSS)) fail(`[10] nur ${auswahl.length} Fassungen ausgepackt, Klinke ${MIN_PROBEN_GROSS}`);
-    const w = werte.sort((x, y) => x - y);
-    say(`    ${auswahl.length} Fassungen ausgepackt (Klinke ${MIN_PROBEN_GROSS}) und in der Größe ihrer Karte gegen deren Zwilling verglichen: schwächste ${w.length ? w[0].toFixed(1) : '-'} dB, Median ${w.length ? w[w.length >> 1].toFixed(1) : '-'} dB (Grenze ${GROSS_BILD_DB} dB)`);
+    const w = werte.sort((x, y) => x - y), wa = alphas.sort((x, y) => x - y);
+    say(`    ${auswahl.length} Fassungen ausgepackt (Klinke ${MIN_PROBEN_GROSS}) und in der Größe ihrer Karte gegen deren Zwilling verglichen: schwächste ${w.length ? w[0].toFixed(1) : '-'} dB, Median ${w.length ? w[w.length >> 1].toFixed(1) : '-'} dB (Grenze ${GROSS_BILD_DB} dB); ${wa.length} davon mit Alpha, schwächstes ${wa.length ? wa[0].toFixed(1) : '-'} dB (Grenze ${GROSS_ALPHA_DB} dB)`);
   }
   // Viewer und Seite
   const src = existsSync(VIEWER) ? aufLf(readFileSync(VIEWER, 'utf8')) : '';
@@ -787,8 +805,10 @@ say('[10] Schärfere Schiffskarten (2.048 px, nach dem Stehen)');
       `${V}: die schärferen Karten kommen nicht mehr von /hangar/${KTX_GROSS_ORDNER}/ oder ohne das Rezept an der URL (nach einem Rezeptwechsel lüde der Browser ein Jahr lang die alten), oder ohne das Aus des Wächters`],
     ['nur am PC, ohne Deckel, mit Zwillingen und Liste', /const SCHARF_AN = !!ktxTwin && !SMALL && !opts\.cap && typeof opts\.gross === 'string';/.test(src),
       `${V}: die schärferen Karten laden auch am Telefon, unter einem Deckel des Wächters oder ohne Zwillinge (Krisz' Ja galt dem PC; ein Telefon trüge den Grafikspeicher nicht)`],
-    ['erst nach dem Stehen, nur in der hohen Stufe', /if \(textured\) scharfNach\(current\);\n  \}/.test(src) && /function scharfNach\(c\) \{\n    if \(!SCHARF_AN \|\| level !== 'hoch' \|\| !c\?\.hull\) return;/.test(src) && /const weiter = \(\) => current === c && level === 'hoch' && !tot && !ktxWach\.aus;/.test(src),
-      `${V}: die schärferen Karten laden nicht mehr erst nach dem Stehen, auch außerhalb der hohen Stufe, oder laden weiter, wenn das Schiff wechselt`],
+    ['erst nach dem Stehen, nur in der hohen Stufe', /if \(textured\) scharfNach\(current\);\n  \}/.test(src) && /function scharfNach\(c\) \{\n    if \(!SCHARF_AN \|\| level !== 'hoch' \|\| !c\?\.hull\) return;/.test(src) && /const weiter = \(\) => current === c && token === my && level === 'hoch' && !tot && !ktxWach\.aus;/.test(src),
+      `${V}: die schärferen Karten laden nicht mehr erst nach dem Stehen, auch außerhalb der hohen Stufe, oder laden weiter, wenn ein anderes Schiff gewählt ist (Review von #510: sie liefen sonst neben dessen Laden)`],
+    ['Ruhezeit ab dem Stillstand', /const my = token, gilt = \(\) => current === c && token === my && !tot;/.test(src) && /if \(!scharfSteht\(c\)\) \{ setTimeout\(takt, 250\); return; \}\s*setTimeout\(\(\) => \{ if \(!gilt\(\)\) return; if \(!scharfSteht\(c\)\) \{ takt\(\); return; \} scharf\(c, my\)/.test(src) && /if \(c\.lift\) return !lift\.dur && Math\.abs\(lift\.y\) < 1e-4;/.test(src),
+      `${V}: die Ruhezeit der schärferen Karten beginnt nicht mehr erst, wenn das Schiff still steht (die Auffahrt dauert 2,8 s, die Ruhe 1,5 s: Abruf und Hochladen fielen in die Fahrt, Review von #510)`],
     ['Schlüssel vor dem Umwandeln gelesen', /const kv = ktxKv\(buf\);\s*if \(!KTX_BAUTEN\.includes\(kv\.HGbau\) \|\| kv\.HGart !== 'c'\) throw[^\n]*\n\s*stage = 'Umwandeln';\s*const t = await ktxWandle\(L, buf\);/.test(src),
       `${V}: Rezept und Art einer schärferen Karte werden nicht mehr gelesen, bevor der Puffer zum Umwandler geht`],
     ['erst hochgeladen, dann getauscht, alte frei', /for \(const t of neue\) renderer\.initTexture\(t\);\s*await rast\(\);\s*if \(!weiter\(\)\) \{ for \(const t of neue\) t\.dispose\(\); return; \}\s*for \(const \{ m, k \} of wo\) \{ const t = ersatz\.get\(m\[k\]\); if \(t\) m\[k\] = t; \}/.test(src) && /alt\.dispose\(\); \}\s*freeImages\(neue\);/.test(src) && /for \(const t of neue\) noteTexture\(t\);/.test(src),

@@ -14195,21 +14195,42 @@ void main() {
     for (const [n, orig] of c.hull) n.material = on ? c.mat : orig;
   }
   // Schärfere Karten für das stehende Schiff c (SCHARF_AN oben). Beginnt
-  // SCHARF_RUHE ms nach dem Stehen, holt höchstens drei zugleich, lädt jede
-  // erst zur Grafikkarte und tauscht sie dann an allen ihren Plätzen gegen
-  // den Zwilling (kein Aufblitzen); der Zwilling geht sofort frei, ihr
+  // SCHARF_RUHE ms nach dem Stillstand, holt höchstens drei zugleich, lädt
+  // jede erst zur Grafikkarte und tauscht sie dann an allen ihren Plätzen
+  // gegen den Zwilling (kein Aufblitzen); der Zwilling geht sofort frei, ihr
   // ausgepacktes Bild nach dem Hochladen (freeImages). Je alter Textur eine
   // Kopie mit deren Sampler und Kachelung: Der Loader legt für jede Kachelung
-  // eine eigene an. Wechselt das Schiff, fällt die Stufe oder geht die Bühne,
-  // hört es auf; was schon getauscht ist, gibt release() mit dem Schiff frei.
+  // eine eigene an. Wird ein anderes Schiff gewählt, fällt die Stufe oder
+  // geht die Bühne, hört es auf, ohne Zeile; was schon getauscht ist, gibt
+  // release() mit dem Schiff frei.
   const SCHARF_RUHE = 1500;
+  // Steht c still: Aufzug oben und in Ruhe, Bühne der Werkhalle in Ruhe,
+  // sonst die Einfahrt vorbei, und kein altes Schiff fährt mehr ab (wie holoStep)
+  function scharfSteht(c) {
+    if (current !== c || !revealed || trip || leaving) return false;
+    const B = realHall?.werk?.buehne;
+    if (c.werk) return !B || (!B.dur && Math.abs(B.v) < 1e-4);
+    if (c.lift) return !lift.dur && Math.abs(lift.y) < 1e-4;
+    return reduceMotion || performance.now() - c.born > 1300;
+  }
   function scharfNach(c) {
     if (!SCHARF_AN || level !== 'hoch' || !c?.hull) return;
-    setTimeout(() => { if (current === c && !tot) scharf(c).catch((e) => console.warn(`[hangar] Schärfere Karten abgebrochen: ${e?.message ?? e}`)); }, SCHARF_RUHE);
+    // Der Auftrag gilt dem Schiffsaufruf, der c gebracht hat: Ein neuer
+    // (showShip zählt token hoch) beendet ihn sofort, nicht erst, wenn das
+    // nächste Schiff übernommen ist; sonst holte er Karten, während jenes
+    // lädt. Die Ruhezeit beginnt erst, wenn c still steht, die Auffahrt
+    // allein dauert länger (Review von #510).
+    const my = token, gilt = () => current === c && token === my && !tot;
+    const takt = () => {
+      if (!gilt()) return;
+      if (!scharfSteht(c)) { setTimeout(takt, 250); return; }
+      setTimeout(() => { if (!gilt()) return; if (!scharfSteht(c)) { takt(); return; } scharf(c, my).catch((e) => console.warn(`[hangar] Schärfere Karten abgebrochen: ${e?.message ?? e}`)); }, SCHARF_RUHE);
+    };
+    takt();
   }
-  async function scharf(c) {
+  async function scharf(c, my) {
     const liste = await scharfIds();
-    const weiter = () => current === c && level === 'hoch' && !tot && !ktxWach.aus;
+    const weiter = () => current === c && token === my && level === 'hoch' && !tot && !ktxWach.aus;
     if (!weiter()) return;
     const mats = new Set();
     c.group.traverse((n) => { if (n.material) for (const m of [].concat(n.material)) mats.add(m); });
@@ -14254,6 +14275,9 @@ void main() {
       freeImages(neue);
       n++; bytes += mb;
     })));
+    // abgelöst (anderes Schiff gewählt, Stufe gefallen, Bühne weg): keine Zeile,
+    // check:hangar-shader verlangt sie vom Schiff, das stehen bleibt
+    if (!weiter()) return;
     scharfStat.schiffe++; scharfStat.n += n; scharfStat.bytes += bytes; scharfStat.vorher += vorher;
     console.info(`[hangar] Schärfere Karten: ${n} von ${plaetze.size} des Schiffs mit bis zu 2048 px (${Math.round(bytes / 1048576)} MB für die Grafikkarte, vorher ${Math.round(vorher / 1048576)} MB) in ${((performance.now() - t0) / 1000).toFixed(1)} s, nicht geladen ${scharfStat.miss}`);
   }

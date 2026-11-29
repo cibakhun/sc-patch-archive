@@ -16,7 +16,7 @@
    Drei Schritte, jeder setzt fort, wo der letzte aufhörte (Arbeitsordner
    .cache/hangar-gross/, --arbeit; ergebnis.jsonl hält je Karte den Befund):
 
-     node scripts/build-hangar-ktx-gross.mjs --zuordnen [--nur slug,slug] [--zugleich 3] [--zerlegt slug=<ordner>]
+     node scripts/build-hangar-ktx-gross.mjs --zuordnen [--nur slug,slug] [--zugleich 3] [--zerlegt slug=<ordner>] [--nochmal]
      node scripts/build-hangar-ktx-gross.mjs --kodieren --basisu <pfad> [--zugleich 6]
      node scripts/build-hangar-ktx-gross.mjs --uebernehmen
 
@@ -40,9 +40,15 @@
         Sekunde je Datei), mit derselben Anpassung auf die doppelte Kante
         gerechnet. Verkleinert muss sie die Karte wieder mit GROSS_MIN_DB
         treffen (vormultipliziert); feine Schrift der Decals liegt bei 27
-        bis 30 dB, darunter weicht etwas ab (Befund voll-passt-nicht).
+        bis 30 dB, darunter weicht etwas ab (Befund voll-passt-nicht). Trägt
+        die Karte Alpha, muss das der Fassung (aus der Quelle, wenn sie eines
+        hat) ihres mit GROSS_ALPHA_DB treffen (Befund alpha-passt-nicht).
      Befunde: ok, kante (die Karte hat nicht 1.024 bzw. 512 px), ohne-quelle,
-     flach, dekodieren, quelle-klein, voll-passt-nicht, fehler.
+     flach, dekodieren, quelle-klein, voll-passt-nicht, alpha-passt-nicht,
+     fehler. Ein neuer Lauf versucht dekodieren und fehler wieder (Frist,
+     Lesefehler) und jede ok-Karte ohne PNG; die übrigen Befunde hängen an
+     den Daten und bleiben, bis --nochmal sie neu prüft (etwa nach einem
+     neuen --zerlegt).
 
    --zerlegt slug=<ordner>: ein Schiff, das ships-dec nicht kennt, aus einem
    eigenen zerlegten Export (am 29.11.2026 die Polaris: ihr Paket fehlte
@@ -52,7 +58,9 @@
    --kodieren: jede Karte mit Befund ok nach dem Farbrezept der Zwillinge
    (build-hangar-ktx.mjs: ETC1S q128 -mip_srgb, unter FARBE_UASTC_DB als
    UASTC mit RDO und HGpsnr), Schlüssel HGart c, HGbau BAU, HGabgleich.
-   basisu wie dort (1.16.3; am 29.11.2026 die Windows-Fassung).
+   basisu wie dort (1.16.3, die Linux-Fassung aus npm; die Windows-Fassung
+   mit Debug-Laufzeit meldete am 29.11.2026 bei etwa jeder siebten Karte
+   „CRC check failed“).
 
    --uebernehmen: legt jede kodierte Fassung, deren Karte ein Schiff unter
    public/hangar/ships/ jetzt als Farbe trägt, nach public/hangar/ktx-gross/,
@@ -72,7 +80,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, rea
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
-import { BAU, BAUTEN, FARBE_UASTC_DB, GROSS_MIN_DB, KTX_GROSS_KANTE, KTX_GROSS_LISTE, KTX_GROSS_ORDNER, KTX_NAME, bestand, ktxKopf, ktxMitKv, psnrWert, uastcBegruendet } from './lib/hangar-ktx.mjs';
+import { BAU, BAUTEN, FARBE_UASTC_DB, GROSS_ALPHA_DB, GROSS_MIN_DB, KTX_GROSS_KANTE, KTX_GROSS_LISTE, KTX_GROSS_ORDNER, KTX_NAME, bestand, alphaDb, ktxKopf, ktxMitKv, psnrWert, uastcBegruendet } from './lib/hangar-ktx.mjs';
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '..', '..');
 const HANGAR = join(ROOT, 'public', 'hangar');
@@ -94,6 +102,9 @@ const BASISU = flag('--basisu', process.env.BASISU);
 const NUR = flag('--nur', '') ? flag('--nur', '').split(',') : null;
 const ZUGLEICH = Number(flag('--zugleich', SCHRITT[0] === '--kodieren' ? '6' : '3'));
 if (!Number.isInteger(ZUGLEICH) || ZUGLEICH < 1) { console.error('\n--zugleich erwartet eine ganze Zahl ab 1\n'); process.exit(2); }
+// Befunde, die ein neuer Lauf ohnehin wieder versucht (Frist, Lesefehler; Review von #510)
+const VORUEBERGEHEND = new Set(['dekodieren', 'fehler']);
+const NOCHMAL = argv.includes('--nochmal');
 const ZERLEGT = new Map();
 for (let i = 0; i < argv.length; i++) if (argv[i] === '--zerlegt') {
   const m = /^([a-z0-9-]+)=(.+)$/.exec(argv[i + 1] ?? '');
@@ -208,7 +219,7 @@ if (SCHRITT[0] === '--zuordnen') {
     const offen = [];
     for (const [id, k] of karten) {
       const alt = erg.get(id);
-      if (alt && (alt.status !== 'ok' || existsSync(join(AUS, 'png', `${id}.png`)))) continue;
+      if (alt && (alt.status === 'ok' ? existsSync(join(AUS, 'png', `${id}.png`)) : !NOCHMAL && !VORUEBERGEHEND.has(alt.status))) continue;
       offen.push([id, k]);
     }
     const arbeite = async ([id, k]) => {
@@ -247,10 +258,13 @@ if (SCHRITT[0] === '--zuordnen') {
       }
       const out = sharp(Y, { raw: { width: W, height: H, channels: 4 } });
       const png = alphaX ? await out.png({ compressionLevel: 6 }).toBuffer() : await out.removeAlpha().png({ compressionLevel: 6 }).toBuffer();
-      const p0 = psnrPm(await rgbaAuf(png, xm.width, xm.height), X, X);
+      const klein = await rgbaAuf(png, xm.width, xm.height);
+      const p0 = psnrPm(klein, X, X), a0 = alphaX ? alphaDb(klein, X) : 99;
       if (p0 < GROSS_MIN_DB) { notiere({ ...rec, status: 'voll-passt-nicht', psnr: best.psnr, psnr0: p0, art: best.art, weg: best.weg }); return; }
+      // die Farbe zählt unter dem Alpha der Karte: ein eigenes, anderes Alpha der Quelle fiele erst hier auf
+      if (a0 < GROSS_ALPHA_DB) { notiere({ ...rec, status: 'alpha-passt-nicht', psnr0: p0, alpha0: a0, art: best.art, alphaQuelle: !!vm.hasAlpha }); return; }
       schreib(join(AUS, 'png', `${id}.png`), png);
-      notiere({ ...rec, status: 'ok', kante: Math.max(W, H), art: best.art, weg: best.weg, psnrFest: best.psnrFest, par: best.par.map(([a, b]) => [Math.round(a * 1e4) / 1e4, Math.round(b * 100) / 100]), psnr: best.psnr, psnr0: p0, alpha: alphaX, quelleVoll: [vm.width, vm.height], dds: best.dds });
+      notiere({ ...rec, status: 'ok', kante: Math.max(W, H), art: best.art, weg: best.weg, psnrFest: best.psnrFest, par: best.par.map(([a, b]) => [Math.round(a * 1e4) / 1e4, Math.round(b * 100) / 100]), psnr: best.psnr, psnr0: p0, alpha: alphaX, alpha0: a0, quelleVoll: [vm.width, vm.height], dds: best.dds });
       schiffNeu++;
     };
     const reihe = offen.slice();
