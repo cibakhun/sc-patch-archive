@@ -15865,8 +15865,13 @@ void main() {
       // zfBild.b fasst das Laden, damit sein Ende nachmisst, auch wenn es
       // zwischen zwei Bildern begann und endete.
       if (busy && !zufahrtAn && !ausZug) { zfBild.b = true; return; }
-      const an = zufahrtTrifft(p.clientX, p.clientY);
-      if (!an || !busy || ausZug) zufahrtZeige(an, p);
+      // die Marke des Zugs geht an eine Nachprüfung weiter, die schiffDavor
+      // von hier aus noch einmal anstößt (das letzte Bild war jünger als ein Takt)
+      let an = false;
+      zfImZug = ausZug;
+      try { an = zufahrtTrifft(p.clientX, p.clientY); } finally { zfImZug = false; }
+      // ein Schild, das schon steht, rückt mit (neue Größe der Bühne)
+      if (!an || !busy || ausZug || zufahrtAn) zufahrtZeige(an, p);
     }, Math.max(0, ms) + 1);
   }
   // Bewegt sich das Bild unter dem stehenden Zeiger ohne ein Ereignis des
