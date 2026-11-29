@@ -250,9 +250,14 @@
     return dmgTeile(d).map(function (x) { return fmt(x[1]) + ' ' + L[x[0]]; }).join(' · ');
   }
   // Dieselbe Zeile mit Zeichen (Technische Daten): der Text bleibt gleich.
+  // Jede Art steht auf eigener Zeile, Zeichen und Zahl bleiben beisammen,
+  // die Art darf umbrechen: "1.230.000 Physisch" passt bei 1180 px nicht in
+  // den Kasten. Der Trenner bleibt im Text, zu sehen ist er nicht.
   function fmtDamageHtml(d) {
     var L = dmgLabels();
-    return dmgTeile(d).map(function (x) { return '<span class="wz-dmg-t">' + dmgZeichen(x[0]) + esc(fmt(x[1]) + ' ' + L[x[0]]) + '</span>'; }).join(' · ');
+    return dmgTeile(d).map(function (x) {
+      return '<span class="wz-dmg-t"><span class="wz-dmg-n">' + dmgZeichen(x[0]) + esc(fmt(x[1])) + '</span> ' + esc(L[x[0]]) + '</span>';
+    }).join('<span class="wz-dmg-sep"> · </span>');
   }
   function fmtResist(res) {
     // Ruestung: Multiplikator -> Reduktion in %; Schild: Spanne [min, max]
