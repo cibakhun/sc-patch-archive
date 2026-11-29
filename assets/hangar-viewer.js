@@ -14070,6 +14070,11 @@ void main() {
   async function show(url, o = {}) {
     wake(1500);
     busyStart();
+    // Die Seite nimmt das Schild an der Mündung bei jedem Wechsel mit (render
+    // in hangar-overview.js): hier auch zufahrtAn, sonst stimmte die Bühne
+    // nicht mehr mit der Seite überein. Bis das Laden um ist, bringt es nur
+    // ein Zug des Zeigers zurück (zfNachpruefen nimmt es dann nur zurück).
+    zufahrtZeige(false);
     // Das Hologramm des alten geht gleich ab, das neue steht erst mit dem Fahrzeug
     holo.text(o.id, o.label);
     holoShows++;
@@ -15847,20 +15852,26 @@ void main() {
     zfNach = setTimeout(() => {
       zfNach = 0;
       const p = zfZeiger;
-      if (!tot && p) zufahrtZeige(zufahrtTrifft(p.clientX, p.clientY), p);
+      if (tot || !p) return;
+      // während eines Ladens (busy, etwa des nächsten Schiffs) nur zurücknehmen
+      const an = zufahrtTrifft(p.clientX, p.clientY);
+      if (!an || !busy) zufahrtZeige(an, p);
     }, Math.max(0, ms) + 1);
   }
   // Bewegt sich das Bild unter dem stehenden Zeiger ohne ein Ereignis des
   // Zeigers (Fahrt der Kamera zum nächsten Schiff, Einfahrt des Schiffs,
-  // neue Form der Bühne oder Größe der Halle), misst frame() über
-  // zfNachpruefen am letzten Ort des Zeigers nach: höchstens einmal je Takt,
-  // und eine Messung fällt immer hinter die letzte Änderung (die wartende
-  // Nachprüfung läuft erst danach). Eine neue Größe der Bühne bei gleicher
-  // Form ändert kein Bild: die meldet der ResizeObserver unten. Drücken und
+  // neue Form der Bühne oder Größe der Halle, Ende eines Ladens), misst
+  // frame() über zfNachpruefen am letzten Ort des Zeigers nach: höchstens
+  // einmal je Takt, und eine Messung fällt immer hinter die letzte Änderung
+  // (die wartende Nachprüfung läuft erst danach). Ebenso, solange die Tafeln
+  // einer Station noch ihren Platz suchen (tafeln: stLayer.tick meldet das):
+  // Sie ziehen erst nach der Ruhe der Kamera um, und zufahrtTrifft lässt
+  // ihnen den Klick. Eine neue Größe der Bühne bei gleicher Form ändert kein
+  // Bild: die meldet der ResizeObserver unten. Drücken und
   // Rad löschen zfZeiger (controls 'start'). Das Bild wird jedes Mal
   // festgehalten, auch ohne Zeiger: Sonst mäße das erste Bild nach dem
   // Wiederkommen des Zeigers gegen einen alten Stand ein zweites Mal.
-  const zfBild = { cam: new THREE.Matrix4(), proj: new THREE.Matrix4(), schiff: new THREE.Matrix4(), id: -1, k: 0 };
+  const zfBild = { cam: new THREE.Matrix4(), proj: new THREE.Matrix4(), schiff: new THREE.Matrix4(), id: -1, k: 0, b: false };
   // gleich bis auf Rundungsrauschen: OrbitControls lässt die Drehung der
   // Kamera in manchen Ruhelagen jedes Bild um 2e-16 hin und her springen,
   // mit equals hieße das in Ruhe alle 90 ms eine Nachprüfung. Der Stand wird
@@ -15870,17 +15881,20 @@ void main() {
     for (let i = 0; i < 16; i++) if (Math.abs(x[i] - y[i]) > 1e-9 * (1 + Math.abs(y[i]))) return false;
     return true;
   };
-  function zfBildGeaendert() {
-    const g = current?.group ?? null, id = g ? g.id : -1, k = hallRoot.scale.x;
-    if (zfGleich(camera.matrixWorld, zfBild.cam) && zfGleich(camera.projectionMatrix, zfBild.proj) && zfBild.id === id && zfBild.k === k && (!g || zfGleich(g.matrixWorld, zfBild.schiff))) return;
-    zfBild.cam.copy(camera.matrixWorld);
-    zfBild.proj.copy(camera.projectionMatrix);
-    zfBild.id = id;
-    zfBild.k = k;
-    if (g) zfBild.schiff.copy(g.matrixWorld);
-    // nur, wo es eine Mündung gibt (die Drehscheibe der Werkhalle und das
-    // Wiegen in den Hallen ohne Zufahrt bewegen das Schiff fortwährend)
-    if (zfZeiger && zufahrtFn && realHall?.werk?.zufahrt && ort === 'halle') zfNachpruefen(ZF_TAKT);
+  function zfBildGeaendert(tafeln) {
+    const g = current?.group ?? null, id = g ? g.id : -1, k = hallRoot.scale.x, b = busy > 0;
+    const gleich = zfGleich(camera.matrixWorld, zfBild.cam) && zfGleich(camera.projectionMatrix, zfBild.proj) && zfBild.id === id && zfBild.k === k && zfBild.b === b && (!g || zfGleich(g.matrixWorld, zfBild.schiff));
+    if (!gleich) {
+      zfBild.cam.copy(camera.matrixWorld);
+      zfBild.proj.copy(camera.projectionMatrix);
+      zfBild.id = id;
+      zfBild.k = k;
+      zfBild.b = b;
+      if (g) zfBild.schiff.copy(g.matrixWorld);
+    }
+    // nur in der Halle mit Mündung: anderswo gibt zufahrtTrifft ohnehin
+    // false, und ohne echte Halle wiegt das Schiff fortwährend (shipBob)
+    if ((!gleich || tafeln) && zfZeiger && zufahrtFn && realHall?.werk?.zufahrt && ort === 'halle') zfNachpruefen(ZF_TAKT);
   }
   function schiffDavor(c, px, py, w, h, dist) {
     const jetzt = performance.now(), k = zfSchluessel(c, px, py, w, h);
@@ -16730,7 +16744,8 @@ void main() {
     camRef = camera.position.distanceTo(controls.target);
     adapt(now, cap);
     // Stationen vor dem Spiegelbild stellen: es zeigt sie schon an ihrem Platz
-    if (stLayer?.tick(now)) {
+    const tafeln = !!stLayer?.tick(now);
+    if (tafeln) {
       wake(300);
       if (now - settleFrom < SETTLE_MAX) settleUntil = Math.max(settleUntil, now + 300);
     }
@@ -16739,7 +16754,7 @@ void main() {
     renderer.shadowMap.needsUpdate = shadowsDue();
     if (holoStep(now)) wake(300);
     if (composer) composer.render(); else renderer.render(scene, camera);
-    zfBildGeaendert();
+    zfBildGeaendert(tafeln);
     if (frameFn) frameFn();
   }
 
