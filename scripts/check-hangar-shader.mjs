@@ -812,8 +812,9 @@ try {
   // taugt dafuer nicht: sie kommt, sobald das Modell geladen ist, in Software-WebGL
   // gut eine Minute, bevor die Halle gewachsen ist und das Schiff auf dem Feld steht.
   const aufDemFeld = () => frage('steht das Schiff', () => { const r = document.querySelector('[data-bay="marks"]'); return r?.hasAttribute('data-live') ? r.dataset.id : ''; }).catch((e) => { if (e instanceof Haengt) throw e; return ''; });
-  // Die Halle, die die Seite fuer ein Schiff nennt (hallOf in hangar-overview.js: die seiner Stufe, sonst die der Seite)
-  const halleVon = (schiff) => frage('Halle des Schiffs', (id) => { try { const j = JSON.parse(document.getElementById('hg-stage')?.textContent ?? '{}'), m = j.models?.[id]; return (m && m[3] === 'halle' && m[4] && j.halls?.[m[4]]?.id) || j.opts?.hall?.id || ''; } catch { return ''; } }, schiff);
+  // Die Halle, die die Seite fuer ein Schiff nennt (hallOf in hangar-overview.js: die seiner Stufe, ein Bodenfahrzeug
+  // die Halle mit der Werkhalle (werkHalle, seit 28.11.2026 die Large-Halle), sonst die der Seite)
+  const halleVon = (schiff) => frage('Halle des Schiffs', (id) => { try { const j = JSON.parse(document.getElementById('hg-stage')?.textContent ?? '{}'), m = j.models?.[id]; return (m && m[3] === 'halle' && m[4] && j.halls?.[m[4]]?.id) || (m && m[3] === 'werk' && j.werkHalle && j.halls?.[j.werkHalle]?.id) || j.opts?.hall?.id || ''; } catch { return ''; } }, schiff);
   // Steht die Halle, die die Seite fuer das Schiff auf dem Feld nennt (HALLEN FESTER GROESSE, Halle
   // des Schiffs)? Welche steht, sagt die Buehne selbst: eine Halle fester Groesse am geholten Modell
   // (fest), die gestreckte an der Zeile zur Hallendeko, die nur sie meldet; sie ist die der Seite.

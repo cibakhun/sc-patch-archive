@@ -2461,7 +2461,14 @@ export function boot(doc) {
     }
     if (!zufahrtEl) return;
     zufahrtEl.hidden = !e.an;
-    if (e.an) zufahrtEl.style.translate = `${Math.round(e.x)}px ${Math.round(e.y)}px`;
+    if (!e.an) return;
+    // rechts und unten am Rand der Buehne klappt das Schild auf die andere
+    // Seite des Zeigers (14 px Abstand wie der Versatz im CSS), sonst schnitte
+    // die Buehne es ab
+    const box = zufahrtEl.offsetParent, w = zufahrtEl.offsetWidth, h = zufahrtEl.offsetHeight;
+    const x = box && e.x + 14 + w > box.clientWidth ? e.x - 28 - w : e.x;
+    const y = box && e.y + 14 + h > box.clientHeight ? e.y - 28 - h : e.y;
+    zufahrtEl.style.translate = `${Math.round(x)}px ${Math.round(y)}px`;
   }
   // Escape fuehrt aus dem Leitstand zurueck aufs Feld (nicht, wenn es schon
   // etwas anderes geschlossen hat, und nicht aus dem Fenster der Seite heraus:

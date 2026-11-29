@@ -15790,6 +15790,10 @@ void main() {
     if (!Z || !zufahrtFn || ort !== 'halle' || trip || walk || post || !revealed) return false;
     const r = cvs.getBoundingClientRect();
     if (!r.width || !r.height) return false;
+    // Tafeln einer Station auf derselben Bühne (hangar-holo3d.js, Rechtecke in
+    // px der Bühne) liegen vor der Mündung: Ihr Klick gehört ihnen, nicht der Fahrt
+    const sx = ((cx - r.left) * W()) / r.width, sy = ((cy - r.top) * H()) / r.height;
+    for (const q of stLayer?.rects?.() ?? []) if (sx >= q.l && sx <= q.r && sy >= q.t && sy <= q.b) return false;
     zfRay.origin.copy(camera.position);
     zfRay.direction.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1, 0.5).unproject(camera).sub(camera.position).normalize();
     const k = hallRoot.scale.x, d = zfRay.direction.x;
