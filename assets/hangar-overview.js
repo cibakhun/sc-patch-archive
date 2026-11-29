@@ -2480,8 +2480,10 @@ export function boot(doc) {
       return;
     }
     if (!zufahrtEl) return;
-    zufahrtEl.hidden = !e.an;
-    if (!e.an) return;
+    // waehrend eines Umbaus auf eine andere Halle nur zurueck: Die alte Buehne
+    // misst unter dem stehenden Zeiger bis zu ihrem Abbau weiter nach
+    zufahrtEl.hidden = !e.an || umbau;
+    if (zufahrtEl.hidden) return;
     // rechts und unten am Rand der Buehne klappt das Schild auf die andere
     // Seite des Zeigers (14 px Abstand wie der Versatz im CSS), sonst schnitte
     // die Buehne es ab
@@ -3118,6 +3120,8 @@ export function boot(doc) {
         }
         viewer = null;
         halter.ab();
+        // ein Schild der alten Buehne geht mit ihr (die neue weiss nichts davon)
+        zufahrtWeg();
         if (ank) ank.alt = false;
         // der Ort der alten Buehne gilt nicht mehr: Fenster des Terminals zu, bis die neue ihren nennt
         onPlace({ ort: 'halle', state: 'an', rect: null });

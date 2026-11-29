@@ -15871,10 +15871,10 @@ void main() {
   // (die wartende Nachprüfung läuft erst danach). Ebenso, solange die Tafeln
   // einer Station noch Bilder brauchen, und im Bild ihres Umzugs (tafeln:
   // stLayer.tick meldet beides): Sie ziehen erst nach der Ruhe der Kamera
-  // um, und zufahrtTrifft lässt ihnen den Klick. Eine neue Größe der Bühne bei gleicher Form ändert kein
-  // Bild: die meldet der ResizeObserver unten. Drücken und
-  // Rad löschen zfZeiger (controls 'start'). Das Bild wird jedes Mal
-  // festgehalten, auch ohne Zeiger: Sonst mäße das erste Bild nach dem
+  // um, und zufahrtTrifft lässt ihnen den Klick. Eine neue Größe der Bühne
+  // bei gleicher Form ändert kein Bild: die meldet der ResizeObserver unten.
+  // Drücken und Rad löschen zfZeiger (controls 'start'). Das Bild wird jedes
+  // Mal festgehalten, auch ohne Zeiger: Sonst mäße das erste Bild nach dem
   // Wiederkommen des Zeigers gegen einen alten Stand ein zweites Mal.
   const zfBild = { cam: new THREE.Matrix4(), proj: new THREE.Matrix4(), schiff: new THREE.Matrix4(), id: -1, k: 0, b: false };
   // gleich bis auf rund ein Tausendstel Pixel: OrbitControls lässt die
