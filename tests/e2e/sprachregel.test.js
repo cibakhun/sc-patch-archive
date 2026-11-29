@@ -7,8 +7,8 @@
 // Bauplan-Seiten standen „Recoil Smoothness", „Max Temp" und Pfade wie
 // „Vehiclegear / Weapons / Ballistic", auf 952 deutschen Itemblaettern der
 // eigene Fundhinweis auf Englisch. Die Uebersetzung liegt in Tabellen; kommt
-// mit neuen Spieldaten ein Wertname, ein Pfadglied, ein Fundhinweis oder eine
-// Ortsart dazu, bliebe er auf /de/ still englisch. Dieser Test reisst dann
+// mit neuen Spieldaten ein Wertname oder ein Pfadglied dazu, bliebe er auf
+// /de/ still englisch. Dieser Test reisst dann
 // und nennt den fehlenden Eintrag. Umgekehrt reisst er, wenn ein Eintrag
 // keinen Anlass mehr hat (Zombie-Waechter wie bei den Toren).
 import { test, describe } from 'node:test';

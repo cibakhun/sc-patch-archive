@@ -399,7 +399,7 @@
       for (var i = 0; i < it.obtain.length; i++) {
         var ob = it.obtain[i];
         heu.push(ob.loc, ob.locDe);
-        // Bestaetigte Fundorte: System und Ortsnamen, wie sie im Blatt stehen.
+        // Fundorte laut Spiel: System und Ortsnamen, wie sie im Blatt stehen.
         if (ob.wo) Object.keys(ob.wo).forEach(function (k) {
           heu.push((FUNDORTE.systeme || {})[k] || k);
           ob.wo[k].forEach(function (n) { if (n !== '*') heu.push(n); });
@@ -1288,8 +1288,8 @@
     var li = nr.map(function (i, n) {
       var o = it._zeilen[i];
       var st = '';
-      // Jede Loot-Zeile kommt aus den Loot-Tabellen des Spiels (`fund`):
-      // „laut Spiel möglich“, die eigene Recherche ist gestrichen (29.11.2026).
+      // Jede Loot-Zeile kommt aus `fund` und traegt `ort`: Marke
+      // „laut Spiel möglich“ (29.11.2026).
       if (o.kind === 'loot' && o.ort) st = '<span class="wzb-st is-ok" title="' + esc(tr('lootConfirmedTitle', '')) + '">' + esc(tr('lootConfirmed', 'laut Spiel möglich')) + '</span>';
       var unter = [kindLabel(o.kind)];
       var wt = woText(o.wo);

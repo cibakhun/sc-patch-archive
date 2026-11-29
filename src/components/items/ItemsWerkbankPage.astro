@@ -146,8 +146,8 @@ body{background:var(--bg)}
     </p>
     <div class="wz-about__hinweise">
       <p class="wz-about__note">{de
-        ? <><b>{n(unsourced)} von {n(total)} Items ({unsourcedPct} %)</b> haben noch keine bekannte Bezugsquelle, weder Shop noch Fundort noch Sonderweg. Ihr Blatt sagt das offen, statt einen Fundort zu raten; der Filter „Nur Katalog" listet sie.</>
-        : <><b>{n(unsourced)} of {n(total)} items ({unsourcedPct}%)</b> have no known source yet: no shop, no loot location, no special route. Their sheet says so instead of guessing a location; the "Catalog only" filter lists them.</>}</p>
+        ? <><b>{n(unsourced)} von {n(total)} Items ({unsourcedPct} %)</b> haben noch keinen Eintrag unter „Bezugsquellen“: keinen Shop, keinen Fundort, keinen Exklusiv-Hinweis. Wo ein Bauplan oder die Serienausstattung eines Schiffs bekannt ist, nennt ihr Blatt das; einen Fundort raten wir nicht. Der Filter „Nur Katalog“ listet sie.</>
+        : <><b>{n(unsourced)} of {n(total)} items ({unsourcedPct}%)</b> have no entry under "Where to get it" yet: no shop, no loot location, no exclusive note. Where a blueprint or a ship's stock loadout is known, their sheet says so; we never guess a location. The "Catalog only" filter lists them.</>}</p>
       <p class="wz-about__note">{de ? 'Preise und Fundorte sind ' : 'Prices and locations are '}<b>{de ? 'Patch-volatil, ingame prüfen' : 'patch-volatile, verify in game'}</b> {de ? `(Preisstand: ${datumLang(db.pricesAsOf, lang)}).` : `(prices as of ${datumLang(db.pricesAsOf, lang)}).`}</p>
     </div>
     <Datenstand lang={lang} innen zeilen={standItems(lang, { preise: true, schnappschuss: mitSchnappschuss, fundorteSpiel: mitFundortSpiel })} />

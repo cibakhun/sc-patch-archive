@@ -10,9 +10,12 @@ import Body from '../../components/items/ItemsWerkbankPage.astro';
 import { db, ITEM_PATCH, num } from '../../lib/items';
 
 const total = num(db.counts.items, 'en');
-const sourced = num(db.counts.withObtain, 'en');
+// Kaufbar wie der Filter „Kaufbar“ der Werkbank: Shop oder Schiffshaendler.
+// counts.withObtain zaehlt auch Exklusiv-Hinweise wie „nicht im Spiel
+// erhaeltlich“ und taugt deshalb nicht als „mit Bezugsquelle“.
+const kaufbar = num(db.items.filter((i) => i.obtain.some((o) => o.kind === 'shop' || o.kind === 'vehicle')).length, 'en');
 ---
-<Layout title={`Star Citizen Items & Item Finder — all ${total} items, prices & locations | VerseBase`} description={`Every Star Citizen ${ITEM_PATCH} item in one item finder: browse ${total} items by category, filter and search, with stats, buy prices and loot spots; ${sourced} with a known source.`} themeColor="#0d0c14" ogType="article" ogImage="/assets/cz-loot.jpg" translated={true} itemPage={{ modified: db.generatedAt, name: 'Star Citizen Items' }}>
+<Layout title={`Star Citizen Items & Item Finder — all ${total} items, prices & locations | VerseBase`} description={`Every Star Citizen ${ITEM_PATCH} item in one item finder: browse ${total} items by category, filter and search, with stats, buy prices and loot spots; ${kaufbar} of them buyable.`} themeColor="#0d0c14" ogType="article" ogImage="/assets/cz-loot.jpg" translated={true} itemPage={{ modified: db.generatedAt, name: 'Star Citizen Items' }}>
 <link slot="head" rel="stylesheet" href={versioned('assets/detail.css', '/assets/detail.css')} />
 <Body />
 </Layout>

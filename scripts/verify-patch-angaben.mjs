@@ -77,7 +77,7 @@ const STAENDE = {
   // den Bau sonst ab, verify:datastand haelt beide); die Halo-Datei steht fuer
   // die Familie.
   'Präzisionssprung': { file: 'assets/aaron-halo-gamefiles.json', get: (j) => j?.gameVersion },
-  // Bestaetigte Fundorte (10.11.2026): die Seiten lesen den Stand aus dem
+  // Fundorte laut Spiel (10.11.2026): die Seiten lesen den Stand aus dem
   // Kopf `fundorte` des Katalogs, nicht aus src/data/loot-fundorte.json —
   // dass beide gleich sind, haelt verify:loot-fundorte.
   'Loot-Fundorte': { file: 'assets/universal-items.json', get: (j) => j?.fundorte?.patch },
@@ -481,9 +481,9 @@ console.log('\n[6] Datenstand-Baustein: jede Zeile gegen ihre Datendatei');
 // Bezugszeilen aus dem eigenen Shop-Schnappschuss (src: "schnappschuss", nur
 // wo UEX das Item nicht fuehrt), je Item-ID gezaehlt.
 const schnappKatalog = new Map();
-// Items mit bestaetigtem Fundort-Profil (`fund`, aufgeloest beim Laden zu
+// Items mit Fundort-Profil (`fund`, aufgeloest beim Laden zu
 // Loot-Zeilen mit `ort`). Der Finder muss die Zeile dann fuehren.
-// id -> Zahl bestaetigter Zeilen, die das Datenblatt fuehren muss (Laenge des
+// id -> Zahl der Fundort-Zeilen, die das Datenblatt fuehren muss (Laenge des
 // Profils; src/lib/items.ts bricht ab, wenn eine Ortsart fehlt).
 const fundKatalog = new Map();
 let fundSeiten = 0;
@@ -822,13 +822,13 @@ if (existsSync(DIST) && Object.keys(standSoll).length) {
   const schnappMitSeite = [...schnappKatalog.keys()].filter((id) => existsSync(join(DIST, 'items', `${id}.html`))).length;
   console.log(`    Shop-Schnappschuss: ${schnappKatalog.size} Items im Katalog, davon ${schnappMitSeite} mit Datenblatt; ${schnappSeiten} Seiten (DE+EN) mit ${schnappZeilen} Zeilen geprueft`);
   if (schnappMitSeite && schnappSeiten < 2 * schnappMitSeite) fail.push(`[6] Shop-Schnappschuss: nur ${schnappSeiten} von ${2 * schnappMitSeite} Datenblaettern (DE+EN) geprueft — Zuordnung kaputt`);
-  // Selbstauskunft bestaetigte Fundorte: jedes Item mit Profil hat ein
+  // Selbstauskunft Fundorte laut Spiel: jedes Item mit Profil hat ein
   // Datenblatt (isIndexable), und DE+EN wurden je Item gegen den Katalog
   // abgeglichen. Listen zeigen die Zeilen auch, zaehlen aber nicht als Nachweis.
   const fundMitSeite = [...fundKatalog.keys()].filter((id) => existsSync(join(DIST, 'items', `${id}.html`))).length;
-  console.log(`    Bestätigte Fundorte: ${fundKatalog.size} Items im Katalog, davon ${fundMitSeite} mit Datenblatt; ${fundBlaetter} Datenblaetter (DE+EN) mit ${fundZeilen} Zeilen je Item geprueft, ${fundSeiten} Seiten insgesamt (mit Listen) zeigen sie`);
-  if (fundMitSeite < fundKatalog.size) fail.push(`[6] Bestätigte Fundorte: ${fundKatalog.size - fundMitSeite} Item(s) mit Profil ohne Datenblatt (dist/items/<id>.html) — Items mit Fundort sind indexierbar, die Seite muss es geben`);
-  if (fundMitSeite && fundBlaetter < 2 * fundMitSeite) fail.push(`[6] Bestätigte Fundorte: nur ${fundBlaetter} von ${2 * fundMitSeite} Datenblaettern (DE+EN) geprueft — Zuordnung kaputt`);
+  console.log(`    Fundorte laut Spiel: ${fundKatalog.size} Items im Katalog, davon ${fundMitSeite} mit Datenblatt; ${fundBlaetter} Datenblaetter (DE+EN) mit ${fundZeilen} Zeilen je Item geprueft, ${fundSeiten} Seiten insgesamt (mit Listen) zeigen sie`);
+  if (fundMitSeite < fundKatalog.size) fail.push(`[6] Fundorte laut Spiel: ${fundKatalog.size - fundMitSeite} Item(s) mit Profil ohne Datenblatt (dist/items/<id>.html) — Items mit Fundort sind indexierbar, die Seite muss es geben`);
+  if (fundMitSeite && fundBlaetter < 2 * fundMitSeite) fail.push(`[6] Fundorte laut Spiel: nur ${fundBlaetter} von ${2 * fundMitSeite} Datenblaettern (DE+EN) geprueft — Zuordnung kaputt`);
   console.log(`    Zeilen je Quelle: ${Object.entries(standZeilen).map(([q, n]) => `${q} ${n}`).join(', ') || '—'}`);
   console.log(`    Fassungen mit Verweis auf ihre Patch-Seite: ${standPatchLinks}`);
   // Live fehlen die Patch-Seiten vor der Abnahme (scripts/lib/vorschau-patches.mjs):

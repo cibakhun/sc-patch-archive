@@ -192,7 +192,7 @@ export interface Item {
   category: string;
   obtain: Obtain[];
   game?: ItemGame;
-  /** Index in db.fundorte.profile: bestaetigte Fundorte (scripts/apply-loot-fundorte.mjs) */
+  /** Index in db.fundorte.profile: Fundorte laut Spiel (scripts/apply-loot-fundorte.mjs); 0 ist ein gueltiger Index */
   fund?: number;
   /**
    * Kein Item im aktuellen Spielstand traegt diesen Namen — Preise oder
@@ -201,7 +201,7 @@ export interface Item {
   nichtImSpiel?: boolean;
 }
 
-/** Bestaetigte Fundorte (scripts/lib/loot-orte.mjs wendeFundorteAn). */
+/** Fundorte laut Spiel (scripts/lib/loot-orte.mjs wendeFundorteAn). */
 export interface Fundorte {
   /** Spielstand des Datenlaufs, z. B. "sc-alpha-4.10.2@12913470" */
   patch: string;
@@ -250,7 +250,7 @@ export function lootZeilen(fund: number | undefined): Obtain[] {
 }
 
 /**
- * Himmelskoerper einer bestaetigten Zeile als Text: „Stanton: Hurston,
+ * Himmelskoerper einer Fundort-Zeile als Text: „Stanton: Hurston,
  * microTech · Pyro: Pyro I". '*' wird zu `imAll` (Seitensprache).
  */
 export function woText(wo: Record<string, string[]> | undefined, imAll: string): string {
@@ -507,8 +507,8 @@ export function avgPrice(i: Item): number | null {
 }
 
 /**
- * Bezugsquellen fuer die Tabelle: guenstigste zuerst, dann bestaetigte
- * Fundorte in der Reihenfolge der Ortsarten, dann der Rest alphabetisch.
+ * Bezugsquellen fuer die Tabelle: guenstigste zuerst, dann die Fundorte
+ * laut Spiel in der Reihenfolge der Ortsarten, dann der Rest alphabetisch.
  */
 export function sortedObtain(i: Item): Obtain[] {
   const reihe = new Map(i.obtain.map((o, n) => [o, n]));
