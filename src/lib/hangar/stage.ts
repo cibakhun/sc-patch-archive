@@ -38,8 +38,8 @@ export interface HallConfig {
   readonly workshop?: { url: string; json: string; bytes?: number; boden?: { url: string; bytes?: number } | null; dienst?: { url: string; bytes?: number } | null; deko?: { url: string; bytes?: number } | null } | null;
   /** Satz der Hallendeko fuer eine Halle fester Groesse (dieselbe Datei wie workshop.deko); der Viewer laedt ihn nur, wenn WORK_DEKO_FEST fuer sie Zonen traegt */
   readonly deko?: { url: string; bytes?: number } | null;
-  /** Werkhalle fuer Bodenfahrzeuge: Garage aus dem Spiel (glb), ihre Masse, Tor und Leuchtkoerper (json), Bühnen (buehne, glb), Leitungen unter der Decke (decke, glb, WERK_DECKE); WERK im Viewer stellt sie hinter die Westnische */
-  readonly werk?: { id: string; url: string; json: string; bytes?: number; buehne?: { url: string; bytes?: number } | null; decke?: { url: string; bytes?: number } | null } | null;
+  /** Werkhalle fuer Bodenfahrzeuge: Garage aus dem Spiel (glb), ihre Masse, Tor und Leuchtkoerper (json), Bühnen (buehne, glb), Leitungen unter der Decke (decke, glb, WERK_DECKE); WERK im Viewer stellt sie hinter die Westnische, WERK_ORTE in die Lage dieser Halle. schild: Worte fuer das Schild ueber der Zufahrt (nach Sprache der Seite), ohne sie bleibt das des Spiels */
+  readonly werk?: { id: string; url: string; json: string; bytes?: number; buehne?: { url: string; bytes?: number } | null; decke?: { url: string; bytes?: number } | null; schild?: { titel: string; unter?: string } | null } | null;
 }
 
 /** Wo ein Fahrzeug in der Szene steht: Schiffe auf dem Feld der Halle, Bodenfahrzeuge (vehicles.json isSpaceship === false) und Gravlev-Räder (isGravlev) in der Werkhalle. */
@@ -65,6 +65,15 @@ const HANGAR_OF_CLASS: Readonly<Record<number, HangarSize>> = { 1: 'S', 2: 'S', 
 export const hangarOfClass = (sizeClass: number | null | undefined): HangarSize | null => (sizeClass == null ? null : HANGAR_OF_CLASS[sizeClass] ?? null);
 
 /**
+ * Hangargroesse, deren Halle die Werkhalle der Bodenfahrzeuge traegt (Krisz
+ * 28.11.2026 zur Bildtafel des Large-Ausbaus: „passt“): hinter der
+ * Drohnenbucht West der Large-Halle, die Kamera faehrt durch den Tunnel
+ * hinein. Bodenfahrzeuge laden diese Halle (StageConfig.werkHalle), solange
+ * sie gebaut ist; sonst wie bisher die Halle von Revel & York (opts.hall).
+ */
+export const WERK_SIZE: HangarSize = 'L';
+
+/**
  * Halle je Hangargroesse (Krisz 14.11.2026: „Baue mal alle Gangarten
  * vollständig aus“, Baustil „Industrie wie Lorville und Area18“): Schluessel
  * aus hangar-assets.json. Bis dahin stand jedes Schiff in der Revel-&-York-
@@ -80,10 +89,12 @@ export interface StageConfig {
   readonly viewer: string;
   /** Eigene Halle je Hangargroesse (HALL_OF_SIZE), nur fuer Stufen, deren Halle gebaut ist. Der Controller startet die Buehne mit der Halle des gezeigten Schiffs und wechselt sie mit der Stufe; ohne Eintrag gilt opts.hall. */
   readonly halls?: Readonly<Partial<Record<HangarSize, HallConfig>>>;
+  /** Stufe, deren Halle (halls) die Werkhalle traegt (WERK_SIZE); fehlt sie, stehen Bodenfahrzeuge in der Halle von opts.hall. */
+  readonly werkHalle?: HangarSize | null;
   /** Ankunftsbild je Halle (Id der Halle, 'werk' fuer die Werkhalle): kleines Standbild der leeren Halle mit ?v=, das der Controller beim ersten Laden und beim Hallenwechsel zeigt (ankunftAn). Fehlt eins, steht die Ankunft ohne Bild. */
   readonly ankunft?: Readonly<Record<string, string>>;
   /** Wird unverändert in initHangar(container, { reduceMotion, ...opts }) gespreizt: neue Szenen-Optionen brauchen keine Oberflaechen-Aenderung. */
   readonly opts: { readonly hall?: HallConfig | null; readonly crew?: { url: string } | null } & Readonly<Record<string, unknown>>;
-  /** Je Id aus HANGAR_IDS: [Geometrie-glb (Hangar-Geometrie aus geo, sonst Holo; ob das Schiff auf dem Fahrwerk steht, sagt opts.gear), Werkslack-glb oder null, Herstellerkuerzel, Ort, Hangargroesse] fuer show(). Ort 'werk': Bodenfahrzeug, steht in der Werkhalle hinter der Westnische; 'halle': auf dem Schiffsfeld. Hangargroesse: die Stufe des Schiffs (hangarOfClass), null in der Werkhalle und ohne Groessenklasse. */
+  /** Je Id aus HANGAR_IDS: [Geometrie-glb (Hangar-Geometrie aus geo, sonst Holo; ob das Schiff auf dem Fahrwerk steht, sagt opts.gear), Werkslack-glb oder null, Herstellerkuerzel, Ort, Hangargroesse] fuer show(). Ort 'werk': Bodenfahrzeug, steht in der Werkhalle (in der Halle werkHalle, sonst in opts.hall); 'halle': auf dem Schiffsfeld. Hangargroesse: die Stufe des Schiffs (hangarOfClass), null in der Werkhalle und ohne Groessenklasse. */
   readonly models: Readonly<Record<ShipId, readonly [glb: string, tex: string | null, maker: string, ort: StageOrt, hangar: HangarSize | null]>>;
 }

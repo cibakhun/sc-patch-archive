@@ -2438,6 +2438,21 @@ export function boot(doc) {
     const b = e.target.closest('[data-ort]');
     if (b) goPlace(b.dataset.ort);
   });
+  // Zufahrt zur Werkhalle in der Halle (viewer.onZufahrt, Large-Ausbau
+  // 28.11.2026): Steht der Zeiger über der Mündung des Tunnels, nennt ein
+  // Schild am Zeiger den Ort; ein Klick dort nimmt denselben Weg wie
+  // „Werkhalle“ in der Ortsleiste (goPlace).
+  const zufahrtEl = $('hg-zufahrt');
+  function onZufahrt(e) {
+    if (e.klick) {
+      if (zufahrtEl) zufahrtEl.hidden = true;
+      goPlace('werk');
+      return;
+    }
+    if (!zufahrtEl) return;
+    zufahrtEl.hidden = !e.an;
+    if (e.an) zufahrtEl.style.translate = `${Math.round(e.x)}px ${Math.round(e.y)}px`;
+  }
   // Escape fuehrt aus dem Leitstand zurueck aufs Feld (nicht, wenn es schon
   // etwas anderes geschlossen hat, und nicht aus dem Fenster der Seite heraus:
   // dort gehoert die Taste der Seite)
@@ -2726,13 +2741,18 @@ export function boot(doc) {
   // mal alle Gangarten vollständig aus“. Jede Stufe hat die Halle, die das
   // Spiel fuer sie baut; die Buehne laeuft immer mit genau einer (vier Hallen
   // zugleich hielte keine Grafikkarte). hallOf: die Halle fuer ein Fahrzeug,
-  // die seiner Stufe oder, ohne eigene (und in der Werkhalle), die der Seite.
+  // die seiner Stufe oder, ohne eigene, die der Seite; ein Bodenfahrzeug die
+  // Halle mit der Werkhalle (stageCfg.werkHalle, seit 28.11.2026 die
+  // Large-Halle: der Weg dorthin fuehrt durch ihren Tunnel, ohne Wechsel),
+  // ohne sie wie bisher die der Seite.
   // hallNow: mit welcher die Buehne laeuft (null: ohne echte Halle, etwa die
   // leichte Buehne am Telefon). Verlangt ein Schiff eine andere, baut die
   // Seite die Buehne um (umbauen), ohne selbst neu zu laden.
   const hallOf = (id) => {
     const m = stageCfg.models[id];
-    return (m && m[3] === 'halle' && m[4] && stageCfg.halls?.[m[4]]) || stageCfg.opts.hall || null;
+    return (m && m[3] === 'halle' && m[4] && stageCfg.halls?.[m[4]])
+      || (m && m[3] === 'werk' && stageCfg.werkHalle && stageCfg.halls?.[stageCfg.werkHalle])
+      || stageCfg.opts.hall || null;
   };
   let hallNow = null;
   // Stellvertreter der Buehne (buehnenHalter, oben): Die Seite spricht nur mit ihm
@@ -3808,6 +3828,10 @@ export function boot(doc) {
             // Telefon lagen die Knoepfe ueber der Meldung, und was noch laedt,
             // blendete sie sonst wieder ein.
             main.dataset.lost = 'on';
+            // Die Erklaerung der Schiffsauswahl geht ebenso zu: Beim ersten
+            // Besuch steht sie offen neben dem Dock und lag zur Haelfte ueber
+            // der Meldung. Wer sie danach selbst oeffnet, sieht sie.
+            main.querySelector('.hg-dock details.tool-help[open]')?.removeAttribute('open');
             const stufe = lauf?.stufe ?? v.quality().start, phase = lauf?.phase ?? null;
             // fuer die Spur: wie lange die Phase lief und woher die Bilder kamen
             const mehr = { dauer: lauf ? Math.round((Date.now() - lauf.seit) / 1000) : null, bilder: v.bilder?.() ?? null };
@@ -3894,6 +3918,7 @@ export function boot(doc) {
         // Leitstand hat (buehneKann)
         v.onStation?.(onStationAct);
         v.onPlace?.(onPlace);
+        v.onZufahrt?.(onZufahrt);
         v.onHangar?.(onHangar);
         buehneKann(v);
         viewerShow(state.ship);
