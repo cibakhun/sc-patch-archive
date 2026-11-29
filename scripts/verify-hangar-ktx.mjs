@@ -32,13 +32,20 @@
          Loader einen zweiten Dekoder holen, den die Richtlinie der Seite
          nicht deckt, audit:csp), mit Mip-Stufen bis 1 x 1, so gross wie
          sein WebP, mit der Art, die der Bestand verlangt (Normal-Karten
-         UASTC mit Zstandard, alles andere ETC1S), dem Rezept BAU und der
-         Byte-Zahl seines WebP.
+         UASTC mit Zstandard, Daten ETC1S, Farbe ETC1S oder, seit Rezept
+         d2, UASTC), einem gueltigen Rezept (BAUTEN) und der Byte-Zahl
+         seines WebP. Eine Farbkarte als UASTC traegt ihren Anlass: HGpsnr
+         unter FARBE_UASTC_DB (ihre ETC1S-Fassung am BC7-Umwandler) und
+         ein Rezept ab d2; eine als ETC1S traegt kein HGpsnr. Klinke
+         MIN_FARBE_UASTC: so viele Farbkarten mit feiner Schrift stehen als
+         UASTC (baut jemand mit einem Rezept ohne die Messung, fallen sie
+         still auf ETC1S zurueck).
      [4] Farbmittel: Jede Grundfarben-Karte traegt HGmittel, drei Zahlen
          zwischen 0 und 1; nicht jede dieselben (mindestens MIN_MITTEL
          verschiedene Werte).
      [5] Viewer: Der ausgelieferte Viewer haengt dasselbe Rezept an die
-         URL (KTX_BAU), liest die Schluessel einer Datei dieses Baus so wie
+         URL (KTX_BAU), nimmt genau die gueltigen Rezepte an (KTX_BAUTEN
+         gleich BAUTEN), liest die Schluessel einer Datei dieses Baus so wie
          das Tor (ktxKv) und holt Loader und Umwandler von dort, wo sie in
          dist/ liegen.
      [6] Nahtstellen im Viewer: Stellen, an denen kein Bild anders aussieht,
@@ -99,6 +106,14 @@
      g  eine Datei nach den ersten 60 Byte abschneiden  -> [3]
      g2 eine Datei mitten in den Mip-Stufen abschneiden -> [3]
      h  KTX_BAU im Viewer aendern                       -> [5]
+     h2 (28.11.2026, Rezept d2) KTX_BAUTEN im Viewer ohne
+        d1                                              -> [5]
+     e2 einer Farbkarte als UASTC HGpsnr 35 geben       -> [3]
+     e3 einer Farbkarte als UASTC HGbau d1 geben        -> [3]
+     e4 eine Farbkarte als UASTC durch ihre ETC1S-
+        Fassung ersetzen (Klinke MIN_FARBE_UASTC
+        dabei auf die Zahl davor)                       -> [3]
+     e5 einer Farbkarte als ETC1S HGpsnr geben          -> [3]
      i  basis_transcoder.wasm aus dist/ nehmen          -> [5], [7]
      j  bis t (mit n2 und t2, dreizehn Faelle): je eine der
         ersten elf Nahtstellen im Viewer oder Controller
@@ -144,7 +159,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { BAU, KTX_KLEIN_MAX, KTX_KLEIN_ORDNER, KTX_NAME, KTX_ORDNER, bestand, dateiAnfang, ktxKlein, ktxKleinWeg, ktxKopf } from './lib/hangar-ktx.mjs';
+import { BAU, BAUTEN, FARBE_UASTC_DB, KTX_KLEIN_MAX, KTX_KLEIN_ORDNER, KTX_NAME, KTX_ORDNER, bestand, dateiAnfang, ktxKlein, ktxKleinWeg, ktxKopf } from './lib/hangar-ktx.mjs';
 import { BASIS_FORMATE, BASIS_FORMATE_TELEFON, basisStart } from './lib/hangar-basis.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -163,7 +178,11 @@ const MAX_MB = 560, MAX_DATEI_MB = 8;
 // 9.621 sind gekürzt, der Rest war schon klein
 const MAX_KLEIN_MB = 200, MIN_GEKUERZT = 5200;
 // [7]: so viele Zwillinge je Art wandelt das Tor mit dem ausgelieferten Umwandler um
+// (Farbkarten als UASTC sind eine eigene Gruppe)
 const MIN_PROBEN = 40;
+// [3]: Farbkarten als UASTC (Rezept d2, 28.11.2026: 305 von 5627 unter 28 dB;
+// zuerst 638 unter 31 dB, gesenkt mit der Schwelle, siehe FARBE_UASTC_DB)
+const MIN_FARBE_UASTC = 305;
 const ANFANG = 4096;
 
 const fehler = [];
@@ -218,6 +237,9 @@ for (const n of fremd.slice(0, 5)) fail(`[2] ktx/${n} ist kein Zwilling (Name <1
 say('[3] Inhalt jedes Zwillings, [4] Farbmittel der Grundfarben-Karten');
 let gut = 0, mitMittel = 0, bytes = 0, webpBytes = 0, schlecht = 0;
 const groesse = { n: 0, c: 0, d: 0 }, mittelWerte = new Set(), gross = [];
+const farbeUastc = [];   // Kennungen der Farbkarten als UASTC, für [7]
+let farbeUastcBytes = 0;
+const AB_D2 = BAUTEN.indexOf('d2');
 let erster = null;   // Bytes eines guten Zwillings mit Farbmittel, für [5]
 const gekuerzt = new Map();   // Kennung -> gestrichene Stufen, für [8] (nur gute Zwillinge, die gekürzt werden)
 const melde = (id, text) => { if (++schlecht <= 12) fail(text); };
@@ -229,7 +251,9 @@ for (const [id, b] of inv.bilder) {
   const laenge = statSync(f).size, buf = dateiAnfang(f, ANFANG), k = ktxKopf(buf, laenge), wo = `ktx/${id}.ktx2`;
   if (!k) { melde(id, `[3] ${wo} ist keine lesbare KTX2-Datei (${laenge} Bytes; Kopf, Schlüssel oder eine Mip-Stufe liegen nicht in der Datei)`); continue; }
   const mass = webpMass(b.lies(32));
-  const soll = b.art === 'n' ? 2 : 1;   // Superkompression: 2 Zstandard (UASTC), 1 BasisLZ (ETC1S)
+  // Superkompression: 2 Zstandard (UASTC), 1 BasisLZ (ETC1S); Farbe seit d2 beides
+  const soll = b.art === 'n' ? [2] : b.art === 'c' ? [1, 2] : [1];
+  const psnr = k.kv.HGpsnr === undefined ? null : Number(k.kv.HGpsnr);
   const stufen = mass ? Math.floor(Math.log2(Math.max(mass[0], mass[1]))) + 1 : 0;
   const mangel =
     k.vkFormat !== 0 ? `vkFormat ${k.vkFormat} statt 0 (Basis)`
@@ -237,14 +261,18 @@ for (const [id, b] of inv.bilder) {
     : k.breite !== mass[0] || k.hoehe !== mass[1] ? `${k.breite} x ${k.hoehe}, sein WebP ist ${mass[0]} x ${mass[1]}`
     : k.stufen !== stufen ? `${k.stufen} Mip-Stufen, erwartet ${stufen}`
     : k.ebenen.some((e) => e.len < 1) ? 'eine Mip-Stufe ist leer'
-    : k.kv.HGbau !== BAU ? `Rezept ${k.kv.HGbau ?? 'fehlt'} statt ${BAU}`
+    : !BAUTEN.includes(k.kv.HGbau) ? `Rezept ${k.kv.HGbau ?? 'fehlt'}, gültig sind ${BAUTEN.join(', ')}`
     : k.kv.HGart !== b.art ? `Art ${k.kv.HGart ?? 'fehlt'}, der Bestand verlangt ${b.art}`
-    : k.super !== soll ? `Superkompression ${k.super}, für Art ${b.art} erwartet ${soll}`
+    : !soll.includes(k.super) ? `Superkompression ${k.super}, für Art ${b.art} erwartet ${soll.join(' oder ')}`
+    : b.art === 'c' && k.super === 2 && !(psnr < FARBE_UASTC_DB) ? `Farbkarte als UASTC ohne Anlass (HGpsnr ${k.kv.HGpsnr ?? 'fehlt'}, UASTC nur unter ${FARBE_UASTC_DB} dB der ETC1S-Fassung): viermal so schwer wie nötig`
+    : b.art === 'c' && k.super === 2 && BAUTEN.indexOf(k.kv.HGbau) < AB_D2 ? `Farbkarte als UASTC mit Rezept ${k.kv.HGbau}, das erst d2 kennt: ihre URL hätte sich nicht geändert, der Browser zeigte ein Jahr lang die alte Datei`
+    : k.super === 1 && psnr !== null ? `HGpsnr ${k.kv.HGpsnr} an einer Datei als ETC1S: der Wert ist der Anlass für UASTC, hier stimmt eines von beidem nicht`
     : Number(k.kv.HGwebp) !== b.webp ? `HGwebp ${k.kv.HGwebp}, sein WebP hat ${b.webp} Bytes`
     : null;
   if (mangel) { melde(id, `[3] ${wo}: ${mangel} — ${BAUEN}`); continue; }
   if (laenge > MAX_DATEI_MB * 1048576) gross.push(`${wo} ${mb(laenge)} MB`);
   gut++; bytes += laenge; webpBytes += b.webp; groesse[b.art] += laenge;
+  if (b.art === 'c' && k.super === 2) { farbeUastc.push(id); farbeUastcBytes += laenge; }
   if (ktxKleinWeg(k) > 0) gekuerzt.set(id, ktxKleinWeg(k));
   if (b.grund) {
     const m = (k.kv.HGmittel ?? '').split(',').map(Number);
@@ -256,6 +284,8 @@ for (const [id, b] of inv.bilder) {
 if (schlecht > 12) fail(`[3] … und ${schlecht - 12} weitere Zwillinge mit Mangel`);
 say(`    ${gut} von ${inv.bilder.size} Zwillingen in Ordnung: ${mb(bytes)} MB (Deckel ${MAX_MB} MB; ihre WebP ${mb(webpBytes)} MB); Normal ${mb(groesse.n)} MB, Farbe ${mb(groesse.c)} MB, Daten ${mb(groesse.d)} MB`);
 say(`    ${mitMittel} von ${grund} Grundfarben-Karten mit Farbmittel, ${mittelWerte.size} verschiedene Werte (Klinke ${MIN_MITTEL})`);
+say(`    ${farbeUastc.length} Farbkarten als UASTC (ETC1S unter ${FARBE_UASTC_DB} dB, Klinke ${MIN_FARBE_UASTC}), ${mb(farbeUastcBytes)} MB`);
+if (farbeUastc.length < MIN_FARBE_UASTC) fail(`[3] nur ${farbeUastc.length} Farbkarten als UASTC, Klinke ${MIN_FARBE_UASTC}: Farbkarten mit feiner Schrift sind auf ETC1S zurückgefallen (gebaut ohne die Messung des Rezepts d2?) — node scripts/build-hangar-ktx.mjs --basisu <pfad> --farbe-nachpruefen`);
 if (bytes > MAX_MB * 1048576) fail(`[3] die Zwillinge wiegen zusammen ${mb(bytes)} MB, Deckel ${MAX_MB} MB (Repo und Image): neue Bilder kleiner bauen oder den Deckel mit Krisz heben`);
 for (const g of gross.slice(0, 5)) fail(`[3] ${g} über ${MAX_DATEI_MB} MB: so groß wird kein Zwilling einer Karte bis 2048 px`);
 if (mittelWerte.size < MIN_MITTEL && mitMittel >= MIN_MITTEL) fail(`[4] nur ${mittelWerte.size} verschiedene Farbmittel, Klinke ${MIN_MITTEL} — misst build-hangar-ktx noch am Bild?`);
@@ -271,6 +301,10 @@ else {
   const src = aufLf(readFileSync(VIEWER, 'utf8'));
   const bau = /^export const KTX_BAU = '([^']+)';$/m.exec(src)?.[1];
   if (bau !== BAU) fail(`[5] der Viewer hängt Rezept ${bau ?? '(keins gefunden)'} an die URL, die Zwillinge tragen ${BAU}: nach einem Rezeptwechsel lüde der Browser ein Jahr lang die alten Dateien aus seinem Cache (KTX_BAU in assets/hangar-viewer.js und BAU in scripts/lib/hangar-ktx.mjs gehören zusammen)`);
+  else naht++;
+  // die gültigen Rezepte: der Viewer verwirft jede Datei eines anderen (28.11.2026, d2)
+  const bauten = /^export const KTX_BAUTEN = \[([^\]]*)\];$/m.exec(src)?.[1]?.split(',').map((x) => x.trim().replace(/^'|'$/g, '')) ?? null;
+  if (JSON.stringify(bauten) !== JSON.stringify(BAUTEN)) fail(`[5] der Viewer nimmt Zwillinge der Rezepte ${bauten ? bauten.join(', ') : '(KTX_BAUTEN nicht gefunden)'} an, gültig sind ${BAUTEN.join(', ')}: jede Datei eines fehlenden Rezepts käme aus dem WebP (KTX_BAUTEN in assets/hangar-viewer.js und BAUTEN in scripts/lib/hangar-ktx.mjs gehören zusammen)`);
   else naht++;
   // Ort und Fassung an der URL: am PC der ganze Zwilling mit dem Rezept, am
   // Telefon (KTX_TEL) die kleine Fassung mit Rezept und Kante
@@ -313,7 +347,7 @@ else {
     } catch (e) { fail(`[5] ktxKv des Viewers läuft nicht (${e.message})`); }
   }
 }
-say(`    ${naht} von 10 Stellen in Ordnung`);
+say(`    ${naht} von 11 Stellen in Ordnung`);
 
 /* ---------- [6] Nahtstellen im Viewer ---------- */
 say('[6] Nahtstellen im Viewer');
@@ -337,7 +371,7 @@ say('[6] Nahtstellen im Viewer');
       `${V}: am Telefon startet der Loader der Zwillinge wieder bis zu vier Worker, jeder mit seinem eigenen Umwandler im Arbeitsspeicher (15.11.2026: zwei)`],
     ['nur mit BC7 oder ASTC', /if \(!\(L\.workerConfig\.bptcSupported \|\| L\.workerConfig\.astcSupported\)\) \{ L\.dispose\(\); throw new Error\(/.test(src),
       `${V}: der Viewer verlangt für die Zwillinge kein BC7 oder ASTC mehr: ohne ein solches Format packt der Umwandler nach RGBA aus, nichts ist gewonnen und das Laden dauert länger`],
-    ['Schlüssel vor dem Umwandeln gelesen', /const kv = ktxKv\(buf\);\s*if \(kv\.HGbau !== KTX_BAU\) throw[^\n]*\n\s*stage = 'Umwandeln';\s*const t = await ktxWandle\(L, buf\);/.test(src),
+    ['Schlüssel vor dem Umwandeln gelesen', /const kv = ktxKv\(buf\);\s*if \(!KTX_BAUTEN\.includes\(kv\.HGbau\)\) throw[^\n]*\n\s*stage = 'Umwandeln';\s*const t = await ktxWandle\(L, buf\);/.test(src),
       `${V}: die Schlüssel des Zwillings werden nicht mehr gelesen, bevor der Puffer zum Umwandler geht (danach ist er leer), oder das Rezept wird nicht mehr verglichen`],
     ['Mip-Stufen nach dem Hochladen frei, mit Falle', /Object\.defineProperty\(mm, 'data', \{ get: ask, configurable: true \}\)/.test(src) && /\(isBitmap\(t\.source\?\.data\) \|\| t\.isCompressedTexture\)\) return;/.test(src),
       `${V}: die Bytes einer komprimierten Textur bleiben nach dem Hochladen im Arbeitsspeicher (freeImages, noteTextures), oder die Falle meldet einen späteren Leser nicht mehr`],
@@ -380,8 +414,9 @@ let mein = null;   // der ausgelieferte Umwandler, auch für [8]
     if (stellen) fail(`[7] dist/vendor/three/addons/libs/basis/basis_transcoder.js baut an ${stellen} Stelle(n) Code aus einer Zeichenkette (newFunc(Function, …), new Function, eval): die Richtlinie der Seite verbietet das, der Umwandler startete im Browser nicht (benannte Korrektur in scripts/verify-vendor-three.mjs, PATCHED)`);
     // Proben: je Art gleichmäßig über die sortierten Kennungen
     const proben = [];
-    for (const art of ['n', 'c', 'd']) {
-      const ids = [...inv.bilder].filter(([id, b]) => b.art === art && existsSync(join(ZIEL, `${id}.ktx2`))).map(([id]) => id).sort();
+    const alsUastc = new Set(farbeUastc);
+    for (const art of ['n', 'c', 'd', 'cu']) {
+      const ids = art === 'cu' ? [...alsUastc].sort() : [...inv.bilder].filter(([id, b]) => b.art === art && !alsUastc.has(id) && existsSync(join(ZIEL, `${id}.ktx2`))).map(([id]) => id).sort();
       const schritt = Math.max(1, Math.floor(ids.length / MIN_PROBEN));
       for (let i = 0; i < ids.length && proben.filter((x) => x.art === art).length < MIN_PROBEN; i += schritt) proben.push({ art, id: ids[i] });
     }
@@ -406,7 +441,7 @@ let mein = null;   // der ausgelieferte Umwandler, auch für [8]
       }
       for (const z of anders.slice(0, 5)) fail(`[7] der ausgelieferte Umwandler wandelt anders als der unveränderte: ${z}`);
       if (anders.length > 5) fail(`[7] … und ${anders.length - 5} weitere Abweichungen`);
-      for (const art of ['n', 'c', 'd']) {
+      for (const art of ['n', 'c', 'd', 'cu']) {
         const n = proben.filter((x) => x.art === art).length;
         if (n < MIN_PROBEN) fail(`[7] nur ${n} Proben der Art ${art} (Klinke ${MIN_PROBEN})`);
       }

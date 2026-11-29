@@ -548,14 +548,18 @@ Entpacker.AB = 'der Entpacker der Geometrie ist abgebaut';
 // GLB (SHA-256, erste 16 Hex-Zeichen). embeddedImages() fragt je Bild erst
 // den Zwilling (twin, nur wenn die Grafikkarte ein komprimiertes Format
 // kann) und geht ohne ihn den Weg über das WebP.
-// KTX_BAU ist das Rezept der Zwillinge (BAU in scripts/lib/hangar-ktx.mjs,
-// verify:hangar-ktx vergleicht beide) und hängt als ?v= an jeder URL:
-// /hangar/ wird ein Jahr unveränderlich gecacht.
+// KTX_BAU ist das jüngste Rezept der Zwillinge (BAU in
+// scripts/lib/hangar-ktx.mjs, verify:hangar-ktx vergleicht beide) und hängt
+// als ?v= an jeder URL: /hangar/ wird ein Jahr unveränderlich gecacht.
+// KTX_BAUTEN sind alle Rezepte, deren Dateien noch gelten (BAUTEN dort):
+// Ein neues Rezept baut nur neu, was es anders macht (d2, 28.11.2026: die
+// Farbkarten mit feiner Schrift als UASTC), der Rest behält sein HGbau.
 // Am Telefon kommt die kleine Fassung des Zwillings aus
 // /hangar/ktx-klein/ (seit 15.11.2026; KTX_TEL in initHangar): dieselbe
 // Datei ohne die Mip-Stufen über KTX_KLEIN px. Ihre URL trägt Rezept und
 // Kante (KTX_KLEIN_MAX in scripts/lib/hangar-ktx.mjs, verify:hangar-ktx [8]).
-export const KTX_BAU = 'd1';
+export const KTX_BAU = 'd2';
+export const KTX_BAUTEN = ['d1', 'd2'];
 export const KTX_KLEIN = 256;
 const KTX_ABLAGE = /(?:^|\/)([0-9a-f]{16})\.webp$/;
 const hex16 = (hash) => Array.from(new Uint8Array(hash, 0, 8), (v) => v.toString(16).padStart(2, '0')).join('');
@@ -9117,7 +9121,7 @@ export async function initHangar(container, opts = {}) {
         const buf = await r.arrayBuffer();
         // vor dem Umwandeln lesen: parse() gibt den Puffer an den Worker ab
         const kv = ktxKv(buf);
-        if (kv.HGbau !== KTX_BAU) throw new Error(`Rezept ${kv.HGbau ?? 'fehlt'} statt ${KTX_BAU}`);
+        if (!KTX_BAUTEN.includes(kv.HGbau)) throw new Error(`Rezept ${kv.HGbau ?? 'fehlt'} statt eines aus ${KTX_BAUTEN.join(', ')}`);
         stage = 'Umwandeln';
         const t = await ktxWandle(L, buf);
         if (!t?.isCompressedTexture || !t.mipmaps?.length) { t?.dispose?.(); throw new Error('kein komprimiertes Bild'); }

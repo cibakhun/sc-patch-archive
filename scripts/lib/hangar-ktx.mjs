@@ -23,11 +23,17 @@
 //
 // Was der Viewer außer den Bildpunkten braucht, steht in den Schlüssel-Wert-
 // Daten der KTX2-Datei (KV):
-//   HGart     n = Normal-Karte (UASTC), c = Farbe (ETC1S, sRGB-Mips),
+//   HGart     n = Normal-Karte (UASTC), c = Farbe (ETC1S, sRGB-Mips; seit
+//             Rezept d2 die schwachen als UASTC, siehe HGpsnr),
 //             d = Daten (ETC1S, lineare Mips)
-//   HGbau     Rezept (BAU). Der Viewer hängt es als ?v= an die URL, weil
-//             /hangar/ ein Jahr unveränderlich gecacht wird (nginx): ändert
-//             sich das Rezept, ändert sich jede URL.
+//   HGbau     Rezept, das die Datei gebaut hat (eines aus BAUTEN). Der Viewer
+//             hängt das jüngste (BAU) als ?v= an die URL, weil /hangar/ ein
+//             Jahr unveränderlich gecacht wird (nginx): kommt ein Rezept
+//             dazu, ändert sich jede URL, und keine Datei, die es neu
+//             gebaut hat, kommt alt aus dem Cache. Dateien, die ein neues
+//             Rezept gleich ließe, behalten ihr altes HGbau und ihre Bytes.
+//   HGpsnr    nur Farbkarten als UASTC: PSNR ihrer ETC1S-Fassung am
+//             BC7-Umwandler (dB), der Anlass, sie als UASTC zu bauen.
 //   HGwebp    Bytes des WebP. Der Ladebalken rechnet weiter in diesen Bytes
 //             (src/data/hangar-assets.json kennt nur sie).
 //   HGmittel  nur Grundfarben-Karten: Mittel je Kanal, linear, „r,g,b". Das
@@ -43,7 +49,22 @@ import { createHash } from 'node:crypto';
 import { closeSync, openSync, readFileSync, readSync, readdirSync, statSync } from 'node:fs';
 import { join, posix, relative, sep } from 'node:path';
 
-export const BAU = 'd1';
+// Rezepte, ältestes zuerst; BAU ist das jüngste und steht an der URL.
+//   d1  13.11.2026 Fassung D: Normal-Karten UASTC, alles andere ETC1S q128.
+//   d2  28.11.2026 (Paket Q2 der zweiten Hangar-Leistungsrunde): eine
+//       Farbkarte, deren ETC1S am BC7-Umwandler (so wandelt der PC um) unter
+//       FARBE_UASTC_DB bleibt, kommt als UASTC. Das sind die mit feiner
+//       Schrift und harten Kanten (Decals, Beschriftung): in der Stichprobe
+//       vom 28.11. 6 von 120 Farbkarten ab 512 px, im Median 29,3 dB als
+//       ETC1S und 40,6 dB als UASTC, gut viermal so schwer. Alle übrigen
+//       Zwillinge baut d2 wie d1; sie behalten HGbau d1.
+export const BAUTEN = ['d1', 'd2'];
+export const BAU = BAUTEN.at(-1);
+// Schwelle 28 dB (28.11.2026): Mit 31 dB kamen 638 Farbkarten als UASTC, und
+// je Erstbesuch wuchs der Download um 5,4 bis 8,5 MB (Messung am PC; Halle,
+// Crew und Requisiten tragen solche Karten mit), der Plan hatte 1 bis 3 MB
+// genannt. Unter 28 dB sind es die 305 mit der gröbsten Schrift.
+export const FARBE_UASTC_DB = 28;
 export const KTX_ORDNER = 'ktx';
 export const KTX_NAME = /^[0-9a-f]{16}\.ktx2$/;
 const POOL_URI = /^\.\.\/tex\/([0-9a-f]{16})\.webp$/;
