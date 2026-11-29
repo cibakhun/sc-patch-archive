@@ -875,6 +875,11 @@
         Klinke ohne Eintrag; nur 4 Schiffe, Klinke 5                -> [27]
     eu  im Manifest trisRaw der Hammerhead auf 1.500.000 (nicht mehr
         als das Vierfache von 400.000): der Anlass ist weg           -> [27]
+    ev  im Manifest der Gladius das Budget streichen: „aegs-gladius
+        hat kein Budget im Manifest“ (Review von #504)             -> [27]
+    ew  im Manifest die Länge der Javelin (am Rumpf gemessen) auf
+        59,96 m: gebaut mit 800.000, die Regel gibt 400.000 (59,96 m);
+        auf genau 60 m wieder grün (Review von #504)               -> [27]
 
      node scripts/verify-hangar.mjs            Tor
      node scripts/verify-hangar.mjs --report   nur Ist-Werte, kein Urteil
@@ -3909,14 +3914,15 @@ const Q3_KLINKE = {
   const falsch = [], ohne = [], zeilen = [];
   let geprueft = 0, ausModell = 0;
   for (const [slug, x] of Object.entries(ships)) {
-    if (!x.budget) continue;
+    // ohne Budget liefe ein Schiff still an der Regel vorbei (Review von #504)
+    if (!x.budget) { fail(`[27] ${slug} hat kein Budget im Manifest: neu bauen (node scripts/build-hangar-alle.mjs --only ${slug} --redo auf dem Rohbestand)`); continue; }
     const daten = laengeDaten.get(slug) ?? 0;
     const m = daten > 0 ? daten : x.budget.laenge?.m ?? 0;
     if (!(m > 0)) { ohne.push(slug); continue; }
     if (!(daten > 0)) ausModell++;
     geprueft++;
     const soll = schiffDreiecke(slug, m);
-    if (x.budget.tris !== soll) falsch.push(`${slug}: gebaut mit ${x.budget.tris.toLocaleString('de-DE')} Dreiecken, die Regel gibt ${soll.toLocaleString('de-DE')} (${m} m${daten > 0 ? '' : ', am Rumpf gemessen'}${Object.hasOwn(DOPPELT, slug) ? ', doppelt' : ''})`);
+    if (x.budget.tris !== soll) falsch.push(`${slug}: gebaut mit ${x.budget.tris.toLocaleString('de-DE')} Dreiecken, die Regel gibt ${soll.toLocaleString('de-DE')} (${m.toLocaleString('de-DE', { maximumFractionDigits: 3 })} m${daten > 0 ? '' : ', am Rumpf gemessen'}${Object.hasOwn(DOPPELT, slug) ? ', doppelt' : ''})`);
   }
   for (const t of falsch.slice(0, 8)) fail(`[27] ${t}: neu bauen (node scripts/build-hangar-alle.mjs --only <slug> --redo auf dem Rohbestand)`);
   if (falsch.length > 8) fail(`[27] … und ${falsch.length - 8} weitere`);

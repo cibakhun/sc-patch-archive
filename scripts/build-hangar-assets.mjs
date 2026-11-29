@@ -1156,7 +1156,10 @@ function interiorBudget(slug) {
 // HANGAR_SHIP_Q verkleinern Farbkarten und WebP-Qualität (Stufen gegen die
 // 16 MB je Schiff). Ohne Länge in den Fahrzeugdaten misst der Bau den Rumpf
 // entlang der Bugachse (z), nach dem Abräumen unerreichbarer Teile und der
-// Rumpfkopien; das Manifest nennt, woher die Länge kam.
+// Rumpfkopien; das Manifest nennt, woher die Länge kam, und trägt sie
+// ungerundet: verify:hangar [27] rechnet das Budget daraus nach, und auf
+// 0,1 m gerundet stünde ein Rumpf von 59,96 m dort schon bei 60 m (Review
+// von #504).
 const SHIP_LEN = new Map(JSON.parse(readFileSync(new URL('../src/data/vehicles.json', import.meta.url), 'utf8')).vehicles.map((v) => [v.id, v.lengthM ?? 0]));
 function rumpfLaenge(doc) {
   try { const bb = getBounds(doc.getRoot().listScenes()[0]); return bb.max[2] - bb.min[2]; } catch { return 0; }
@@ -1165,7 +1168,7 @@ function shipBudget(slug, doc) {
   const tex = Number(process.env.HANGAR_SHIP_TEX || BUDGET.ships.tex);
   const daten = SHIP_LEN.get(slug) ?? 0;
   const m = daten > 0 ? daten : rumpfLaenge(doc);
-  return { ...BUDGET.ships, tris: schiffDreiecke(slug, m), laenge: { m: Math.round(m * 10) / 10, aus: daten > 0 ? 'daten' : 'modell' }, doppelt: Object.hasOwn(DOPPELT, slug), tex, ntex: Math.min(BUDGET.ships.ntex, tex), q: process.env.HANGAR_SHIP_Q ? Number(process.env.HANGAR_SHIP_Q) : null };
+  return { ...BUDGET.ships, tris: schiffDreiecke(slug, m), laenge: { m, aus: daten > 0 ? 'daten' : 'modell' }, doppelt: Object.hasOwn(DOPPELT, slug), tex, ntex: Math.min(BUDGET.ships.ntex, tex), q: process.env.HANGAR_SHIP_Q ? Number(process.env.HANGAR_SHIP_Q) : null };
 }
 
 // Fahrwerk: dieselbe Pose wie die Geometrie-Fassung (scripts/lib/landing-gear.mjs),
