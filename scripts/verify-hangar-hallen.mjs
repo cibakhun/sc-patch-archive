@@ -791,6 +791,12 @@
        Ungestellt rot war die erste Fassung selbst: Sie fand das Torlicht
        in der Stirnwand, das Rohr der Halle in der Garage und eine Fahrt
        durch Flächen, die der Schnitt verwirft (seither zählen sie nicht).
+       29.11.2026: Die Ränder von hgWerkG liest [8] aus der Zuweisung in
+       werkBauen; deren Form im Viewer in dist/ geändert („- 0.3 - 0“):
+       „[8] util-lrgtop: 18 Dreiecke der Halle stehen im Innenraum der
+       Garage …, (hgWerkG: Zeile im Shader oder Zuweisung in werkBauen
+       nicht gefunden)“. Mit 0,3 m statt 0,02 m vor dem Tor bleibt [8]
+       grün: Kein Strahl der Fahrt trifft diese Dreiecke.
    KONTROLLE, bleibt grün: das Gehäuse
    comms_screenroom_large_screens_1_mtl_plastic_black_02 hell (0.9). Die
    erste Fassung zählte jedes Material mit „screen“ im Namen und meldete
