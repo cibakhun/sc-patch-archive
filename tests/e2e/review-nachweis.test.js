@@ -1557,6 +1557,19 @@ describe('Review-Nachweis: Runde 12 (Opus-Review #477)', () => {
       assert.equal(letzter('claude/x', { ...routen, [zu]: [[pr900]] }), 'failure');
       assert.equal(letzter('claude/x', { ...routen, [zu]: [[{ ...pr900, head: { ...pr900.head, sha: h('9') } }]] }), 'success', 'Gegenprobe: anderer Head');
     });
+    test('ROT: der geschlossene PR mit diesem Head steht erst auf Seite 2 der Liste (Opus-Review #477, Runde 25)', () => {
+      const pr900 = { number: 900, state: 'closed', merged_at: null, created_at: '2026-11-28T09:30:00Z', closed_at: '2026-11-28T10:30:00Z', updated_at: '2026-11-28T10:30:00Z', head: { sha: KOPF, ref: 'claude/y', repo: { full_name: 'o/r' } } };
+      // Seite 1: 100 PRs, alle nach dem cubic-Lauf aktualisiert; die Liste muss weiterblaettern.
+      const neu = Array.from({ length: 100 }, (_, i) => ({ number: 1000 + i, state: 'closed', merged_at: null, created_at: '2026-11-29T00:00:00Z', closed_at: '2026-11-29T01:00:00Z', updated_at: '2026-11-29T01:00:00Z', head: { sha: h('9'), ref: 'z', repo: { full_name: 'o/r' } } }));
+      const routen = {
+        [`GET repos/o/r/commits/${KOPF}/pulls`]: [[]],
+        'GET repos/o/r/pulls?state=open': [[]],
+        'GET repos/o/r/pulls?state=all&head=o:claude/x': [[]],
+        'GET repos/o/r/pulls?state=closed&sort=updated&direction=desc': [neu],
+      };
+      assert.equal(letzter('claude/x', { ...routen, 'GET repos/o/r/pulls?page=2': [[pr900]] }), 'failure');
+      assert.equal(letzter('claude/x', { ...routen, 'GET repos/o/r/pulls?page=2': [[{ ...pr900, head: { ...pr900.head, sha: h('9') } }]] }), 'success', 'Gegenprobe: anderer Head auf Seite 2');
+    });
   });
 });
 
@@ -3069,5 +3082,45 @@ describe('Review-Nachweis: Opus-Runde 24 (Review #477)', () => {
       assert.equal(klein.status, 1, klein.stdout);
       assert.match(`${klein.stdout}\n${klein.stderr}`, /discord\/bot\/package-lock\.json: nur 1 Pakete geprueft, Klinke steht bei 30/);
     } finally { rmSync(t, { recursive: true, force: true }); }
+  });
+});
+
+describe('Review-Nachweis: Opus-Runde 25 (Review #477)', () => {
+  const ECHT = readFileSync(join(WURZEL, 'tests', 'e2e', 'helpers', 'coderabbit-review-457.md'), 'utf8');
+  const SKIP = 'Files skipped from review as they are similar to previous changes';
+
+  test('ROT: ein unbekannter Kopf im Block Review info macht die Runde unlesbar (Positivliste)', () => {
+    assert.deepEqual(ungeleseneAusText(ECHT).dateien, ['src/components/account/FriendsManager.astro'], 'Gegenprobe: echter Text');
+    for (const kopf of ['Übersprungen, da ähnlich zu früheren Änderungen', 'Skipped from review as they are similar to previous changes']) {
+      const t = ECHT.replace(SKIP, kopf);
+      assert.notEqual(t, ECHT);
+      assert.deepEqual(ungeleseneAusText(t), { unlesbar: true }, kopf);
+    }
+    // Auch wenn der Kopf "Files selected" uebersetzt ist: ab "Review info" gilt die Liste.
+    assert.deepEqual(ungeleseneAusText(ECHT.replace('Files selected for processing', 'Zur Verarbeitung ausgewählte Dateien')), { unlesbar: true });
+    // Ohne Kopf "Review info" (umbenannt) beginnt die Positivliste an der Liste der gewaehlten Dateien.
+    const ohneInfo = ECHT.replace(/<summary>[^\n]*Review info[^\n]*<\/summary>/, '<summary>Prüfinfo</summary>');
+    assert.notEqual(ohneInfo, ECHT);
+    assert.deepEqual(ungeleseneAusText(ohneInfo).dateien, ['src/components/account/FriendsManager.astro'], 'Gegenprobe');
+    assert.deepEqual(ungeleseneAusText(ohneInfo.replace(SKIP, 'Übersprungen, da ähnlich')), { unlesbar: true });
+    // Zwei Listen der gewaehlten Dateien: Form unbekannt.
+    const sel = /<details>\n<summary>[^\n]*Files selected for processing[\s\S]*?<\/details>\n/.exec(ECHT)[0];
+    assert.deepEqual(ungeleseneAusText(ECHT.replace(sel, sel + sel)), { unlesbar: true });
+    // Gegenprobe: Koepfe mit Zahl in Befunden vor dem Block (etwa "Minor comments: 2") stoeren nicht.
+    assert.deepEqual(ungeleseneAusText(`<details>\n<summary>🧹 Minor comments: 2</summary>\n\n- x\n\n</details>\n\n${ECHT}`).dateien, ['src/components/account/FriendsManager.astro']);
+  });
+
+  test("ROT: YAML-Maskierung ('' oder \\\\) im Pfadfilter ist nicht lesbar statt still falsch", () => {
+    assert.ok(yamlListe("reviews:\n  path_filters:\n    - '!docs/it''s-geheim.md'\n", ['reviews', 'path_filters']).fehler);
+    assert.ok(yamlListe('reviews:\n  path_filters:\n    - "!docs/a\\\\b.md"\n', ['reviews', 'path_filters']).fehler);
+    assert.deepEqual(yamlListe("reviews:\n  path_filters:\n    - '!docs/x.md'\n", ['reviews', 'path_filters']), { muster: ['!docs/x.md'] }, 'Gegenprobe');
+  });
+
+  test('ROT: Inhaltszeilen mit ++ oder -- am Anfang zaehlen fuer die Signalsuche', () => {
+    const k = (z) => kritischeGruende([{ filename: 'src/scripts/x.ts', status: 'modified', patch: `@@ -1 +1 @@\n${z}` }]);
+    assert.ok(k('+++versuche; await supabase.auth.signOut();').length, 'hinzugefuegt mit ++');
+    assert.ok(k('+ ++versuche; await supabase.auth.signOut();').length, 'Gegenprobe mit Leerzeichen');
+    assert.ok(k('---> <meta http-equiv="Content-Security-Policy" content="x">').length, 'entfernt mit --');
+    assert.deepEqual(k('+++versuche;'), [], 'Gegenprobe: ohne Signal');
   });
 });

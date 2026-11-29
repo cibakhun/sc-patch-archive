@@ -63,9 +63,10 @@ ist, entscheidet Krisz, nie eine Automatik.
    prüft inkrementell nur die neuen Commits, und der Nachweis setzt die
    Runden zusammen (siehe „Abdeckung“).
 6. **Merge.** Nur wenn der Status **`review-nachweis`** auf dem aktuellen
-   Commit grün ist. Krisz merged per Squash nach `staging`; ein Release
-   `staging` → `main` geht per normalem Merge-Commit (Krisz, 28.11.2026).
-   Der Agent merged nie und nutzt nie den Bypass.
+   Commit grün ist. Nach `staging` per Squash; das darf der Agent selbst,
+   sobald alle Reviews durch sind (Krisz, 28.11.2026). Ein Release
+   `staging` → `main` geht per normalem Merge-Commit und nur auf Krisz'
+   Ansage, nie durch den Agenten. Niemand nutzt den Bypass.
 
 **Kombi-Review** (Krisz, 28.11.2026): Jeder PR, auch ein nicht kritischer,
 bekommt am Ende mindestens ein externes Review (CodeRabbit oder cubic),
@@ -163,7 +164,11 @@ Erwähnung mit einer passenden Zeile bestellen) und nie aus Codeblöcken.
 Ein Review-Text mit mehr als einem Bereich zählt gar nicht (echte nennen
 höchstens einen); ebenso ein Text mit einem bis zum Ende offenen
 Codeblock oder `<pre>`, und die Liste „Files selected for processing“
-muss genau ihre Zahl an Einträgen tragen. Dateinamen erscheinen roh im
+muss genau ihre Zahl an Einträgen tragen. Ab dem Block „Review info“
+(oder der Liste der gewählten Dateien) gilt eine Positivliste der Köpfe:
+jeder andere Kopf dort, etwa eine Übersetzung, macht die Runde unlesbar.
+Fehlen beide Anker, greift nur noch die Suche nach Köpfen mit „Files“.
+Dateinamen erscheinen roh im
 Text der Prüfer: Trägt ein geänderter Name (auch der alte einer
 Umbenennung) `<`, `>`, einen Backtick oder einen Zeilenumbruch, ist der
 Status rot („Dateiname nicht sicher lesbar“), bis er umbenannt ist.

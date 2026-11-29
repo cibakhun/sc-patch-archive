@@ -285,6 +285,10 @@ export function yamlListe(text, pfad) {
     const eintrag = /^(\s*)-\s*(.*)$/.exec(zeile);
     if (eintrag) {
       if (stapel.map((x) => x.k).join('.') !== ziel) continue;
+      /* '' in einfachen Anfuehrungszeichen (YAML: ein Apostroph) und \ in
+         doppelten loest dieser Leser nicht auf: nicht lesbar statt still
+         ein anderes Muster (Opus-Review #477, Runde 25). */
+      if (/^'.*''.*'$/.test(eintrag[2].trim()) || /^".*\\.*"$/.test(eintrag[2].trim())) return { fehler: `Eintrag nicht lesbar (Maskierung): ${eintrag[2].trim()}` };
       const wert = eintrag[2].trim().replace(/^(["'])(.*)\1$/, '$2');
       if (/^[&*!|>]/.test(eintrag[2].trim()) || /^[\w-]+\s*:/.test(wert) || /^["']/.test(wert) || !wert) return { fehler: `Eintrag nicht lesbar: ${eintrag[2].trim()}` };
       muster.push(wert);
@@ -378,7 +382,10 @@ export function kritischeGruende(dateien, labels = []) {
        Runde 18). */
     if ([f.filename, f.previous_filename].filter(Boolean).some((n) => KRITISCHE_PFADE.some(([re]) => re.test(n)))) continue;
     for (const zeile of f.patch.split('\n')) {
-      if (!/^[+-]/.test(zeile) || /^(\+\+\+|---)/.test(zeile)) continue;
+      /* GitHub-Patches beginnen mit @@ und haben keine Kopfzeilen --- a/
+         und +++ b/: eine Zeile "+++…" oder "---…" ist Inhalt, etwa "++i"
+         (Opus-Review #477, Runde 25). */
+      if (!/^[+-]/.test(zeile)) continue;
       const inhalt = zeile.slice(1);
       for (const [re, warum, opt] of KRITISCHE_SIGNALE) {
         if (opt?.nurEntfernt && zeile[0] !== '-') continue;
@@ -794,6 +801,13 @@ function kopfzeile(zeile) {
   return /<(?:summary|strong|b|h[1-6])\b/i.test(zeile) || /^\s*(?:#|>\s*#|\*\*|__)/.test(zeile) || /:\s*\d+\s*(?:<[^>]*>\s*)*$/.test(zeile);
 }
 
+const INFO_KOPF = /^(?:Review info|Review details|Recent review info)$/;
+const BEKANNTE_KOEPFE = new Set([
+  'Review info', 'Review details', 'Recent review info', 'Run configuration', 'Commits',
+  'Files selected for processing', 'Files skipped from review as they are similar to previous changes',
+  'Files ignored due to path filters', 'Files with no reviewable changes',
+]);
+
 export function ungeleseneAusText(text) {
   const dateien = [];
   const nurGeloescht = [];
@@ -807,7 +821,20 @@ export function ungeleseneAusText(text) {
   const zeilen = zeilenOhneCode(text);
   if (zeilen.offen) return { unlesbar: true };
   let gewaehlt = null;
+  let info = false;
+  let gewaehltZahl = 0;
   for (const zeile of zeilen) {
+    /* Positivliste der Koepfe ab dem Block "Review info": jeder andere
+       <summary>-Kopf dort (eine Uebersetzung, eine neue Formulierung ohne
+       "Files") macht die Runde unlesbar, statt seine Liste still als
+       gelesen zu werten (Opus-Review #477, Runde 25). Gemessen an 142
+       echten Reviews mit Bereich (#400 bis #505): nur diese Koepfe. */
+    if (zeile !== VERDECKT && /<summary>/i.test(zeile)) {
+      const name = zeile.replace(/<[^>]*>/g, '').trim().replace(/:\s*\d+$/, '');
+      if (INFO_KOPF.test(name) || name === 'Files selected for processing') info = true;
+      if (info && !BEKANNTE_KOEPFE.has(name)) return { unlesbar: true };
+      if (name === 'Files selected for processing') gewaehltZahl++;
+    }
     /* Ein verdeckter Teil (Code, <pre>) mitten in einer Liste: ihr Rest
        ist nicht lesbar (Opus-Review #477, Runde 24). */
     if (zeile === VERDECKT) { if (block || gewaehlt) return { unlesbar: true }; continue; }
@@ -847,6 +874,8 @@ export function ungeleseneAusText(text) {
     if (e) block.dateien.push(e[1] ?? e[2]);
   }
   if (block || gewaehlt) return { unlesbar: true };
+  // Zwei Listen der gewaehlten Dateien in einem Text: Form unbekannt.
+  if (gewaehltZahl > 1) return { unlesbar: true };
   return { dateien: [...new Set(dateien)], nurGeloescht: [...new Set(nurGeloescht)] };
 }
 

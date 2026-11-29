@@ -108,8 +108,10 @@ Ablauf und Gate-Regeln: [`docs/review-workflow.md`](docs/review-workflow.md)):
 - Gemergt wird nur, wenn der Status **`review-nachweis`** auf dem aktuellen
   Commit grün ist. Der grüne CodeRabbit-Haken allein zählt nicht (er wird
   auch bei Skip und Rate-Limit grün). Rot heißt nicht geprüft: warten, Grund
-  im Bericht-Kommentar des PRs lesen, nie umgehen. Merge nach `staging` macht
-  Krisz, per Squash; nie selbst mergen, nie den Bypass nutzen.
+  im Bericht-Kommentar des PRs lesen, nie umgehen. Nach `staging` darf der
+  Agent selbst mergen, per Squash, sobald alle Reviews durch sind und
+  `review-nachweis` grün ist (Krisz, 28.11.2026). Nach `main` nie selbst,
+  nur auf Krisz' Ansage. Nie den Bypass nutzen.
 - **Kritisch** (Pfadliste in `scripts/lib/review-nachweis.mjs`, jeder PR ab
   300 Dateien, dazu jede sicherheitsrelevante Änderung: dann Label
   `kritisch` setzen) braucht zwei KI-Reviews (CodeRabbit und cubic). Fehlt
