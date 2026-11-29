@@ -288,11 +288,12 @@ const dice = 'M7.5 3.5h9a4 4 0 014 4v9a4 4 0 01-4 4h-9a4 4 0 01-4-4v-9a4 4 0 014
 /* Zeichenkontext verloren (data-lost, assets/hangar-overview.js): die Meldung
    steht allein, Ladebalken, Knoepfe, Bedienhinweis und die Marker am Schiff
    gehen (die Marker stuenden sonst an ihrer letzten Stelle ueber ihr),
-   ebenso die Hinweiskarte der ersten Schritte (#hgx-tipp): Sie zeigte auf
-   Knoepfe einer Buehne, die nicht mehr steht. Die Zeichenflaeche wird
+   ebenso die Hinweiskarte der ersten Schritte (#hgx-tipp) und das Schild
+   an der Muendung des Tunnels (#hg-zufahrt): Sie zeigten auf eine Buehne,
+   die nicht mehr steht. Die Zeichenflaeche wird
    unsichtbar: Stand das Schiff schon, blieb sie weiss zurueck, mit dem
    Namens-Hologramm darin. Sie behaelt ihren Platz. */
-.hg[data-lost="on"] #hg-load,.hg[data-lost="on"] #hg-ankunft,.hg[data-lost="on"] #hg-tools,.hg[data-lost="on"] .hg-hint,.hg[data-lost="on"] .hgx-marks,.hg[data-lost="on"] #hgx-tipp{display:none}
+.hg[data-lost="on"] #hg-load,.hg[data-lost="on"] #hg-ankunft,.hg[data-lost="on"] #hg-tools,.hg[data-lost="on"] .hg-hint,.hg[data-lost="on"] .hgx-marks,.hg[data-lost="on"] #hgx-tipp,.hg[data-lost="on"] #hg-zufahrt{display:none}
 .hg[data-lost="on"] #hg-canvas{visibility:hidden}
 #hgx-walk[aria-pressed="true"]{color:var(--hg-amber,var(--accent))}
 /* Steht der Korb des Vergleichs unten, macht der Hinweis ihm Platz. */

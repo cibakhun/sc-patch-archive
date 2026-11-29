@@ -7298,7 +7298,8 @@ const WERK = /* werk */ {
 //     (x, y, z); y: Boden der Garage auf dem Boden des Tunnels
 //   tuer, bahn, logo, frei: wie in WERK und in dessen Raum (Hallenmeter
 //     minus versatz); fehlt einer, gilt der aus WERK, null: gibt es hier
-//     nicht. tuer.unten: Unterkante des Schnitts über dem Boden der Garage
+//     nicht. Ausnahme wie in WERK: bahn.y und die Höhe in bahn.zurueck
+//     sind Hallenmeter über dem Hallenboden (werkPath). tuer.unten: Unterkante des Schnitts über dem Boden der Garage
 //     (in WERK 0,03); bahn.mund: x vor der Mündung, durch das die Fahrt
 //     knapp über Türhöhe geht (der Sturz des Tunnels hängt tiefer als der
 //     Weg vom Feld herab)
@@ -8796,10 +8797,11 @@ export async function initHangar(container, opts = {}) {
     }
     if (realHall.werk) {
       const g = realHall.werk.group;
-      growOff(WERK.feld.x, 1, WERK.feld.z, werkU.off.value, d).add(wkBase);
+      growOff(WERK.feld.x, 1, WERK.feld.z, werkU.zug.value, d);
+      werkU.off.value.copy(werkU.zug.value).add(wkBase);
       g.position.copy(werkU.off.value);
       // der Innenraum der Garage rückt mit ihr (hallWerkG, gesetzt in werkBauen am Versatz wkBase)
-      if (G.werkG?.z > 0) hallWerkG.value.x = G.werkG.x + werkU.off.value.x - wkBase.x;
+      if (G.werkG?.z > 0) hallWerkG.value.x = G.werkG.x + werkU.zug.value.x;
     }
     if (realHall.deko) layDeko(realHall.deko, realHall.deko.k || hallRoot.scale.x, d);
     growBounds(d);
@@ -10769,8 +10771,10 @@ vec3 getIBLRadiance( const in vec3 viewDir, const in vec3 normal, const in float
     sh.uniforms.hgVolMin = hallVol.min; sh.uniforms.hgVolInv = hallVol.inv; sh.uniforms.hgVolRes = hallVol.res;
     // Streckung (HALL_GROW): an für Halle, Feld, Schacht, Rand und Tor (userData.grow)
     growUniforms(sh, { value: m.userData.grow ? 1 : 0 });
-    // Werkhalle im Licht der Halle: sie rückt als Ganzes (werkU.off), Rauschen und Lichtgitter in Ruhe
-    if (m.userData.werkHall) sh.uniforms.hgWkOff = werkU.off;
+    // Werkhalle im Licht der Halle: Sie rückt mit der wachsenden Halle (werkU.zug),
+    // Rauschen und Lichtgitter in Ruhe. Nicht werkU.off: das trägt auch den Versatz
+    // dieser Halle, und das Licht käme von dort, wo die Garage ohne ihn stünde.
+    if (m.userData.werkHall) sh.uniforms.hgWkOff = werkU.zug;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nuniform float hgInvK;' + (m.userData.werkHall ? '\nuniform vec3 hgWkOff;' : '') + '\nuniform float hgLiftY;\nuniform float hgShadeOn;\nattribute vec3 hgShade;\nvarying vec3 vHgP;\nvarying vec3 vHgN;\nvarying vec3 vHgS;\nvarying float vHgShade;\n' + HALL_GROW_VERT)
       // im BatchedMesh (Wartungsplatz) dazu die Matrix des Stücks; vHgP liegt
@@ -10921,9 +10925,13 @@ ${HG_UV.map(([d, v]) => `#ifdef USE_${d}\n\t${v} *= hgGate.xy;\n#endif`).join('\
     // Unterkante je Band in x, aufsteigend (Band 0 hinten)
     glowX: { value: WERK.reihen.map(([, z1], i) => (i ? WERK.garage.x - z1 * (WERK.garage.s ?? 1) : -1e4)) },
     pit: { value: new THREE.Vector4(WERK.feld.x, WERK.feld.z, WERK.feld.hx - 0.01, WERK.feld.hz - 0.01) },
-    // Versatz der Werkhalle mit der Westwand, wenn die Halle wächst (growApply,
-    // Hallenmeter): Licht und Maße bleiben in WERK, vHgWk zieht ihn ab
+    // Lage der Werkhalle in Hallenmetern: Versatz dieser Halle (WERK_ORTE,
+    // wkBase) und der Zug mit der Westwand, wenn die Halle wächst (growApply).
+    // Licht und Maße bleiben in WERK, vHgWk zieht ihn ab
     off: { value: new THREE.Vector3() },
+    // nur der Zug (off ohne wkBase): Die Garage im Licht der Halle (werkHall)
+    // liest Rauschen und Lichtgitter der Halle an ihrer Stelle in Ruhe
+    zug: { value: new THREE.Vector3() },
   };
   // Schatten des Fahrzeugs: auf der Bühne immer, auf dem Hallenboden erst, wenn sie oben ist
   const werkFootFloor = { value: 0 }, werkFootPad = { value: 0 };
@@ -11544,6 +11552,7 @@ mat3 dienstTbn( vec3 q0, vec3 q1, vec2 st0, vec2 st1, vec3 N ) {
     // Lage in dieser Halle (WERK_ORTE): die ganze Gruppe rückt, Licht und Maße bleiben in WERK
     wkBase.fromArray(wkOrt.versatz);
     werkU.off.value.copy(wkBase);
+    werkU.zug.value.set(0, 0, 0);
     // Seitenwand für den Abfall des Lichts: Innenraum der Garage (ihr x ist hier z)
     if (D.interior?.x) werkU.vigB.value.x = Math.min(...D.interior.x.map(Math.abs)) * gs;
     const steelSrc = [...seen].find((m) => m.isMeshStandardMaterial && /mtl_metal_grey_04$/.test(m.name)) ?? null;
@@ -11932,7 +11941,7 @@ void main() {
     hallDoorB.value.set(wkBase.z, T.unten + wkBase.y);
     {
       const gz = D.interior?.x, top = D.ceiling?.max;
-      if (Array.isArray(gz) && gz.length === 2 && Number.isFinite(top)) hallWerkG.value.set(GC.x + wkBase.x - 0.02, wkBase.z + ((gz[0] + gz[1]) / 2) * gs, ((gz[1] - gz[0]) / 2) * gs + 0.3, wkBase.y + (top - (D.floorY ?? 0)) * gs + 0.5);
+      if (wkOrt.zufahrt && Array.isArray(gz) && gz.length === 2 && Number.isFinite(top)) hallWerkG.value.set(GC.x + wkBase.x - 0.02, wkBase.z + ((gz[0] + gz[1]) / 2) * gs, ((gz[1] - gz[0]) / 2) * gs + 0.3, wkBase.y + (top - (D.floorY ?? 0)) * gs + 0.5);
     }
     const zufahrt = wkOrt.zufahrt ? werkZufahrt(wkOrt.zufahrt, group, garage.schild) : null;
     return {
@@ -13690,6 +13699,8 @@ void main() {
     const done = new Promise((r) => { end = r; });
     const p0 = plan.curve.getPointAt(0), d0 = look0.clone().sub(p0);
     trip = { ...plan, t0, hold, side1: {}, side2: {}, look0: look0.clone(), look1: look1.clone(), d0: d0.clone().normalize(), r0: d0.length(), ev: ev.map(([at, fn]) => ({ at, fn, ran: false })), done, end, look: new THREE.Vector3(), ahead: new THREE.Vector3(), here: new THREE.Vector3(), dir: new THREE.Vector3(), dirA: new THREE.Vector3(), dirB: new THREE.Vector3() };
+    // eine Fahrt nimmt das Schild an der Mündung mit (der Zeiger kann stehen bleiben)
+    zufahrtZeige(false);
     tripStep(t0);
     return done;
   }
@@ -13798,8 +13809,25 @@ void main() {
     const pts = [hallP.clone()];
     if (hallP.x > B.vor + wx) {
       const a = new THREE.Vector3(B.vor + wx, THREE.MathUtils.lerp(yd, hallP.y, 0.45), wz + (hallP.z - wz) * 0.3);
-      // box (shipBox): außen um das Schiff herum, wenn die Fahrt es sonst trifft (tripHits)
-      if (box && segHits(hallP, a, new THREE.Vector3(), box.sx, box.sy, box.sz)) pts.push(new THREE.Vector3(0, Math.max(hallP.y, yd + 1), (hallP.z > 0.5 ? 1 : -1) * (box.sz + 1.5)));
+      // box (shipBox): außen um das Schiff herum, wenn die Fahrt es sonst
+      // trifft (tripHits). Je Seite (±z) über die Ecken des Quaders, nur die
+      // nötigen; genommen wird der kürzere Weg, der frei bleibt. Die Zufahrt
+      // liegt nicht auf der Achse des Schiffs (Large: z 40), eine Seite nach
+      // dem Stand der Kamera allein schnitt dann die Ecke.
+      const O = new THREE.Vector3(), hit = (p, q) => segHits(p, q, O, box.sx, box.sy, box.sz);
+      if (box && hit(hallP, a)) {
+        const y = Math.max(hallP.y, yd + 1);
+        let best = null;
+        for (const sd of [1, -1]) {
+          const e = new THREE.Vector3(box.sx + 1.5, y, sd * (box.sz + 1.5)), w = new THREE.Vector3(-box.sx - 1.5, y, sd * (box.sz + 1.5));
+          const via = !hit(hallP, w) ? [w] : !hit(e, a) ? [e] : [e, w];
+          const line = [hallP, ...via, a];
+          if (line.some((p, i) => i && hit(line[i - 1], p))) continue;
+          const len = line.reduce((m, p, i) => m + (i ? p.distanceTo(line[i - 1]) : 0), 0);
+          if (!best || len < best.len) best = { via, len };
+        }
+        pts.push(...(best?.via ?? [new THREE.Vector3(0, y, (hallP.z > 0.5 ? 1 : -1) * (box.sz + 1.5))]));
+      }
       pts.push(a);
     }
     // vor der Mündung knapp über Türhöhe (bahn.mund): Der Sturz des Tunnels
@@ -15779,10 +15807,15 @@ void main() {
   }
   // Ein Bild von 1 × 1 Pixel unter dem Zeiger (Kamera mit setViewOffset),
   // nur das Schiff in einer Farbe, die Ferne bis zur Mündung: Ist das Pixel
-  // gedeckt, steht das Schiff davor. Wie werkFoot: alles andere kurz aus,
-  // ohne Hintergrund, Nebel und Schatten. Beim Überfahren höchstens alle
-  // ZF_TAKT ms, sonst gilt das letzte Ergebnis.
+  // gedeckt, steht das Schiff davor. Das Schiff zieht dafür kurz in eine
+  // eigene Szene (zfScene, ohne Licht, Hintergrund und Nebel): Blieben
+  // Halle und Lampen nur verborgen, wechselte der Lichtzustand der Halle
+  // zweimal, und jedes beleuchtete Material suchte im nächsten Bild sein
+  // Programm neu. Beim Überfahren höchstens alle ZF_TAKT ms, sonst gilt das
+  // letzte Ergebnis.
   const ZF_TAKT = 90, zfCam = new THREE.PerspectiveCamera(), zfPx = new Uint8Array(4), zfMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+  const zfScene = new THREE.Scene();
+  zfScene.overrideMaterial = zfMat;
   let zfRT = null, zfLetzt = { t: -1e9, an: false };
   function schiffDavor(c, px, py, w, h, dist) {
     const jetzt = performance.now();
@@ -15790,25 +15823,33 @@ void main() {
     zfRT ??= new THREE.WebGLRenderTarget(1, 1);
     zfCam.copy(camera);
     zfCam.far = dist;
-    zfCam.setViewOffset(w, h, Math.floor(px), Math.floor(py), 1, 1);
+    // Trägt die Kamera schon einen Ausschnitt (Shift-Optik in fitFov, wenn
+    // der Titel über der Bühne liegt), wird das Pixel darin gewählt: Er
+    // ersetzt sonst den Ausschnitt, und die Zeile py läge woanders im Bild.
+    const v = camera.view;
+    if (v?.enabled) zfCam.setViewOffset(v.fullWidth, v.fullHeight, v.offsetX + (Math.floor(px) * v.width) / w, v.offsetY + (Math.floor(py) * v.height) / h, v.width / w, v.height / h);
+    else zfCam.setViewOffset(w, h, Math.floor(px), Math.floor(py), 1, 1);
     zfCam.updateProjectionMatrix();
-    const g = c.group, off = [];
-    for (const o of scene.children) if (o !== g && o.visible) { o.visible = false; off.push(o); }
-    const keep = { bg: scene.background, fog: scene.fog, om: scene.overrideMaterial, rt: renderer.getRenderTarget(), cc: renderer.getClearColor(new THREE.Color()), ca: renderer.getClearAlpha(), su: renderer.shadowMap.needsUpdate };
+    const g = c.group, par = g.parent, at = par ? par.children.indexOf(g) : -1;
+    const keep = { rt: renderer.getRenderTarget(), cc: renderer.getClearColor(new THREE.Color()), ca: renderer.getClearAlpha(), su: renderer.shadowMap.needsUpdate };
     try {
-      scene.background = null; scene.fog = null; scene.overrideMaterial = zfMat;
       renderer.shadowMap.needsUpdate = false;
+      zfScene.add(g);
       renderer.setClearColor(0x000000, 0);
       renderer.setRenderTarget(zfRT);
       renderer.clear();
-      renderer.render(scene, zfCam);
+      renderer.render(zfScene, zfCam);
       renderer.readRenderTargetPixels(zfRT, 0, 0, 1, 1, zfPx);
     } finally {
       renderer.setRenderTarget(keep.rt);
       renderer.setClearColor(keep.cc, keep.ca);
       renderer.shadowMap.needsUpdate = keep.su;
-      scene.background = keep.bg; scene.fog = keep.fog; scene.overrideMaterial = keep.om;
-      for (const o of off) o.visible = true;
+      // zurück an dieselbe Stelle unter dem alten Elternteil
+      if (par && g.parent !== par) {
+        par.add(g);
+        par.children.pop();
+        par.children.splice(at, 0, g);
+      }
     }
     zfLetzt = { t: jetzt, an: zfPx[3] > 0 };
     return zfLetzt.an;
@@ -15817,8 +15858,9 @@ void main() {
     if (!an && !zufahrtAn) return;
     zufahrtAn = an;
     cvs.style.cursor = an ? 'pointer' : '';
+    if (!an) { zufahrtFn?.({ an: false }); return; }
     const r = cvs.getBoundingClientRect();
-    zufahrtFn?.(an ? { an: true, x: e.clientX - r.left, y: e.clientY - r.top } : { an: false });
+    zufahrtFn?.({ an: true, x: e.clientX - r.left, y: e.clientY - r.top });
   }
   cvs.addEventListener('pointerdown', (e) => {
     zufahrtDown = e.button === 0 && e.isPrimary ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null;

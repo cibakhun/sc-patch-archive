@@ -1711,7 +1711,7 @@ for (const [id, H] of hallenMitWerk) {
     for (const k of node.listChildren()) lauf(k);
   };
   for (const sz of doc.getRoot().listScenes()) for (const k of sz.listChildren()) lauf(k);
-  const ist = { schnitt: 0, garage: 0, fahrt: 0, strecken: 0, schild: 0, torlicht: 0, pfeile: 0 }, bruch = [];
+  const ist = { schnitt: 0, garage: 0, fahrt: 0, geprueft: 0, strecken: 0, schild: 0, torlicht: 0, pfeile: 0 }, bruch = [];
   // Schnitt: so viele Dreiecke der Stirnwand liegen in der Scheibe, die der Shader verwirft (hgDoor, hgDoorB);
   // fast keine hiesse, der Durchgang laege neben der Wand und die Garage stuende unsichtbar dahinter
   ist.schnitt = hallImQuader(quader(tx - 0.6, tx + 0.12, vz - T.b / 2, vz + T.b / 2), vy + T.unten, vy + T.h, R, 0);
@@ -1724,9 +1724,10 @@ for (const [id, H] of hallenMitWerk) {
   const yd = Math.min(B.y, vy + T.h * 0.55), nP = [tx + B.nische, yd, vz], durch = [tx - 1.5, yd, vz];
   const wege = [[[B.vor + vx, yd + 2, vz], [(B.mund ?? B.vor) + vx, yd + 0.6, vz]], [[(B.mund ?? B.vor) + vx, yd + 0.6, vz], nP], [nP, durch], [[B.zurueck[0] + vx, B.zurueck[1], vz], nP]];
   for (const [a, b] of wege) for (const [dy, dz] of [[0, 0], [0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]]) {
-    ist.strecken++;
+    ist.geprueft++;
     const n = treffer(R, [a[0], a[1] + dy, a[2] + dz], [b[0], b[1] + dy, b[2] + dz], verworfen);
-    if (n) { ist.fahrt += n; bruch.push(`die Fahrt von x ${a[0].toFixed(1)} (y ${(a[1] + dy).toFixed(2)}, z ${(a[2] + dz).toFixed(2)}) nach x ${b[0].toFixed(1)} trifft ${n} Dreiecke der Halle — die Kamera fuehre durch die Wand; bahn in WERK_ORTE nachziehen`); }
+    if (!n) ist.strecken++;
+    else { ist.fahrt += n; bruch.push(`die Fahrt von x ${a[0].toFixed(1)} (y ${(a[1] + dy).toFixed(2)}, z ${(a[2] + dz).toFixed(2)}) nach x ${b[0].toFixed(1)} trifft ${n} Dreiecke der Halle — die Kamera fuehre durch die Wand; bahn in WERK_ORTE nachziehen`); }
   }
   // Schild: von der Halle aus frei zu sehen (Mitte und Ecken, 12 m davor, 3 m tiefer), dahinter auf 0,6 m die Wand
   if (S) {
@@ -1759,7 +1760,7 @@ for (const [id, H] of hallenMitWerk) {
     if (!(ist[k] >= (K[k] ?? Infinity))) fail(`${tag}: ${ist[k]} ${was}, Klinke ${K[k] ?? 'fehlt'}${k === 'schnitt' ? ' — der Durchgang schnitte nicht in die Stirnwand, die Garage stuende unsichtbar dahinter: tuer.x und versatz in WERK_ORTE nachziehen' : ''}`);
   }
   if (!bruch.length) werkGut++;
-  werkZeilen.push(`    ${id} (Stufe ${H.stufe}): ${ist.schnitt} Dreiecke im Schnitt (Klinke ${K.schnitt}); Garage ${GA.id} mit ${ist.garage} Dreiecken der Halle im Innenraum${ist.garage ? (garageVerworfen ? ', die der Shader verwirft' : ', NICHT verworfen') : ''}; ${ist.strecken - bruch.filter((b) => b.startsWith('die Fahrt')).length} von ${ist.strecken} Strecken der Fahrt frei; Schild ${ist.schild ? 'frei und an der Wand' : 'NICHT in Ordnung'}; ${ist.torlicht} Leisten des Torlichts, ${ist.pfeile} Pfeile auf dem Boden; gegen ${R.tris.length / 9} Dreiecke der Halle um die Zufahrt gemessen`);
+  werkZeilen.push(`    ${id} (Stufe ${H.stufe}): ${ist.schnitt} Dreiecke im Schnitt (Klinke ${K.schnitt}); Garage ${GA.id} mit ${ist.garage} Dreiecken der Halle im Innenraum${ist.garage ? (garageVerworfen ? ', die der Shader verwirft' : ', NICHT verworfen') : ''}; ${ist.strecken} von ${ist.geprueft} Strecken der Fahrt frei; Schild ${ist.schild ? 'frei und an der Wand' : 'NICHT in Ordnung'}; ${ist.torlicht} Leisten des Torlichts, ${ist.pfeile} Pfeile auf dem Boden; gegen ${R.tris.length / 9} Dreiecke der Halle um die Zufahrt gemessen`);
 }
 if (werkGut < MIN_WERK_FEST) fail(`[8] nur ${werkGut} Halle(n) fester Groesse mit Werkhalle in Ordnung, Klinke ${MIN_WERK_FEST}`);
 for (const z of werkZeilen) say(z);

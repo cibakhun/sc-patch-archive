@@ -1107,6 +1107,10 @@ export function boot(doc) {
   }
 
   function render(prev) {
+    // Das Schild an der Muendung des Tunnels (onZufahrt) gilt dem Zeiger ueber
+    // dieser Buehne: Ein anderes Schiff oder ein anderer Ort, auch per Taste,
+    // nimmt es mit, bevor die Buehne es selbst zuruecknehmen koennte.
+    if (prev.ship !== state.ship || prev.ort !== state.ort) zufahrtWeg();
     if (prev.ship !== state.ship) {
       syncFleetBtn();
       showShip(state.ship);
@@ -2443,6 +2447,10 @@ export function boot(doc) {
   // Schild am Zeiger den Ort; ein Klick dort nimmt denselben Weg wie
   // „Werkhalle“ in der Ortsleiste (goPlace).
   const zufahrtEl = $('hg-zufahrt');
+  function zufahrtWeg() {
+    const el = doc.getElementById('hg-zufahrt');
+    if (el) el.hidden = true;
+  }
   function onZufahrt(e) {
     if (e.klick) {
       if (zufahrtEl) zufahrtEl.hidden = true;
@@ -3080,6 +3088,8 @@ export function boot(doc) {
         }
         viewer = null;
         halter.ab();
+        // die alte Buehne nimmt ihr Schild an der Muendung nicht mehr zurueck
+        zufahrtWeg();
         if (ank) ank.alt = false;
         // der Ort der alten Buehne gilt nicht mehr: Fenster des Terminals zu, bis die neue ihren nennt
         onPlace({ ort: 'halle', state: 'an', rect: null });
