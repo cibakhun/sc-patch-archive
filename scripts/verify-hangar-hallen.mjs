@@ -1661,11 +1661,14 @@ for (const [id, { hall }] of HALLEN) {
     const n = ps[0].x.teil?.[1], wo = `${id} Netz ${k.split('/')[0]}, Stueck ${k.split('/')[1]}`;
     const nummern = new Set(ps.map((t) => t.x.teil?.[0]));
     if (ps.length !== n || nummern.size !== n || ps.some((t) => t.x.teil?.[1] !== n)) { fail(`[8] ${wo}: ${ps.length} Teil(e) im Modell, die Teile nennen ${[...new Set(ps.map((t) => t.x.teil?.[1]))].join('/')} — ein Teil fehlt oder steht doppelt`); continue; }
+    // die Nummern laufen von 0 bis n-1 (teileStuecke zaehlt ab 0): mit Anzahl und Eindeutigkeit genau diese Reihe
+    const ausser = [...nummern].filter((i) => !Number.isInteger(i) || i < 0 || i >= n);
+    if (ausser.length) { fail(`[8] ${wo}: Teilnummer(n) ${ausser.join('/')} ausserhalb 0 bis ${n - 1} — die Teile eines Stuecks zaehlen ab 0`); continue; }
     const r0 = JSON.stringify(ps[0].x.raster), mat0 = ps[0].pr.getMaterial();
     if (ps.some((t) => JSON.stringify(t.x.raster) !== r0)) { fail(`[8] ${wo}: die Teile nennen verschiedene Raster — Kanten, die sie sich teilen, klafften (verify:hangar-hall [6])`); continue; }
     if (ps.some((t) => t.pr.getMaterial() !== mat0)) { fail(`[8] ${wo}: die Teile tragen verschiedene Materialien — ein Stueck ist ein Material`); continue; }
     const r = ps[0].x.raster?.POSITION;
-    if (!Array.isArray(r) || r.length !== 4 || !(r[3] > 0)) { fail(`[8] ${wo}: kein Raster der Lage in den extras (raster.POSITION [min x, y, z, Kante])`); continue; }
+    if (!Array.isArray(r) || r.length !== 4 || !r.every(Number.isFinite) || !(r[3] > 0)) { fail(`[8] ${wo}: kein Raster der Lage in den extras (raster.POSITION [min x, y, z, Kante])`); continue; }
     const q = r[3] / (2 ** LAGE_BITS - 1);
     let schief = 0, ecken = 0, worst = 0;
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
