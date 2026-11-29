@@ -1920,7 +1920,7 @@ for (const [id, H] of hallenMitWerk) {
         const Pa = prim.getAttribute('POSITION')?.getArray(), I = prim.getIndices()?.getArray();
         if (!Pa) continue;
         const cnt = I ? I.length : Pa.length / 3;
-        const at = (i) => { const x = Pa[i * 3], y = Pa[i * 3 + 1], z = Pa[i * 3 + 2]; return [m[0] * x + m[4] * y + m[9] * z + m[12] - Og[0], m[1] * x + m[5] * y + m[9] * z + m[13] - Og[1], m[2] * x + m[6] * y + m[10] * z + m[14] - Og[2]]; };
+        const at = (i) => { const x = Pa[i * 3], y = Pa[i * 3 + 1], z = Pa[i * 3 + 2]; return [m[0] * x + m[4] * y + m[8] * z + m[12] - Og[0], m[1] * x + m[5] * y + m[9] * z + m[13] - Og[1], m[2] * x + m[6] * y + m[10] * z + m[14] - Og[2]]; };
         for (let i = 0; i + 2 < cnt; i += 3) {
           const a = at(I ? I[i] : i), b = at(I ? I[i + 1] : i + 1), c = at(I ? I[i + 2] : i + 2);
           R.dazu(a, b, c);
