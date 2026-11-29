@@ -1112,8 +1112,8 @@ export function boot(doc) {
     // nimmt es mit, bevor die Buehne es selbst zuruecknehmen koennte. Den
     // Umbau auf eine andere Halle (umbauen) loest nur ein anderes Schiff aus;
     // die alte Buehne misst unter dem stehenden Zeiger bis zu ihrem Abbau
-    // weiter nach, darf das Schild solange aber nur zuruecknehmen (onZufahrt
-    // fragt umbau), und nach dem Abbau nimmt umbauen es noch einmal mit.
+    // weiter nach, darf das Schild aber nur zuruecknehmen: onZufahrt fragt
+    // umbau, und das gilt ueber alle Durchgaenge bis zur neuen Buehne.
     if (prev.ship !== state.ship || prev.ort !== state.ort) zufahrtWeg();
     if (prev.ship !== state.ship) {
       syncFleetBtn();
@@ -3123,8 +3123,6 @@ export function boot(doc) {
         }
         viewer = null;
         halter.ab();
-        // ein Schild der alten Buehne geht mit ihr (die neue weiss nichts davon)
-        zufahrtWeg();
         if (ank) ank.alt = false;
         // der Ort der alten Buehne gilt nicht mehr: Fenster des Terminals zu, bis die neue ihren nennt
         onPlace({ ort: 'halle', state: 'an', rect: null });
