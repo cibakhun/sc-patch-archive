@@ -378,10 +378,12 @@ export function isIndexable(i: Item): boolean {
   // das" damit sogar ausfuehrlicher als ein einzelner Wertesatz — ohne diese
   // Zeile faelt genau die Gruppe durch die Schwelle, fuer die es die
   // Varianten-Sektion ueberhaupt gibt.
-  // Nur mit Werten: „Concept Shirt“ (Hemd und Jacke) traegt zwei Ausfuehrungen
-  // ohne einen einzigen Wert — eine Seite dafuer waere so duenn wie jede
-  // andere ohne Antwort.
+  // Seit dem 29.11.2026 gibt es auch gleich grosse Ausfuehrungen ohne einen
+  // einzigen Wert („Torreto Shirt“: Hemd und Jacke). Die beantworten keine der
+  // drei Fragen; eine Seite bekommen nur Ausfuehrungen mit Werten oder in
+  // mehreren Groessen (die Groessen selbst sind die Antwort, wie bisher).
   if (g?.variants?.some((v) => v.stats && Object.keys(v.stats).length > 0)) return true;
+  if (g?.variants?.length && new Set(g.variants.map((v) => v.size)).size > 1) return true;
   return !!(g && g.stats && Object.keys(g.stats).length > 0);
 }
 

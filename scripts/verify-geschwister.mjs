@@ -1,0 +1,266 @@
+/* ============================================================
+   verify-geschwister.mjs — steht jeder Gegenstand eines mehrdeutigen
+   Namens als eigene Ausfuehrung im Katalog, und traegt jeder seinen
+   richtigen Hersteller?
+
+   Das Spiel vergibt Namen locker: „Jericho XL“ ist ein Raketenwerfer von
+   Hurston (Mustang Delta) und einer von Firestorm (Vanguard Harbinger),
+   „ADP-mk4 Core Justified“ heissen Helm, Torso und Beine. Bis zum
+   29.11.2026 legte scripts/datamine-items.mjs solche Records still zu
+   einem Eintrag zusammen, der Beschreibung, Hersteller und Werte mischte.
+   Seitdem entscheidet scripts/lib/item-ausfuehrung.mjs, was ein eigener
+   Gegenstand ist; jede Ausfuehrung steht in `game.variants`, Mehrfach-
+   Records eines Gegenstands als `guidAliases`.
+
+   Was still kaputtgehen kann: ein Datenlauf mit altem Skript legt die
+   Ausfuehrungen wieder zusammen; eine Regelaenderung laesst eine
+   Turm- oder Arena-Fassung den Eintrag vertreten (Spielzeugpistole mit
+   1.200 Schaden); zwei gleich grosse Ausfuehrungen stehen auf der Seite
+   unter derselben Ueberschrift; die Herstellerkorrektur (FSKI, MXOX, PRAR
+   tragen im Spiel den Namen „Aegis Dynamics“) faellt weg.
+
+   Schiene A hat keine Spieldateien. Der Datenlauf schreibt deshalb je Name
+   mit mehreren Records, was die Regel braucht, nach
+   src/data/item-geschwister.json; dieses Tor rechnet daraus mit DERSELBEN
+   Regel nach und vergleicht mit dem Katalog.
+
+     [1] Nachweis passt zum Katalog: derselbe Datenstand (Changelist),
+         Felder wie erwartet
+     [2] Katalog (assets/ und das Artefakt dist/assets/): je Name genau die
+         Ausfuehrungen der Regel — mehrere: je eine in `variants` mit der
+         Record-Id ihres Vertreters und den uebrigen Records als
+         `guidAliases`; eine: der Vertreter ist der Eintrag, die uebrigen
+         Records seine `guidAliases`
+     [3] Zeugen: Jericho XL (Firestorm + Hurston), ADP-mk4 Core Justified
+         (Helm, Torso, Beine), M9A Cannon S7 (Laser + ballistisch), die
+         Spielzeugpistole und der Feuerloescher mit dem Grundteil statt der
+         Arena- bzw. Zuender-Fassung — haelt die Regel sie nicht mehr, ist
+         sie es, die sich geaendert hat
+     [4] Hersteller: jedes Item eines richtiggestellten Codes traegt den
+         richtigen Namen; FSKI/MXOX/PRAR nie „Aegis Dynamics“. Neue oder
+         weggefallene Richtigstellungen: WARNUNG (ansehen)
+     [5] Seiten (dist/, EN und DE): jede Ausfuehrung einer Item-Seite hat
+         ihre eigene Ueberschrift, keine zwei sind gleich
+
+   Selbstauskunft: Namensgruppen, Namen mit mehreren Ausfuehrungen, davon
+   gleich grosse, Record-Ids, Seiten; Klinken. Kein git, kein Netz, kein
+   Kindprozess.
+
+     node scripts/verify-geschwister.mjs [--dist <Ordner>]
+   ============================================================ */
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { ausfuehrungen, stamm } from './lib/item-ausfuehrung.mjs';
+import { katalogName } from './lib/item-namen-aliase.mjs';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const arg = (n) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : null; };
+const DIST = arg('--dist') ? resolve(arg('--dist')) : resolve(ROOT, 'dist');
+const NACHWEIS = resolve(ROOT, 'src', 'data', 'item-geschwister.json');
+
+// Klinken (nur nach oben; nach unten nur per Commit, der die Ursache nennt).
+// 29.11.2026, CL 13220821: 316 Namensgruppen, 56 Namen mit mehreren
+// Ausfuehrungen, 27 davon mit gleich grossen, 51 Item-Seiten je Sprache.
+const MIN_GRUPPEN = 316;
+const MIN_MEHRERE = 56;
+const MIN_GLEICH_GROSS = 27;
+const MIN_SEITEN = 40;
+const MIN_VERGLICHEN = 315; // Namen der Gruppen, die im Katalog stehen (29.11.2026: 315 von 316, „TEST STRING NAME“ ist Platzhalter)
+
+// Richtiggestellte Hersteller, wie sie der Datenlauf vom 29.11.2026 fand
+// (Begruendung in scripts/datamine-items.mjs bei herstellerKorrektur).
+const BEKANNT = {
+  FSKI: 'Firestorm Kinetics',
+  MXOX: 'MaxOx',
+  PRAR: 'Preacher Armaments',
+  ASD: 'Associated Science & Development',
+};
+const FELDER = ['guid', 'datei', 'kategorie', 'groesse', 'grade', 'klasse', 'herstellerCode', 'hersteller', 'schaden', 'score', 'requisite'];
+
+const fehler = [];
+const warnungen = [];
+const liste = (xs, n = 8) => xs.slice(0, n).join(', ') + (xs.length > n ? ` … (+${xs.length - n})` : '');
+const k = (n) => String(n).toLowerCase().trim();
+const gleicheMenge = (a, b) => a.size === b.size && [...a].every((x) => b.has(x));
+
+// [1]
+console.log('[1] Nachweis passt zum Katalog');
+if (!existsSync(NACHWEIS)) {
+  console.error('verify-geschwister: src/data/item-geschwister.json fehlt — npm run datamine:items schreibt ihn');
+  process.exit(1);
+}
+const nw = JSON.parse(readFileSync(NACHWEIS, 'utf8'));
+const katalog = JSON.parse(readFileSync(resolve(ROOT, 'assets', 'universal-items.json'), 'utf8'));
+const cl = (s) => /(\d{6,})/.exec(String(s ?? ''))?.[1] ?? null;
+console.log(`    Nachweis: ${nw.patch}   Katalog: ${katalog.gameVersion}   Gruppen: ${nw.gruppen?.length ?? 0} (Klinke ${MIN_GRUPPEN})`);
+if (!cl(nw.patch) || cl(nw.patch) !== cl(katalog.gameVersion))
+  fehler.push(`[1] Nachweis (${nw.patch}) und Katalog (${katalog.gameVersion}) stammen aus verschiedenen Datenstaenden — nach datamine:items auch sync:items laufen lassen und beides committen`);
+if (JSON.stringify(nw.felder) !== JSON.stringify(FELDER))
+  fehler.push(`[1] Felder des Nachweises sind ${JSON.stringify(nw.felder)}, erwartet ${JSON.stringify(FELDER)} — Format in datamine-items.mjs geaendert? Dann hier nachziehen`);
+if ((nw.gruppen?.length ?? 0) < MIN_GRUPPEN)
+  fehler.push(`[1] nur ${nw.gruppen?.length ?? 0} Namensgruppen (Klinke ${MIN_GRUPPEN}) — Nachweis leer oder gekuerzt?`);
+
+// Regel nachrechnen
+const rec = (r) => {
+  const o = {};
+  FELDER.forEach((f, i) => { o[f] = r[i]; });
+  return {
+    id: o.guid, file: o.datei, category: o.kategorie, size: o.groesse, grade: o.grade, class: o.klasse,
+    manufacturerCode: o.herstellerCode, manufacturer: o.hersteller, schaden: o.schaden, score: o.score, requisite: o.requisite === 1,
+  };
+};
+const gruppen = (nw.gruppen ?? []).map((g) => {
+  const recs = g.recs.map(rec);
+  const { ausf } = ausfuehrungen(recs, (r) => r.score, (r) => r.requisite);
+  return { name: g.name, recs, ausf };
+});
+const mehrere = gruppen.filter((g) => g.ausf.length > 1);
+const gleichGross = mehrere.filter((g) => new Set(g.ausf.map((a) => a.vertreter.size)).size < g.ausf.length);
+const nurRequisiten = gruppen.filter((g) => !g.ausf.length);
+console.log(`    Regel: ${mehrere.length} Namen mit mehreren Ausfuehrungen (Klinke ${MIN_MEHRERE}), davon ${gleichGross.length} gleich gross (Klinke ${MIN_GLEICH_GROSS}), ${gruppen.length - mehrere.length - nurRequisiten.length} mit einer, ${nurRequisiten.length} nur Requisiten`);
+if (mehrere.length < MIN_MEHRERE) fehler.push(`[1] nur ${mehrere.length} Namen mit mehreren Ausfuehrungen (Klinke ${MIN_MEHRERE}) — Regel in scripts/lib/item-ausfuehrung.mjs gelockert?`);
+if (gleichGross.length < MIN_GLEICH_GROSS) fehler.push(`[1] nur ${gleichGross.length} Namen mit gleich grossen Ausfuehrungen (Klinke ${MIN_GLEICH_GROSS}) — Hersteller oder Teil wird nicht mehr verglichen?`);
+
+// [2]
+function pruefeKatalog(db, name) {
+  const byName = new Map(db.items.map((i) => [k(i.name), i]));
+  const abw = [];
+  let ids = 0, fehlt = 0, verglichen = 0;
+  for (const g of gruppen) {
+    if (!g.ausf.length) continue;
+    const it = byName.get(k(katalogName(g.name)));
+    if (!it?.game) { fehlt++; continue; }
+    verglichen++;
+    const gm = it.game;
+    const anders = (was) => abw.push(`${it.id}: ${was}`);
+    if (gm.guid !== g.ausf[0].vertreter.id) anders(`Eintrag ${gm.guid} statt ${g.ausf[0].vertreter.id} (${g.ausf[0].vertreter.file})`);
+    if (g.ausf.length === 1) {
+      if (gm.variants?.length) anders(`${gm.variants.length} Ausfuehrungen, die Regel kennt eine`);
+      const soll = new Set(g.ausf[0].recs.filter((r) => r !== g.ausf[0].vertreter).map((r) => r.id));
+      if (!gleicheMenge(new Set(gm.guidAliases ?? []), soll)) anders(`guidAliases ${(gm.guidAliases ?? []).length} statt ${soll.size}`);
+      ids += 1 + soll.size;
+      continue;
+    }
+    const vs = gm.variants ?? [];
+    if (vs.length !== g.ausf.length) { anders(`${vs.length} Ausfuehrungen statt ${g.ausf.length} (${g.ausf.map((a) => stamm(a.vertreter.file)).join(', ')})`); continue; }
+    if (gm.guidAliases?.length) anders(`traegt ${gm.guidAliases.length} guidAliases am Eintrag, obwohl jede Ausfuehrung eigene fuehrt`);
+    const nachGuid = new Map(vs.map((v) => [v.guid, v]));
+    for (const a of g.ausf) {
+      const v = nachGuid.get(a.vertreter.id);
+      if (!v) { anders(`Ausfuehrung ${stamm(a.vertreter.file)} (${a.vertreter.id}) fehlt`); continue; }
+      const soll = new Set(a.recs.filter((r) => r !== a.vertreter).map((r) => r.id));
+      if (!gleicheMenge(new Set(v.guidAliases ?? []), soll)) anders(`Ausfuehrung ${stamm(a.vertreter.file)}: guidAliases ${(v.guidAliases ?? []).length} statt ${soll.size}`);
+      if (v.cls && v.cls !== stamm(a.vertreter.file)) anders(`Ausfuehrung ${v.guid}: cls ${v.cls} statt ${stamm(a.vertreter.file)}`);
+      ids += 1 + soll.size;
+    }
+  }
+  console.log(`    ${name}: ${verglichen} Namen verglichen, ${ids} Record-Ids zugeordnet, ${fehlt} nicht im Katalog (Platzhalter, Stuempfe)   abweichend — Soll: 0   Ist: ${abw.length}`);
+  if (verglichen < MIN_VERGLICHEN) fehler.push(`[2] ${name}: nur ${verglichen} Namen im Katalog gefunden (Klinke ${MIN_VERGLICHEN}) — Katalog leer oder Namen geaendert?`);
+  if (abw.length) fehler.push(`[2] ${name}: ${abw.length} Name(n) weichen von der Regel ab — datamine:items und sync:items neu laufen lassen: ${liste(abw)}`);
+  return byName;
+}
+console.log('\n[2] Katalog: je Name die Ausfuehrungen der Regel');
+const katAssets = pruefeKatalog(katalog, 'assets/');
+const distKatPfad = resolve(DIST, 'assets', 'universal-items.json');
+let katDist = null;
+if (existsSync(distKatPfad)) katDist = pruefeKatalog(JSON.parse(readFileSync(distKatPfad, 'utf8')), 'dist/assets/');
+else fehler.push('[2] dist/assets/universal-items.json fehlt — erst bauen (npm run build), dann pruefen');
+
+// [3]
+console.log('\n[3] Zeugen');
+const zeugen = [];
+const zeuge = (text, ok) => { zeugen.push(text); if (!ok) fehler.push(`[3] ${text} — haelt nicht mehr; Regel in scripts/lib/item-ausfuehrung.mjs geaendert?`); };
+const v = (id) => katAssets.get(k(id))?.game ?? null;
+const jericho = v('Jericho XL');
+zeuge('Jericho XL: Firestorm (9x S3) und Hurston (18x S1) als zwei Ausfuehrungen',
+  jericho?.variants?.length === 2 && gleicheMenge(new Set(jericho.variants.map((x) => x.cls)), new Set(['rpod_s3_fski_9x_s3', 'rpod_s3_hrst_18x_s1']))
+  && gleicheMenge(new Set(jericho.variants.map((x) => x.manufacturer)), new Set(['Firestorm Kinetics', 'Hurston Dynamics'])));
+const adp = v('ADP-mk4 Core Justified');
+const adpTeile = new Set((adp?.variants ?? []).map((x) => x.category ?? katAssets.get(k('ADP-mk4 Core Justified'))?.category));
+zeuge('ADP-mk4 Core Justified: Helm, Torso und Beine als drei Ausfuehrungen',
+  adp?.variants?.length === 3 && gleicheMenge(adpTeile, new Set(['Armour / Helmets', 'Armour / Core', 'Armour / Legs'])));
+const m9a = (v('M9A Cannon')?.variants ?? []).filter((x) => x.size === 7);
+const schadenVon = (x) => Object.keys(x.stats?.damage ?? {}).filter((d) => x.stats.damage[d] > 0).sort().join('+');
+zeuge('M9A Cannon S7: Laser (energy) und ballistisch (physical) getrennt',
+  m9a.length === 2 && gleicheMenge(new Set(m9a.map(schadenVon)), new Set(['energy', 'physical'])));
+const grundteilIst = (name, datei) => {
+  const g = gruppen.find((x) => k(x.name) === k(name));
+  const r = g?.recs.find((x) => x.file === datei);
+  return !!r && v(name)?.guid === r.id;
+};
+zeuge('WowBlast Desperado Toy Pistol Red: Grundteil sasu_pistol_toy_01, nicht die Arena-Fassung (ohne Schaden)',
+  grundteilIst('WowBlast Desperado Toy Pistol Red', 'sasu_pistol_toy_01.xml') && !v('WowBlast Desperado Toy Pistol Red')?.stats?.damage);
+zeuge('APX Fire Extinguisher: Grundteil kegr_fire_extinguisher_01, nicht der Zuender',
+  grundteilIst('APX Fire Extinguisher', 'kegr_fire_extinguisher_01.xml'));
+for (const z of zeugen) console.log(`    ${fehler.some((f) => f.includes(z)) ? '✗' : '✓'} ${z}`);
+
+// [4]
+console.log('\n[4] Hersteller');
+const korr = new Map((nw.herstellerKorrekturen ?? []).map((x) => [x.code, x]));
+for (const [code, name] of Object.entries(BEKANNT)) {
+  const x = korr.get(code);
+  if (!x) warnungen.push(`[4] ${code} wird nicht mehr richtiggestellt — traegt der Herstellersatz im Spiel jetzt seinen eigenen Namen? Dann aus BEKANNT streichen`);
+  else if (x.name !== name) warnungen.push(`[4] ${code} wird zu „${x.name}“ richtiggestellt statt „${name}“ — Item-Texte ansehen`);
+}
+for (const [code, x] of korr) if (!BEKANNT[code]) warnungen.push(`[4] neue Richtigstellung ${code}: „${x.spielName}“ -> „${x.name}“ (${x.quelle}) — ansehen, ob die Item-Texte recht haben, dann in BEKANNT aufnehmen`);
+function pruefeHersteller(db, name) {
+  const falsch = [];
+  let n = 0;
+  const sieh = (it, x, wo) => {
+    const code = x.manufacturerCode;
+    const soll = korr.get(code)?.name;
+    if (code && korr.has(code)) { n++; if (x.manufacturer !== soll) falsch.push(`${it.id}${wo}: „${x.manufacturer}“ statt „${soll}“`); }
+    if (code && BEKANNT[code] && x.manufacturer === 'Aegis Dynamics') falsch.push(`${it.id}${wo}: ${code} als „Aegis Dynamics“`);
+  };
+  for (const it of db.items) {
+    if (!it.game) continue;
+    sieh(it, it.game, '');
+    for (const x of it.game.variants ?? []) sieh(it, x, ` S${x.size}`);
+  }
+  console.log(`    ${name}: ${n} Items/Ausfuehrungen mit richtiggestelltem Hersteller   falsch — Soll: 0   Ist: ${falsch.length}`);
+  if (falsch.length) fehler.push(`[4] ${name}: ${falsch.length} Hersteller falsch — sync:items neu laufen lassen: ${liste(falsch)}`);
+  return n;
+}
+console.log(`    Richtigstellungen im Nachweis: ${[...korr].map(([c, x]) => `${c} -> ${x.name}`).join(', ') || '(keine)'}`);
+const nHersteller = pruefeHersteller(katalog, 'assets/');
+if (nHersteller < 20) fehler.push(`[4] nur ${nHersteller} Items mit richtiggestelltem Hersteller (29.11.2026: 25) — Korrektur weggefallen?`);
+if (existsSync(distKatPfad)) pruefeHersteller(JSON.parse(readFileSync(distKatPfad, 'utf8')), 'dist/assets/');
+
+// [5]
+console.log('\n[5] Seiten: jede Ausfuehrung mit eigener Ueberschrift');
+const seitenFehler = [];
+let seiten = 0, koepfe = 0;
+const KOPF = /<h3 class="dp-variant-h"[^>]*>([^<]*)<\/h3>/g;
+const entity = (s) => s.replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+const jerichoKoepfe = {};
+for (const it of katalog.items) {
+  if (!it.game?.variants?.length) continue;
+  for (const p of ['', 'de/']) {
+    const datei = resolve(DIST, `${p}items/${it.id}.html`);
+    if (!existsSync(datei)) continue;
+    seiten++;
+    const html = readFileSync(datei, 'utf8');
+    const ks = [...html.matchAll(KOPF)].map((m) => entity(m[1]).trim());
+    koepfe += ks.length;
+    if (ks.length !== it.game.variants.length) seitenFehler.push(`/${p}items/${it.id}.html: ${ks.length} Ueberschriften fuer ${it.game.variants.length} Ausfuehrungen`);
+    const doppelt = ks.filter((x, i) => ks.indexOf(x) !== i);
+    if (doppelt.length) seitenFehler.push(`/${p}items/${it.id}.html: „${doppelt[0]}“ mehrfach`);
+    if (it.id === 'jericho-xl') jerichoKoepfe[p || 'en'] = ks;
+  }
+}
+console.log(`    Seiten mit Ausfuehrungen (EN + DE): ${seiten} (Klinke ${MIN_SEITEN * 2}), Ueberschriften: ${koepfe}   doppelt oder fehlend — Soll: 0   Ist: ${seitenFehler.length}`);
+for (const [l, ks] of Object.entries(jerichoKoepfe)) console.log(`    jericho-xl (${l}): ${ks.join(' | ')}`);
+if (existsSync(resolve(DIST, 'items')) && seiten < MIN_SEITEN * 2) fehler.push(`[5] nur ${seiten} Seiten mit Ausfuehrungen (Klinke ${MIN_SEITEN * 2}) — Abschnitt umbenannt oder Seiten weggefallen?`);
+if (!existsSync(resolve(DIST, 'items'))) fehler.push('[5] dist/items fehlt — erst bauen (npm run build), dann pruefen');
+if (seitenFehler.length) fehler.push(`[5] ${seitenFehler.length} Seite(n) ohne eindeutige Ueberschrift je Ausfuehrung — variantHeads() in src/lib/itemStats.ts: ${liste(seitenFehler)}`);
+for (const [l, ks] of Object.entries(jerichoKoepfe))
+  if (!ks.some((x) => x.includes('Firestorm')) || !ks.some((x) => x.includes('Hurston'))) fehler.push(`[5] jericho-xl (${l}) nennt nicht beide Hersteller: ${ks.join(' | ')}`);
+
+for (const w of warnungen) console.warn(`  WARNUNG ${w}`);
+if (fehler.length) {
+  console.error(`\nverify-geschwister: ${fehler.length} FEHLER`);
+  for (const f of fehler) console.error(`  ✗ ${f}`);
+  process.exit(1);
+}
+console.log(`\nverify-geschwister gruen — ${gruppen.length} Namensgruppen, ${mehrere.length} mit mehreren Ausfuehrungen (${gleichGross.length} gleich gross), ${seiten} Seiten, ${warnungen.length} Warnung(en).`);

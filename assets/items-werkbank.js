@@ -77,12 +77,14 @@
     // Flugblaetter: Seite nur mit Bezugsweg oder Fundort (wie isIndexable).
     if (g && g.gameType === 'FlightController') return false;
     // Mehrdeutige Namen tragen ihre Werte je Ausfuehrung in variants (wie
-    // isIndexable): auch sie haben ein Datenblatt, wenn eine davon Werte hat.
+    // isIndexable): auch sie haben ein Datenblatt, wenn eine davon Werte hat
+    // oder es sie in mehreren Groessen gibt.
     if (g && g.variants && g.variants.some(function (v) {
       if (!v.stats) return false;
       for (var k in v.stats) if (Object.prototype.hasOwnProperty.call(v.stats, k)) return true;
       return false;
     })) return true;
+    if (g && g.variants && g.variants.some(function (v) { return v.size !== g.variants[0].size; })) return true;
     if (!g || !g.stats) return false;
     for (var k in g.stats) if (Object.prototype.hasOwnProperty.call(g.stats, k)) return true;
     return false;
