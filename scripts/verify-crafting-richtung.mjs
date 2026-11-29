@@ -36,6 +36,10 @@
          jeder Wert genau einmal; Grundwert aus den Item-Werten des Rezepts
          (eigene Abschrift); Spanne des Balkens = erreichbare Spanne, je
          Zutat aus der Summe ihrer Wirkungen (sie teilen sich den Regler)
+    [3k] Kunstrezepte: dieselben Pruefungen an fuenf erfundenen Rezepten mit
+         mehreren Wirkungen je Zutat und Wert (gegenlaeufig, versetzte Anker,
+         negiert, 'niedrig'), die der Bestand nicht hat; Spanne und Hinweis
+         zusaetzlich gegen Werte von Hand
      [4] Richtung: ueber den Regler laeuft jeder Wert gleichsinnig, ohne
          Delle, und dorthin, wohin ihn das Spiel zeigt
      [5] Urteil: besser / schlechter / gleich je Zeile wie die Tabelle es
@@ -53,8 +57,8 @@
          crafting-qualitaet.js davor, mit dem Hash ihres Inhalts in dist/;
          crafting-app.js ruft VBCraftQualitaet.simuliere; keine andere Datei
          in dist/assets/*.js rechnet selbst mit den Ankern (modifier_at_*);
-         jeder Verweis einer Seite auf crafting-db.json und
-         dismantling-items.json traegt den Hash ihres Inhalts in dist/
+         jeder Verweis einer Seite (alle Seiten in dist/) auf crafting-db.json
+         und dismantling-items.json traegt den Hash ihres Inhalts in dist/
      [7] Bauplan-Blaetter (dist/crafting/*.html, dist/de/crafting/*.html):
          die Tabelle „Qualitaets-Effekte" zeigt je Zeile den Platz der
          Zutat und den Wertnamen der Sprache (Erwartung aus
@@ -354,6 +358,63 @@ console.log(`  [3-5] ${n0(reglerlaeufe)} Reglerlaeufe zu je ${SCHRITTE.length} S
 if (reglerlaeufe < KLINKE.reglerlaeufe) fehler.push(`${reglerlaeufe} Reglerlaeufe, Klinke ${KLINKE.reglerlaeufe}`);
 if (zeilen < KLINKE.zeilen) fehler.push(`${zeilen} Zeilen verglichen, Klinke ${KLINKE.zeilen}`);
 
+/* ---------- [3k] Kunstrezepte ----------
+   Faelle, die der Bestand vom 28.11.2026 nicht hat, die ein Patch aber
+   bringen kann: mehrere Wirkungen einer Zutat auf denselben Wert (sie teilen
+   sich den Regler), gegenlaeufig, mit versetzten Ankern, negiert, 'niedrig'.
+   Erwartung wie bei den echten Rezepten aus der eigenen Gegenrechnung. Jede
+   Zutat laeuft ueber alle Schritte, die anderen stehen auf 500. */
+const kunstWirkung = (stat, a, b, qa = 0, qb = 1000, display = 'percent_change') =>
+  ({ stat, multiplicative: true, display, quality_min: qa, quality_max: qb, modifier_at_min: a, modifier_at_max: b });
+const KUNST = [
+  { name: 'Kunst: gegenlaeufig, Summe gleich', ingredients: [{ slot: 'A', quality_effects: [kunstWirkung('Damage Mitigation', 1, 1.25), kunstWirkung('Damage Mitigation', 1.25, 1)] }],
+    soll: { 'Damage Mitigation': { lo: 0.25, hi: 0.25, gegen: false } } },
+  { name: 'Kunst: Summe steigt, eine Wirkung faellt', ingredients: [{ slot: 'A', quality_effects: [kunstWirkung('Damage Mitigation', 1.25, 1), kunstWirkung('Damage Mitigation', 1, 1.5)] }],
+    soll: { 'Damage Mitigation': { lo: 0.25, hi: 0.5, gegen: false } } },
+  { name: 'Kunst: Summe faellt', ingredients: [{ slot: 'A', quality_effects: [kunstWirkung('Damage Mitigation', 1.5, 1), kunstWirkung('Damage Mitigation', 1, 1.25)] }],
+    soll: { 'Damage Mitigation': { lo: 0.25, hi: 0.5, gegen: true } } },
+  { name: 'Kunst: versetzte Anker, Spitze in der Mitte', ingredients: [
+    { slot: 'A', quality_effects: [kunstWirkung('Integrity', 0.8, 1.2, 0, 400), kunstWirkung('Integrity', 1.2, 0.9, 400, 1000)] },
+    { slot: 'B', quality_effects: [kunstWirkung('Integrity', 0.9, 1.1)] }],
+    soll: { Integrity: { lo: -0.1, hi: 0.5, gegen: false } } },
+  { name: 'Kunst: negiert und niedrig', ingredients: [{ slot: 'A', quality_effects: [kunstWirkung('Recoil Smoothness', 1.4, 0.6, 0, 1000, 'negated_percent_change'), kunstWirkung('Recoil Kick', 1.2, 0.8)] }],
+    soll: { 'Recoil Smoothness': { lo: -0.4, hi: 0.4, gegen: false }, 'Recoil Kick': { lo: -0.2, hi: 0.2, gegen: false } } },
+];
+let kunstZeilen = 0;
+if (CQ) {
+  for (const b of KUNST) {
+    // Die Abschrift selbst gegen die Hand-Erwartung: sonst bestaetigten sich
+    // Rechenweg und Gegenrechnung gegenseitig im selben Irrtum.
+    for (const [stat, e] of Object.entries(b.soll)) {
+      const sp = spanneSoll(b, stat), g = zeileGegen(b, stat);
+      if (!nahe(sp.lo, e.lo) || !nahe(sp.hi, e.hi) || g !== e.gegen) melde('3k', `${b.name} / ${stat}: Gegenrechnung ${sp.lo}..${sp.hi}${g ? ' ‡' : ''}, von Hand ${e.lo}..${e.hi}${e.gegen ? ' ‡' : ''} — das Tor selbst rechnet falsch`);
+    }
+    b.ingredients.forEach((_, gi) => {
+      for (const q of SCHRITTE) {
+        const qualitaet = (i) => (i === gi ? q : 500);
+        let out;
+        try { out = CQ.simuliere(b, qualitaet); } catch (e) { melde('3k', `${b.name}: simuliere bricht ab — ${e.message}`); return; }
+        const erwartet = new Map();
+        b.ingredients.forEach((ing, i) => { for (const qe of ing.quality_effects) erwartet.set(qe.stat, (erwartet.get(qe.stat) ?? 0) + spielAnzeige(qe, qualitaet(i))); });
+        const stats = out.map((z) => z.stat);
+        if (stats.length !== erwartet.size || new Set(stats).size !== stats.length || [...erwartet.keys()].some((s) => !stats.includes(s))) melde('3k', `${b.name} Q${q}: Zeilen ${stats.join(', ')}, erwartet je einmal ${[...erwartet.keys()].join(', ')}`);
+        for (const z of out) {
+          kunstZeilen++;
+          const wo = `${b.name} / ${b.ingredients[gi].slot} Q${q} / ${z.stat}`;
+          const e = b.soll[z.stat];
+          if (!erwartet.has(z.stat) || !e) continue;
+          if (!nahe(z.anteil, erwartet.get(z.stat))) melde('3k', `${wo}: Seite ${z.anteil}, Spiel ${erwartet.get(z.stat)}`);
+          if (!nahe(z.lo, e.lo) || !nahe(z.hi, e.hi)) melde('3k', `${wo}: Spanne ${z.lo}..${z.hi}, erreichbar ${e.lo}..${e.hi}`);
+          if (z.gegen !== e.gegen) melde('3k', `${wo}: Hinweis ‡ ${z.gegen ? 'steht' : 'fehlt'}, die Summe der Zutat wird mit mehr Qualitaet ${e.gegen ? 'schlechter' : 'nicht schlechter'}`);
+          if (z.urteil !== erwartetesUrteil(z.stat, erwartet.get(z.stat))) melde('3k', `${wo}: Urteil „${z.urteil}" statt „${erwartetesUrteil(z.stat, erwartet.get(z.stat))}"`);
+          if (!z.index || z.basis != null) melde('3k', `${wo}: ohne Item-Werte muss der Wert als Index 100 stehen`);
+        }
+      }
+    });
+  }
+}
+console.log(`  [3k] ${KUNST.length} Kunstrezepte (mehrere Wirkungen je Zutat und Wert), ${n0(kunstZeilen)} Zeilen`);
+
 /* ---------- [6] Verdrahtung ---------- */
 function htmlDateien(dir, aus = []) {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -389,8 +450,19 @@ const datenHash = Object.fromEntries(DATEN.map((d) => {
   const f = join(DIST, 'assets', d);
   return [d, existsSync(f) ? createHash('sha1').update(readFileSync(f)).digest('hex').slice(0, 8) : null];
 }));
-let datenVerweise = 0;
-for (const f of htmlDateien(DIST)) {
+// Hier ALLE Seiten (auch Items, Missionen, Schiffe, Hangar): eine Seite, die
+// die Rezepte anfordert, kann ueberall entstehen. Kostet rund 3 s.
+function alleHtml(dir, aus = []) {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) { if (!['_astro', 'assets', 'vendor'].includes(e.name)) alleHtml(p, aus); }
+    else if (e.name.endsWith('.html')) aus.push(p);
+  }
+  return aus;
+}
+let datenVerweise = 0, datenSeiten = 0;
+for (const f of alleHtml(DIST)) {
+  datenSeiten++;
   const h = readFileSync(f, 'utf8');
   if (!h.includes('crafting-db.json') && !h.includes('dismantling-items.json')) continue;
   const rel = f.slice(DIST.length + 1).replace(/\\/g, '/');
@@ -406,7 +478,7 @@ else if (!/VBCraftQualitaet/.test(readFileSync(appJs, 'utf8')) || !/\.simuliere\
 const zweiteRechnung = readdirSync(join(DIST, 'assets')).filter((f) => f.endsWith('.js') && f !== 'crafting-qualitaet.js')
   .filter((f) => /modifier_at_(?:min|max)/.test(readFileSync(join(DIST, 'assets', f), 'utf8')));
 for (const f of zweiteRechnung) melde(6, `dist/assets/${f} rechnet selbst mit modifier_at_min/max — der Rechenweg gehoert nach crafting-qualitaet.js, sonst zeigt eine Stelle etwas anderes als dieses Tor prueft`);
-console.log(`  [6] ${werkbankSeiten} Seite(n) mit der Werkbank (Klinke ${KLINKE.werkbankSeiten}): ${werkbankSeitenListe.join(', ')}; Rechenweg ${cqHash ?? '—'}; ${datenVerweise} Verweis(e) auf die Daten mit Inhaltshash (Klinke ${KLINKE.datenVerweise}); ${zweiteRechnung.length} zweite Rechnung(en)`);
+console.log(`  [6] ${werkbankSeiten} Seite(n) mit der Werkbank (Klinke ${KLINKE.werkbankSeiten}): ${werkbankSeitenListe.join(', ')}; Rechenweg ${cqHash ?? '—'}; ${datenVerweise} Verweis(e) auf die Daten mit Inhaltshash in ${n0(datenSeiten)} Seiten (Klinke ${KLINKE.datenVerweise}); ${zweiteRechnung.length} zweite Rechnung(en)`);
 if (datenVerweise < KLINKE.datenVerweise) fehler.push(`${datenVerweise} Verweise auf crafting-db.json/dismantling-items.json, Klinke ${KLINKE.datenVerweise}`);
 if (werkbankSeiten < KLINKE.werkbankSeiten) fehler.push(`${werkbankSeiten} Seiten mit der Werkbank, Klinke ${KLINKE.werkbankSeiten}`);
 
