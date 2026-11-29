@@ -66,7 +66,9 @@ export const KRITISCHE_PFADE = [
   [/^src\/lib\/(auth-|mfa|supabase\.ts$|account-cleanup|account-export)/, 'Anmelde-, Sitzungs- oder Kontologik'],
   [/^nginx\//, 'Server-Konfiguration (CSP, Kopfzeilen, Tor)'],
   [/(^|\/)Dockerfile$/, 'Container und Auslieferungs-Tor'],
-  [/^\.dockerignore$/, 'Bau-Kontext (bestimmt, was das Tor sieht)'],
+  /* Auch <Dockerfile>.dockerignore: BuildKit nimmt sie vor .dockerignore
+     (Opus-Review #477, Runde 22). */
+  [/(^|\/)[^/]*\.dockerignore$/, 'Bau-Kontext (bestimmt, was das Tor sieht)'],
   /* npm liest .npmrc im Bau (COPY . .): `script-shell` ersetzt die Shell
      jedes npm-Skripts, auch die des Tors (Opus-Review #477, Runde 13). */
   [/(^|\/)\.npmrc$/, 'npm-Konfiguration (Shell und Quelle der Tor-Skripte)'],
@@ -127,10 +129,11 @@ export const KRITISCHE_PFADE = [
      sind immer kritisch. CLAUDE.md legt fest, was der Agent darf (nie
      mergen, main tabu, Ausnahmen nur mit Freigabe); docs/review-workflow.md
      haelt die Regeln und Vorlagen des Gates. */
-  [/^CLAUDE\.md$/, 'Arbeitsregeln und Rechte des Agenten'],
+  // In jedem Ordner und als CLAUDE.local.md (Runde 22).
+  [/(^|\/)CLAUDE(\.local)?\.md$/, 'Arbeitsregeln und Rechte des Agenten'],
   /* Freigaben, Hooks, Befehle und MCP-Server des Agenten wirken wie
      CLAUDE.md (Opus-Review #477, Runde 21). */
-  [/^\.claude\//, 'Einstellungen, Hooks und Befehle des Agenten'],
+  [/(^|\/)\.claude\//, 'Einstellungen, Hooks und Befehle des Agenten'],
   [/^\.mcp\.json$/, 'MCP-Server des Agenten'],
   [/^docs\/review-workflow\.md$/, 'Regeln des Review-Gates'],
 ];
@@ -889,16 +892,16 @@ export const ZUSAMMENFASSUNG_RUHE_MS = 180_000;
    prueffrei. Ob sie sich gerade in a..b aendert, prueft das nicht: im
    Zweifel ungelesen, ein `full review` heilt.
    Ausnahme `nurGeloescht` ("Files with no reviewable changes"): die
-   Datei gilt als gelesen, wenn sie im PR-Diff am heutigen Stand keine
-   einzige Zeile hinzubekommt (geloescht oder nur gekuerzt). Ein Review
-   haette dort nur Loeschungen gesehen; CodeRabbit nennt sie bei jedem
-   Durchgang wieder, ein `full review` heilt das nicht (#480; Opus-Review
-   #477, Runde 17). Was eine Loeschung an Sicherheit wegnimmt, fangen die
-   Regeln fuer kritische Aenderungen (sie lesen auch entfernte Zeilen).
-   Bekommt die Datei spaeter Zeilen, ist sie wieder ungelesen. */
+   Datei gilt als gelesen, wenn sie im PR-Diff am heutigen Stand ganz
+   geloescht ist. CodeRabbit nennt sie bei jedem Durchgang wieder, ein
+   `full review` heilt das nicht (#480; Opus-Review #477, Runde 17). Eine
+   nur gekuerzte Datei bleibt ungelesen: eine geloeschte Zeile kann eine
+   Maskierung oder Pruefung wegnehmen, ohne dass eine Regel fuer kritische
+   Aenderungen anschlaegt (Runde 22). Dann braucht es cubic oder die
+   Datei ist prueffrei. */
 function lueckenJeBereich(bereiche, dateien) {
   const je = new Map();
-  const nurWeniger = new Set((dateien || []).filter((f) => f.additions === 0 && ['removed', 'modified'].includes(f.status)).map((f) => f.filename));
+  const nurWeniger = new Set((dateien || []).filter((f) => f.status === 'removed').map((f) => f.filename));
   for (const r of bereiche) {
     const k = `${r.a}..${r.b}`;
     const x = je.get(k) || { unlesbar: false, namen: new Set() };

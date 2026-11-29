@@ -176,7 +176,9 @@ describe('Review-Nachweis: kritische Aenderungen', () => {
       // Runde 20: laeuft im Dockerfile als root vor npm ci, haelt OHNE_SKRIPT.
       'scripts/pruefe-lockfile.mjs', 'scripts/lib/lockfile-pruefung.mjs',
       // Runde 21: Einstellungen und MCP-Server des Agenten, vom Pruefer geladene Helfer.
-      '.claude/settings.json', '.claude/commands/x.md', '.mcp.json', 'src/lib/safeJson.ts', 'src/lib/escape.ts']) {
+      '.claude/settings.json', '.claude/commands/x.md', '.mcp.json', 'src/lib/safeJson.ts', 'src/lib/escape.ts',
+      // Runde 22: Ignore-Datei je Dockerfile (BuildKit nimmt sie zuerst), Agentenregeln in jedem Ordner.
+      'Dockerfile.dockerignore', 'discord/bot/Dockerfile.dockerignore', 'CLAUDE.local.md', 'src/CLAUDE.md', 'discord/.claude/settings.json']) {
       assert.ok(kritischeGruende([{ filename: f, patch: '' }]).length > 0, f);
     }
   });
@@ -2286,7 +2288,7 @@ describe('Review-Nachweis: Runde 17 (Opus-Review #477)', () => {
     assert.deepEqual(ungeleseneAusText('<summary>Files skipped from review as they are similar to previous changes: 2</summary>\n\n* `a.ts`'), { unlesbar: true }, 'offener Block am Textende (Mutante M02)');
   });
 
-  test('ROT: "Files with no reviewable changes" (#480): nur reine Loeschungen gelten als gelesen', () => {
+  test('ROT: "Files with no reviewable changes" (#480): nur ganz geloeschte Dateien gelten als gelesen', () => {
     const l = ungeleseneAusText(ECHT480);
     assert.equal(l.nurGeloescht.length, 14);
     assert.deepEqual(l.dateien, []);
@@ -2294,6 +2296,11 @@ describe('Review-Nachweis: Runde 17 (Opus-Review #477)', () => {
     const weg = (n) => ({ filename: n, status: 'removed', additions: 0, deletions: 5, changes: 5, patch: '@@ -1,5 +0,0 @@\n-a' });
     const abd = (dateien) => codeRabbitAbdeckung({ bereiche: [r], commits: [r.b], head: r.b, vorfahren: { [r.a]: true }, dateien });
     assert.equal(abd(l.nurGeloescht.map(weg)).abgedeckt, true, 'nur Loeschungen: Runde zaehlt');
+    // Runde 22: nur gekuerzt (modified, keine neue Zeile) bleibt ungelesen, eine Loeschung kann eine Maskierung entfernen.
+    const gekuerzt = (n) => ({ filename: n, status: 'modified', additions: 0, deletions: 1, changes: 1, patch: '@@ -1,2 +1,1 @@\n a\n-b' });
+    const k = abd([gekuerzt(l.nurGeloescht[0]), ...l.nurGeloescht.slice(1).map(weg)]);
+    assert.equal(k.abgedeckt, false, 'nur gekuerzt: ungelesen');
+    assert.deepEqual(k.luecken[0].dateien, [l.nurGeloescht[0]]);
     const [erste, ...rest] = l.nurGeloescht;
     const u = abd([{ ...mitInhalt(erste) }, ...rest.map(weg)]);
     assert.equal(u.abgedeckt, false, 'Datei bekommt Zeilen: wieder ungelesen');
@@ -2702,7 +2709,7 @@ describe('Review-Nachweis: Runde 17 (Opus-Review #477)', () => {
     }
     // os mit Verbot (["!win32"]) installiert npm auch auf Linux: Install-Skript zaehlt (Runde 21).
     const { aufLinux } = await import(pathToFileURL(join(WURZEL, 'scripts', 'lib', 'lockfile-pruefung.mjs')).href);
-    for (const [os, soll] of [[undefined, true], [[], true], [['linux'], true], [['!win32'], true], [['darwin'], false], [['!linux'], false], [['darwin', 'linux'], true], [['!darwin', '!linux'], false]])
+    for (const [os, soll] of [[undefined, true], [[], true], [['any'], true], ['linux', true], ['darwin', false], [['linux'], true], [['!win32'], true], [['darwin'], false], [['!linux'], false], [['darwin', 'linux'], true], [['!darwin', '!linux'], false]])
       assert.equal(aufLinux({ os }), soll, JSON.stringify(os));
     for (const r of beide((dir) => json(dir, 'package-lock.json', (l) => { l.packages['node_modules/js-yaml'] = { ...l.packages['node_modules/js-yaml'], os: ['!win32'], hasInstallScript: true }; }))) {
       assert.notEqual(r.status, 0, '!win32');

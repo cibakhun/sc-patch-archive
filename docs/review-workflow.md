@@ -238,12 +238,12 @@ Der Nachweis ist deshalb erst grün, wenn die Runden zusammen **jede
   „`` `datei` is excluded by `muster` ``“.
 - **„Files with no reviewable changes“** nennt CodeRabbit für Dateien, die
   nur Zeilen verlieren, schon im ersten vollen Durchgang, und ein `full
-  review` nennt sie wieder (#480). Eine solche Datei gilt als gelesen, wenn
-  sie im PR-Diff am heutigen Stand keine Zeile hinzubekommt (gelöscht oder
-  nur gekürzt): ein Review hätte dort nur Löschungen gesehen. Was eine
-  Löschung an Sicherheit wegnimmt, fangen die Regeln für kritische
-  Änderungen, die auch entfernte Zeilen lesen. Bekommt die Datei später
-  Zeilen dazu, ist sie für diese Runde wieder ungelesen.
+  review` nennt sie wieder (#480). Eine solche Datei gilt nur als gelesen,
+  wenn sie im PR-Diff am heutigen Stand ganz gelöscht ist. Eine nur
+  gekürzte Datei bleibt ungelesen: eine gelöschte Zeile kann eine
+  Maskierung oder Prüfung wegnehmen, ohne dass eine Regel für kritische
+  Änderungen anschlägt (Opus-Review #477, Runde 22). Dafür braucht es
+  cubic, oder die Datei ist prüffrei.
 - CodeRabbit überschreibt seine Zusammenfassung bei jeder Runde. Damit eine
   Runde ohne Kommentare ihren Bereich nicht verliert, hält der
   Bericht-Kommentar jeden belegten Bereich fest (verborgenes Ledger); ein
@@ -269,7 +269,7 @@ maßgebliche Liste steht in `KRITISCHE_PFADE` und `KRITISCHE_SIGNALE`.
 
 - **Pfade:** Datenbank-Migrationen, Edge Functions, Supabase-Konfiguration
   und Rechte-Soll, Anmeldung/Passwort/MFA (Komponenten, Seiten, Logik),
-  `nginx/`, `Dockerfile`, `.dockerignore`, `.npmrc`, alles unter `.github/`,
+  `nginx/`, `Dockerfile`, jede `.dockerignore` (auch `Dockerfile.dockerignore`, die BuildKit zuerst liest), `.npmrc`, alles unter `.github/`,
   `.coderabbit.yaml`, `cubic.yaml`, das Review-Gate selbst, die Tor-Kette
   (`scripts/lib/gate-registry.mjs`, `scripts/run-gate.mjs`,
   `scripts/verify-wiring.mjs`), das Datenbank-Ziel je Bau, die
@@ -277,7 +277,7 @@ maßgebliche Liste steht in `KRITISCHE_PFADE` und `KRITISCHE_SIGNALE`.
   ausgelieferte Kopfzeilen und Zugriffskontrolle, Datenbankrechte,
   Anmeldepflicht der Edge Functions),
   eigener Code unter `public/vendor/` (alles außer `three/`, etwa das
-  Zählskript), `CLAUDE.md` und dieses Dokument. Umbenannte Dateien zählen auch unter
+  Zählskript), `CLAUDE.md` und `CLAUDE.local.md` in jedem Ordner, `.claude/`, `.mcp.json` und dieses Dokument. Umbenannte Dateien zählen auch unter
   ihrem alten Namen. Zwei Tests halten die Liste vollständig: jedes Modul,
   das ein kritisches Skript importiert, ist selbst kritisch, und jeder
   Eintrag der Registry mit dem Feld `sicherheit` ist es auch (wer nach
@@ -315,8 +315,8 @@ maßgebliche Liste steht in `KRITISCHE_PFADE` und `KRITISCHE_SIGNALE`.
   `--ignore-scripts`) als root ausgepackt wird. esbuild und sharp laufen
   ohne ihr Skript (`OHNE_SKRIPT` in `scripts/lib/lockfile-pruefung.mjs`,
   ein Test prüft es); ein neuer Eintrag mit Install-Skript reißt, auch
-  unter einem Alias, und gebündelte Einträge reißen immer. Dazu frischem
-  Quelltext, vom Bau kommen nur `dist/` und seine übrigen
+  unter einem Alias, und gebündelte Einträge reißen immer. Dazu kommt frischer
+  Quelltext; vom Bau kommen nur `dist/` und seine übrigen
   Ausgaben (Spiegel `public/assets/`, Downloads, geschnittene
   Hallen-Modelle, kleine KTX-Fassungen; dieselbe Liste wie in
   `.gitignore`). Gestartet wird es

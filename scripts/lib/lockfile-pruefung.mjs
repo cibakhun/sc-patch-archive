@@ -35,9 +35,12 @@ export const OHNE_SKRIPT = new Map([
    Verbote (["!win32"]) heisst "alle anderen", also auch Linux (Runde 21).
    Nicht auf Linux etwa fsevents (["darwin"]). */
 export function aufLinux(p) {
-  if (!Array.isArray(p.os) || p.os.length === 0) return true;
-  if (p.os.includes('!linux')) return false;
-  const erlaubt = p.os.filter((o) => !String(o).startsWith('!'));
+  // npm-install-checks: eine Zeichenkette ist eine Liste, ["any"] heisst alle (Runde 22).
+  const os = typeof p.os === 'string' ? [p.os] : p.os;
+  if (!Array.isArray(os) || os.length === 0) return true;
+  if (os.length === 1 && os[0] === 'any') return true;
+  if (os.includes('!linux')) return false;
+  const erlaubt = os.filter((o) => !String(o).startsWith('!'));
   return erlaubt.length === 0 || erlaubt.includes('linux');
 }
 
