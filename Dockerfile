@@ -7,14 +7,22 @@
 # als PR an, verify:supply-chain reisst bei einem FROM ohne Digest.
 FROM node:22-alpine@sha256:fe4f6d74e20370acb04ad889077d14d0f64a9c8ea6a42bc60cddf1e844699914 AS deps
 WORKDIR /app
+# Erst binden, dann holen: pruefe-lockfile.mjs (mit dem node dieses
+# Images, ohne node_modules) verlangt fuer jeden Eintrag genau das
+# Registry-Tarball seines Pfads und seiner Version, bevor npm ci etwas
+# laedt; git-, file:- und Ordnerquellen reissen (deren `prepare` startete
+# npm ci trotz --ignore-scripts). Dann ohne Install-Skripte, und zwar
+# ohne jede Ausnahme: npm ci laeuft hier als root, und die Tor-Stufe baut
+# auf dieser Stufe auf. Bis Runde 19 lief noch `npm rebuild esbuild sharp`;
+# rebuild waehlt nach dem Ordnernamen in jeder Tiefe und traf so auch einen
+# gebuendelten `esbuild` eines neuen Pakets (Opus-Review #477, Runde 20).
+# esbuild und sharp brauchen ihr Skript nicht (OHNE_SKRIPT in
+# scripts/lib/lockfile-pruefung.mjs); verify:supply-chain verlangt genau
+# diese Zeile.
 COPY package.json package-lock.json ./
-# Ohne Install-Skripte: npm ci laeuft hier als root, und die Tor-Stufe baut
-# auf dieser Stufe auf. Ein Paket, das nur im Lockfile steht, koennte sonst
-# per postinstall `node` oder ein Modul eines Pruefers ersetzen, bevor das
-# Tor laeuft (Opus-Review #477, Runde 18). Skripte laufen nur fuer die
-# Positivliste der Pakete, die sie brauchen (Binaerdateien von esbuild und
-# sharp); verify:supply-chain prueft, dass die Liste zum Lockfile passt.
-RUN npm ci --ignore-scripts && npm rebuild esbuild sharp
+COPY scripts/pruefe-lockfile.mjs ./scripts/
+COPY scripts/lib/lockfile-pruefung.mjs scripts/lib/lockfile-adresse.mjs ./scripts/lib/
+RUN node scripts/pruefe-lockfile.mjs && npm ci --ignore-scripts
 
 FROM deps AS build
 COPY . .

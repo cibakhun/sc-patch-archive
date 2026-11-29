@@ -172,7 +172,9 @@ describe('Review-Nachweis: kritische Aenderungen', () => {
       '.github/workflows/pr-check.yml', '.coderabbit.yaml', 'cubic.yaml', 'scripts/lib/review-nachweis.mjs', 'scripts/verify-supply-chain.mjs',
       'CLAUDE.md', 'docs/review-workflow.md',
       // Review #477: `rail: 'A'` -> `null` nimmt einen Pruefer still aus dem Tor.
-      'scripts/lib/gate-registry.mjs', 'scripts/run-gate.mjs', 'scripts/verify-wiring.mjs']) {
+      'scripts/lib/gate-registry.mjs', 'scripts/run-gate.mjs', 'scripts/verify-wiring.mjs',
+      // Runde 20: laeuft im Dockerfile als root vor npm ci, haelt OHNE_SKRIPT.
+      'scripts/pruefe-lockfile.mjs', 'scripts/lib/lockfile-pruefung.mjs']) {
       assert.ok(kritischeGruende([{ filename: f, patch: '' }]).length > 0, f);
     }
   });
@@ -2205,7 +2207,8 @@ describe('Review-Nachweis: Runde 16 (Opus-Review #477)', () => {
     assert.ok(user >= 0 && user < lauf, 'USER node vor dem Tor');
     assert.ok(gate.zeilen.slice(0, lauf).includes('ENV TOR_STUFE=1'), 'run-gate raeumt Reste des Kontos ab (Runde 18)');
     const deps = stufen.find((s) => s.name === 'deps');
-    assert.ok(deps.zeilen.some((z) => /^RUN npm ci --ignore-scripts && npm rebuild /.test(z)), 'npm ci ohne Install-Skripte (Runde 18)');
+    assert.ok(deps.zeilen.includes('RUN node scripts/pruefe-lockfile.mjs && npm ci --ignore-scripts'), 'Lockfile gebunden vor npm ci, ohne Install-Skripte (Runde 20)');
+    assert.ok(!deps.zeilen.some((z) => /\bnpm\s+rebuild\b/.test(z)), 'kein npm rebuild als root (Runde 20)');
     const setuid = gate.zeilen.findIndex((z) => /^f=\$\(find \/app -xdev -perm \/6000\)/.test(z));
     assert.ok(setuid > gate.zeilen.findIndex((z) => /^COPY --from=build --chown=0:0 \/bau-ausgaben\//.test(z)) && setuid < user, 'setuid-Pruefung nach den Kopien, noch als root (Runde 18)');
     assert.ok(gate.zeilen.slice(0, lauf).every((z) => !/^COPY\s+--from=build\b/.test(z) || /^COPY\s+--from=build\s+--chown=0:0\s+(\/app\/dist\s+\.\/dist|\/bau-ausgaben\/\s+\.\/)$/.test(z)), 'vom Bau nur dist/ und die gesammelten Bauausgaben, root-eigen (Runde 19)');
@@ -2438,7 +2441,8 @@ describe('Review-Nachweis: Runde 17 (Opus-Review #477)', () => {
     assert.ok(n >= 480, `Selbstauskunft: ${n} Eintraege`);
     // Umgelenkt: js-yaml zeigt auf ein anderes Paket.
     assert.notEqual(`${R}is-number/-/is-number-7.0.0.tgz`, erwarteteAdresse('node_modules/js-yaml', { version: '4.1.0' }));
-    assert.match(readFileSync(join(WURZEL, 'scripts', 'verify-supply-chain.mjs'), 'utf8'), /erwarteteAdresse\(name, p, aliase\)/, 'verify:supply-chain nutzt die Bindung');
+    assert.match(readFileSync(join(WURZEL, 'scripts', 'lib', 'lockfile-pruefung.mjs'), 'utf8'), /erwarteteAdresse\(name, p, aliase\)/, 'die Lockfile-Pruefung nutzt die Bindung');
+    assert.match(readFileSync(join(WURZEL, 'scripts', 'verify-supply-chain.mjs'), 'utf8'), /lockfilePruefen\(/, 'verify:supply-chain nutzt die Lockfile-Pruefung');
   });
 
   /* ---------- Opus-Review #477, Runde 18 ---------- */
@@ -2472,7 +2476,7 @@ describe('Review-Nachweis: Runde 17 (Opus-Review #477)', () => {
     assert.equal(erwarteteAdresse('node_modules/is-number', { name: 'is-number', version: '7.0.0' }), `${R}is-number/-/is-number-7.0.0.tgz`, 'name gleich Pfad');
   });
 
-  test('ROT: Install-Skript ausserhalb der Positivliste und npm ci mit Skripten reissen verify:supply-chain (N2)', () => {
+  test('ROT: Install-Skript ausserhalb von OHNE_SKRIPT und npm ci mit Skripten reissen verify:supply-chain (N2, Runde 20)', () => {
     const fahre = (aendere) => {
       const dir = mkdtempSync(join(tmpdir(), 'lock18-'));
       for (const f of ['scripts', '.github', 'discord', 'Dockerfile', 'package.json', 'package-lock.json']) cpSync(join(WURZEL, f), join(dir, f), { recursive: true });
@@ -2485,15 +2489,26 @@ describe('Review-Nachweis: Runde 17 (Opus-Review #477)', () => {
     const lock = (dir, f) => { const p = join(dir, 'package-lock.json'); const l = JSON.parse(readFileSync(p, 'utf8')); f(l); writeFileSync(p, JSON.stringify(l, null, 2)); };
     const gegen = fahre(() => {});
     assert.equal(gegen.status, 0, gegen.stdout + gegen.stderr);
-    assert.match(gegen.stdout, /Install-Skripte: \d+ Eintraege, Positivliste esbuild, sharp/);
+    assert.match(gegen.stdout, /Install-Skripte: 3 Eintraege, keines laeuft \(OHNE_SKRIPT: node_modules\/esbuild, node_modules\/vite\/node_modules\/esbuild, node_modules\/sharp\)/);
     const neu = fahre((dir) => lock(dir, (l) => { l.packages['node_modules/core-js'] = { version: '3.39.0', resolved: 'https://registry.npmjs.org/core-js/-/core-js-3.39.0.tgz', integrity: 'sha512-' + 'A'.repeat(86) + '==', hasInstallScript: true }; }));
     assert.notEqual(neu.status, 0);
-    assert.match(neu.stdout + neu.stderr, /node_modules\/core-js \(core-js\) hat ein Install-Skript/);
+    assert.match(neu.stdout + neu.stderr, /node_modules\/core-js hat ein Install-Skript und steht nicht in OHNE_SKRIPT/);
     const alias = fahre((dir) => lock(dir, (l) => { const e = Object.entries(l.packages).find(([k, v]) => k && !v.name && /^node_modules\/[a-z-]+$/.test(k) && v.resolved); l.packages[e[0]] = { ...e[1], name: 'kind-of' }; }));
     assert.notEqual(alias.status, 0, 'name ohne Alias in package.json');
-    const df = fahre((dir) => writeFileSync(join(dir, 'Dockerfile'), readFileSync(join(dir, 'Dockerfile'), 'utf8').replace('RUN npm ci --ignore-scripts && npm rebuild esbuild sharp', 'RUN npm ci')));
-    assert.notEqual(df.status, 0);
-    assert.match(df.stdout + df.stderr, /npm ci ohne --ignore-scripts/);
+    const SOLL = 'RUN node scripts/pruefe-lockfile.mjs && npm ci --ignore-scripts';
+    const dockerfile = (neu) => fahre((dir) => { const alt = readFileSync(join(dir, 'Dockerfile'), 'utf8'); assert.ok(alt.includes(SOLL)); writeFileSync(join(dir, 'Dockerfile'), alt.replace(SOLL, neu)); });
+    for (const [was, zeile, meldung] of [
+      ['mit Skripten', 'RUN npm ci', /npm ci nicht genau als/],
+      ['ohne Bindung vorher', 'RUN npm ci --ignore-scripts', /npm ci nicht genau als/],
+      ['Bindung danach', 'RUN npm ci --ignore-scripts && node scripts/pruefe-lockfile.mjs', /npm ci nicht genau als/],
+      ['rebuild wie bis Runde 19', SOLL + ' && npm rebuild esbuild sharp', /npm ci nicht genau als/],
+      ['rebuild in eigener Zeile', SOLL + '\nRUN npm rebuild ./node_modules/esbuild', /Dockerfile: RUN npm rebuild \.\/node_modules\/esbuild — Pakete werden nur per/],
+      ['npx', SOLL + '\nRUN npx some-tool', /Dockerfile: RUN npx some-tool/],
+    ]) {
+      const r = dockerfile(zeile);
+      assert.notEqual(r.status, 0, was);
+      assert.match(r.stdout + r.stderr, meldung, was);
+    }
   });
 
   test('ROT: setsid-Helfer ausserhalb der Gruppe ist in der Tor-Stufe rot und beendet (N3)', { skip: !unix || process.getuid?.() !== 0 ? 'braucht root, um als eigenes Konto (nobody) zu laufen' : false }, () => {
@@ -2614,52 +2629,87 @@ describe('Review-Nachweis: Runde 17 (Opus-Review #477)', () => {
     rmSync(echt, { recursive: true, force: true });
   });
 
-  test('ROT: ein Ordner der rebuild-Positivliste darf kein Alias sein, mit und ohne hasInstallScript (N2, M1, M2)', async () => {
-    const fahre = (aendere) => {
-      const dir = mkdtempSync(join(tmpdir(), 'lock19-'));
+  test('ROT: Install-Skript nur genau auf Pfad und Paket aus OHNE_SKRIPT, auch nicht gebuendelt oder als Alias (N2, M1, M2, Runde 20)', async () => {
+    const fahre = (aendere, skript = 'verify-supply-chain.mjs') => {
+      const dir = mkdtempSync(join(tmpdir(), 'lock20-'));
       for (const f of ['scripts', '.github', 'discord', 'Dockerfile', 'package.json', 'package-lock.json']) cpSync(join(WURZEL, f), join(dir, f), { recursive: true });
       symlinkSync(join(WURZEL, 'node_modules'), join(dir, 'node_modules'));
       aendere(dir);
-      const r = spawnSync(process.execPath, [join(dir, 'scripts', 'verify-supply-chain.mjs')], { cwd: dir, encoding: 'utf8', timeout: 60_000 });
+      const r = spawnSync(process.execPath, [join(dir, 'scripts', skript)], { cwd: dir, encoding: 'utf8', timeout: 60_000 });
       rmSync(dir, { recursive: true, force: true });
       return r;
     };
     const json = (dir, f, aendere) => { const p = join(dir, f); const l = JSON.parse(readFileSync(p, 'utf8')); aendere(l); writeFileSync(p, JSON.stringify(l, null, 2)); };
     const R = 'https://registry.npmjs.org/';
     const evil = { name: 'evil-paket', version: '1.0.0', dev: true, resolved: `${R}evil-paket/-/evil-paket-1.0.0.tgz`, integrity: 'sha512-' + 'A'.repeat(86) + '==' };
-    const alias = (mitSkript, mitPkg = true) => (dir) => {
-      if (mitPkg) json(dir, 'package.json', (p) => { p.devDependencies = { ...p.devDependencies, esbuild: 'npm:evil-paket@1.0.0' }; });
-      json(dir, 'package-lock.json', (l) => {
-        for (const [k, v] of Object.entries(l.packages)) if (/(^|\/)node_modules\/esbuild$/.test(k)) delete v.hasInstallScript;
-        l.packages['node_modules/esbuild'] = { ...evil, ...(mitSkript ? { hasInstallScript: true } : {}) };
-      });
+    // Beide Pruefer: verify:supply-chain im Tor und pruefe-lockfile vor npm ci.
+    const beide = (aendere) => [fahre(aendere), fahre(aendere, 'pruefe-lockfile.mjs')];
+    for (const r of beide(() => {})) assert.equal(r.status, 0, r.stdout + r.stderr);
+    const alias = (mitSkript) => (dir) => {
+      json(dir, 'package.json', (p) => { p.devDependencies = { ...p.devDependencies, esbuild: 'npm:evil-paket@1.0.0' }; });
+      json(dir, 'package-lock.json', (l) => { l.packages['node_modules/esbuild'] = { ...evil, ...(mitSkript ? { hasInstallScript: true } : {}) }; });
     };
-    const gegen = fahre(() => {});
-    assert.equal(gegen.status, 0, gegen.stdout + gegen.stderr);
-    assert.match(gegen.stdout, /Positivliste esbuild, sharp \(\d+ Ordner ohne Alias\)/);
-    for (const [was, f] of [['ohne hasInstallScript', alias(false)], ['mit hasInstallScript', alias(true)]]) {
-      const r = fahre(f);
-      assert.notEqual(r.status, 0, was);
-      assert.match(r.stdout + r.stderr, /node_modules\/esbuild traegt den Namen evil-paket/, was);
-      assert.match(r.stdout + r.stderr, /package\.json: esbuild ist ein Alias \(evil-paket\)/, was);
-      if (was === 'mit hasInstallScript') assert.match(r.stdout + r.stderr, /node_modules\/esbuild \(evil-paket\) hat ein Install-Skript/, 'M1: Paketname zaehlt mit');
+    for (const r of beide(alias(true))) {
+      assert.notEqual(r.status, 0, 'Alias mit Skript');
+      assert.match(r.stdout + r.stderr, /node_modules\/esbuild \(evil-paket\) hat ein Install-Skript/, 'M1: Paketname zaehlt mit');
     }
-    // Tief liegender Ordner der Liste mit fremdem Namen (ohne Alias in package.json).
-    const tief = fahre((dir) => json(dir, 'package-lock.json', (l) => { l.packages['node_modules/vite/node_modules/esbuild'] = { ...evil }; }));
-    assert.notEqual(tief.status, 0);
-    assert.match(tief.stdout + tief.stderr, /node_modules\/vite\/node_modules\/esbuild traegt den Namen evil-paket/);
+    for (const r of beide(alias(false))) {
+      assert.notEqual(r.status, 0, 'Alias ohne Skript');
+      assert.match(r.stdout + r.stderr, /OHNE_SKRIPT nennt node_modules\/esbuild \(esbuild\), das Lockfile hat dort kein Install-Skript dieses Pakets/);
+    }
+    // Tief liegender Ordner mit fremdem Namen (ohne Alias): Bindung reisst.
+    for (const r of beide((dir) => json(dir, 'package-lock.json', (l) => { l.packages['node_modules/vite/node_modules/esbuild'] = { ...evil, hasInstallScript: true }; }))) {
+      assert.notEqual(r.status, 0);
+      assert.match(r.stdout + r.stderr, /node_modules\/vite\/node_modules\/esbuild zeigt auf .*evil-paket-1\.0\.0\.tgz, erwartet \(Name oder Version nicht lesbar\)/);
+    }
+    // Runde 20: neues, korrekt gebundenes Paket mit gebuendeltem esbuild samt Skript.
+    for (const r of beide((dir) => json(dir, 'package-lock.json', (l) => {
+      l.packages['node_modules/evil-a'] = { version: '1.0.0', dev: true, resolved: `${R}evil-a/-/evil-a-1.0.0.tgz`, integrity: evil.integrity, bundleDependencies: ['esbuild'] };
+      l.packages['node_modules/evil-a/node_modules/esbuild'] = { version: '0.27.7', dev: true, inBundle: true, hasInstallScript: true };
+    }))) {
+      assert.notEqual(r.status, 0, 'gebuendelter esbuild');
+      assert.match(r.stdout + r.stderr, /node_modules\/evil-a\/node_modules\/esbuild \(gebuendelt\) hat ein Install-Skript/);
+    }
+    // Ein Pfad der Liste, aber gebuendelt (ohne eigene Adresse, im Tarball des Elternpakets).
+    for (const r of beide((dir) => json(dir, 'package-lock.json', (l) => { l.packages['node_modules/vite/node_modules/esbuild'] = { version: '0.25.12', dev: true, inBundle: true, hasInstallScript: true }; }))) {
+      assert.notEqual(r.status, 0, 'Pfad der Liste gebuendelt');
+      assert.match(r.stdout + r.stderr, /node_modules\/vite\/node_modules\/esbuild \(gebuendelt\) hat ein Install-Skript/);
+    }
+    // Paket mit Install-Skript unter einem Alias, dessen Name in der Liste steht, dessen Pfad aber nicht.
+    for (const r of beide((dir) => {
+      json(dir, 'package.json', (p) => { p.devDependencies = { ...p.devDependencies, 'mein-bau': 'npm:esbuild@0.0.1' }; });
+      json(dir, 'package-lock.json', (l) => { l.packages['node_modules/mein-bau'] = { name: 'esbuild', version: '0.0.1', dev: true, resolved: `${R}esbuild/-/esbuild-0.0.1.tgz`, integrity: evil.integrity, hasInstallScript: true }; });
+    })) {
+      assert.notEqual(r.status, 0);
+      assert.match(r.stdout + r.stderr, /node_modules\/mein-bau \(esbuild\) hat ein Install-Skript/);
+    }
+    // Vor npm ci: fremdes Tarball unter node_modules/esbuild, git-Quelle, Ordner-Verweis.
+    const quelle = (pfad, eintrag) => fahre((dir) => json(dir, 'package-lock.json', (l) => { l.packages[pfad] = { ...l.packages[pfad], ...eintrag }; }), 'pruefe-lockfile.mjs');
+    for (const [was, pfad, eintrag, meldung] of [
+      ['fremdes Tarball', 'node_modules/esbuild', { resolved: `${R}evil-paket/-/evil-paket-0.27.7.tgz` }, /node_modules\/esbuild zeigt auf .*evil-paket-0\.27\.7\.tgz, erwartet https:\/\/registry\.npmjs\.org\/esbuild\/-\/esbuild-0\.27\.7\.tgz/],
+      ['git', 'node_modules/kleur', { resolved: 'git+ssh://git@github.com/x/kleur.git#0123456789abcdef0123456789abcdef01234567' }, /node_modules\/kleur kommt nicht von https:\/\/registry\.npmjs\.org\//],
+      ['Ordner', 'node_modules/kleur', { link: true, resolved: 'scripts' }, /node_modules\/kleur ist ein Verweis auf scripts/],
+    ]) {
+      const r = quelle(pfad, eintrag);
+      assert.notEqual(r.status, 0, was);
+      assert.match(r.stderr, meldung, was);
+      assert.match(r.stderr, /nichts installiert/, was);
+    }
     // Alias der package.json gilt nur direkt unter der Wurzel.
     const { erwarteteAdresse, aliaseAus } = await import(pathToFileURL(join(WURZEL, 'scripts', 'lib', 'lockfile-adresse.mjs')).href);
     const a = aliaseAus({ dependencies: { 'is-number': 'npm:kind-of@^6' } });
     assert.equal(erwarteteAdresse('node_modules/is-number', { name: 'kind-of', version: '6.0.3' }, a), `${R}kind-of/-/kind-of-6.0.3.tgz`);
     assert.equal(erwarteteAdresse('node_modules/x/node_modules/is-number', { name: 'kind-of', version: '6.0.3' }, a), null, 'tiefer Ordner gleichen Namens');
-    // Paket mit Install-Skript unter einem Alias, dessen Name auf der Liste steht, dessen Ordner aber nicht.
-    const umgekehrt = fahre((dir) => {
-      json(dir, 'package.json', (p) => { p.devDependencies = { ...p.devDependencies, 'mein-bau': 'npm:esbuild@0.0.1' }; });
-      json(dir, 'package-lock.json', (l) => { l.packages['node_modules/mein-bau'] = { name: 'esbuild', version: '0.0.1', dev: true, resolved: `${R}esbuild/-/esbuild-0.0.1.tgz`, integrity: evil.integrity, hasInstallScript: true }; });
-    });
-    assert.notEqual(umgekehrt.status, 0);
-    assert.match(umgekehrt.stdout + umgekehrt.stderr, /node_modules\/mein-bau \(esbuild\) hat ein Install-Skript/);
+  });
+
+  test('esbuild und sharp laufen ohne Install-Skript (OHNE_SKRIPT, Runde 20)', () => {
+    const r = spawnSync(process.execPath, ['-e', `
+      const e = require('esbuild'); if (e.transformSync('let a: number = 1', { loader: 'ts' }).code.trim() !== 'let a = 1;') process.exit(2);
+      const v = require('child_process').execFileSync(process.execPath, ['node_modules/vite/node_modules/esbuild/bin/esbuild', '--version'], { encoding: 'utf8' }).trim();
+      if (!/^0\\.25\\./.test(v)) process.exit(3);
+      require('sharp')({ create: { width: 2, height: 2, channels: 3, background: '#f00' } }).png().toBuffer().then((b) => process.exit(b.length > 0 ? 0 : 4), () => process.exit(5));
+    `], { cwd: WURZEL, encoding: 'utf8', timeout: 60_000 });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
   });
 
   test('ROT: Tor-Stufe lehnt fremden Besitzer, beschreibbare Ordner und ausfuehrbare Dateien unter public/ ab (N3, M3, M5)', { skip: !unix }, () => {

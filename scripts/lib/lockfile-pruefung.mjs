@@ -1,0 +1,82 @@
+/* Prueft ein npm-Lockfile, bevor irgendetwas daraus installiert wird.
+   Zwei Aufrufer: scripts/pruefe-lockfile.mjs im Dockerfile VOR `npm ci`
+   (Stufe deps, als root, mit dem node des angehefteten Basis-Images) und
+   scripts/verify-supply-chain.mjs im Tor. Nur node:-Module und
+   lockfile-adresse.mjs: in der Stufe deps gibt es noch kein node_modules.
+
+   Warum vor npm ci (Opus-Review #477, Runde 20): Bis Runde 19 lief nach
+   `npm ci --ignore-scripts` noch `npm rebuild esbuild sharp` als root, und
+   gebunden wurde erst im Tor. rebuild waehlt nach dem Ordnernamen in jeder
+   Tiefe, traf also auch einen gebuendelten Ordner `esbuild` eines neuen
+   Pakets, und ein fremdes Tarball unter node_modules/esbuild lief, bevor
+   die Adresspruefung es sah. Jetzt laeuft im Dockerfile gar kein
+   Install-Skript mehr (esbuild findet sein Binaerpaket @esbuild/<plattform>
+   ohne postinstall, sharp 0.34 bringt @img/sharp-* vorgebaut mit), und
+   jede Quelle ist gebunden, bevor npm ci ein Tarball holt: das schliesst
+   auch git- und file:-Quellen aus, deren `prepare` npm ci trotz
+   --ignore-scripts startet. */
+import { aliaseAus, erwarteteAdresse, REGISTRY } from './lockfile-adresse.mjs';
+
+/* Eintraege mit Install-Skript, die ohne ihr Skript laufen (gemessen,
+   Runde 20: esbuild-API und -Binary, sharp erzeugt ein PNG). Der Pfad ist
+   genau dieser Ordner, das Paket genau dieses; kein gebuendelter Eintrag.
+   Ein neuer Eintrag mit Install-Skript reisst: sonst fehlte ihm still
+   sein Skript. Die Liste aendert nur ein PR an dieser Datei, und der ist
+   kritisch (KRITISCHE_PFADE). Verliert ein Eintrag seinen Anlass (Pfad
+   fehlt oder hat kein Skript mehr), reisst es ebenfalls. */
+export const OHNE_SKRIPT = new Map([
+  ['node_modules/esbuild', 'esbuild'],
+  ['node_modules/vite/node_modules/esbuild', 'esbuild'],
+  ['node_modules/sharp', 'sharp'],
+]);
+
+const aufLinux = (p) => !Array.isArray(p.os) || p.os.includes('linux'); // etwa fsevents (nur macOS)
+
+/** Herkunft und Bindung jedes Eintrags. `pkg` ist die package.json neben
+    dem Lockfile (fuer Aliase). Liefert { fehler, pakete }. */
+export function lockfilePruefen(lock, pkg, datei) {
+  const fehler = [];
+  const need = (ok, msg) => { if (!ok) fehler.push(msg); return ok; };
+  need(lock?.lockfileVersion >= 2, `${datei}: lockfileVersion ${lock?.lockfileVersion} — ohne "packages"-Tabelle ist nichts pruefbar (npm >= 7 neu sperren)`);
+  const aliase = aliaseAus(pkg);
+  let pakete = 0;
+  for (const [name, p] of Object.entries(lock?.packages || {})) {
+    if (name === '') continue;
+    // Ein Verweis auf einen Ordner (Workspace, file:) kaeme nicht von der Registry.
+    if (!need(!p.link, `${datei}: ${name} ist ein Verweis auf ${p.resolved ?? 'einen Ordner'} — lokale Quellen umgehen die Bindung`)) continue;
+    // Gebuendelt: kommt im Tarball des gebundenen Elternpakets mit (dessen sha512).
+    if (p.inBundle) continue;
+    pakete++;
+    need(typeof p.resolved === 'string' && p.resolved.startsWith(REGISTRY),
+      `${datei}: ${name} kommt nicht von ${REGISTRY} (${p.resolved ?? 'ohne resolved'}) — Git-, Tarball- und Spiegelquellen umgehen die Registry-Signatur`);
+    need(/^sha512-[A-Za-z0-9+/]+=*$/.test(p.integrity || ''),
+      `${datei}: ${name} ohne sha512-Integritaet (${p.integrity ?? 'fehlt'}) — npm ci koennte ein ausgetauschtes Paket nicht erkennen`);
+    // Adresse = Paket des Pfads in seiner Version (lockfile-adresse.mjs, Runde 17).
+    const erwartet = erwarteteAdresse(name, p, aliase);
+    need(erwartet !== null && p.resolved === erwartet,
+      `${datei}: ${name} zeigt auf ${p.resolved ?? 'nichts'}, erwartet ${erwartet ?? '(Name oder Version nicht lesbar)'} — Pfad, Name, Version und Adresse muessen dasselbe Paket nennen`);
+  }
+  return { fehler, pakete };
+}
+
+/** Jeder Eintrag mit Install-Skript (auf Linux) steht in OHNE_SKRIPT, genau
+    auf seinem Pfad, als genau sein Paket, nicht gebuendelt. Liefert
+    { fehler, mitSkript }. */
+export function installSkriptePruefen(lock, datei) {
+  const fehler = [];
+  const need = (ok, msg) => { if (!ok) fehler.push(msg); return ok; };
+  const pakete = lock?.packages || {};
+  let mitSkript = 0;
+  for (const [pfad, p] of Object.entries(pakete)) {
+    if (!pfad || !p.hasInstallScript || !aufLinux(p)) continue;
+    mitSkript++;
+    need(OHNE_SKRIPT.has(pfad) && !p.inBundle && (p.name === undefined || p.name === OHNE_SKRIPT.get(pfad)),
+      `${datei}: ${pfad}${p.name ? ` (${p.name})` : ''}${p.inBundle ? ' (gebuendelt)' : ''} hat ein Install-Skript und steht nicht in OHNE_SKRIPT (scripts/lib/lockfile-pruefung.mjs) — im Dockerfile laeuft keines; braucht das Paket sein Skript, fehlt es still`);
+  }
+  for (const [pfad, paket] of OHNE_SKRIPT) {
+    const p = pakete[pfad];
+    need(p && p.hasInstallScript && !p.inBundle && (p.name === undefined || p.name === paket),
+      `${datei}: OHNE_SKRIPT nennt ${pfad} (${paket}), das Lockfile hat dort ${p ? 'kein Install-Skript dieses Pakets' : 'keinen Eintrag'} — Ausnahme ohne Anlass, Eintrag streichen`);
+  }
+  return { fehler, mitSkript };
+}

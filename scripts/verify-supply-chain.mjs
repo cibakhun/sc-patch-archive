@@ -42,7 +42,7 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WORKFLOW_VORLAGEN } from './lib/workflow-vorlagen.mjs';
-import { aliaseAus, erwarteteAdresse } from './lib/lockfile-adresse.mjs';
+import { lockfilePruefen, installSkriptePruefen, OHNE_SKRIPT } from './lib/lockfile-pruefung.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const rel = (p) => p.replace(ROOT + '/', '').replace(ROOT + '\\', '');
@@ -51,7 +51,6 @@ const lesen = (p) => readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
 const LOCKFILES = ['package-lock.json', 'discord/package-lock.json', 'discord/bot/package-lock.json'];
 const DOCKERFILES = ['Dockerfile', 'discord/bot/Dockerfile'];
 const WORKFLOW_DIR = '.github/workflows';
-const REGISTRY = 'https://registry.npmjs.org/';
 
 // Sperrklinken (Grundsatz 5). Nur nach oben; nach unten nur per Commit,
 // dessen Botschaft die Ursache nennt. Stand 29.10.2026.
@@ -98,73 +97,39 @@ const zahl = {};
 
 // ---------------------------------------------------------------- [1]
 console.log('\n[1] Lockfiles: Herkunft registry.npmjs.org + sha512-Integritaet');
+/* Die Pruefung selbst steht in scripts/lib/lockfile-pruefung.mjs: das
+   Dockerfile fuehrt sie fuer package-lock.json schon VOR npm ci aus
+   (scripts/pruefe-lockfile.mjs, Opus-Review #477, Runde 20). */
 zahl.pakete = 0;
 for (const f of LOCKFILES) {
   const abs = join(ROOT, f);
   if (!need(existsSync(abs), `${f} fehlt`)) continue;
-  const lock = JSON.parse(lesen(abs));
-  need(lock.lockfileVersion >= 2, `${f}: lockfileVersion ${lock.lockfileVersion} — ohne "packages"-Tabelle ist nichts pruefbar (npm >= 7 neu sperren)`);
   /* Aliase nur aus der package.json neben dem Lockfile (Runde 18). */
   const pkgPfad = join(dirname(abs), 'package.json');
-  const aliase = aliaseAus(existsSync(pkgPfad) ? JSON.parse(lesen(pkgPfad)) : {});
-  let n = 0;
-  for (const [name, p] of Object.entries(lock.packages || {})) {
-    if (name === '' || p.link || p.inBundle) continue;
-    n++;
-    need(typeof p.resolved === 'string' && p.resolved.startsWith(REGISTRY),
-      `${f}: ${name} kommt nicht von ${REGISTRY} (${p.resolved ?? 'ohne resolved'}) — Git-, Tarball- und Spiegelquellen umgehen die Registry-Signatur`);
-    need(/^sha512-[A-Za-z0-9+/]+=*$/.test(p.integrity || ''),
-      `${f}: ${name} ohne sha512-Integritaet (${p.integrity ?? 'fehlt'}) — npm ci koennte ein ausgetauschtes Paket nicht erkennen`);
-    // Adresse = Paket des Pfads in seiner Version (scripts/lib/lockfile-adresse.mjs, Runde 17).
-    const erwartet = erwarteteAdresse(name, p, aliase);
-    need(erwartet !== null && p.resolved === erwartet,
-      `${f}: ${name} zeigt auf ${p.resolved ?? 'nichts'}, erwartet ${erwartet ?? '(Name oder Version nicht lesbar)'} — Pfad, Name, Version und Adresse muessen dasselbe Paket nennen`);
-  }
-  console.log(`    ${f.padEnd(32)} ${n} Pakete`);
-  zahl.pakete += n;
+  const { fehler, pakete } = lockfilePruefen(JSON.parse(lesen(abs)), existsSync(pkgPfad) ? JSON.parse(lesen(pkgPfad)) : {}, f);
+  fail.push(...fehler);
+  console.log(`    ${f.padEnd(32)} ${pakete} Pakete`);
+  zahl.pakete += pakete;
 }
 
-/* Install-Skripte: npm ci laeuft im Dockerfile als root vor dem Tor. Es
-   laeuft dort ohne Skripte, nur die Positivliste aus `npm rebuild` darf
-   ihre ausfuehren. Ein Lockfile-Eintrag mit Install-Skript, der nicht auf
-   der Liste steht (und auf Linux installiert wuerde), reisst: sonst fehlte
-   ihm still sein Skript, oder jemand naehme die Sperre zurueck
-   (Opus-Review #477, Runde 18). Die Liste aendert nur ein PR am
-   Dockerfile, und der ist kritisch. */
+/* Install-Skripte: npm ci laeuft im Dockerfile als root, und die Tor-Stufe
+   setzt auf dieser Stufe auf. Seit Runde 20 laeuft dort KEIN Install-Skript
+   (kein `npm rebuild` mehr), und das Lockfile ist gebunden, bevor npm ci
+   ein Tarball holt. Verlangt wird genau diese Zeile; jedes andere npm, das
+   Pakete holt oder Skripte startet, reisst. Ein Lockfile-Eintrag mit
+   Install-Skript ausserhalb von OHNE_SKRIPT reisst ebenfalls (Runde 18). */
 {
   const df = existsSync(join(ROOT, 'Dockerfile')) ? lesen(join(ROOT, 'Dockerfile')).replace(/\\\n/g, ' ') : '';
-  const zeile = df.split('\n').find((z) => /^\s*RUN\s+npm\s+ci\b/.test(z)) || '';
-  const m = /^\s*RUN\s+npm\s+ci\s+--ignore-scripts\s*&&\s*npm\s+rebuild((?:\s+[a-z0-9@/._-]+)+)\s*$/i.exec(zeile);
-  need(m !== null, `Dockerfile: npm ci ohne --ignore-scripts oder ohne Positivliste (${zeile.trim() || 'keine Zeile'}) — Install-Skripte liefen als root vor dem Tor`);
-  const erlaubt = new Set(m ? m[1].trim().split(/\s+/) : []);
+  const zeilen = df.split('\n').map((z) => z.trim()).filter((z) => !z.startsWith('#'));
+  const SOLL = 'RUN node scripts/pruefe-lockfile.mjs && npm ci --ignore-scripts';
+  const ci = zeilen.filter((z) => /\bnpm\s+ci\b/.test(z));
+  need(ci.length === 1 && ci[0] === SOLL, `Dockerfile: npm ci nicht genau als "${SOLL}" (${ci.join(' | ') || 'keine Zeile'}) — ohne Bindung vorher oder mit Install-Skripten liefe fremder Code als root unter dem Tor`);
+  const fremd = zeilen.filter((z) => /\b(npm\s+(rebuild|install|i|add|exec|x|explore|link|update)|npx|pnpm|yarn)\b/.test(z));
+  need(fremd.length === 0, `Dockerfile: ${fremd.join(' | ')} — Pakete werden nur per "${SOLL}" geholt, Install-Skripte laufen keine`);
   const lock = existsSync(join(ROOT, 'package-lock.json')) ? JSON.parse(lesen(join(ROOT, 'package-lock.json'))) : {};
-  const pkg = existsSync(join(ROOT, 'package.json')) ? JSON.parse(lesen(join(ROOT, 'package.json'))) : {};
-  const aliase = aliaseAus(pkg);
-  /* `npm rebuild esbuild` waehlt nach dem ORDNERNAMEN, nicht nach dem
-     Paketnamen, und liest `hasInstallScript` nicht (das Feld schreibt der PR
-     selbst). Ein Alias `"esbuild": "npm:fremd@1"` legte sonst ein fremdes
-     Paket nach node_modules/esbuild, und rebuild fuehrte dessen Skript als
-     root aus (Opus-Review #477, Runde 19). Deshalb: kein Ordner der
-     Positivliste darf ein Alias sein, in package.json nicht und im Lockfile
-     in keiner Tiefe, mit oder ohne `hasInstallScript`. */
-  for (const ordner of aliase.keys())
-    need(!erlaubt.has(ordner), `package.json: ${ordner} ist ein Alias (${aliase.get(ordner)}) — npm rebuild fuehrte das Install-Skript des fremden Pakets aus`);
-  let mitSkript = 0, gebunden = 0;
-  for (const [pfad, p] of Object.entries(lock.packages || {})) {
-    if (!pfad) continue;
-    const ordner = pfad.slice(pfad.lastIndexOf('node_modules/') + 'node_modules/'.length);
-    if (erlaubt.has(ordner)) {
-      gebunden++;
-      need(p.name === undefined || p.name === ordner, `package-lock.json: ${pfad} traegt den Namen ${p.name} — ein Ordner der Positivliste (npm rebuild) darf kein Alias sein`);
-    }
-    if (!p.hasInstallScript) continue;
-    const name = p.name || (pfad === `node_modules/${ordner}` ? aliase.get(ordner) : undefined) || ordner;
-    if (Array.isArray(p.os) && !p.os.includes('linux')) continue; // etwa fsevents (nur macOS)
-    mitSkript++;
-    need(erlaubt.has(name) && erlaubt.has(ordner), `package-lock.json: ${pfad} (${name}) hat ein Install-Skript und steht nicht auf der Positivliste im Dockerfile (npm rebuild …)`);
-  }
-  need(gebunden >= erlaubt.size, `package-lock.json: nur ${gebunden} Eintraege fuer die ${erlaubt.size} Pakete der Positivliste — npm rebuild faende nichts`);
-  console.log(`    Install-Skripte: ${mitSkript} Eintraege, Positivliste ${[...erlaubt].join(', ') || '(leer)'} (${gebunden} Ordner ohne Alias)`);
+  const { fehler, mitSkript } = installSkriptePruefen(lock, 'package-lock.json');
+  fail.push(...fehler);
+  console.log(`    Install-Skripte: ${mitSkript} Eintraege, keines laeuft (OHNE_SKRIPT: ${[...OHNE_SKRIPT.keys()].join(', ')})`);
 }
 
 // ---------------------------------------------------------------- [2]

@@ -69,8 +69,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22'
-      - name: Abhaengigkeiten wie im Dockerfile (ohne fremde Install-Skripte)
-        run: npm ci --ignore-scripts && npm rebuild esbuild sharp
+      - name: Abhaengigkeiten wie im Dockerfile (Lockfile gebunden, ohne Install-Skripte)
+        run: node scripts/pruefe-lockfile.mjs && npm ci --ignore-scripts
       - name: Tests als root, keiner uebersprungen
         run: |
           set -euo pipefail

@@ -306,11 +306,16 @@ maßgebliche Liste steht in `KRITISCHE_PFADE` und `KRITISCHE_SIGNALE`.
   Umgebung so ändern, dass er nicht läuft (`.npmrc` mit `script-shell`, ein
   falsches `node` weiter vorn in `PATH`). Dagegen läuft das Tor im
   Dockerfile in einer eigenen Stufe: auf den Abhängigkeiten aus `npm ci
-  --ignore-scripts` (Install-Skripte nur für die Positivliste in `npm
-  rebuild`, heute esbuild und sharp; `verify:supply-chain` reißt bei einem
-  Lockfile-Eintrag mit Install-Skript außerhalb der Liste, und ein Ordner
-  der Liste darf kein Alias sein, weil `npm rebuild` nach dem Ordnernamen
-  wählt) und frischem
+  --ignore-scripts`, ohne jedes Install-Skript (seit Runde 20 auch ohne
+  `npm rebuild`: es wählte nach dem Ordnernamen in jeder Tiefe und traf so
+  auch einen gebündelten `esbuild` eines neuen Pakets). Vor `npm ci` bindet
+  `scripts/pruefe-lockfile.mjs` mit dem `node` des Basis-Images jeden
+  Lockfile-Eintrag (siehe unten), damit kein fremdes Tarball und keine
+  git- oder Ordnerquelle (deren `prepare` startete `npm ci` trotz
+  `--ignore-scripts`) als root ausgepackt wird. esbuild und sharp laufen
+  ohne ihr Skript (`OHNE_SKRIPT` in `scripts/lib/lockfile-pruefung.mjs`,
+  ein Test prüft es); ein neuer Eintrag mit Install-Skript reißt, auch
+  gebündelt oder unter einem Alias. Dazu frischem
   Quelltext, vom Bau kommen nur `dist/` und seine übrigen
   Ausgaben (Spiegel `public/assets/`, Downloads, geschnittene
   Hallen-Modelle, kleine KTX-Fassungen; dieselbe Liste wie in
@@ -343,10 +348,14 @@ maßgebliche Liste steht in `KRITISCHE_PFADE` und `KRITISCHE_SIGNALE`.
   ab: sonst würde ein späterer Schritt über eine Datei aus dem Bau wieder
   root, oder er änderte die ausgelieferte Seite nach allen Prüfern. Grenze: was
   der Bau in `dist/` schreibt, prüft das nicht; das muss der Review sehen.
-  Was `npm ci` installiert, bindet `verify:supply-chain`: jeder
-  Lockfile-Eintrag muss genau das Tarball seines Pfads und seiner Version
-  von der Registry nennen; ein abweichender `name` gilt nur, wenn die
-  `package.json` daneben genau diesen Alias (`npm:<name>@…`) nennt. **Lokal** schützt nur der
+  Was `npm ci` installiert, ist gebunden, bevor es geholt wird
+  (`pruefe-lockfile.mjs` in der Stufe `deps`, im Tor noch einmal durch
+  `verify:supply-chain`): jeder nicht gebündelte Lockfile-Eintrag muss
+  genau das Tarball seines Pfads und seiner Version von der Registry
+  nennen, Ordner-Verweise (`link`) reißen; ein abweichender `name` gilt
+  nur, wenn die `package.json` daneben genau diesen Alias (`npm:<name>@…`)
+  nennt. Gebündelte Einträge kommen im Tarball ihres gebundenen
+  Elternpakets (dessen sha512) und haben keine eigene Adresse. **Lokal** schützt nur der
   Fingerabdruck, und der deckt nur `scripts/` und `package.json`: ein
   früher Schritt kann dort jede andere Datei ändern, die ein späterer
   Prüfer liest (`nginx/`, `src/`, Daten), ohne dass `run-gate` es meldet.
@@ -571,16 +580,23 @@ abgebrochener Lauf nimmt dem Bereich den Beleg.
   prüffrei; `verify:supply-chain` bindet im Tor jeden Eintrag: Herkunft
   registry.npmjs.org, sha512, die Adresse nennt genau das Paket des Pfads
   in seiner Version (`<name>/-/<name>-<version>.tgz`), ein Alias nur laut
-  `package.json`, und kein Install-Skript läuft außer der Positivliste.
-  Das bindet *welches* Paket kommt, nicht *ob es vertrauenswürdig* ist:
-  ein Paket, das nur im Lockfile neu auftaucht (als Abhängigkeit eines
-  vorhandenen), liest kein Prüfer, und sein Code läuft später im Bau
-  (Opus-Review #477, Runde 18). Ob Lockfile-PRs mit neuen Einträgen
+  `package.json`, gebunden schon vor `npm ci`, und im Dockerfile läuft
+  kein Install-Skript. Das bindet *welches* Paket kommt, nicht *ob es
+  vertrauenswürdig* ist: ein Paket, das nur im Lockfile neu auftaucht (als
+  Abhängigkeit eines vorhandenen), liest kein Prüfer, und sein Code läuft
+  später im Bau, wenn der Bau es lädt (`npm run build` als root in der
+  Stufe `build`; die Tor-Stufe setzt auf `deps` auf, nicht auf dem Bau,
+  und übernimmt von dort nur `dist/` und die Bauausgaben; Opus-Review
+  #477, Runden 18 und 20). Was es in `dist/` schreibt, sieht kein Prüfer
+  (Grenze oben). Ob Lockfile-PRs mit neuen Einträgen
   kritisch werden, ist Krisz' offene Entscheidung.
 - **Ungetestet ohne erkennbare Folge** (Mutanten aus Runde 18): die
   Erfolgszeile von CodeRabbit darf irgendwo im Check-Lauf stehen (nur die
-  App schreibt dort); der Befehl des Hakens `pretest:e2e` (läuft im Tor
-  nicht, `run-gate` startet ohne npm); Anführungszeichen in `ruftSkript`
+  App schreibt dort); der Befehl des Hakens `pretest:e2e` (er läuft im
+  Tor als eigener Schritt von `run-gate`, aber nur in der Form `node
+  scripts/<Datei>` ohne Argumente, die Datei ist PR-Code wie jede Testdatei
+  und läuft ohne Rechte, und eine geänderte Zeile `"pretest:e2e"` macht den
+  PR kritisch; Opus-Review #477, Runde 20); Anführungszeichen in `ruftSkript`
   (das Argument muss ohnehin genau passen); die Zeile
   `public/hangar/hall/*/*` im Dockerfile (ein Ordner bliebe unter
   `public/hangar/hall/`). Der Test für Reste außerhalb der Gruppe braucht

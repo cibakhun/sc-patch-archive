@@ -82,6 +82,9 @@ export const KRITISCHE_PFADE = [
   [/^scripts\/lib\/workflow-vorlagen\.mjs$/, 'Sicherheits-Tor (Lieferkette, Vorlagen der Workflow-Regeln)'],
   // Bindung der Lockfile-Adressen, von verify:supply-chain importiert (Opus-Review #477, Runde 17).
   [/^scripts\/lib\/lockfile-adresse\.mjs$/, 'Sicherheits-Tor (Lieferkette, Adressen im Lockfile)'],
+  /* Pruefung des Lockfiles, laeuft im Dockerfile als root VOR npm ci und
+     haelt die Liste der Pakete ohne Install-Skript (Opus-Review #477, Runde 20). */
+  [/^scripts\/(pruefe-lockfile|lib\/lockfile-pruefung)\.mjs$/, 'Sicherheits-Tor (Lieferkette, Lockfile vor npm ci)'],
   /* Datenbank-Sicherung (staging, 28.11.2026): Workflow-Vorlage mit Secret,
      Verschluesselung und Zugriff auf die Live-Datenbank. */
   [/^scripts\/backup\//, 'Datenbank-Sicherung (Workflow-Vorlage, Verschluesselung, Datenbankzugriff)'],
