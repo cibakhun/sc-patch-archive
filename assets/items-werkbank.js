@@ -1837,7 +1837,7 @@
     var knopf = oben.querySelector('[data-wegknopf]');
     if (!knopf) return null;
     var offen = oben.querySelector('[data-wegknopf][aria-expanded="true"]');
-    var a = document.activeElement, fokus = null, genau = null;
+    var a = document.activeElement, fokus = null, genau = null, ersatz = null;
     if (a && a !== oben && oben.contains(a)) {
       var p = a.hasAttribute('data-wegknopf') ? a : a.closest('[data-wegpanel]');
       fokus = p ? p.getAttribute('data-wegknopf') || p.getAttribute('data-wegpanel') : '*';
@@ -1845,6 +1845,11 @@
       var u = a.closest('ul.wzb-q[data-liste]');
       if (a.hasAttribute('data-sys') && a.closest('[data-sysfilter]')) genau = '[data-wegpanel="' + cssEsc(fokus) + '"] [data-sysfilter] button[data-sys="' + cssEsc(a.getAttribute('data-sys')) + '"]';
       else if (a.matches('li[data-z]') && u) genau = 'ul.wzb-q[data-liste="' + cssEsc(u.getAttribute('data-liste')) + '"] li[data-z="' + cssEsc(a.getAttribute('data-z')) + '"]';
+      else if (a.hasAttribute('data-alle-quellen') && p) {
+        // „Alle zeigen“; nimmt ein gemerktes System ihn weg, die erste Zeile.
+        genau = '[data-wegpanel="' + cssEsc(fokus) + '"] [data-alle-quellen]';
+        ersatz = '[data-wegpanel="' + cssEsc(fokus) + '"] ul.wzb-q li[data-z]:not([hidden])';
+      }
     }
     var ganz = [];
     Array.prototype.forEach.call(oben.querySelectorAll('ul.wzb-q[data-liste]'), function (u) {
@@ -1856,7 +1861,7 @@
       var b = !l.hidden && l.querySelector('button[data-sys][aria-pressed="true"]');
       if (!sb && b && b.getAttribute('data-sys')) sb = b.getAttribute('data-sys');
     });
-    return { weg: offen ? offen.getAttribute('data-wegknopf') : '', fokus: fokus, genau: genau, ganz: ganz, sys: sb };
+    return { weg: offen ? offen.getAttribute('data-wegknopf') : '', fokus: fokus, genau: genau, ersatz: ersatz, ganz: ganz, sys: sb };
   }
   function wegZustandZurueck(oben, z) {
     if (!z) return;
@@ -1877,6 +1882,8 @@
       if (b) b.remove();
     });
     var f = z.genau && oben.querySelector(z.genau);
+    if (f && (f.hidden || f.closest('[hidden]'))) f = null;
+    if (!f && z.ersatz) f = oben.querySelector(z.ersatz);
     if (f && (f.hidden || f.closest('[hidden]'))) f = null;
     if (f && f.matches('li')) f.setAttribute('tabindex', '-1');
     if (!f) f = z.fokus && (z.fokus === '*' ? oben.querySelector('a[href],button') : oben.querySelector('[data-wegknopf="' + cssEsc(z.fokus) + '"]'));
