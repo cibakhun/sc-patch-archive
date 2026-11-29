@@ -365,7 +365,7 @@ button.wz-tag:hover{background:color-mix(in srgb,var(--akz) 20%,transparent);col
 /* Werte: Bezeichnung klein oben, Wert darunter. */
 .wzb-werte{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(8.6rem,100%),1fr));gap:.45rem}
 .wzb-wert{display:flex;flex-direction:column;gap:.2rem;padding:.55rem .75rem .6rem;border:1px solid var(--hl);border-radius:8px;background:var(--e2)}
-.wzb-wert span{font-size:var(--fs-1);font-weight:700;letter-spacing:var(--ls-10);text-transform:uppercase;color:var(--mu)}
+.wzb-wert > span{font-size:var(--fs-1);font-weight:700;letter-spacing:var(--ls-10);text-transform:uppercase;color:var(--mu)}
 .wzb-wert b{font-size:var(--fs-8);font-weight:700;color:var(--tx);overflow-wrap:anywhere}
 .wzb-text{margin:0;font-size:var(--fs-7);line-height:1.6;color:#cfcedb;white-space:pre-line}
 .wzb-var{display:grid;gap:.6rem}

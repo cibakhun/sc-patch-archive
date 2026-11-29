@@ -1255,6 +1255,13 @@ describe('Was sonst nur das Datenblatt wusste', () => {
     assert.deepStrictEqual(arten(s.blatt().querySelector('.wzb-kenn b.is-dmg')), ['energy', 'distortion', 'stun']);
     const z2 = [...s.blatt().querySelectorAll('.wzb-wert')].find((z) => z.querySelector('span').textContent === 'Schaden');
     assert.strictEqual(z2.querySelector('b').textContent, '120 Energie · 35 Distortion · 10 Betäubung');
+    // Review zu dieser Runde: Die Zahl mit Zeichen steht als <span> im Wert.
+    // Eine Beschriftungsregel fuer jedes <span> in .wzb-wert machte daraus
+    // kleine, graue Grossbuchstaben ("12 PHYSISCH") und schrumpfte das
+    // Zeichen. Die Beschriftung meint nur das direkte Kind.
+    const css = fs.readFileSync(path.resolve('src/lib/werkzeugStandard.ts'), 'utf8');
+    assert.ok(!/\.wzb-wert span\s*\{/.test(css), '.wzb-wert span trifft auch die Schadensangabe im Wert: als .wzb-wert > span schreiben');
+    assert.ok(/\.wzb-wert > span\s*\{/.test(css), 'Beschriftungsregel .wzb-wert > span fehlt');
   });
 
   test('96. Kommt die Wege-Datei nach, bleiben offener Weg und ganze Liste stehen', async () => {
