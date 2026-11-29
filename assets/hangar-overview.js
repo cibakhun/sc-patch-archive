@@ -1109,9 +1109,11 @@ export function boot(doc) {
   function render(prev) {
     // Das Schild an der Muendung des Tunnels (onZufahrt) gilt dem Zeiger ueber
     // dieser Buehne: Ein anderes Schiff oder ein anderer Ort, auch per Taste,
-    // nimmt es mit, bevor die Buehne es selbst zuruecknehmen koennte. Das
-    // deckt auch den Umbau auf eine andere Halle (umbauen): Ihn loest nur ein
-    // anderes Schiff aus, und die alte Buehne meldet danach nichts mehr.
+    // nimmt es mit, bevor die Buehne es selbst zuruecknehmen koennte. Den
+    // Umbau auf eine andere Halle (umbauen) loest nur ein anderes Schiff aus;
+    // die alte Buehne misst unter dem stehenden Zeiger bis zu ihrem Abbau
+    // weiter nach, darf das Schild solange aber nur zuruecknehmen (onZufahrt
+    // fragt umbau), und nach dem Abbau nimmt umbauen es noch einmal mit.
     if (prev.ship !== state.ship || prev.ort !== state.ort) zufahrtWeg();
     if (prev.ship !== state.ship) {
       syncFleetBtn();
@@ -2476,7 +2478,8 @@ export function boot(doc) {
   function onZufahrt(e) {
     if (e.klick) {
       if (zufahrtEl) zufahrtEl.hidden = true;
-      goPlace('werk');
+      // ohne Schild auch keine Fahrt: im Umbau gilt die alte Buehne nicht mehr
+      if (!umbau) goPlace('werk');
       return;
     }
     if (!zufahrtEl) return;
