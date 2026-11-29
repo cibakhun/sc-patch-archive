@@ -628,20 +628,23 @@ const isBitmap = (im) => typeof ImageBitmap !== 'undefined' && im instanceof Ima
 const texKey = (t) => [t.wrapS, t.wrapT, t.wrapR || 0, t.magFilter, t.minFilter, t.anisotropy, t.internalFormat, t.format, t.type, t.generateMipmaps, t.premultiplyAlpha, t.flipY, t.unpackAlignment, t.colorSpace].join();
 const texUsers = new WeakMap();   // Source -> [WeakRef<Texture>]
 const texNoted = new WeakSet();
+// Eine Textur in texUsers eintragen (auch die schärferen Schiffskarten, die
+// nach dem Stehen kommen: scharf in initHangar)
+function noteTexture(t) {
+  if (typeof WeakRef === 'undefined') return;   // ohne WeakRef bleibt jedes Bild
+  if (!t?.isTexture || texNoted.has(t) || !(isBitmap(t.source?.data) || t.isCompressedTexture)) return;
+  texNoted.add(t);
+  // Ein Zwilling bringt immer Mip-Stufen mit. Eine Textur, deren Sampler
+  // keine liest (linear oder nächster Punkt), lädt nur die größte hoch:
+  // sonst läge ein Drittel mehr bei der Grafikkarte als mit dem WebP.
+  // Die Liste gehört der Textur, die Stufen teilt sie mit ihren Kopien.
+  if (t.isCompressedTexture && t.mipmaps.length > 1 && (t.minFilter === THREE.LinearFilter || t.minFilter === THREE.NearestFilter)) t.mipmaps = [t.mipmaps[0]];
+  const u = texUsers.get(t.source);
+  if (u) u.push(new WeakRef(t)); else texUsers.set(t.source, [new WeakRef(t)]);
+}
 function noteTextures(result) {
   if (typeof WeakRef === 'undefined') return;   // ohne WeakRef bleibt jedes Bild
-  const note = (t) => {
-    if (!t?.isTexture || texNoted.has(t) || !(isBitmap(t.source?.data) || t.isCompressedTexture)) return;
-    texNoted.add(t);
-    // Ein Zwilling bringt immer Mip-Stufen mit. Eine Textur, deren Sampler
-    // keine liest (linear oder nächster Punkt), lädt nur die größte hoch:
-    // sonst läge ein Drittel mehr bei der Grafikkarte als mit dem WebP.
-    // Die Liste gehört der Textur, die Stufen teilt sie mit ihren Kopien.
-    if (t.isCompressedTexture && t.mipmaps.length > 1 && (t.minFilter === THREE.LinearFilter || t.minFilter === THREE.NearestFilter)) t.mipmaps = [t.mipmaps[0]];
-    const u = texUsers.get(t.source);
-    if (u) u.push(new WeakRef(t)); else texUsers.set(t.source, [new WeakRef(t)]);
-  };
-  for (const sc of result.scenes ?? []) sc.traverse((n) => { for (const m of [].concat(n.material ?? [])) for (const k in m) note(m[k]); });
+  for (const sc of result.scenes ?? []) sc.traverse((n) => { for (const m of [].concat(n.material ?? [])) for (const k in m) noteTexture(m[k]); });
 }
 const colourImages = (json) => {
   const out = new Set();
@@ -695,6 +698,9 @@ function embeddedImages(ms, tally = () => null, max = 0, twin = null) {
       const dress = (t) => {
         if (def.extras && typeof def.extras === 'object') Object.assign(t.userData, def.extras);
         t.userData.mimeType = def.mimeType;
+        // Kennung in der Ablage: an ihr findet scharf die Karten mit einer
+        // schärferen Fassung (die Kopien des Loaders erben userData)
+        if (pooled) t.userData.ablage = KTX_ABLAGE.exec(def.uri)?.[1] ?? null;
         return t;
       };
       const bild = () => {
@@ -9159,6 +9165,51 @@ export async function initHangar(container, opts = {}) {
   // stehen dann vorn in der Schlange der Leitung, nicht hinter den GLB
   // (über 16 Mbit/s kam KTX2Loader.js sonst 13 s nach seiner Anfrage an).
   if (KTX_AN) ktxStart();
+  // Schärfere Schiffskarten (Paket Q4 der zweiten Leistungsrunde; Krisz
+  // 29.11.2026 „Ja, alle Schiffe“): Jede Farb- und Leuchtkarte eines Schiffs
+  // mit 1.024 px (bei den Schiffen aus der Viertelstufe auch 512 px) hat
+  // eine Fassung mit 2.048 px aus der vollen Stufe des Spiels,
+  // /hangar/ktx-gross/<kennung>.ktx2, gebaut wie die Farbzwillinge (Bau
+  // und Regeln in scripts/lib/hangar-ktx.mjs, verify:hangar-ktx [10]); die
+  // Kennungen stehen in der Liste opts.gross. Das Schiff steht zuerst mit
+  // seinen Zwillingen, die scharfen Karten kommen danach (scharf unten).
+  // Nur am PC (nicht am Telefon, nicht unter einem Deckel) in der hohen
+  // Stufe mit Zwillingen: Sie kosten nach dem Plan rund 11 MB Download je
+  // Schiff und etwa das Vierfache des Grafikspeichers ihrer Zwillinge, an der
+  // Polaris rund 340 MB.
+  const SCHARF_AN = !!ktxTwin && !SMALL && !opts.cap && typeof opts.gross === 'string';
+  const KTX_GROSS_ORT = '/hangar/ktx-gross/';
+  const scharfStat = { schiffe: 0, n: 0, bytes: 0, vorher: 0, miss: 0 };
+  let scharfListe = null;
+  const scharfIds = () => (scharfListe ??= lebt(fetch(opts.gross, { credentials: 'same-origin' }))
+    .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`Antwort ${r.status}`))))
+    .then((l) => new Set(Array.isArray(l?.ids) ? l.ids.filter((x) => /^[0-9a-f]{16}$/.test(x)) : []))
+    .catch((e) => { console.info(`[hangar] Schärfere Karten aus: die Liste lädt nicht (${e?.message ?? e})`); return new Set(); }));
+  // Eine schärfere Karte holen und umwandeln wie ktxTwin.load; null, wenn
+  // es nicht geht (dann bleibt der Zwilling, die Konsole nennt die ersten).
+  async function scharfLaden(id) {
+    const L = await ktxStart();
+    if (!L) return null;
+    let stage = 'Datei';
+    try {
+      const r = await lebt(fetch(`${KTX_GROSS_ORT}${id}.ktx2?v=${KTX_BAU}`, { credentials: 'same-origin', signal: ktxWach.ab.signal }));
+      if (!r.ok) throw new Error(`Antwort ${r.status}`);
+      const buf = await r.arrayBuffer();
+      const kv = ktxKv(buf);
+      if (!KTX_BAUTEN.includes(kv.HGbau) || kv.HGart !== 'c') throw new Error(`Rezept ${kv.HGbau ?? 'fehlt'}, Art ${kv.HGart ?? 'fehlt'} statt Farbe`);
+      stage = 'Umwandeln';
+      const t = await ktxWandle(L, buf);
+      if (!t?.isCompressedTexture || !t.mipmaps?.length) { t?.dispose?.(); throw new Error('kein komprimiertes Bild'); }
+      t.colorSpace = THREE.NoColorSpace;
+      t.image.width = t.mipmaps[0].width; t.image.height = t.mipmaps[0].height;
+      return t;
+    } catch (e) {
+      if (ktxWach.stumm) return null;
+      scharfStat.miss++;
+      if (scharfStat.miss <= 3) console.warn(`[hangar] Schärfere Karte ${id} nicht geladen (${stage}: ${ktxWach.aus ? ktxStat.why : e?.message ?? e}): es bleibt der Zwilling`);
+      return null;
+    }
+  }
   // Bilder aus der Ablage zählen zum Ladebalken des Schiffs (shipTex)
   const images = embeddedImages(8, (parser) => shipTex.count(parser), SMALL ? TEX_MAX : 0, ktxTwin);
   images.buehne = { rast, tot: () => tot, signal: abbau.signal };
@@ -13695,6 +13746,7 @@ void main() {
     if (s.textured) fit().catch(() => {});
     walkState();
     if (progressFn) progressFn(100);
+    if (s.textured) scharfNach(current);
   }
 
   // Ein Bodenfahrzeug in der Werkhalle zeigen oder ein Schiff aus ihr
@@ -14135,11 +14187,75 @@ void main() {
     if (textured) fit().catch(() => {});
     walkState();
     if (progressFn) progressFn(100);
+    if (textured) scharfNach(current);
   }
 
   // Echter Lack <-> Shader-Lack auf dem Rumpf eines texturierten Schiffs.
   function wearPaint(c, on) {
     for (const [n, orig] of c.hull) n.material = on ? c.mat : orig;
+  }
+  // Schärfere Karten für das stehende Schiff c (SCHARF_AN oben). Beginnt
+  // SCHARF_RUHE ms nach dem Stehen, holt höchstens drei zugleich, lädt jede
+  // erst zur Grafikkarte und tauscht sie dann an allen ihren Plätzen gegen
+  // den Zwilling (kein Aufblitzen); der Zwilling geht sofort frei, ihr
+  // ausgepacktes Bild nach dem Hochladen (freeImages). Je alter Textur eine
+  // Kopie mit deren Sampler und Kachelung: Der Loader legt für jede Kachelung
+  // eine eigene an. Wechselt das Schiff, fällt die Stufe oder geht die Bühne,
+  // hört es auf; was schon getauscht ist, gibt release() mit dem Schiff frei.
+  const SCHARF_RUHE = 1500;
+  function scharfNach(c) {
+    if (!SCHARF_AN || level !== 'hoch' || !c?.hull) return;
+    setTimeout(() => { if (current === c && !tot) scharf(c).catch((e) => console.warn(`[hangar] Schärfere Karten abgebrochen: ${e?.message ?? e}`)); }, SCHARF_RUHE);
+  }
+  async function scharf(c) {
+    const liste = await scharfIds();
+    const weiter = () => current === c && level === 'hoch' && !tot && !ktxWach.aus;
+    if (!weiter()) return;
+    const mats = new Set();
+    c.group.traverse((n) => { if (n.material) for (const m of [].concat(n.material)) mats.add(m); });
+    for (const orig of c.hull.values()) for (const m of [].concat(orig)) mats.add(m);
+    const plaetze = new Map();   // Kennung -> [{ m, k }]
+    for (const m of mats) for (const k of ['map', 'emissiveMap']) {
+      const id = m[k]?.userData?.ablage;
+      if (id && liste.has(id)) (plaetze.get(id) ?? plaetze.set(id, []).get(id)).push({ m, k });
+    }
+    // auch ohne Karte eine Zeile: check:hangar-shader verlangt eine je stehendem Schiff
+    if (!plaetze.size) { console.info('[hangar] Schärfere Karten: keine für dieses Schiff'); return; }
+    const t0 = performance.now(), tor = limiter(3);
+    let n = 0, bytes = 0, vorher = 0;
+    await Promise.all([...plaetze].map(([id, wo]) => tor(async () => {
+      if (!weiter()) return;
+      const neu = await scharfLaden(id);
+      if (!neu) return;
+      if (!weiter()) { neu.dispose(); return; }
+      const ersatz = new Map();   // alte Textur -> neue
+      for (const { m, k } of wo) {
+        const alt = m[k];
+        if (!alt || ersatz.has(alt)) continue;
+        const t = ersatz.size ? neu.clone() : neu;
+        for (const p of ['wrapS', 'wrapT', 'magFilter', 'minFilter', 'anisotropy', 'colorSpace', 'flipY', 'channel', 'rotation', 'matrixAutoUpdate']) t[p] = alt[p];
+        t.offset.copy(alt.offset); t.repeat.copy(alt.repeat); t.center.copy(alt.center); t.matrix.copy(alt.matrix);
+        t.name = alt.name;
+        Object.assign(t.userData, alt.userData);
+        ersatz.set(alt, t);
+      }
+      if (!ersatz.size) { neu.dispose(); return; }
+      const neue = [...ersatz.values()];
+      for (const t of neue) noteTexture(t);
+      const mb = neue[0].mipmaps.reduce((a, mm) => a + (mm.data?.byteLength ?? 0), 0);
+      for (const t of neue) renderer.initTexture(t);
+      await rast();
+      if (!weiter()) { for (const t of neue) t.dispose(); return; }
+      for (const { m, k } of wo) { const t = ersatz.get(m[k]); if (t) m[k] = t; }
+      // Grafikspeicher des Zwillings nur bei komprimierten (BC7 und ASTC 4 × 4:
+      // ein Byte je Bildpunkt, dazu ein Drittel für die Stufen); das Bild
+      // eines WebP ist schon freigegeben und meldete die Frage als Fehler
+      for (const [alt] of ersatz) { if (alt.isCompressedTexture) vorher += Math.round(alt.image.width * alt.image.height * 4 / 3); alt.dispose(); }
+      freeImages(neue);
+      n++; bytes += mb;
+    })));
+    scharfStat.schiffe++; scharfStat.n += n; scharfStat.bytes += bytes; scharfStat.vorher += vorher;
+    console.info(`[hangar] Schärfere Karten: ${n} von ${plaetze.size} des Schiffs mit bis zu 2048 px (${Math.round(bytes / 1048576)} MB für die Grafikkarte, vorher ${Math.round(vorher / 1048576)} MB) in ${((performance.now() - t0) / 1000).toFixed(1)} s, nicht geladen ${scharfStat.miss}`);
   }
   // Ein Schiff freigeben — samt der Materialien, die gerade nicht hängen.
   function release(c) {

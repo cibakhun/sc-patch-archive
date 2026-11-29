@@ -111,6 +111,30 @@
          abgesenkte Qualitaet (budget.q): so faellt auch ein Rueckfall der
          vier Schiffe mit Quellen bis 512 px auf (Kante gleich, Qualitaet
          72 statt 82).
+    [10] Schaerfere Schiffskarten mit 2.048 px (29.11.2026, Paket Q4):
+         Die Liste dist/hangar/ktx-gross.json ({ kante 2048, ids }) nennt
+         sortiert und eindeutig jede Kennung mit einer Fassung, und der
+         Ordner dist/hangar/ktx-gross/ traegt genau diese. Jede Fassung
+         gehoert zu einer Farbkarte, die ein Schiff jetzt traegt, mit
+         1.024 oder 512 px (sonst Zombie: nach einem Neubau raeumt
+         build-hangar-ktx-gross --uebernehmen sie weg). Sie ist eine
+         lesbare KTX2-Datei im Basis-Format mit 2.048 px an der laengeren
+         Kante, im Seitenverhaeltnis der Karte, mit voller Mip-Kette, Art c
+         und einem gueltigen Rezept, als UASTC nur mit Anlass (HGpsnr wie
+         [3]), und HGabgleich belegt ab GROSS_MIN_DB, dass sie verkleinert
+         die Karte trifft. Klinken MIN_GROSS (Liste) und MIN_GROSS_1024
+         (Farbkarten der Schiffe mit 1.024 px, die eine Fassung haben),
+         Deckel MAX_GROSS_MB (Krisz' Ja: bis +380 MB) und MAX_MB fuer
+         Zwillinge und Fassungen zusammen. Bild: MIN_PROBEN_GROSS Fassungen
+         (dazu bis zu fuenf als UASTC) wandelt der ausgelieferte Umwandler
+         ([7]) in der Stufe mit der Groesse der Karte nach RGBA um, und sie
+         trifft den ausgepackten Zwilling der Karte mit GROSS_BILD_DB.
+         Viewer: sechs Nahtstellen (Ort und Rezept an der URL; nur am PC,
+         ohne Deckel, mit Zwillingen; erst nach dem Stehen und nur in der
+         hohen Stufe; Schluessel vor dem Umwandeln; erst hochgeladen, dann
+         getauscht, der Zwilling frei; die Kennung an der Textur). Seite:
+         beide Hangar-Seiten geben dem Viewer die Liste mit der Version
+         ihres Inhalts.
 
    VORGEFUEHRT ROT (13.11.2026; [8] und die Stellen des Telefons am
    15.11.2026), jede Meldung im Commit:
@@ -179,6 +203,25 @@
      p4e einer UASTC-Farbkarte HGpsnr '0x1A' geben      -> [3]
      p4f im Manifest der Idris-M budget.q 72 geben      -> [9]
      p4g im Manifest der Perseus budget.tex 512 geben   -> [9]
+     g1  (29.11.2026, Paket Q4, gegen dist/ des Vorschau-
+         Baus) eine schaerfere Fassung loeschen          -> [10]
+     g2  eine fremde Fassung und eine Notiz in
+         ktx-gross/ legen                               -> [10]
+     g3  eine Fassung durch die einer anderen Karte
+         gleicher Groesse ersetzen (7,4 dB)              -> [10]
+     g4  HGabgleich 24.99; g5 HGabgleich entfernt        -> [10]
+     g6  HGart n; g7 HGbau d9                           -> [10]
+     g8  eine Fassung durch den Zwilling mit 1.024 px
+         ersetzen                                       -> [10]
+     g9  einer Fassung als ETC1S HGpsnr geben            -> [10]
+     g10 eine Farbkarte, die nur eine Halle traegt, in
+         Liste und Ordner (Zombie)                      -> [10]
+     g11 kante 1024 und zwei Kennungen vertauscht       -> [10]
+     g12 bis g17 je eine der sechs Nahtstellen im Viewer
+         in dist/ aendern                               -> [10]
+     g18 beide Seiten ohne ?v= an der Liste              -> [10]
+     g19 MIN_GROSS und MIN_GROSS_1024 je eins ueber dem
+         Bau, MAX_GROSS_MB 345, MAX_MB 779              -> [10]
    NICHT ERFASST [9]: die WebP-Qualitaet in den Bildern selbst. Die
    Quellen von Idris-M, Idris-P, Perseus und Constellation Mk5 Centaurus
    tragen hoechstens 512 px; einen Rueckfall auf die Stufe mit 512 px und
@@ -198,7 +241,8 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { BAU, BAUTEN, FARBE_UASTC_DB, KTX_KLEIN_MAX, KTX_KLEIN_ORDNER, KTX_NAME, KTX_ORDNER, bestand, dateiAnfang, ktxKlein, ktxKleinWeg, ktxKopf, psnrWert, uastcBegruendet } from './lib/hangar-ktx.mjs';
+import { createHash } from 'node:crypto';
+import { BAU, BAUTEN, FARBE_UASTC_DB, GROSS_MIN_DB, KTX_GROSS_KANTE, KTX_GROSS_LISTE, KTX_GROSS_ORDNER, KTX_KLEIN_MAX, KTX_KLEIN_ORDNER, KTX_NAME, KTX_ORDNER, bestand, dateiAnfang, ktxKlein, ktxKleinWeg, ktxKopf, psnrWert, uastcBegruendet } from './lib/hangar-ktx.mjs';
 import { BASIS_FORMATE, BASIS_FORMATE_TELEFON, basisStart } from './lib/hangar-basis.mjs';
 import { VOLL_TEX } from './lib/hangar-texturbudget.mjs';
 
@@ -212,7 +256,19 @@ const MIN_GLB = 1150, MIN_BILDER = 9300, MIN_NORMAL = 1700, MIN_GRUND = 5000, MI
 // 459 MB (ihre WebP 310 MB), der größte 1,0 MB. Krisz hat der Umstellung mit
 // der Schätzung „rund 460 MB" aus der Probe zugestimmt; was darüber wächst,
 // soll jemand entscheiden und nicht still passieren.
-const MAX_MB = 560, MAX_DATEI_MB = 8;
+// Gehoben auf 950 MB am 29.11.2026 (Paket Q4, schärfere Schiffskarten mit
+// 2.048 px, [10]): Krisz' Ja auf der Karte „Sollen die Schiffe schärfere
+// Texturen mit 2.048 px bekommen?“ nannte „Repo und Image bis +380 MB,
+// Deckel 560 auf 950 MB“. Der Deckel gilt seitdem Zwillingen und Fassungen
+// zusammen ([10]); [3] hält die Zwillinge allein weiter darunter.
+const MAX_MB = 950, MAX_DATEI_MB = 8;
+// [10]: schärfere Schiffskarten (29.11.2026, Paket Q4). Klinken aus dem Bau
+// vom 29.11.2026: 1.007 Fassungen (345,4 MB), davon 858 der 1.574
+// Farbkarten der Schiffe mit 1.024 px und 149 der 485 mit 512 px auf den
+// Schiffen aus der Viertelstufe; die übrigen sind fast einfarbig (715),
+// ohne passende Quelle (86) oder kleiner. MAX_GROSS_MB ist Krisz' Ja
+// (bis +380 MB).
+const MIN_GROSS = 1007, MIN_GROSS_1024 = 858, MAX_GROSS_MB = 380, MIN_PROBEN_GROSS = 40, GROSS_BILD_DB = 20;
 // [8]: die kleinen Fassungen wogen am 15.11.2026 zusammen 163,5 MB (nur im
 // Image, nicht im Repo: public/hangar/ktx-klein/ ist gitignored), 5.447 von
 // 9.621 sind gekürzt, der Rest war schon klein
@@ -625,6 +681,130 @@ say('[9] Große Schiffe mit vollem Texturbudget');
   say(`    ${schiffe.length} Schiffe in VOLL_TEX (Klinke ${MIN_VOLL}): ${zeilen.join(', ')}`);
   say(`    gegen einen Rückfall auf 512 px gesichert: ${gesichert.length} (${gesichert.join(', ')}), auf 256 px: ${zeilen.length}; Budget im Manifest voll (${VOLL_BUDGET_TEX} px, ohne budget.q): ${budgetGut} von ${schiffe.length}`);
   if (schiffe.length < MIN_VOLL) fail(`[9] nur ${schiffe.length} Schiffe in VOLL_TEX (scripts/lib/hangar-texturbudget.mjs), Klinke ${MIN_VOLL}`);
+}
+
+/* ---------- [10] Schärfere Schiffskarten mit 2.048 px ---------- */
+say('[10] Schärfere Schiffskarten (2.048 px, nach dem Stehen)');
+{
+  const GROSS = join(HANGAR, KTX_GROSS_ORDNER), LISTE = join(HANGAR, KTX_GROSS_LISTE);
+  const BAUEN_GROSS = 'node scripts/build-hangar-ktx-gross.mjs (Kopf des Skripts; die volle Stufe braucht die Spieldaten auf Krisz\' PC), dann neu bauen';
+  let liste = null;
+  try { liste = JSON.parse(readFileSync(LISTE, 'utf8')); } catch (e) { fail(`[10] ${KTX_GROSS_LISTE} fehlt in dist/hangar/ oder ist kein JSON (${e.message.slice(0, 80)}): der Viewer kennte keine schärfere Karte — ${BAUEN_GROSS}`); }
+  const ids = Array.isArray(liste?.ids) ? liste.ids : [];
+  if (liste && (liste.kante !== KTX_GROSS_KANTE || !Array.isArray(liste.ids))) fail(`[10] ${KTX_GROSS_LISTE}: kante ${liste.kante}, erwartet ${KTX_GROSS_KANTE}, und ids als Liste`);
+  const kaputt = ids.filter((x) => typeof x !== 'string' || !/^[0-9a-f]{16}$/.test(x));
+  if (kaputt.length) fail(`[10] ${KTX_GROSS_LISTE}: ${kaputt.length} Einträge sind keine Kennung (16 Hex), etwa ${String(kaputt[0]).slice(0, 40)}`);
+  if (ids.some((x, i) => i && ids[i - 1] >= x)) fail(`[10] ${KTX_GROSS_LISTE}: die Kennungen stehen nicht sortiert und eindeutig (der Bau schreibt sie so; eine doppelte hieße eine Datei zu viel oder zu wenig)`);
+  const daG = existsSync(GROSS) ? readdirSync(GROSS) : [];
+  const gSet = new Set(daG), lSet = new Set(ids);
+  const gFehlt = ids.filter((id) => !gSet.has(`${id}.ktx2`)), gFremd = daG.filter((n) => !KTX_NAME.test(n) || !lSet.has(n.slice(0, 16)));
+  for (const id of gFehlt.slice(0, 5)) fail(`[10] ${KTX_GROSS_ORDNER}/${id}.ktx2 fehlt, die Liste nennt sie: der Viewer fragte sie ab und bekäme 404 — ${BAUEN_GROSS}`);
+  if (gFehlt.length > 5) fail(`[10] … und ${gFehlt.length - 5} weitere fehlen`);
+  for (const n of gFremd.slice(0, 5)) fail(`[10] ${KTX_GROSS_ORDNER}/${n} steht nicht in der Liste (oder ist keine Fassung <16 Hex>.ktx2): Repo und Image trügen sie umsonst`);
+  // Anlass jeder Fassung: eine Farbkarte, die ein Schiff jetzt trägt, mit
+  // 512 oder 1.024 px, und ihr Zwilling ist in Ordnung ([2], [3]).
+  // Verliert eine Karte ihr Schiff (Neubau), ist ihre Fassung ein Zombie.
+  const schiffsKarte = (b) => b && b.art === 'c' && [...b.in].some((f) => f.startsWith('ships/'));
+  let gutG = 0, gBytes = 0, uastcG = 0, schlechtG = 0;
+  const abgleich = [], proben = [];
+  const meldeG = (t) => { if (++schlechtG <= 10) fail(t); };
+  const stufenVon = (w, h) => Math.floor(Math.log2(Math.max(w, h))) + 1;
+  for (const id of ids) {
+    if (!gSet.has(`${id}.ktx2`)) continue;
+    const f = join(GROSS, `${id}.ktx2`), wo = `${KTX_GROSS_ORDNER}/${id}.ktx2`, b = inv.bilder.get(id);
+    if (!schiffsKarte(b)) { meldeG(`[10] ${wo}: ${b ? `das Bild ist ${b.art === 'c' ? 'keine Karte eines Schiffs mehr' : `eine Karte der Art ${b.art}`}` : 'kein GLB benutzt dieses Bild mehr'} — die Fassung hat ihren Anlass verloren (Zombie): node scripts/build-hangar-ktx-gross.mjs --uebernehmen räumt sie weg, dann neu bauen`); continue; }
+    const mass = webpMass(b.lies(32));
+    const laenge = statSync(f).size, k = ktxKopf(dateiAnfang(f, ANFANG), laenge);
+    const e = mass ? Math.max(mass[0], mass[1]) : 0;
+    const psnr = k ? psnrWert(k.kv.HGpsnr) : null, ab = k ? psnrWert(k.kv.HGabgleich) : null;
+    const mangel =
+      !k ? `keine lesbare KTX2-Datei (${laenge} Bytes)`
+      : !mass ? 'das WebP der Karte hat keinen lesbaren Kopf'
+      : !(e === 1024 || e === 512) ? `die Karte trägt ${e} px; eine schärfere Fassung bekommen nur Karten mit 1.024 oder 512 px`
+      : k.vkFormat !== 0 ? `vkFormat ${k.vkFormat} statt 0 (Basis)`
+      : Math.max(k.breite, k.hoehe) !== KTX_GROSS_KANTE ? `${k.breite} x ${k.hoehe}, an der längeren Kante verlangt ${KTX_GROSS_KANTE} px`
+      : k.breite * mass[1] !== k.hoehe * mass[0] ? `${k.breite} x ${k.hoehe}, die Karte ist ${mass[0]} x ${mass[1]}: anderes Seitenverhältnis, also ein anderes Bild`
+      : k.stufen !== stufenVon(k.breite, k.hoehe) ? `${k.stufen} Mip-Stufen, erwartet ${stufenVon(k.breite, k.hoehe)}`
+      : k.ebenen.some((x) => x.len < 1) ? 'eine Mip-Stufe ist leer'
+      : !BAUTEN.includes(k.kv.HGbau) ? `Rezept ${k.kv.HGbau ?? 'fehlt'}, gültig sind ${BAUTEN.join(', ')}: der Viewer verwürfe sie`
+      : k.kv.HGart !== 'c' ? `Art ${k.kv.HGart ?? 'fehlt'} statt c: der Viewer verwürfe sie`
+      : ![1, 2].includes(k.super) ? `Superkompression ${k.super}, für Farbe 1 oder 2`
+      : k.super === 2 && !uastcBegruendet(k.kv) ? `UASTC ohne Anlass (HGpsnr ${k.kv.HGpsnr ?? 'fehlt'}, nur unter ${FARBE_UASTC_DB} dB)`
+      : k.super === 1 && psnr !== null ? `HGpsnr ${k.kv.HGpsnr} an einer Datei als ETC1S`
+      : !Number.isFinite(ab) || ab < GROSS_MIN_DB ? `HGabgleich ${k.kv.HGabgleich ?? 'fehlt'}: der Bau hat nicht belegt, dass sie verkleinert die Karte trifft (mindestens ${GROSS_MIN_DB} dB)`
+      : null;
+    if (mangel) { meldeG(`[10] ${wo}: ${mangel} — ${BAUEN_GROSS}`); continue; }
+    gutG++; gBytes += laenge; abgleich.push(ab);
+    if (k.super === 2) uastcG++;
+    if (existsSync(join(ZIEL, `${id}.ktx2`))) proben.push({ id, stufe: Math.round(Math.log2(KTX_GROSS_KANTE / e)), uastc: k.super === 2 });
+  }
+  if (schlechtG > 10) fail(`[10] … und ${schlechtG - 10} weitere Fassungen mit Mangel`);
+  // Abdeckung: wie viele Farbkarten der Schiffe mit 1.024 px eine Fassung haben
+  let karten1024 = 0, mit1024 = 0;
+  for (const [id, b] of inv.bilder) {
+    if (!schiffsKarte(b)) continue;
+    const m = webpMass(b.lies(32));
+    if (m && Math.max(m[0], m[1]) === 1024) { karten1024++; if (lSet.has(id)) mit1024++; }
+  }
+  const sAb = abgleich.slice().sort((x, y) => x - y), q = (fr) => (sAb.length ? sAb[Math.floor(fr * (sAb.length - 1))].toFixed(1) : '-');
+  say(`    ${ids.length} Fassungen in der Liste (Klinke ${MIN_GROSS}), ${gutG} in Ordnung, ${gFehlt.length} fehlen, ${gFremd.length} ohne Eintrag; ${uastcG} als UASTC; ${mb(gBytes)} MB (Deckel ${MAX_GROSS_MB} MB); Abgleich mit der Karte schwächste ${q(0)} dB, 10 % ${q(0.1)} dB, Median ${q(0.5)} dB`);
+  say(`    ${mit1024} von ${karten1024} Farbkarten der Schiffe mit 1.024 px haben eine Fassung mit ${KTX_GROSS_KANTE} px (Klinke ${MIN_GROSS_1024}); Zwillinge und Fassungen zusammen ${mb(bytes + gBytes)} MB (Deckel ${MAX_MB} MB, Repo und Image)`);
+  if (ids.length < MIN_GROSS) fail(`[10] nur ${ids.length} schärfere Fassungen in der Liste, Klinke ${MIN_GROSS} — ${BAUEN_GROSS}`);
+  if (mit1024 < MIN_GROSS_1024) fail(`[10] nur ${mit1024} Farbkarten der Schiffe mit 1.024 px haben eine Fassung mit ${KTX_GROSS_KANTE} px, Klinke ${MIN_GROSS_1024}: nach einem Neubau der Schiffe fehlen sie den neuen Karten — ${BAUEN_GROSS}`);
+  if (gBytes > MAX_GROSS_MB * 1048576) fail(`[10] die schärferen Fassungen wiegen zusammen ${mb(gBytes)} MB, Deckel ${MAX_GROSS_MB} MB (Krisz' Ja vom 29.11.2026 galt bis +380 MB): Ursache klären oder den Deckel mit Krisz heben`);
+  if (bytes + gBytes > MAX_MB * 1048576) fail(`[10] Zwillinge und schärfere Fassungen wiegen zusammen ${mb(bytes + gBytes)} MB, Deckel ${MAX_MB} MB (Repo und Image)`);
+  // Bild: Die Stufe einer Fassung in der Größe der Karte, mit dem
+  // ausgelieferten Umwandler ausgepackt, trifft den Zwilling der Karte.
+  // Eine Fassung eines anderen Bildes liegt weit darunter (Rotprobe g3 am
+  // 29.11.2026: 6,3 dB; die echten Fassungen ab 30 dB).
+  if (!mein) fail('[10] der ausgelieferte Umwandler läuft nicht ([7]): ob jede Fassung das Bild ihrer Karte trägt, ließ sich nicht prüfen');
+  else {
+    const auswahl = [], schritt = Math.max(1, Math.floor(proben.length / MIN_PROBEN_GROSS));
+    for (let i = 0; i < proben.length && auswahl.length < MIN_PROBEN_GROSS; i += schritt) auswahl.push(proben[i]);
+    for (const p of proben.filter((x) => x.uastc).slice(0, 5)) if (!auswahl.includes(p)) auswahl.push(p);
+    const werte = [], schief = [];
+    for (const p of auswahl) {
+      try {
+        const a = mein.bild(readFileSync(join(GROSS, `${p.id}.ktx2`)), p.stufe), z = mein.bild(readFileSync(join(ZIEL, `${p.id}.ktx2`)), 0);
+        if (a.breite !== z.breite || a.hoehe !== z.hoehe) { schief.push(`${p.id}: Stufe ${p.stufe} ${a.breite} x ${a.hoehe}, Zwilling ${z.breite} x ${z.hoehe}`); continue; }
+        let se = 0;
+        for (let i = 0; i < z.rgba.length; i += 4) { const al = z.rgba[i + 3] / 255; for (let c = 0; c < 3; c++) { const d = (a.rgba[i + c] - z.rgba[i + c]) * al; se += d * d; } }
+        const db = 10 * Math.log10(65025 / Math.max(se / (z.rgba.length / 4 * 3), 1e-9));
+        werte.push(db);
+        if (db < GROSS_BILD_DB) schief.push(`${p.id}: ${db.toFixed(1)} dB`);
+      } catch (e) { schief.push(`${p.id}: ${String(e?.message ?? e).slice(0, 120)}`); }
+    }
+    for (const z of schief.slice(0, 5)) fail(`[10] eine schärfere Fassung trägt nicht das Bild ihrer Karte (ausgepackt gegen ihren Zwilling, Grenze ${GROSS_BILD_DB} dB): ${z} — ${BAUEN_GROSS}`);
+    if (auswahl.length < Math.min(MIN_PROBEN_GROSS, proben.length) || (ids.length >= MIN_GROSS && auswahl.length < MIN_PROBEN_GROSS)) fail(`[10] nur ${auswahl.length} Fassungen ausgepackt, Klinke ${MIN_PROBEN_GROSS}`);
+    const w = werte.sort((x, y) => x - y);
+    say(`    ${auswahl.length} Fassungen ausgepackt (Klinke ${MIN_PROBEN_GROSS}) und in der Größe ihrer Karte gegen deren Zwilling verglichen: schwächste ${w.length ? w[0].toFixed(1) : '-'} dB, Median ${w.length ? w[w.length >> 1].toFixed(1) : '-'} dB (Grenze ${GROSS_BILD_DB} dB)`);
+  }
+  // Viewer und Seite
+  const src = existsSync(VIEWER) ? aufLf(readFileSync(VIEWER, 'utf8')) : '';
+  const V = 'dist/assets/hangar-viewer.js';
+  const NAHT_G = [
+    ['Ort und Rezept an der URL', /const KTX_GROSS_ORT = '([^']+)';/.exec(src)?.[1] === `/hangar/${KTX_GROSS_ORDNER}/` && /fetch\(`\$\{KTX_GROSS_ORT\}\$\{id\}\.ktx2\?v=\$\{KTX_BAU\}`, \{ credentials: 'same-origin', signal: ktxWach\.ab\.signal \}\)/.test(src),
+      `${V}: die schärferen Karten kommen nicht mehr von /hangar/${KTX_GROSS_ORDNER}/ oder ohne das Rezept an der URL (nach einem Rezeptwechsel lüde der Browser ein Jahr lang die alten), oder ohne das Aus des Wächters`],
+    ['nur am PC, ohne Deckel, mit Zwillingen und Liste', /const SCHARF_AN = !!ktxTwin && !SMALL && !opts\.cap && typeof opts\.gross === 'string';/.test(src),
+      `${V}: die schärferen Karten laden auch am Telefon, unter einem Deckel des Wächters oder ohne Zwillinge (Krisz' Ja galt dem PC; ein Telefon trüge den Grafikspeicher nicht)`],
+    ['erst nach dem Stehen, nur in der hohen Stufe', /if \(textured\) scharfNach\(current\);\n  \}/.test(src) && /function scharfNach\(c\) \{\n    if \(!SCHARF_AN \|\| level !== 'hoch' \|\| !c\?\.hull\) return;/.test(src) && /const weiter = \(\) => current === c && level === 'hoch' && !tot && !ktxWach\.aus;/.test(src),
+      `${V}: die schärferen Karten laden nicht mehr erst nach dem Stehen, auch außerhalb der hohen Stufe, oder laden weiter, wenn das Schiff wechselt`],
+    ['Schlüssel vor dem Umwandeln gelesen', /const kv = ktxKv\(buf\);\s*if \(!KTX_BAUTEN\.includes\(kv\.HGbau\) \|\| kv\.HGart !== 'c'\) throw[^\n]*\n\s*stage = 'Umwandeln';\s*const t = await ktxWandle\(L, buf\);/.test(src),
+      `${V}: Rezept und Art einer schärferen Karte werden nicht mehr gelesen, bevor der Puffer zum Umwandler geht`],
+    ['erst hochgeladen, dann getauscht, alte frei', /for \(const t of neue\) renderer\.initTexture\(t\);\s*await rast\(\);\s*if \(!weiter\(\)\) \{ for \(const t of neue\) t\.dispose\(\); return; \}\s*for \(const \{ m, k \} of wo\) \{ const t = ersatz\.get\(m\[k\]\); if \(t\) m\[k\] = t; \}/.test(src) && /alt\.dispose\(\); \}\s*freeImages\(neue\);/.test(src) && /for \(const t of neue\) noteTexture\(t\);/.test(src),
+      `${V}: eine schärfere Karte wird getauscht, bevor sie bei der Grafikkarte ist (die Fläche blitzte), der Zwilling bleibt im Grafikspeicher, oder ihre Bytes bleiben nach dem Hochladen im Arbeitsspeicher`],
+    ['Kennung der Ablage an der Textur', /if \(pooled\) t\.userData\.ablage = KTX_ABLAGE\.exec\(def\.uri\)\?\.\[1\] \?\? null;/.test(src),
+      `${V}: die Texturen tragen die Kennung ihres Bildes nicht mehr (userData.ablage): keine Karte fände ihre schärfere Fassung`],
+  ];
+  const gutN = NAHT_G.filter((l) => l[1]).length;
+  for (const [, ok, msg] of NAHT_G) if (!ok) fail(`[10] ${msg}`);
+  // Seite: die Liste mit der Version ihres Inhalts (sonst hielte der Jahres-Cache die alte)
+  const seiten = ['hangar.html', join('de', 'hangar.html')].map((p) => join(DIST, p)).filter(existsSync);
+  const v = existsSync(LISTE) ? createHash('sha1').update(readFileSync(LISTE)).digest('hex').slice(0, 8) : '?';
+  const seitenGut = seiten.filter((p) => readFileSync(p, 'utf8').includes(`/hangar/${KTX_GROSS_LISTE}?v=${v}`)).length;
+  if (!seiten.length) fail('[10] dist/hangar.html fehlt: ob die Seite dem Viewer die Liste gibt, ließ sich nicht prüfen');
+  else if (seitenGut !== seiten.length) fail(`[10] ${seiten.length - seitenGut} von ${seiten.length} Hangar-Seiten geben dem Viewer die Liste nicht mit der Version ihres Inhalts (/hangar/${KTX_GROSS_LISTE}?v=${v}, src/components/hangar/HangarApp.astro): ohne sie lädt keine schärfere Karte, mit alter Version hielte der Cache die alte Liste`);
+  say(`    Viewer ${gutN} von ${NAHT_G.length} Nahtstellen, Seite ${seitenGut} von ${seiten.length} mit der Liste (v=${v})`);
 }
 
 if (fehler.length) {

@@ -509,6 +509,22 @@
    die Software-Grafik dieses Laufs kann BC7), wenn die Zeile "[hangar]
    Texturen komprimiert:" fehlt oder weniger Bilder nennt als die Klinke
    (ohne --ship und --layout).
+   Dazu die schaerferen Schiffskarten (29.11.2026, Paket Q4): Steht das
+   Schiff, holt der Viewer am PC in der hohen Stufe zu jeder Farbkarte mit
+   einer Fassung unter /hangar/ktx-gross/ die mit 2.048 px und tauscht sie
+   ein (scharf in assets/hangar-viewer.js). Er meldet je Schiff eine Zeile
+   "[hangar] Schärfere Karten: N von M …" (oder "… keine für dieses
+   Schiff"). FEHLER, wenn sie fehlt, wo Zwillinge laden (dann laedt keine
+   schaerfere Karte, oder der Viewer meldet es nicht mehr), wenn N unter M
+   bleibt, wenn eine Karte nicht laedt ("[hangar] Schärfere Karte … nicht
+   geladen"), die Liste nicht kommt ("… aus:") oder der Tausch abbricht
+   ("… abgebrochen:"). Getauschte Karten zaehlen zu den Programmen und
+   Bildern oben: ein freigegebenes Bild, das jemand noch einmal verlangt,
+   meldet schon die Zeile zur Freigabe.
+   Vorgefuehrt rot (29.11.2026, gegen den Vorschau-Bau, Gladius): im
+   gebauten Viewer den Aufruf scharfNach in showShip gestrichen (keine
+   Zeile: 1 FEHLER); eine Fassung der Gladius aus dist/ genommen (Antwort
+   404, 34 von 35: 2 FEHLER).
      CHROME_PATH=/pfad/zu/chromium npm run check:hangar-shader -- --base …
    ============================================================ */
 import { existsSync } from 'node:fs';
@@ -698,6 +714,8 @@ const kam = {};
 // Modelle unter /hangar/hall/, die die Seite geholt hat (welche Halle steht)
 const hallen = new Set();
 const verlangt = [], geoVerlangt = [], ktxFehlt = [];
+// Zeilen zu den schaerferen Schiffskarten (Kopf: Paket Q4), jede, in der Reihenfolge des Laufs
+const scharfZeilen = [];
 // Jede Zeile "[hangar] Lack:" des Laufs (eine je Schiff, das eine Buehne laedt) mit der Zeile, bei der sie kam
 const lacke = [];
 const shaderFehler = [];
@@ -730,6 +748,7 @@ page.on('console', (m) => {
   if (/^\[hangar\] \d+ Lampen aus \d+ Spiellampen /.test(t)) { lampen = t; kam.lampen = zeilen; }
   if (t.startsWith('[hangar] Arbeitsszenen der Halle ')) { szenen = t; kam.szenen = zeilen; }
   if (t.startsWith('[hangar] Zwilling ')) ktxFehlt.push(t.slice(9, 200));
+  if (t.startsWith('[hangar] Schärfere Karte')) scharfZeilen.push(t);
 });
 const bildFehler = [];
 const fehler = [];
@@ -1048,6 +1067,16 @@ if (ktxAus) fehler.push(`${ktxAus.slice(9, 200)}: jede Textur liegt unkomprimier
 else if (steht && !ktx) fehler.push('der Viewer meldet keine Zeile "[hangar] Texturen komprimiert:": er laedt kein Bild aus seinem komprimierten Zwilling (ktxTwin in assets/hangar-viewer.js), jede Textur liegt unkomprimiert bei der Grafikkarte');
 else if (steht && !(ktxOhne === 0)) fehler.push(`${Number.isFinite(ktxOhne) ? ktxOhne : 'unbekannt viele'} Bilder ohne ladbaren Zwilling kamen aus dem WebP und liegen unkomprimiert bei der Grafikkarte (verify:hangar-ktx prueft die Dateien in dist/)`);
 else if (steht && mitKtx && !(ktxN >= K.ktx)) fehler.push(K.ktx === undefined ? `die Halle ${fest} hat keine Klinke ktx (KLINKE_FEST), und dieser Lauf (ohne --ship und --layout) braucht sie: ${ktxN} Bilder aus komprimierten Zwillingen gemessen` : `nur ${ktxN} Bilder aus komprimierten Zwillingen, Klinke ${K.ktx}`);
+// Schaerfere Schiffskarten: je Schiff eine Zeile, jede Karte getauscht, keine Stoerung
+const SCHARF_KOPF = '[hangar] Schärfere Karten: ';
+const scharfJe = scharfZeilen.filter((z) => z.startsWith(SCHARF_KOPF)), scharfStoer = scharfZeilen.filter((z) => !z.startsWith(SCHARF_KOPF));
+console.log(`  Schärfere Karten: ${scharfJe.length ? scharfJe.map((z) => z.slice(SCHARF_KOPF.length, 200)).join(' · ') : 'keine Zeile'}${scharfStoer.length ? `; Störungen: ${scharfStoer.length}` : ''}`);
+for (const z of scharfStoer.slice(0, 5)) fehler.push(`${z.slice(9, 220)} (schärfere Schiffskarten, verify:hangar-ktx [10] prüft die Dateien in dist/)`);
+if (steht && ktx && !scharfJe.length) fehler.push('der Viewer meldet keine Zeile "[hangar] Schärfere Karten:": das stehende Schiff bekam keine Karte mit 2.048 px (scharf in assets/hangar-viewer.js, die Liste opts.gross aus src/components/hangar/HangarApp.astro), oder er meldet es nicht mehr');
+for (const z of scharfJe) {
+  const m = /^(\d+) von (\d+) /.exec(z.slice(SCHARF_KOPF.length));
+  if (m ? Number(m[1]) < Number(m[2]) : !/keine für dieses Schiff/.test(z)) fehler.push(`${z.slice(9, 220)}: nicht jede Karte mit einer schärferen Fassung bekam sie`);
+}
 if (bildFehler.length) console.log(`  Bilder nicht geladen: ${bildFehler.length}`);
 if (steht && seit.length < K.programme) fehler.push(`nur ${seit.length} Programme ${vor ? 'seit dem Hallenwechsel ' : ''}gelinkt, Klinke ${K.programme}`);
 if (steht && schichten < K.schichten) fehler.push(`nur ${schichten} Programme mit Schichttafel, Klinke ${K.schichten}: Wartungsplatz oder Deko nicht uebersetzt`);
@@ -1063,4 +1092,4 @@ if (fehler.length) {
   console.error('');
   process.exit(1);
 }
-console.log(`\ncheck-hangar-shader: kein Bildshader ueber der Grenze, kein freigegebenes Bild und kein freigegebener Puffer noch einmal verlangt, Vollbildpaesse vorab uebersetzt, Farbkarten des Schiffs mit Mittel, jedes Bild aus seinem komprimierten Zwilling${fest || vor?.fest ? ', das Lichtgitter der Halle fester Groesse mit ihrem Grundlicht geladen' : ''}${gedaempftGewertet ? ', die Lampen ihrer gedaempften Lichtgruppen schwaecher gehoben' : ''}${strahlerGewertet ? ', ihre Hauptstrahler gestellt' : ''} ✓\n`);
+console.log(`\ncheck-hangar-shader: kein Bildshader ueber der Grenze, kein freigegebenes Bild und kein freigegebener Puffer noch einmal verlangt, Vollbildpaesse vorab uebersetzt, Farbkarten des Schiffs mit Mittel, jedes Bild aus seinem komprimierten Zwilling, die schaerferen Schiffskarten getauscht${fest || vor?.fest ? ', das Lichtgitter der Halle fester Groesse mit ihrem Grundlicht geladen' : ''}${gedaempftGewertet ? ', die Lampen ihrer gedaempften Lichtgruppen schwaecher gehoben' : ''}${strahlerGewertet ? ', ihre Hauptstrahler gestellt' : ''} ✓\n`);

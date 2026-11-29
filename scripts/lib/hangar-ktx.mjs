@@ -343,3 +343,34 @@ export function ktxKlein(buf, max = KTX_KLEIN_MAX) {
 }
 
 export const ktxKleinUrl = (id) => posix.join(KTX_KLEIN_ORDNER, `${id}.ktx2`);
+
+// --- Schärfere Schiffskarten mit 2.048 px (29.11.2026, Paket Q4) -------------
+// Krisz 29.11.2026, Karte „Sollen die Schiffe schärfere Texturen mit 2.048 px
+// bekommen?“: „Ja, alle Schiffe“ (Repo und Image bis +380 MB, Deckel der
+// Zwillinge 560 auf 950 MB, nach dem Stehen rund 11 MB mehr Download je
+// Schiff). Die Schiffe bauen ihre Farbkarten mit höchstens 1.024 px
+// (BUDGET.ships.tex), aus Quellen in halber Kantenlänge. Jede Farb- und
+// Leuchtkarte eines Schiffs mit 1.024 px (bei den Schiffen, deren Quellen
+// nur die Viertelstufe trugen, auch 512 px) bekommt deshalb eine zweite
+// Fassung public/hangar/ktx-gross/<kennung>.ktx2 mit 2.048 px an der
+// längeren Kante, gebaut aus der vollen Stufe ihrer Quelle. Die Kennung ist
+// die des WebP der Ablage, wie beim Zwilling; kein GLB und kein WebP ändern
+// sich, und ohne diese Fassung bleibt alles, wie es war.
+//
+// Bau (scripts/build-hangar-ktx-gross.mjs, mit Spieldaten auf Krisz' PC):
+// Je Karte wird ihre Quelle in der vollen Stufe genommen und so angepasst,
+// dass sie verkleinert die ausgelieferte Karte trifft (je Kanal gleich oder
+// affin, so tönt der Export die Lackschichten). Kodiert wird mit dem
+// Farbrezept der Zwillinge (ETC1S, unter FARBE_UASTC_DB als UASTC mit
+// HGpsnr), Schlüssel HGart c und HGbau. HGabgleich trägt die PSNR der auf
+// die Größe des WebP verkleinerten Fassung gegen das WebP (dB, Form 27.43,
+// vormultipliziert mit dessen Alpha); unter GROSS_MIN_DB nimmt der Bau sie
+// nicht an. Die Liste public/hangar/ktx-gross.json ({ kante, ids }) nennt
+// jede Kennung mit einer Fassung; der Viewer holt sie über die Seite
+// (opts.gross) und lädt die Fassungen erst, wenn das Schiff steht, nur am
+// PC in der hohen Stufe (scharf in assets/hangar-viewer.js).
+// verify:hangar-ktx [10] prüft Liste, Ordner, jede Datei und ihr Bild.
+export const KTX_GROSS_ORDNER = 'ktx-gross';
+export const KTX_GROSS_LISTE = 'ktx-gross.json';
+export const KTX_GROSS_KANTE = 2048;
+export const GROSS_MIN_DB = 25;
