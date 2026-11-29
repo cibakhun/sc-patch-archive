@@ -40,3 +40,14 @@ Danach dieselben Schritte für XL, Medium und Small.
   3. **Crew** an Fracht, Munition, Betankung und Tunnel (Vorschlag hoch 14, mittel 10, Handy 4, vorher Bildrate messen).
   4. **Handy:** leichtere Large-Halle, Orte als Zeichen vor den Reitern, Test auf Krisz' iPhone.
 - Vermessen (Koordinatenkarten der Halle, Hallenmeter, Feldmitte 0): Tunnelboden y −0,25 (Hallenboden 0 endet bei x ≈ −53), Seitenwände ab 2 m bei z 32,1 und 47,9, unten Bänke bis z 34,5 und 45,5; Stirnwand x −71,0, Tür darin bis x −71,8 vertieft, z 35,6 … 44,6, y bis 3,9; dahinter Rückplatte x −71,94, Außenhaut x −72, dahinter nichts.
+
+## Stand 2026-11-29 (PR #498)
+
+- PR #498 (Zweig `claude/project-thread-mp54kl`, Entwurf nach `staging`) baut die Punkte 1 und 2 der Tafel: Zufahrt zur Werkhalle und die Bedienung dazu. Crew (3) und Handy (4) folgen als eigene PRs, weil beide eine Messung am PC bzw. am iPhone brauchen und dieser Thread kein Gerät erreicht.
+- Kern: `WERK_ORTE['util-lrgtop']` und `werkOrt(id)` in `assets/hangar-viewer.js` (Versatz der Garage `[-20, -0.25, 40.03]`, Schnitt in der Rückwand, Fahrweg, Mündung, Schild, Pfeile, Torlicht). `stage.ts`: `WERK_SIZE = 'L'`, `StageConfig.werkHalle`. Der Hallen-Shader verwirft den Türquader (`hgDoor`/`hgDoorB`) und alles, was in die Garage ragt (`hgWerkG`).
+- Bedienung: Zeigen auf die Mündung nennt sie (nicht, wenn ein Schiff davor steht: 1×1-Pixel-Bild), ein Klick fährt hinein, danach 8 s Sperre bis zum Start der Fahrt. „Werkhalle“ in der Ortsleiste nimmt denselben Weg. Bei verlorener Grafik geht die Hilfe zu und die Hinweiskarte weg.
+- Tor: `verify:hangar-hallen [8]` (Schnitt, vier Abschnitte des Fahrwegs × fünf Strahlen, Schild, Torlicht, Pfeile; Sperrklinken in `KLINKE_WERK_FEST`), sechsfach vorgeführt rot. `check:hangar-shader` kennt die Werkhalle (`--ship anvl-ballista`: höchstens 15 Texturen je Shader).
+- Geprüft auf a68ae17a in der Cloud: `STAGING=1` Bau + Tor 60 von 60, Live-Bau + Tor 51 von 51. Fünf Opus-Runden, die fünfte ohne Befund. CodeRabbit im zugeteilten Platz 29.11. 07:33 UTC.
+- Bewusst gelassen: Die Garage (6,6 MB) lädt mit jeder Large-Halle mit; das gehört in den Handy-PR. Die Halle von Revel & York trägt weiter ihre Garage, lädt aber für kein Fahrzeug mehr.
+- Nächste Schritte nach dem Merge: neuer Thread mit Zugriff auf den PC. Erst Bildrate der Large-Halle messen (sichtbares Fenster), dann Crew an Fracht, Munition, Betankung und Tunnel (Rig-Crew aus `assets/hangar-crew.js`, Vorschlag hoch 14 / mittel 10 / Handy 4), danach die leichtere Large-Halle fürs Telefon mit Orten als Zeichen und Test auf Krisz' iPhone. Danach XL, Medium, Small genauso.
+- Werkzeug für Bilder aus der Cloud: `/mnt/project-files/hangar-large-ausbau/werkzeug/` (keeper.mjs mit CDP, lib-render.js). Die 1,8 Mio. Dreiecke der Halle nie in der Seite strahlen (Container stirbt), Klicks als synthetische PointerEvents, Bilder über `toDataURL`.
