@@ -15836,7 +15836,7 @@ void main() {
     const jetzt = performance.now();
     if (jetzt - zfLetzt.t < ZF_TAKT) return zfLetzt.an;
     zfRT ??= new THREE.WebGLRenderTarget(1, 1);
-    zfCam.copy(camera);
+    zfCam.copy(camera, false);
     zfCam.far = dist;
     // Trägt die Kamera schon einen Ausschnitt (Shift-Optik in fitFov, wenn
     // der Titel über der Bühne liegt), wird das Pixel darin gewählt: Er
@@ -15885,6 +15885,9 @@ void main() {
     zufahrtZeige(zufahrtTrifft(e.clientX, e.clientY), e);
   });
   cvs.addEventListener('pointerleave', (e) => zufahrtZeige(false, e));
+  // Ziehen und Rad bewegen die Ansicht unter dem stehenden Zeiger: Das Schild
+  // gilt dann nicht mehr, bis der Zeiger sich wieder bewegt
+  controls.addEventListener('start', () => zufahrtZeige(false));
   cvs.addEventListener('pointerup', (e) => {
     const d = zufahrtDown;
     zufahrtDown = null;

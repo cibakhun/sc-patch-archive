@@ -795,8 +795,10 @@
        werkBauen; deren Form im Viewer in dist/ geändert („- 0.3 - 0“):
        „[8] util-lrgtop: 18 Dreiecke der Halle stehen im Innenraum der
        Garage …, (hgWerkG: Zeile im Shader oder Zuweisung in werkBauen
-       nicht gefunden)“. Mit 0,3 m statt 0,02 m vor dem Tor bleibt [8]
-       grün: Kein Strahl der Fahrt trifft diese Dreiecke.
+       nicht gefunden)“. Seither muss der Quader den gezählten Innenraum
+       decken; mit 0,5 m statt 0,02 m vor dem Tor: „… (hgWerkG: sein Quader
+       deckt den Innenraum nicht, Raender in werkBauen vor 0.5, seitlich
+       0.3, oben 0.5 m, erlaubt hoechstens 0.3 vor dem Tor …)“.
    KONTROLLE, bleibt grün: das Gehäuse
    comms_screenroom_large_screens_1_mtl_plastic_black_02 hell (0.9). Die
    erste Fassung zählte jedes Material mit „screen“ im Namen und meldete
