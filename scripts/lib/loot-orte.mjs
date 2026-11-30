@@ -185,7 +185,8 @@ export function ortsartVon(belegung) {
  *   item.fund   = Index in db.fundorte.profile
  *
  * Ein Item der Datenbank kann mehrere Spiel-Items buendeln (game.guid +
- * game.guidAliases): seine Fundorte sind die Vereinigung. Items, die laut Spiel
+ * game.guidAliases, bei mehreren Ausfuehrungen auch variants[].guid und
+ * variants[].guidAliases): seine Fundorte sind die Vereinigung. Items, die laut Spiel
  * nicht als Loot entstehen koennen (game.lootable === false), bekommen keine
  * Zeile — die Exklusiv-Zeile gewinnt.
  */
@@ -203,7 +204,9 @@ export function wendeFundorteAn(db, fd) {
     const g = it.game;
     if (!g?.guid) continue;
     const bel = new Set();
-    for (const id of [g.guid, ...(g.guidAliases ?? [])]) {
+    const ids = new Set([g.guid, ...(g.guidAliases ?? [])]);
+    for (const v of g.variants ?? []) for (const id of [v.guid, ...(v.guidAliases ?? [])]) if (id) ids.add(id);
+    for (const id of ids) {
       const p = fd.items[id];
       if (p == null) continue;
       for (const b of profilBelegungen[p]) bel.add(b);

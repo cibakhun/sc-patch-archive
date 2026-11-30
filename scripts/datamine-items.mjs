@@ -20,9 +20,11 @@ import { openDataCore } from './lib/datacore.mjs';
 import { buildTagIndex, leafUnder } from './lib/tags.mjs';
 import { resolveArmorSets, shortNamesByStem } from './lib/armor-sets.mjs';
 import { parseGlobalIni } from './lib/global-ini.mjs';
+import { ausfuehrungen, schadensarten } from './lib/item-ausfuehrung.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const OUT = resolve(__dirname, '..', 'assets', 'items-gamefiles.json');
+const GESCHWISTER_NACHWEIS = resolve(__dirname, '..', 'src', 'data', 'item-geschwister.json');
 const argv = process.argv.slice(2);
 const argOf = (f) => { const i = argv.indexOf(f); return i >= 0 ? argv[i + 1] : null; };
 const DEBUG = argv.includes('--debug');
@@ -136,18 +138,43 @@ function foodInfo(descEn) {
 }
 
 // ---- Hersteller-Cache (SCItemManufacturer.<CODE> -> Anzeigename) ----
+// Drei Herstellersaetze tragen im Spiel den Namensschluessel eines ANDEREN
+// Herstellers (CL 13220821): FSKI, MXOX und PRAR zeigen auf
+// „@manufacturer_NameAEGS“ — Raketenwerfer von Firestorm, Neutronenwaffen von
+// MaxOx und die Verzerrungs-Scatterguns von Preacher standen so als „Aegis
+// Dynamics“ im Katalog. Ihre eigenen Item-Texte nennen den richtigen
+// Hersteller in der Kopfzeile „Manufacturer: …“ (Firestorm 14 von 15, MaxOx
+// 7 von 7, Preacher 3 von 3). Fuer solche Saetze gilt, was die Item-Texte
+// klar mehrheitlich nennen (Regel und Schwellen bei herstellerKorrektur
+// unten); sonst bleibt der Spielname.
+// Lackierungen haben je eigene „Hersteller“-Saetze (Paint_…_Logo), deren
+// Schluessel der Schiffshersteller ist: die zaehlen nicht als fremd.
 const manCache = new Map();
+const fremdeHersteller = new Map(); // code -> { spielName, schluessel }
 function manufacturer(ref) {
   if (!ref) return null;
   const code = (ref.name || '').replace(/^SCItemManufacturer\./, '') || null;
   const id = ref.__ref;
   if (id && manCache.has(id)) return manCache.get(id);
   let name = code;
-  if (id) { const r = db.recordById.get(id); if (r) { const o = db.readRecord(r, { maxDepth: 3, typed: true }); name = locEn(findKey(o, 'Name')) || code; } }
+  if (id) {
+    const r = db.recordById.get(id);
+    if (r) {
+      const o = db.readRecord(r, { maxDepth: 3, typed: true });
+      name = locEn(findKey(o, 'Name')) || code;
+      const schluessel = typeof o?.Localization?.Name === 'string' ? o.Localization.Name : '';
+      const fremd = /^@manufacturer_Name(.+)$/i.exec(schluessel)?.[1];
+      if (code && fremd && !/^Paint_/i.test(code) && fremd.toLowerCase() !== code.toLowerCase())
+        fremdeHersteller.set(code, { spielName: name, schluessel });
+    }
+  }
   const out = code ? { code, name: name || code } : null;
   if (id) manCache.set(id, out);
   return out;
 }
+// Kopfzeilen „Manufacturer: …“ der EN-Texte je Herstellercode (Pass 2 fuellt sie)
+const herstellerKopf = new Map(); // code -> Map(name -> anzahl)
+const kopfHersteller = (d) => /(?:^|\n)\s*Manufacturer:\s*([^\n]+?)\s*(?:\n|$)/i.exec(d || '')?.[1] ?? null;
 
 // ---- Basisname -> Record (für Magazin-Follow bei Personenwaffen) ----
 const ECD = db.records.filter((r) => db.structs[r.structIndex]?.name === 'EntityClassDefinition');
@@ -552,6 +579,12 @@ for (const c of candidates) {
   const stats = deep ? extractStats(att.Type, deep) : {};
   const descRaw = cleanDesc(locEn(att.Localization?.Description));
   const itemClass = classFrom(descRaw);
+  const kopf = man?.code ? kopfHersteller(descRaw) : null;
+  if (kopf) {
+    const m = herstellerKopf.get(man.code) ?? new Map();
+    m.set(kopf, (m.get(kopf) || 0) + 1);
+    herstellerKopf.set(man.code, m);
+  }
   // Rüstung: Temp/Strahlung stehen nur im Beschreibungskopf (kein Struct-Feld)
   if (/^Char_Armor_/.test(att.Type) || att.Type === 'Armor' || att.Type === 'Suit') Object.assign(stats, armorEnv(descRaw));
   // Food/Drink: Nährwert + Effekte ebenfalls nur im Beschreibungskopf
@@ -580,16 +613,73 @@ for (const c of candidates) {
 }
 if (DEBUG) console.log(`Pass2: ${built.length} gebaut · ${Date.now() - t0}ms`);
 
+// ---- Hersteller mit fremdem Namensschluessel richtigstellen (siehe manCache) ----
+// Ein fremder Schluessel allein ist kein Fehler: viele Hersteller fuehren
+// mehrere Codes mit demselben Namen (ORIG -> „Origin“, GAMA_2026 -> GAMA,
+// RSI_2025 -> RSI, GRIN_Weapons -> GRIN, XIAN -> XNAA „Aopoa“). Richtig-
+// gestellt wird nur, wo die eigenen Item-Texte dem Spielnamen klar
+// widersprechen: mindestens drei Kopfzeilen mit demselben anderen Namen, und
+// die machen mindestens zwei Drittel aller Kopfzeilen des Kuerzels aus. Zwei
+// gleiche Texte (auch 2 von 3) reichen nicht: bei XIAN nennen zwei Texte
+// Torral Aggregate, und das Kuerzel ist trotzdem Aopoa. Lieber eine Luecke
+// als ein falscher Hersteller (Gross-/Kleinschreibung zusammengefasst; reine
+// Schreibweise wie „Curelife“/„CureLife“ aendert nichts). Ein einzelner
+// abweichender Text (der Firestorm-Werfer „Jericho XL“ traegt den Text des
+// Hurston-Werfers) kippt das nicht. Ohne solche Texte bleibt der Spielname.
+// Gemessen CL 13220821: FSKI 14/15 Firestorm Kinetics, MXOX 7/7 MaxOx, PRAR
+// 3/3 Preacher Armaments, ASD 3/3 Associated Science & Development (im Spiel
+// der Platzhalter „PH Associated Science and Development“). XIAN hat nur zwei
+// Texte (beide Torral Aggregate, die uebrigen XIAN-Teile sind keine) und
+// bleibt „Aopoa“. Neue Faelle meldet verify:geschwister als WARNUNG.
+const herstellerKorrektur = new Map(); // code -> richtiger Name
+const herstellerKorrekturen = [];
+for (const [code, f] of fremdeHersteller) {
+  const kopf = herstellerKopf.get(code) ?? new Map();
+  const gruppen = new Map();
+  let alle = 0;
+  for (const [n, k] of kopf) {
+    alle += k;
+    const g = gruppen.get(n.toLowerCase()) ?? { n: 0, schreib: new Map() };
+    g.n += k;
+    g.schreib.set(n, (g.schreib.get(n) || 0) + k);
+    gruppen.set(n.toLowerCase(), g);
+  }
+  const top = [...gruppen.entries()].sort((a, b) => b[1].n - a[1].n)[0];
+  if (!top || top[1].n < 3 || top[1].n * 3 < alle * 2 || top[0] === String(f.spielName || '').toLowerCase()) {
+    if (DEBUG) console.log(`Hersteller ${code}: Schluessel ${f.schluessel}, bleibt „${f.spielName}“ (Kopfzeilen ${top ? top[1].n : 0}/${alle})`);
+    continue;
+  }
+  const name = [...top[1].schreib].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0];
+  herstellerKorrektur.set(code, name);
+  herstellerKorrekturen.push({ code, spielName: f.spielName, schluessel: f.schluessel, name, quelle: `Item-Texte ${top[1].n}/${alle}` });
+}
+const herstellerName = (code, name) => (code && herstellerKorrektur.has(code) ? herstellerKorrektur.get(code) : name);
+for (const it of built) if (it.manufacturerCode) it.manufacturer = herstellerName(it.manufacturerCode, it.manufacturer);
+for (const k of herstellerKorrekturen) console.log(`Hersteller ${k.code}: im Spiel „${k.spielName}“ (${k.schluessel}) -> „${k.name}“ (${k.quelle})`);
+
 // =========================================================
-//  Dedup je Anzeigename (bester Repräsentant) + sortieren
+//  Dedup je Anzeigename (Ausfuehrungen) + sortieren
 // =========================================================
 // Der Anzeigename bleibt der Schlüssel — die Preise/Kauforte aus UEX kennen
 // auch nur ihn, ein Aufsplitten würde den Join zerreißen. Er ist aber KEINE
-// Identität: 29 Waffen-/Werfer-/Mount-Namen stehen im Spiel für mehrere,
-// unterschiedlich große Items ("Revenant Gatling" gibt es als S3, S4 und S6).
-// Für die trägt der beste Repräsentant nur noch die gemeinsamen Angaben; alles
-// Variantenabhängige — Größe, Grade, Hersteller, Kennzahlen — steht in
-// `variants`, und `size` bleibt leer statt eine der Größen zu behaupten.
+// Identität: das Spiel fuehrt unter einem Namen oft mehrere Gegenstaende —
+// verschieden gross („Revenant Gatling“ S3/S4/S6), aber auch gleich gross von
+// verschiedenen Herstellern („Jericho XL“: Hurston und Firestorm), andere
+// Teile („ADP-mk4 Core Justified“ ist Helm, Torso und Beine) oder andere
+// Schadensart („M9A Cannon“ S7 Laser und ballistisch). Was ein eigener
+// Gegenstand ist, entscheidet scripts/lib/item-ausfuehrung.mjs (EINE Regel,
+// die auch das Tor verify:geschwister nachrechnet).
+//
+// Je Name:
+//  - EINE Ausfuehrung: der Vertreter ist der Eintrag, die uebrigen Records
+//    (gleicher Gegenstand: Sonderfassungen, Starter-Pakete, Requisiten)
+//    reisen als `guidAliases` mit.
+//  - MEHRERE: der Eintrag traegt nur noch die gemeinsamen Angaben; Groesse
+//    (wenn sie sich unterscheidet), Grade, Hersteller, Kennzahlen stehen je
+//    Ausfuehrung in `variants`, mit eigener Record-Id, Klasse des Records
+//    (`cls`, wie in ship-loadouts.json) und eigenen `guidAliases`.
+// Wertabweichungen INNERHALB einer Ausfuehrung (NPC-, Turm-, Arena-Fassung)
+// werden gezaehlt (`counts.wertAbweichend`), aber nicht getrennt.
 const JUNK_FILE = /_pob_|_hologram|_generic/i;
 // Die Werte-Erweiterung (Flugbahn, Hitze, Strom, Signaturen …) zählt hier nicht mit:
 // sie würde sonst bei Gleichstand einen anderen Repräsentanten wählen (GVSR Repeater
@@ -599,104 +689,120 @@ const DETAIL_KEYS = new Set(['speed', 'lifetime', 'range', 'heatPerShot', 'overh
 const isDetail = (k, it) => (k === 'lifetime' ? it.gameType === 'WeaponGun' : k === 'resist' ? it.gameType === 'Shield' : DETAIL_KEYS.has(k));
 const scoreKeys = (it) => (it.stats ? Object.keys(it.stats).filter((k) => !isDetail(k, it)).length : 0);
 const score = (it) => scoreKeys(it) * 10 + (it.manufacturer ? 2 : 0) + (it.desc ? 1 : 0) - (JUNK_FILE.test(it.file) ? 5 : 0);
+const istRequisite = (it) => JUNK_FILE.test(it.file);
 const byName = new Map();
 for (const it of built) {
   const k = it.name.toLowerCase().trim();
   const e = byName.get(k);
-  if (!e) { byName.set(k, { best: it, all: [it] }); continue; }
+  if (!e) { byName.set(k, { all: [it] }); continue; }
   e.all.push(it);
-  if (score(it) > score(e.best)) e.best = it;
+}
+for (const e of byName.values()) {
+  if (e.all.length === 1) { e.best = e.all[0]; e.ausf = null; continue; }
+  const { ausf, draussen } = ausfuehrungen(e.all, score, istRequisite);
+  e.ausf = ausf;
+  e.draussen = draussen;
+  // Nur Requisiten unter diesem Namen: die beste bleibt, ohne Geschwister-Ids
+  e.best = ausf.length ? ausf[0].vertreter : e.all.reduce((x, y) => (score(y) > score(x) ? y : x));
+}
+// Nachmessen der Geschwister-Regel: `--geschwister <datei>` schreibt jede
+// Namensgruppe mit mehr als einem Record samt allem, worin sich ihre Records
+// unterscheiden koennen — VOR dem Umschreiben des Vertreters unten.
+const GESCHWISTER_OUT = argOf('--geschwister');
+if (GESCHWISTER_OUT) {
+  const gruppen = [...byName.values()].filter((e) => e.all.length > 1).map((e) => ({
+    name: e.best.name,
+    best: e.best.id,
+    ausf: (e.ausf ?? []).map((a) => a.recs.map((x) => x.id)),
+    all: e.all.map((x) => ({
+      id: x.id, file: x.file, junk: JUNK_FILE.test(x.file) || undefined,
+      gameType: x.gameType, subType: x.subType, category: x.category,
+      size: x.size, grade: x.grade, class: x.class,
+      manufacturerCode: x.manufacturerCode, manufacturer: x.manufacturer,
+      volumeScu: x.volumeScu, stats: x.stats, desc: x.desc, descDe: x.descDe, nameDe: x.nameDe,
+      score: score(x),
+    })),
+  }));
+  writeFileSync(GESCHWISTER_OUT, JSON.stringify(gruppen, null, 1));
+  console.log(`Geschwister-Protokoll: ${gruppen.length} Namensgruppen -> ${GESCHWISTER_OUT}`);
 }
 
-let variantNames = 0;
-for (const { best, all } of byName.values()) {
-  // Requisiten/Hologramme sind keine eigene Variante, sondern Deko mit
-  // geliehenem Namen — sie dürfen keine Größe in die Liste schmuggeln.
-  const real = all.filter((x) => !JUNK_FILE.test(x.file) && x.size != null);
-  const sizes = [...new Set(real.map((x) => x.size))].sort((a, b) => a - b);
-  if (sizes.length < 2) continue;
-  variantNames++;
-  // erst lesen, dann `best` entschärfen — `best` steckt selbst in `real`
-  const variants = sizes.map((size) => {
-    const v = real.filter((x) => x.size === size).sort((a, b) => score(b) - score(a))[0];
-    return {
-      size,
-      // Record-Id der Ausfuehrung — MUSS hier gelesen werden, solange `best`
-      // noch seine Groesse hat. Weiter unten wird sie auf null gesetzt; ein
-      // spaeterer Filter ueber `x.size` faende `best` dann nicht mehr und
-      // liesse ausgerechnet die Ausfuehrung ohne Id, die im Katalog steht.
-      guid: v.id ?? null,
-      grade: v.grade ?? null,
-      manufacturer: v.manufacturer ?? null,
-      stats: v.stats ?? null,
-    };
+// Nachweis fuer das Tor (Schiene A hat keine Spieldateien): je Name mit mehr
+// als einem Record, was die Regel braucht — ohne Werte, mit Schadensarten.
+const geschwisterNachweis = [];
+const cls = (x) => basename(x.file, '.xml');
+let variantNames = 0, gleicheGroesse = 0, wertAbweichend = 0, aliasIds = 0, draussenIds = 0;
+const collapsed = [];
+for (const e of byName.values()) {
+  if (!e.ausf) continue;
+  const { best, ausf, draussen } = e;
+  geschwisterNachweis.push({
+    name: best.name,
+    recs: e.all.map((x) => [x.id, x.file, x.category, x.size ?? null, x.grade ?? null, x.class ?? null, x.manufacturerCode ?? null, x.manufacturer ?? null, schadensarten(x.stats), score(x), istRequisite(x) ? 1 : 0]),
   });
+  draussenIds += draussen.length;
+  for (const a of ausf) {
+    const werte = new Set(a.recs.filter((x) => !istRequisite(x)).map((x) => JSON.stringify(x.stats ?? null)));
+    if (werte.size > 1) wertAbweichend++;
+  }
+  if (ausf.length < 2) {
+    if (!ausf.length) continue;
+    const ids = ausf[0].recs.filter((x) => x !== best).map((x) => x.id);
+    if (ids.length) best.guidAliases = ids;
+    aliasIds += ids.length;
+    collapsed.push({ name: best.name, kept: best.id, aliases: ids, dropped: draussen.map((x) => x.id) });
+    continue;
+  }
+  variantNames++;
+  const sizes = [...new Set(ausf.map((a) => a.vertreter.size).filter((x) => x != null))].sort((x, y) => x - y);
+  if (sizes.length < ausf.length) gleicheGroesse++;
+  const klassen = new Set(ausf.map((a) => a.vertreter.class ?? null));
+  // erst lesen, dann `best` entschaerfen — `best` ist selbst ein Vertreter
+  const variants = ausf
+    .map((a, i) => ({ a, i }))
+    .sort((x, y) => (x.a.vertreter.size ?? 99) - (y.a.vertreter.size ?? 99) || x.i - y.i)
+    .map(({ a }) => {
+      const v = a.vertreter;
+      const aliases = a.recs.filter((x) => x !== v).map((x) => x.id);
+      aliasIds += aliases.length;
+      return clean({
+        size: v.size ?? null,
+        // Record-Id der Ausfuehrung — MUSS hier gelesen werden, solange `best`
+        // noch seine Werte hat (unten werden sie geleert).
+        guid: v.id ?? null,
+        cls: cls(v),
+        grade: v.grade ?? null,
+        class: klassen.size > 1 ? v.class ?? null : null,
+        manufacturer: v.manufacturer ?? null,
+        manufacturerCode: v.manufacturerCode ?? null,
+        // nur, wo die Ausfuehrung ein anderes Teil ist als der Eintrag (Helm/Beine)
+        category: v.category !== best.category ? v.category : null,
+        stats: v.stats ?? null,
+        guidAliases: aliases.length ? aliases : null,
+      });
+    });
   // Variantenabhängig ist nicht nur die Größe: die S3-Revenant ist eine Anvil
   // mit 1054 DPS, die S4 eine Apocalypse Arms mit 1266. Diese Felder oben stehen
   // zu lassen hieße, die Werte EINER Variante als die des Items auszugeben.
+  // Die Groesse bleibt nur stehen, wenn alle Ausfuehrungen gleich gross sind.
   best.sizes = sizes;
-  best.size = null;
+  best.size = sizes.length === 1 && ausf.every((a) => a.vertreter.size === sizes[0]) ? sizes[0] : null;
   best.grade = null;
   best.manufacturer = null;
   best.manufacturerCode = null;
+  if (klassen.size > 1) best.class = null;
   best.stats = null;
   best.variants = variants;
 }
-// Was der Dedupe STILL wegwirft: Geschwister mit demselben Namen, die keine
-// Variantenliste ausgeloest haben (weil sie sich nicht in der Groesse
-// unterscheiden oder gar keine fuehren). Von denen ueberlebt nur `best` — die
-// anderen verschwinden aus dem Katalog, samt ihrer Record-Id.
-//
-// Das ist keine Kosmetik: genau so verlor der Katalog den Kuehler "NightFall",
-// und genau deshalb bleiben fuenf Crafting-Karten leer, obwohl ihr Blueprint
-// eine eigene `entity_guid` hat — die zugehoerige Id ist hier weggefallen.
-// Der saubere Weg waere ein guid-scharfer Katalog; der aendert aber die
-// Item-Identitaet und damit Slugs, URLs und die slug-basierten Konto-Daten
-// (Besitz/Planer) — ein eigenes Vorhaben. Bis dahin gilt: NICHT still
-// verwerfen. Die Faelle stehen im Lauf-Protokoll und ihre Zahl in der Ausgabe,
-// damit ein Zuwachs auffaellt statt unbemerkt zu bleiben.
-// Je Fall wird festgehalten, WORIN sich die Geschwister unterscheiden. Das
-// entscheidet, ob der Verlust weh tut: tragen alle dieselbe Groesse, denselben
-// Grade und dieselbe Klasse, ist der ueberlebende Eintrag fuer sie alle
-// zutreffend — dann duerfen ihre Record-Ids als `guidAliases` mitreisen, und
-// ein guid-Join findet sie wieder, ohne etwas zu raten. Weichen sie ab, ist
-// echte Identitaet noetig und die Ids duerfen NICHT umgehaengt werden.
-const kennwerte = (x) => `${x.size ?? '-'}|${x.grade ?? '-'}|${x.class ?? '-'}`;
-const collapsed = [];
-for (const { best, all } of byName.values()) {
-  if (all.length < 2 || best.variants) continue;
-  const dropped = all.filter((x) => x !== best);
-  const gleich = dropped.every((x) => kennwerte(x) === kennwerte(best));
-  collapsed.push({
-    name: best.name,
-    kept: best.id,
-    keptSpecs: kennwerte(best),
-    dropped: dropped.map((x) => x.id),
-    droppedSpecs: [...new Set(dropped.map(kennwerte))],
-    // true = der ueberlebende Eintrag beschreibt die Geschwister korrekt mit
-    sameSpecs: gleich,
-  });
-  // Die Record-Ids der Geschwister reisen mit — aber NUR, wenn sie in
-  // Groesse/Grade/Klasse uebereinstimmen. Dann ist der ueberlebende Eintrag
-  // fuer sie zutreffend, und wer ueber eine dieser Ids sucht (Crafting-Karten
-  // mit eigener `entity_guid`), findet ihn wieder, statt leer auszugehen.
-  // Weichen sie ab, bleibt die Id draussen: lieber keine Angabe als eine
-  // fremde. Gemessen 07.08.2026: 265 Faelle, 501 Geschwister, davon 0
-  // abweichend — es sind Mehrfacheintraege desselben Gegenstands.
-  if (gleich) best.guidAliases = dropped.map((x) => x.id);
-}
 
 const items = [...byName.values()].map((e) => e.best).sort((a, b) => a.name.localeCompare(b.name, 'en'));
+geschwisterNachweis.sort((a, b) => a.name.localeCompare(b.name, 'en'));
 if (variantNames)
-  console.log(`${variantNames} Anzeigenamen stehen für mehrere Items — Größe als Variantenliste statt Einzelwert`);
-if (collapsed.length) {
-  const total = collapsed.reduce((n, c) => n + c.dropped.length, 0);
-  console.log(`⚠ ${collapsed.length} Anzeigenamen stehen fuer mehrere Items OHNE Groessenunterschied — ${total} Eintraege fallen weg, nur der beste bleibt.`);
-  console.log('  Ihre Record-Ids sind damit aus dem Katalog verschwunden; Joins ueber die guid finden sie nicht mehr.');
-  for (const c of (DEBUG ? collapsed : collapsed.slice(0, 12)))
-    console.log(`   ${c.name} — behalten ${c.kept}, weg: ${c.dropped.join(', ')}`);
-  if (!DEBUG && collapsed.length > 12) console.log(`   … und ${collapsed.length - 12} weitere (DEBUG=1 zeigt alle)`);
-}
+  console.log(`${variantNames} Anzeigenamen stehen für mehrere Gegenstände — je Ausführung ein Eintrag in variants (${gleicheGroesse} davon mit gleich großen Ausführungen)`);
+if (collapsed.length)
+  console.log(`${collapsed.length} Anzeigenamen fuehren mehrere Records EINES Gegenstands — ${aliasIds} Record-Ids reisen als guidAliases mit, ${draussenIds} Requisiten ohne passende Ausfuehrung bleiben draussen.`);
+if (wertAbweichend)
+  console.log(`${wertAbweichend} Ausfuehrungen haben Records mit abweichenden Werten (Sonderfassungen fuer NPC, Tuerme, Arena) — gezeigt wird das Grundteil.`);
 
 // =========================================================
 //  Rüstungs-Sets (Dreier-Kette, siehe lib/armor-sets.mjs)
@@ -748,7 +854,7 @@ for (const c of [...identityCandidates, ...junkIdentityCandidates]) {
     subType: c.att.SubType && c.att.SubType !== 'UNDEFINED' ? c.att.SubType : null,
     size: num(c.att.Size),
     class: classFrom(descRaw),
-    manufacturer: man?.name || null,
+    manufacturer: herstellerName(man?.code, man?.name) || null,
     manufacturerCode: man?.code || null,
     volumeScu: volMicro ? round(volMicro / 1e6, 4) : null,
     file: basename(c.f),
@@ -784,17 +890,21 @@ const payload = {
     withArchetype: facetCount('archetype'), lootableKnown: items.filter((i) => i.lootable != null).length,
     notLootable: items.filter((i) => i.lootable === false).length,
     inSet: items.filter((i) => i.setId).length,
-    // Gleichnamige Items, die der Dedupe zusammenzieht. `variantNames` sind die
-    // ehrlichen Faelle (Groessen stehen in `variants`), `collapsedNames` die
-    // verlustbehafteten: dort faellt je Name mindestens eine Record-Id weg.
-    // Steigt die zweite Zahl nach einem Patch, sind neue Items unsichtbar
-    // geworden — siehe den Kommentar am Dedupe.
+    // Gleichnamige Records (scripts/lib/item-ausfuehrung.mjs). `variantNames`:
+    // Namen fuer mehrere Gegenstaende (je Ausfuehrung ein Eintrag in
+    // `variants`), `gleicheGroesse` davon mit gleich grossen Ausfuehrungen
+    // (vor dem 29.11.2026 still verschmolzen). `collapsedNames`: Namen mit
+    // mehreren Records EINES Gegenstands, deren Ids als `guidAliases`
+    // mitreisen (`aliasIds`). `draussen`: Requisiten ohne passende
+    // Ausfuehrung. `wertAbweichend`: Ausfuehrungen mit Sonderfassungen
+    // anderer Werte (gezeigt wird das Grundteil).
     variantNames,
+    gleicheGroesse,
     collapsedNames: collapsed.length,
-    collapsedEntries: collapsed.reduce((n, c) => n + c.dropped.length, 0),
-    // Die Teilmenge, bei der die Geschwister sich in Groesse/Grade/Klasse
-    // UNTERSCHEIDEN — nur dort geht wirklich eine Aussage verloren.
-    collapsedDiffering: collapsed.filter((c) => !c.sameSpecs).length,
+    aliasIds,
+    draussen: draussenIds,
+    wertAbweichend,
+    herstellerKorrigiert: herstellerKorrekturen.length,
     sets: setStats,
     // Flugblaetter (PHB/TSB) als eigene Items; die Serien-Flugcontroller der
     // Schiffe bleiben draussen (kein „PHB/TSB Flight Blade" am Namensende).
@@ -807,10 +917,10 @@ const payload = {
     identityByType,
     junkOnlyNames: junkOnlyNames.length,
   },
-  // Vollstaendige Liste, damit downstream (build-universal-db.mjs) die
-  // Record-Ids der weggefallenen Geschwister als `guidAliases` anhaengen kann —
-  // aber nur die mit `sameSpecs`.
+  // Namen mit mehreren Records EINES Gegenstands (Protokoll, liest niemand)
   collapsed,
+  // Hersteller, deren Satz im Spiel den Namen eines anderen traegt
+  herstellerKorrekturen,
   sets,
   items,
   // Name, Hersteller, Volumen, Beschreibung benannter Spiel-Items, deren Typ
@@ -823,5 +933,14 @@ const payload = {
 };
 writeFileSync(OUT, JSON.stringify(payload));
 console.log(`OK: ${OUT}`);
+// Nachweis fuer verify:geschwister (eingecheckt; Schiene A hat keine Spieldaten)
+writeFileSync(GESCHWISTER_NACHWEIS, JSON.stringify({
+  generator: 'scripts/datamine-items.mjs',
+  patch: patchLabel,
+  felder: ['guid', 'datei', 'kategorie', 'groesse', 'grade', 'klasse', 'herstellerCode', 'hersteller', 'schaden', 'score', 'requisite'],
+  herstellerKorrekturen,
+  gruppen: geschwisterNachweis,
+}, null, 0).replace(/\{"name"/g, '\n{"name"') + '\n');
+console.log(`Nachweis: ${geschwisterNachweis.length} Namensgruppen -> ${GESCHWISTER_NACHWEIS}`);
 console.log(JSON.stringify(payload.counts, null, 1));
 console.log(`Fertig in ${Date.now() - t0}ms`);

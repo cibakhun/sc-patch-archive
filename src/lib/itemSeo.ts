@@ -49,7 +49,7 @@ const itemGruppe = (i: Item, lang: Locale): Item[] => {
   return m.get(namensSchluessel(displayName(i, lang))) ?? [i];
 };
 
-const hatWerte = (i: Item) => !!i.game && (!!i.game.stats && Object.keys(i.game.stats).length > 0 || !!i.game.variants?.length);
+const hatWerte = (i: Item) => !!i.game && (!!i.game.stats && Object.keys(i.game.stats).length > 0 || !!i.game.variants?.some((v) => v.stats && Object.keys(v.stats).length > 0));
 const hatPreise = (i: Item) => minPrice(i) != null;
 
 /** Was dieses Item von seinen gleichnamigen unterscheidet — oder null. */

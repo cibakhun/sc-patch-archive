@@ -164,7 +164,7 @@ const REGELN = {
     // Nur Items aus dem Spiel: Katalog-Eintraege ohne guid kommen aus Fremdquellen.
     liste: (d) => d.items.items.filter((i) => i.game?.guid),
     schluessel: (i) => i.game.guid,
-    nebenschluessel: (i) => [...(i.game.guidAliases ?? []), ...(i.game.variants ?? []).map((v) => v.guid).filter(Boolean)],
+    nebenschluessel: (i) => [...(i.game.guidAliases ?? []), ...(i.game.variants ?? []).flatMap((v) => [v.guid, ...(v.guidAliases ?? [])]).filter(Boolean)],
     slug: (i) => i.id,
     name: (i) => i.name,
     felder: [
