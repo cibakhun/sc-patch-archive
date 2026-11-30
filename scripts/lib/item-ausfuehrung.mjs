@@ -46,11 +46,13 @@ export const herstellerSchluessel = (r) =>
 /**
  * Alles ausser dem Hersteller, was eine Ausfuehrung ausmacht. Anders als beim
  * Hersteller (fehlt er, passt er zu jedem) ist hier ein fehlender Wert ein
- * eigener Wert: „kein Schaden“ trennt die Spielzeugpistole von der
- * Arena-Fassung mit 1.200. Zu viel getrennt zeigt eine Ausfuehrung mehr, zu
- * viel zusammengelegt zeigt falsche Werte — genau den Fehler, den diese Regel
- * behebt. Gemessen 29.11.2026 (CL 13220821): keine zwei Ausfuehrungen eines
- * Namens, die nur ein fehlender Wert trennt.
+ * eigener Wert: Als Platzhalter koennte ein unbekannter Wert zwei Records mit
+ * widersprechenden bekannten Werten in eine Ausfuehrung ziehen. Zu viel
+ * getrennt zeigt eine Ausfuehrung mehr, zu viel zusammengelegt zeigt falsche
+ * Werte — genau den Fehler, den diese Regel behebt. Ableger (siehe grundteil)
+ * gehen an der Kennung vorbei zu ihrem Grundteil. Gemessen 29.11.2026
+ * (CL 13220821): keine zwei Ausfuehrungen eines Namens, die nur ein fehlender
+ * Wert trennt.
  */
 export const kennung = (r) =>
   [r.category ?? '-', r.size ?? '-', r.grade ?? '-', r.class ?? '-', r.schaden ?? schadensarten(r.stats)].join('|');
