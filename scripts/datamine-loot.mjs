@@ -293,10 +293,12 @@ function variantenVon(owner, o) {
   varianten.set(owner, o.taggedConfigs.map((tc) => {
     const tl = tc?.tagList;
     if (tl && tl.__type !== 'HarvestableTagListTagEditor') throw new Error(`${kurz(byId.get(owner))}: Variante „${tc?.name}" nennt ihre Tags als ${tl.__type} — dieser Vergleich ist nicht nachgemessen`);
-    // Eine Kennung, die zu keinem Tag fuehrt, faellt in tagIds weg; die
-    // Variante gilt dann als unklar (loot-varianten.mjs, Lesart „leer").
+    // Eine Kennung, die zu keinem Tag-Record fuehrt (leer, verwaist oder ein
+    // Record anderer Art), faellt weg; die Variante gilt dann als unklar
+    // (loot-varianten.mjs, Lesart „leer"). Spawnpunkte tragen nur Tag-Records
+    // (tagGuid), eine solche Kennung passte sonst still nie.
     const roh = Array.isArray(tl?.tags) ? tl.tags : [];
-    const tags = tagIds(roh);
+    const tags = roh.map(refId).filter((id) => id && byId.get(id) && sName(byId.get(id)) === 'Tag');
     if (tags.length < roh.length) variantenUnklar++;
     return { name: tc?.name || null, tags, unklar: tags.length < roh.length, laenge: roh.length };
   }));
@@ -306,12 +308,14 @@ const pfRecord = (id) => { const r = byId.get(id); return r && sName(r) === 'Poo
 // Behaelter-Wege: Nennt ein Slot einen Behaelter (Preset) und fuehrt selbst
 // einen poolFilter oder eine eigene Tabelle, gelten die Tabellen der
 // Behaelter-Entity dort nur, wie der Slot sie fuehrt: mit seinem Filter bzw.
-// (eigene Tabelle) gar nicht. Der eigene Slot der Entity darf ueber eine
-// solche Kante nicht zum Ort klettern, sonst kaeme, was der Filter
-// ausschliesst, ueber die Entity wieder herein. Offen ist eine Kante, sobald
-// ein Slot ohne Filter und ohne eigene Tabelle den Behaelter nennt, und nur
-// unter dessen Bedingung (Variante, Grundbelegung oder immer): sonst oeffnete
-// der bare Slot einer Variante den Weg auch fuer die gefilterte einer anderen.
+// (eigene Tabelle) gar nicht. Ob Filter oder eigene Tabelle auch fuer das
+// gelten, was tiefer unter dem Behaelter haengt, ist nicht belegt. Darum
+// klettert kein Slot unter dem Behaelter (der eigene der Entity wie jeder
+// tiefere) ueber eine solche Kante zum Ort: sonst kaeme, was der Filter
+// ausschliesst, von unten wieder herein. Offen ist eine Kante, sobald ein
+// Slot ohne Filter und ohne eigene Tabelle den Behaelter nennt, und nur unter
+// dessen Bedingung (Variante, Grundbelegung oder immer): sonst oeffnete der
+// bare Slot einer Variante den Weg auch fuer die gefilterte einer anderen.
 const wegOffen = new Map(); // `${owner}>${preset}` -> { a, b, immer: boolean, beds: Set }
 const wegVermerk = (a, b, bed, offen) => {
   const k = `${a}>${b}`;
@@ -319,11 +323,12 @@ const wegVermerk = (a, b, bed, offen) => {
   const w = wegOffen.get(k);
   if (offen) { if (bed == null) w.immer = true; else w.beds.add(bed); }
 };
-// Bedingungen, unter denen der Slot der Behaelter-Entity ueber a>b klettern
-// darf: null = wie die Kante selbst (kein Slot nennt den Behaelter dort),
+// Bedingungen, unter denen ein Slot ueber a>b klettern darf: null = wie die
+// Kante selbst (kein Slot nennt den Behaelter dort),
 // 'immer', oder die offenen Bedingungen.
 const wegFrei = (a, b) => { const w = wegOffen.get(`${a}>${b}`); return !w ? null : w.immer ? 'immer' : w.beds; };
 const slots = []; // { owner, stufe, bed, behaelter (preset id|null), tabs: Map(table -> [poolFilter]), lose: itemId|null, entitaet? }
+let slotTabellenUnbekannt = 0;
 function slotsIn(owner, o, stufe, bed) {
   if (!o || typeof o !== 'object') return;
   if (Array.isArray(o)) { for (const x of o) slotsIn(owner, x, stufe, bed); return; }
@@ -349,10 +354,15 @@ function slotsIn(owner, o, stufe, bed) {
       const pf = h?.lootConfig?.lootConstraints?.poolFilter ?? null;
       // Tabelle -> poolFilter, die alle gelten (der des Slots, bei Tabellen der
       // Behaelter-Entity auch deren eigener)
-      const tabs = new Map([refId(h?.lootConfig?.lootTable), refId(h?.lootConfig?.lootTableV3)]
-        .filter((g) => g && tabArch.has(g)).map((g) => [g, pf ? [pf] : []]));
-      if (preset) { kante(owner, preset, bed); wegVermerk(owner, preset, bed, !pf && !tabs.size); }
-      if (!tabs.size && preset) {
+      const eigene = [h?.lootConfig?.lootTable, h?.lootConfig?.lootTableV3].filter((v) => v != null);
+      const tabs = new Map(eigene.map(refId).filter((g) => g && tabArch.has(g)).map((g) => [g, pf ? [pf] : []]));
+      // Nennt der Slot eine Tabelle, die keine bekannte ist (verwaiste
+      // Kennung, anderer Record, eingebettete Form), fuehrt er sie trotzdem
+      // selbst: ihr Inhalt ist unbekannt (nichts daraus), und die Tabellen der
+      // Behaelter-Entity gelten dort nicht.
+      if (eigene.some((v) => !tabArch.has(refId(v)))) slotTabellenUnbekannt++;
+      if (preset) { kante(owner, preset, bed); wegVermerk(owner, preset, bed, !pf && !eigene.length); }
+      if (!eigene.length && preset) {
         // Behaelter ohne Tabelle im Slot: die Entity des Presets kann eine eigene haben.
         const ent = refId(byId.get(preset) && presetEntity.get(preset));
         if (ent && entTabs.has(ent)) for (const [t, epf] of entTabs.get(ent)) tabs.set(t, [pf, epf].filter(Boolean));
@@ -387,16 +397,18 @@ for (const [eid, tabs] of entTabs) {
 }
 const mitPoolFilter = slots.filter((s) => [...s.tabs.values()].some((pfs) => pfs.length)).length;
 console.log(`Slots mit Loot: ${slots.length} (mit poolFilter ${mitPoolFilter}), Kanten: ${[...kinder.values()].reduce((n, s) => n + s.size, 0)}, MultiConfigs mit Varianten: ${varianten.size} (${sek()})`);
-// Selbstauskunft: nur Wege zu einem Behaelter, dessen Entity eine eigene
-// Tabelle hat (nur dort gibt es einen Entity-Slot, den die Sperre trifft).
-const wegeAlle = [...wegOffen.values()].filter((w) => { const e = refId(presetEntity.get(w.b)); return e && entTabs.has(e); });
+// Selbstauskunft: nur Wege zu einem Behaelter, unter dem (direkt oder tiefer,
+// Kanten ohne Bedingung gezaehlt) ein Slot haengt; nur dort trifft die Sperre.
+const ueberSlots = new Set(slots.map((s) => s.owner));
+for (const st = [...ueberSlots]; st.length;) for (const p of eltern.get(st.pop()) || []) if (!ueberSlots.has(p)) { ueberSlots.add(p); st.push(p); }
+const wegeAlle = [...wegOffen.values()].filter((w) => ueberSlots.has(w.b));
 const wegeGesperrt = wegeAlle.filter((w) => !w.immer && !w.beds.size).length;
 const wegeTeil = wegeAlle.filter((w) => {
   if (w.immer || !w.beds.size) return false;
   const alle = bedingung.get(`${w.a}>${w.b}`);
   return alle == null || [...alle].some((x) => !w.beds.has(x));
 }).length;
-console.log(`Behaelter-Wege mit Entity-Tabelle: ${wegeAlle.length}, fuer den Slot der Behaelter-Entity gesperrt ${wegeGesperrt}, nur unter einem Teil der Bedingungen offen ${wegeTeil}`);
+console.log(`Behaelter-Wege mit Slots darunter: ${wegeAlle.length}, fuer diese Slots gesperrt ${wegeGesperrt}, nur unter einem Teil der Bedingungen offen ${wegeTeil}; Slots mit unbekannter eigener Tabelle: ${slotTabellenUnbekannt}`);
 
 /* ---------------- 6) Orte: socpaks scannen ---------------- */
 // Harvestable-Entities (Belegung + objectContainer), Spawnpunkte mit Tags,
@@ -649,8 +661,9 @@ for (const [id, socpaks] of platziert) {
   for (const p of socpaks) for (const x of wurzelnVon(p)) w.set(x, (w.get(x) || 0) + 1);
   ortDirekt.set(id, { socpaks, wurzeln: w });
 }
-// Eine Kante zaehlt, wenn ihre Bedingung gilt; fuer den eigenen Slot einer
-// Behaelter-Entity (sperre) nicht ueber einen gesperrten Behaelter-Weg.
+// Eine Kante zaehlt, wenn ihre Bedingung gilt; fuer einen Slot (sperre)
+// nicht ueber einen gesperrten Behaelter-Weg. Ohne sperre nur zum Vergleich
+// (wem erst die Sperre den Ort nimmt) und fuer variantenUnterOrt.
 const geht = (p, x, sperre) => {
   if (!kanteGilt(p, x)) return false;
   const frei = sperre ? wegFrei(p, x) : null;
@@ -679,19 +692,24 @@ function platzierteVorfahren(id, sperre = false, gesehen = new Set()) {
 }
 // Ohne platzierten Vorfahren: die obersten Vorfahren, ebenfalls nur ueber
 // Kanten, die gelten. Sonst landete ein Slot einer nie gewaehlten Variante
-// wieder bei ihrer platzierten MultiConfig.
+// wieder bei ihrer platzierten MultiConfig. Ueber einen gesperrten
+// Behaelter-Weg geht es nicht weiter, und der Knoten davor ist kein
+// oberster: der Weg endet dort ohne Ort.
 function oberste(id, gesehen = new Set()) {
   if (gesehen.has(id)) return [];
   gesehen.add(id);
   const ps = [...(eltern.get(id) || [])].filter((p) => kanteGilt(p, id));
   if (!ps.length) return [id];
-  return [...new Set(ps.flatMap((p) => oberste(p, gesehen)))];
+  return [...new Set(ps.filter((p) => geht(p, id, true)).flatMap((p) => oberste(p, gesehen)))];
 }
-// Stufe einer Quelle: die gewaehlten Varianten auf der Kante vom Ort zum Slot-Eigentuemer.
+// Stufe einer Quelle: die gewaehlten Varianten auf der Kante vom Ort zum
+// Slot-Eigentuemer; ist die Kante ein Behaelter-Weg, nur die offenen.
 const stufeAuf = (o, owner) => {
   const bed = bedingung.get(`${o}>${owner}`);
   if (!bed) return null;
-  const namen = [...bed].filter((x) => x !== 'default' && giltBed(o, x)).map((x) => varianten.get(o)[x].name).filter(Boolean);
+  const frei = wegFrei(o, owner);
+  const namen = [...bed].filter((x) => x !== 'default' && giltBed(o, x) && (frei == null || frei === 'immer' || frei.has(x)))
+    .map((x) => varianten.get(o)[x].name).filter(Boolean);
   return namen.length ? namen.join(' | ') : null;
 };
 // Himmelskoerper folgen der Variante: An welchen Platzierungen eines Ortes mit
@@ -723,12 +741,12 @@ function erzeugendePlaetze(o, s) {
   let beds;
   if (s.owner === o) beds = new Set([s.bed]);
   else {
-    const vf = vorfahren(s.owner, Boolean(s.entitaet));
+    const vf = vorfahren(s.owner, true);
     beds = new Set();
     for (const c of kinder.get(o) || []) {
-      if (!(c === s.owner || vf.has(c)) || !geht(o, c, Boolean(s.entitaet))) continue;
-      // Fuer den Slot der Behaelter-Entity nur die offenen Bedingungen.
-      const frei = s.entitaet ? wegFrei(o, c) : null;
+      if (!(c === s.owner || vf.has(c)) || !geht(o, c, true)) continue;
+      // Ueber einen Behaelter-Weg nur die offenen Bedingungen.
+      const frei = wegFrei(o, c);
       const b = frei == null ? bedingung.get(`${o}>${c}`) : frei === 'immer' ? null : frei;
       if (b === null) return 'alle';
       for (const x of b) beds.add(x);
@@ -791,16 +809,21 @@ const zuOrt = (it, o, m) => {
   else om.set(o, new Set([m]));
 };
 const loseItems = new Set(), tabellenGenutzt = new Set();
-let ohneOrt = 0, slotsNichtGewaehlt = 0, entitaetGesperrt = 0, entitaetOhneOrt = 0;
+let ohneOrt = 0, slotsNichtGewaehlt = 0, entitaetGesperrt = 0, entitaetOhneOrt = 0, slotsGesperrt = 0;
 for (const s of slots) {
   if (!giltBed(s.owner, s.bed)) { slotsNichtGewaehlt++; continue; }
-  let orte = platzierteVorfahren(s.owner, Boolean(s.entitaet));
-  // Der Slot einer Behaelter-Entity ohne offenen Weg zu einem Ort fuehrt
-  // nichts: weder unter dem Preset vor einer Sperre noch als Missions-/
-  // Arena-Inhalt (der Preset-Slot traegt die Tabelle dort ohnehin selbst).
-  // entitaetGesperrt zaehlt, wem erst die Sperre den Ort nimmt.
-  if (!orte.length && s.entitaet) { if (platzierteVorfahren(s.owner).length) entitaetGesperrt++; else entitaetOhneOrt++; continue; }
-  if (!orte.length) { orte = oberste(s.owner); ohneOrt++; }
+  let orte = platzierteVorfahren(s.owner, true);
+  // Ein Slot ohne offenen Weg zu einem Ort fuehrt nichts, auch nicht unter dem
+  // Knoten vor der Sperre (entitaetGesperrt/slotsGesperrt: wem erst die
+  // Sperre den Ort nimmt). Der Slot einer Behaelter-Entity auch nicht als
+  // Missions-/Arena-Inhalt: der Preset-Slot traegt die Tabelle dort selbst.
+  if (!orte.length) {
+    if (platzierteVorfahren(s.owner).length) { if (s.entitaet) entitaetGesperrt++; else slotsGesperrt++; continue; }
+    if (s.entitaet) { entitaetOhneOrt++; continue; }
+    orte = oberste(s.owner);
+    if (!orte.length) { slotsGesperrt++; continue; }
+    ohneOrt++;
+  }
   const ausTabellen = s.tabs.size ? slotItems(s) : null;
   for (const t of s.tabs.keys()) tabellenGenutzt.add(t);
   for (const o of orte) {
@@ -816,7 +839,7 @@ for (const s of slots) {
   }
 }
 const itemIds = [...itemQuellen.keys()].sort();
-console.log(`Slots nicht gewaehlt (Variante ohne Spawnpunkt): ${slotsNichtGewaehlt}; vom poolFilter ausgeschlossen (Slot x Tabelle x Item): ${poolAus} (${sek()})`);
+console.log(`Slots nicht gewaehlt (Variante ohne Spawnpunkt): ${slotsNichtGewaehlt}; erst durch die Behaelter-Sperre ohne Ort: Entity-Slots ${entitaetGesperrt}, andere ${slotsGesperrt}; Entity-Slots ganz ohne Ort ${entitaetOhneOrt}; vom poolFilter ausgeschlossen (Slot x Tabelle x Item): ${poolAus} (${sek()})`);
 
 // Orte: nur die, die an einer Quelle haengen. Name = Record-Name ohne Struktur.
 // Platziert, aber von keiner Welt-Wurzel erreicht: die obersten socpaks nennen,
@@ -924,7 +947,7 @@ const fd = {
     patch,
     generated: new Date().toISOString().slice(0, 10),
     generator: 'scripts/datamine-loot.mjs',
-    aussage: 'Ein Item steht unter einer Belegung, wenn ein Slot es per Tags waehlen kann, den das Spiel an einem ihrer Orte auch fuellt: von einer Belegung mit Varianten waehlt ein Spawnpunkt nur, wo alle offenen Lesarten dieselbe Variante waehlen (Tags des Punktes exakt oder samt Unter-Tags, die spezifischste oder die erste passende, eine Variante ohne Tags passt immer oder nie), und jeder poolFilter von Slot und Behaelter gilt, auch fuer den Slot der Behaelter-Entity. Negative Tags schliessen ihre Unter-Tags mit aus, positive gelten exakt. Die Himmelskoerper folgen der Variante: entsteht ein Item nur an einem Teil der Orte einer Belegung, steht es unter <Belegung>#<kennung> mit genau diesen Koerpern. Gezeigt wird nur, was unter jeder offenen Lesart gilt. Gewichte sind bewusst nicht mitgefuehrt: die Aussage ist „kann dort entstehen", nicht „faellt oft".',
+    aussage: 'Ein Item steht unter einer Belegung, wenn ein Slot es per Tags waehlen kann, den das Spiel an einem ihrer Orte auch fuellt: von einer Belegung mit Varianten waehlt ein Spawnpunkt nur, wo alle offenen Lesarten dieselbe Variante waehlen (Tags des Punktes exakt oder samt Unter-Tags, die spezifischste oder die erste passende, eine Variante ohne oder mit unklaren Tags passt immer oder nie), und jeder poolFilter von Slot und Behaelter gilt, auch fuer den Slot der Behaelter-Entity; was unter einem Behaelter haengt, den ein Slot nur gefiltert oder mit eigener Tabelle nennt, zaehlt ueber diesen Slot nicht. Negative Tags schliessen ihre Unter-Tags mit aus, positive gelten exakt. Die Himmelskoerper folgen der Variante: entsteht ein Item nur an einem Teil der Orte einer Belegung, steht es unter <Belegung>#<kennung> mit genau diesen Koerpern. Gezeigt wird nur, was unter jeder offenen Lesart gilt. Gewichte sind bewusst nicht mitgefuehrt: die Aussage ist „kann dort entstehen", nicht „faellt oft".',
     counts: {
       items: itemBelegungen.size,
       itemsOhneWelt: itemIds.length - itemBelegungen.size,
@@ -941,6 +964,8 @@ const fd = {
       platzierungenOhneMarke: ohneMarkeN,
       entitaetSlotsGesperrt: entitaetGesperrt,
       entitaetSlotsOhneOrt: entitaetOhneOrt,
+      slotsGesperrt,
+      slotTabellenUnbekannt,
       behaelterWegeGesperrt: wegeGesperrt,
       behaelterWegeTeil: wegeTeil,
       spawnpunkte: punkteN,
