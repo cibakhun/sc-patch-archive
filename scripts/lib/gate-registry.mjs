@@ -812,6 +812,31 @@ export const CHECKS = [
     // [1] „keine Item-Id“. Zurueckgespielt, gruen.
   },
   {
+    // Gleichnamige Items (29.11.2026, Krisz: „Eine Seite mit Ausführungen“):
+    // „Jericho XL“ (Hurston und Firestorm), „ADP-mk4 Core Justified“ (Helm,
+    // Torso, Beine) und 25 weitere Namen standen als EIN Eintrag mit Werten
+    // des einen und Hersteller des anderen. Die Regel steht in
+    // scripts/lib/item-ausfuehrung.mjs; der Datenlauf schreibt den Nachweis
+    // src/data/item-geschwister.json, dieses Tor rechnet ihn mit derselben
+    // Regel nach. Kein git, kein Netz, kein Kindprozess: committete JSON,
+    // dist/assets und dist/items.
+    id: 'verify:geschwister',
+    npm: 'verify:geschwister',
+    script: 'scripts/verify-geschwister.mjs',
+    rail: 'A',
+    checks:
+      'der Nachweis src/data/item-geschwister.json stammt aus demselben Datenstand wie der Katalog; assets/ und dist/assets/universal-items.json fuehren je mehrdeutigem Spielnamen genau die Ausfuehrungen, die scripts/lib/item-ausfuehrung.mjs aus dem Nachweis errechnet (je Ausfuehrung ein Eintrag in variants mit der Record-Id ihres Vertreters, Klasse und den uebrigen Records als guidAliases; bei einer der Vertreter als Eintrag mit seinen guidAliases); Zeugen Jericho XL, ADP-mk4 Core Justified, M9A Cannon S7, Spielzeugpistole und Feuerloescher mit Grundteil; jedes Item eines richtiggestellten Herstellercodes traegt den richtigen Namen (FSKI/MXOX/PRAR nie „Aegis Dynamics“), neue oder weggefallene Richtigstellungen als WARNUNG; jede Item-Seite beider Sprachen nennt jede Ausfuehrung unter einer eigenen Ueberschrift; Klinken fuer Namensgruppen, Namen mit mehreren und mit gleich grossen Ausfuehrungen, verglichene Namen und Seiten',
+    // VORGEFUEHRT ROT am 29.11.2026 gegen den Live-Bau vom PC (Seiten und
+    // dist/assets aus diesem Bau), je ein Eingriff, danach byte-gleich
+    // zurueckgeschrieben: [1] Nachweis auf Patch 4.10.2 gesetzt -> „stammen
+    // aus verschiedenen Datenstaenden“; [2]+[3] Ausfuehrungen von Jericho XL
+    // aus assets/ geloescht -> „jericho-xl: 0 Ausfuehrungen statt 2“ und Zeuge
+    // Jericho XL rot; [4] zwei FSKI-Items als „Aegis Dynamics“ -> „4
+    // Hersteller falsch“; [5] zweite Ueberschrift der Jericho-XL-Seite gleich
+    // der ersten -> „S3 · Firestorm Kinetics mehrfach“ und „nennt nicht beide
+    // Hersteller“. Zurueckgespielt: gruen, 316 Gruppen, 104 Seiten.
+  },
+  {
     // UX-Audit 24.11.2026, Paket D (Item- und Bauplan-Blaetter): Item ->
     // Mission war 0 %, 940 Bauplaene endeten in einer Vermutung, 190
     // Waffenblaetter zeigten zwei Feuerraten. Alle drei Luecken entstehen
