@@ -81,8 +81,11 @@ if (fd) {
   const profile = fd.profile ?? [];
   const items = Object.entries(fd.items ?? {});
   console.log(`    Patch ${patch}`);
-  console.log(`    Belegungen ${bel.length} (Klinke ${KLINKEN.belegungen}; davon Teil-Schluessel ${bel.filter((b) => b.includes('#')).length})   Profile ${profile.length}   Spiel-Items ${items.length} (Klinke ${KLINKEN.spielItems})`);
-  need(bel.length >= KLINKEN.belegungen, `nur ${bel.length} Belegungen in ${FD}, Klinke ${KLINKEN.belegungen} — Ursache klaeren, nicht die Klinke senken`);
+  // Die Klinke zaehlt echte Belegungen; Teil-Schluessel "<Belegung>#<kennung>"
+  // sind Ausschnitte davon und duerfen keinen Verlust verdecken.
+  const basen = new Set(bel.map(belegungBasis));
+  console.log(`    Schluessel ${bel.length}: Belegungen ${basen.size} (Klinke ${KLINKEN.belegungen}), Teil-Schluessel ${bel.filter((b) => b.includes('#')).length}   Profile ${profile.length}   Spiel-Items ${items.length} (Klinke ${KLINKEN.spielItems})`);
+  need(basen.size >= KLINKEN.belegungen, `nur ${basen.size} Belegungen in ${FD} (ohne Teil-Schluessel), Klinke ${KLINKEN.belegungen} — Ursache klaeren, nicht die Klinke senken`);
   need(items.length >= KLINKEN.spielItems, `nur ${items.length} Spiel-Items in ${FD}, Klinke ${KLINKEN.spielItems} — Ursache klaeren, nicht die Klinke senken`);
   // Form: Profile sind Listen bekannter Belegungen, Items zeigen auf ein Profil.
   const belSet = new Set(bel);
@@ -178,4 +181,4 @@ if (fail.length) {
   for (const f of fail) console.error(`  ✗ ${f}`);
   process.exit(1);
 }
-console.log(`\nOK — ${fd.meta.patch}: ${Object.keys(fd.belegungen).length} Belegungen, ${soll ? soll.counts.withFundort : '—'} Katalog-Items mit Fundort laut Spiel, Zuordnung und Katalog stimmig`);
+console.log(`\nOK — ${fd.meta.patch}: ${new Set(Object.keys(fd.belegungen).map(belegungBasis)).size} Belegungen (${Object.keys(fd.belegungen).filter((b) => b.includes('#')).length} Teil-Schluessel), ${soll ? soll.counts.withFundort : '—'} Katalog-Items mit Fundort laut Spiel, Zuordnung und Katalog stimmig`);

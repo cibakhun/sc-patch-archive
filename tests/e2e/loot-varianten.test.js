@@ -7,16 +7,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  mitVorfahren, passtTags, waehleVarianten, poolFilterAus, poolFilterLaesst, belegungFuer, belegungBasis,
+  mitVorfahren, passtTags, waehleVarianten, poolFilterAus, poolFilterLaesst, belegungFuer, belegungBasis, LESARTEN,
 } from '../../scripts/lib/loot-varianten.mjs';
 
-// Contents > {ShipWeapon, Weapons}; Size > {S5, Medium}; Event > ASD > Part1
+// Contents > {ShipWeapon, Weapons}; Size > {S5, Medium > MediumX}; Event > ASD > Part1
 const ELTERN = new Map([
   ['ShipWeapon', 'Contents'], ['Weapons', 'Contents'],
-  ['S5', 'Size'], ['Medium', 'Size'],
+  ['S5', 'Size'], ['Medium', 'Size'], ['MediumX', 'Medium'],
   ['ASD', 'Event'], ['Part1', 'ASD'],
 ]);
 const traeger = (...tags) => ({ tags: new Set(tags), huelle: mitVorfahren(tags, ELTERN) });
+// Ein Spawnpunkt hat dieselbe Form wie ein Traeger: Tags und ihre Huelle.
+const punkt = (...tags) => traeger(...tags);
+const wahl = (katalog, ...punkte) => waehleVarianten(katalog, punkte);
 const KATALOG = [
   { name: 'Ship Weapon S5', tags: ['ShipWeapon', 'S5'] },
   { name: 'Weapons Medium', tags: ['Weapons', 'Medium'] },
@@ -24,33 +27,80 @@ const KATALOG = [
 const ref = (id) => ({ __ref: id });
 
 test('Variante, deren Tags kein Spawnpunkt traegt, wird nie gewaehlt', () => {
-  const punkte = [new Set(['Weapons', 'Medium', 'Rare']), new Set(['ShipWeapon']), new Set(['S5'])];
-  const { gewaehlt, ohneTreffer } = waehleVarianten(KATALOG, punkte);
+  const { gewaehlt, ohneTreffer } = wahl(KATALOG, punkt('Weapons', 'Medium', 'Rare'), punkt('ShipWeapon'), punkt('S5'));
   assert.deepEqual([...gewaehlt], [1]);
   assert.equal(ohneTreffer, 2);
 });
 
 test('Spawnpunkte ganz ohne die Varianten-Tags waehlen nichts', () => {
-  const { gewaehlt, ohneTreffer } = waehleVarianten(KATALOG, [new Set(['Generic', 'Small']), new Set()]);
+  const { gewaehlt, ohneTreffer } = wahl(KATALOG, punkt('Generic', 'Small'), punkt());
   assert.deepEqual([...gewaehlt], []);
   assert.equal(ohneTreffer, 2);
 });
 
-test('Teilmenge der Punkt-Tags waehlt die Variante, Unter-Tags am Punkt nicht', () => {
-  assert.deepEqual([...waehleVarianten(KATALOG, [new Set(['ShipWeapon', 'S5', 'Rare'])]).gewaehlt], [0]);
-  // positiv exakt: ein Punkt mit Unter-Tag von Contents traegt Contents nicht
-  assert.deepEqual([...waehleVarianten([{ tags: ['Contents'] }], [new Set(['Weapons'])]).gewaehlt], []);
+test('Teilmenge der Punkt-Tags waehlt die Variante; passt sie nur samt Unter-Tags, zaehlt der Punkt nicht', () => {
+  assert.deepEqual([...wahl(KATALOG, punkt('ShipWeapon', 'S5', 'Rare')).gewaehlt], [0]);
+  // Ein Punkt mit Unter-Tag von Contents traegt Contents nur unter der Lesart
+  // mit Unter-Tags: uneinig, also weder die Variante noch die Grundbelegung.
+  const r = wahl([{ tags: ['Contents'] }], punkt('Weapons'));
+  assert.deepEqual([...r.gewaehlt], []);
+  assert.deepEqual([r.ohneTreffer, r.uneinig], [0, 1]);
+  assert.deepEqual(r.uneinigNach, { unterTags: 1, wahl: 0, leer: 0 });
 });
 
-test('passen mehrere Varianten, zaehlt nur die spezifischste; Gleichstand zaehlt beide', () => {
-  const katalog = [{ tags: ['Weapons'] }, { tags: ['Weapons', 'Medium'] }, { tags: ['Weapons', 'Rare'] }];
-  const eine = waehleVarianten(katalog, [new Set(['Weapons', 'Medium'])]);
-  assert.deepEqual([...eine.gewaehlt], [1]);
-  assert.equal(eine.gleichstand, 0);
-  const zwei = waehleVarianten(katalog, [new Set(['Weapons', 'Medium', 'Rare'])]);
-  assert.deepEqual([...zwei.gewaehlt], [1, 2]);
-  assert.equal(zwei.gleichstand, 1);
-  assert.deepEqual([...waehleVarianten(katalog, [new Set(['Weapons', 'Small'])]).gewaehlt], [0]);
+test('mehrere passen: nur wenn spezifischste und erste der Liste dieselbe sind', () => {
+  // Allgemeine Variante vorn: die erste ist {Weapons}, die spezifischste {Weapons, Medium}.
+  const allgemeinVorn = [{ tags: ['Weapons'] }, { tags: ['Weapons', 'Medium'] }, { tags: ['Weapons', 'Rare'] }];
+  const r = wahl(allgemeinVorn, punkt('Weapons', 'Medium'));
+  assert.deepEqual([...r.gewaehlt], []);
+  assert.deepEqual(r.uneinigNach, { unterTags: 0, wahl: 1, leer: 0 });
+  assert.deepEqual([...wahl(allgemeinVorn, punkt('Weapons', 'Small')).gewaehlt], [0]);
+  // Spezifische vorn: beide Lesarten waehlen sie.
+  const spezifischVorn = [{ tags: ['Weapons', 'Medium'] }, { tags: ['Weapons'] }];
+  assert.deepEqual([...wahl(spezifischVorn, punkt('Weapons', 'Medium')).gewaehlt], [0]);
+});
+
+test('Gleichstand zweier spezifischster: der Punkt zaehlt nicht', () => {
+  const katalog = [{ tags: ['Weapons', 'Medium'] }, { tags: ['Weapons', 'Rare'] }];
+  const r = wahl(katalog, punkt('Weapons', 'Medium', 'Rare'));
+  assert.deepEqual([...r.gewaehlt], []);
+  assert.deepEqual([r.uneinig, r.gleichstand], [1, 1]);
+});
+
+test('Unter-Tags am Punkt machen eine andere Variante zur spezifischsten: der Punkt zaehlt nicht', () => {
+  // exakt passt nur {Weapons}; mit Unter-Tags traegt MediumX auch Medium.
+  const katalog = [{ tags: ['Weapons', 'Medium'] }, { tags: ['Weapons'] }];
+  const r = wahl(katalog, punkt('Weapons', 'MediumX'));
+  assert.deepEqual([...r.gewaehlt], []);
+  assert.deepEqual(r.uneinigNach, { unterTags: 1, wahl: 0, leer: 0 });
+});
+
+test('Variante ohne Tags: zaehlt nur, wo sie nicht den Ausschlag gibt', () => {
+  assert.deepEqual([...wahl([{ tags: [] }], punkt('Weapons')).gewaehlt], []);
+  const katalog = [{ tags: ['Weapons'] }, { tags: [] }];
+  assert.deepEqual([...wahl(katalog, punkt('Weapons')).gewaehlt], [0]);
+  const r = wahl(katalog, punkt('Rare'));
+  assert.deepEqual([...r.gewaehlt], []);
+  assert.deepEqual([r.ohneTreffer, r.uneinig], [0, 1]);
+  assert.deepEqual(r.uneinigNach, { unterTags: 0, wahl: 0, leer: 1 });
+});
+
+test('Variante mit unlesbarer Tag-Kennung (unklar): zaehlt nur, wo sie nicht den Ausschlag gibt', () => {
+  // {Weapons, ?}: unter „passt, soweit lesbar" spezifischer als {Weapons}, unter „nie" raus.
+  const katalog = [{ tags: ['Weapons'], unklar: true, laenge: 2 }, { tags: ['Weapons'] }];
+  const r = wahl(katalog, punkt('Weapons'));
+  assert.deepEqual([...r.gewaehlt], []);
+  assert.deepEqual(r.uneinigNach, { unterTags: 0, wahl: 0, leer: 1 });
+  // Die unlesbare Kennung zaehlt zur Spezifitaet: gleich spezifisch wie {Weapons, Medium}.
+  const gleich = wahl([{ tags: ['Weapons', 'Medium'] }, { tags: ['Weapons'], unklar: true, laenge: 2 }], punkt('Weapons', 'Medium'));
+  assert.deepEqual([gleich.gewaehlt.size, gleich.gleichstand], [0, 1]);
+  assert.equal(wahl(katalog, punkt('Rare')).ohneTreffer, 1);
+});
+
+test('unlesbarer Spawnpunkt zaehlt weder fuer eine Variante noch fuer die Grundbelegung', () => {
+  const r = wahl(KATALOG, null, punkt('Generic'));
+  assert.deepEqual([r.unlesbar, r.ohneTreffer, r.gewaehlt.size], [1, 1, 0]);
+  assert.equal(LESARTEN.length, 8);
 });
 
 test('Himmelskoerper folgen der Variante: ein Teil der Koerper bekommt einen eigenen Schluessel', () => {

@@ -29,13 +29,19 @@
 //   nichts. Eine Variante zaehlt deshalb nur, wenn ein Spawnpunkt unter dem
 //   objectContainer einer Platzierung genau dieser Belegung sie waehlt
 //   (Kind-socpaks eingeschlossen, ausser ein Kind fuellt eine eigene
-//   Harvestable-Entity). Passen an einem Punkt mehrere, zaehlt nur die
-//   spezifischste: gezeigt wird nur, was unter jeder offenen Lesart gilt. Eine
-//   Platzierung, an der nichts gewaehlt wird, zaehlt nicht als Ort ihrer
-//   Belegung, und die Himmelskoerper folgen der Variante: entsteht ein Item
+//   Harvestable-Entity, auch eine ohne lesbare Belegung). Offen ist, wie das
+//   Spiel die Tags des Punktes vergleicht (exakt oder samt Unter-Tags), welche
+//   von mehreren passenden es nimmt (die spezifischste oder die erste der
+//   Liste) und ob eine Variante ohne Tags immer oder nie passt: ein Punkt
+//   zaehlt nur, wo alle diese Lesarten dieselbe Wahl treffen, ein Punkt mit
+//   unlesbaren Tags nie. Gezeigt wird nur, was unter jeder offenen Lesart
+//   gilt. Eine Platzierung, an der nichts gewaehlt wird, zaehlt nicht als Ort
+//   ihrer Belegung, und die Himmelskoerper folgen der Variante: entsteht ein Item
 //   nur an einem Teil der Platzierungen, steht es unter "<Belegung>#<kennung>"
 //   mit genau deren Koerpern. Die Tags der Entity selbst zaehlen nicht
-//   (ignoreAttachableTagsForTaggedConfigs ist an jeder MultiConfig gesetzt).
+//   (ignoreAttachableTagsForTaggedConfigs an looseSubConfigBase der
+//   Platzierung; fehlt die Marke, waehlt diese Platzierung nichts:
+//   meta.counts.platzierungenOhneMarke).
 //   Beispiel: LootContents.ShipWeapon/ShipMissiles und LootSize.S5/S9 traegt
 //   kein Spawnpunkt, die Varianten „Ship Weapon S1-S6" und „S1-S9 Ship Missile"
 //   waehlt das Spiel also nie. Spawnpunkte stehen in zwei Formen im socpak:
@@ -47,9 +53,11 @@
 //   Eintrags noetig, keiner der negativen. poolFilter des Slots und der
 //   Behaelter-Entity: Folge von Tag-Filtern; Cumulative engt den Pool ein,
 //   Additive nimmt Items wieder auf.
-//   Tag-Vergleich (scripts/lib/loot-varianten.mjs): positive Tags exakt,
-//   negative schliessen ihre Unter-Tags mit aus. Das ist die vorsichtige
-//   Lesart, solange nicht belegt ist, wie das Spiel vergleicht.
+//   Tag-Vergleich der Items (scripts/lib/loot-varianten.mjs): positive Tags
+//   exakt, negative schliessen ihre Unter-Tags mit aus. Das ist die vorsichtige
+//   Lesart, solange nicht belegt ist, wie das Spiel vergleicht. Nennt ein Slot
+//   einen Behaelter und fuehrt selbst einen poolFilter oder eine Tabelle,
+//   kommt der eigene Slot der Behaelter-Entity dort nicht hinzu.
 //   Orte: Ein socpak verweist ueber seine .entxml auf Kind-socpaks. Von den
 //   Wurzeln der Sternsysteme (pu/system/<system>/<koerper>.socpak und
 //   pu/system/<system>/<system>system.socpak) abwaerts ergibt das je
@@ -279,17 +287,43 @@ const kante = (a, b, bed = null) => {
 };
 const varianten = new Map(); // MultiConfig id -> [{ name, tags:[tag] }]
 const mitGrund = new Map(); // MultiConfig id mit Varianten -> hat defaultConfig
+let variantenUnklar = 0;
 function variantenVon(owner, o) {
   if (varianten.has(owner)) throw new Error(`${kurz(byId.get(owner))}: zwei Variantenlisten unter einer Belegung — die Spawnpunkte waeren nicht eindeutig zuzuordnen`);
   varianten.set(owner, o.taggedConfigs.map((tc) => {
     const tl = tc?.tagList;
     if (tl && tl.__type !== 'HarvestableTagListTagEditor') throw new Error(`${kurz(byId.get(owner))}: Variante „${tc?.name}" nennt ihre Tags als ${tl.__type} — dieser Vergleich ist nicht nachgemessen`);
-    return { name: tc?.name || null, tags: tagIds(tl?.tags) };
+    // Eine Kennung, die zu keinem Tag fuehrt, faellt in tagIds weg; die
+    // Variante gilt dann als unklar (loot-varianten.mjs, Lesart „leer").
+    const roh = Array.isArray(tl?.tags) ? tl.tags : [];
+    const tags = tagIds(roh);
+    if (tags.length < roh.length) variantenUnklar++;
+    return { name: tc?.name || null, tags, unklar: tags.length < roh.length, laenge: roh.length };
   }));
   mitGrund.set(owner, Boolean(o.defaultConfig));
 }
 const pfRecord = (id) => { const r = byId.get(id); return r && sName(r) === 'PoolFilterRecord' ? rd(r) : null; };
-const slots = []; // { owner, stufe, bed, behaelter (preset id|null), tabs: Map(table -> [poolFilter]), lose: itemId|null }
+// Behaelter-Wege: Nennt ein Slot einen Behaelter (Preset) und fuehrt selbst
+// einen poolFilter oder eine eigene Tabelle, gelten die Tabellen der
+// Behaelter-Entity dort nur, wie der Slot sie fuehrt: mit seinem Filter bzw.
+// (eigene Tabelle) gar nicht. Der eigene Slot der Entity darf ueber eine
+// solche Kante nicht zum Ort klettern, sonst kaeme, was der Filter
+// ausschliesst, ueber die Entity wieder herein. Offen ist eine Kante, sobald
+// ein Slot ohne Filter und ohne eigene Tabelle den Behaelter nennt, und nur
+// unter dessen Bedingung (Variante, Grundbelegung oder immer): sonst oeffnete
+// der bare Slot einer Variante den Weg auch fuer die gefilterte einer anderen.
+const wegOffen = new Map(); // `${owner}>${preset}` -> { a, b, immer: boolean, beds: Set }
+const wegVermerk = (a, b, bed, offen) => {
+  const k = `${a}>${b}`;
+  if (!wegOffen.has(k)) wegOffen.set(k, { a, b, immer: false, beds: new Set() });
+  const w = wegOffen.get(k);
+  if (offen) { if (bed == null) w.immer = true; else w.beds.add(bed); }
+};
+// Bedingungen, unter denen der Slot der Behaelter-Entity ueber a>b klettern
+// darf: null = wie die Kante selbst (kein Slot nennt den Behaelter dort),
+// 'immer', oder die offenen Bedingungen.
+const wegFrei = (a, b) => { const w = wegOffen.get(`${a}>${b}`); return !w ? null : w.immer ? 'immer' : w.beds; };
+const slots = []; // { owner, stufe, bed, behaelter (preset id|null), tabs: Map(table -> [poolFilter]), lose: itemId|null, entitaet? }
 function slotsIn(owner, o, stufe, bed) {
   if (!o || typeof o !== 'object') return;
   if (Array.isArray(o)) { for (const x of o) slotsIn(owner, x, stufe, bed); return; }
@@ -317,7 +351,7 @@ function slotsIn(owner, o, stufe, bed) {
       // Behaelter-Entity auch deren eigener)
       const tabs = new Map([refId(h?.lootConfig?.lootTable), refId(h?.lootConfig?.lootTableV3)]
         .filter((g) => g && tabArch.has(g)).map((g) => [g, pf ? [pf] : []]));
-      if (preset) kante(owner, preset, bed);
+      if (preset) { kante(owner, preset, bed); wegVermerk(owner, preset, bed, !pf && !tabs.size); }
       if (!tabs.size && preset) {
         // Behaelter ohne Tabelle im Slot: die Entity des Presets kann eine eigene haben.
         const ent = refId(byId.get(preset) && presetEntity.get(preset));
@@ -349,10 +383,20 @@ for (const r of belegRecs) {
 // Kinder ihres Presets; direkt im Level stehende kommen ueber den Scan.
 for (const [pid, ent] of presetEntity) { const e = refId(ent); if (e && entTabs.has(e)) kante(pid, e); }
 for (const [eid, tabs] of entTabs) {
-  slots.push({ owner: eid, stufe: null, bed: null, behaelter: eid, tabs: new Map([...tabs].map(([t, epf]) => [t, epf ? [epf] : []])), lose: null });
+  slots.push({ owner: eid, stufe: null, bed: null, behaelter: eid, tabs: new Map([...tabs].map(([t, epf]) => [t, epf ? [epf] : []])), lose: null, entitaet: true });
 }
 const mitPoolFilter = slots.filter((s) => [...s.tabs.values()].some((pfs) => pfs.length)).length;
 console.log(`Slots mit Loot: ${slots.length} (mit poolFilter ${mitPoolFilter}), Kanten: ${[...kinder.values()].reduce((n, s) => n + s.size, 0)}, MultiConfigs mit Varianten: ${varianten.size} (${sek()})`);
+// Selbstauskunft: nur Wege zu einem Behaelter, dessen Entity eine eigene
+// Tabelle hat (nur dort gibt es einen Entity-Slot, den die Sperre trifft).
+const wegeAlle = [...wegOffen.values()].filter((w) => { const e = refId(presetEntity.get(w.b)); return e && entTabs.has(e); });
+const wegeGesperrt = wegeAlle.filter((w) => !w.immer && !w.beds.size).length;
+const wegeTeil = wegeAlle.filter((w) => {
+  if (w.immer || !w.beds.size) return false;
+  const alle = bedingung.get(`${w.a}>${w.b}`);
+  return alle == null || [...alle].some((x) => !w.beds.has(x));
+}).length;
+console.log(`Behaelter-Wege mit Entity-Tabelle: ${wegeAlle.length}, fuer den Slot der Behaelter-Entity gesperrt ${wegeGesperrt}, nur unter einem Teil der Bedingungen offen ${wegeTeil}`);
 
 /* ---------------- 6) Orte: socpaks scannen ---------------- */
 // Harvestable-Entities (Belegung + objectContainer), Spawnpunkte mit Tags,
@@ -366,9 +410,16 @@ for (const r of db.records) if (sName(r) === 'Tag') tagGuid.set(kanon(r.id), r.i
 const KLASSERX = /EntityClass="([^"]+)"/g;
 const KINDRX = /(?:data[\\/])?objectcontainers[\\/][^"<>\s]*?\.socpak/gi;
 const normPfad = (p) => p.toLowerCase().replace(/\\/g, '/').replace(/^data\//, '').replace(/^objectcontainers\//, '');
-const tagsAusListe = (s) => new Set(String(s || '').split(',').map((g) => tagGuid.get(g.trim().toLowerCase())).filter(Boolean));
-const tagsDerEntity = (n) => new Set(n.children.filter((c) => c.tag === 'Tags')
-  .flatMap((c) => c.children.map((t) => tagGuid.get(String(t.attr.TagId || '').toLowerCase()))).filter(Boolean));
+// Tags eines Spawnpunkts; null, wenn sie nicht lesbar sind (Attribut tags
+// bzw. Element <Tags> fehlt, oder eine Kennung fuehrt zu keinem Tag): ein
+// solcher Punkt waehlt weder eine Variante noch die Grundbelegung (Zahl in
+// meta.counts.spawnpunkteUnlesbar). Ein leeres tags="" bzw. <Tags/> ist lesbar.
+const tagsAus = (ids) => { const t = ids.map((g) => tagGuid.get(g)); return t.every(Boolean) ? new Set(t) : null; };
+const tagsAusListe = (s) => (s == null ? null : tagsAus(String(s).split(',').map((g) => g.trim().toLowerCase()).filter(Boolean)));
+const tagsDerEntity = (n) => {
+  const listen = n.children.filter((c) => c.tag === 'Tags');
+  return listen.length ? tagsAus(listen.flatMap((c) => c.children.map((t) => String(t.attr.TagId || '').toLowerCase()))) : null;
+};
 // Harvestable-Entity: welche Belegung (looseSubConfigBase) fuellt welchen objectContainer?
 function harvestableEntity(x) {
   let base = null;
@@ -381,7 +432,10 @@ function harvestableEntity(x) {
   walk(x);
   if (!base) return null;
   const g = base.attr.multiConfigRef ?? base.attr.subConfigRef ?? null;
-  return { cry: String(x.attr.EntityCryGUID || '').toLowerCase(), ziel: g ? zielGuid.get(g.toLowerCase()) ?? null : null, oc };
+  // Ohne ignoreAttachableTagsForTaggedConfigs zaehlten bei der Wahl einer
+  // Variante auch die Tags der Entity selbst; das ist nicht ausgewertet.
+  const marke = String(base.attr.ignoreAttachableTagsForTaggedConfigs ?? '').toLowerCase();
+  return { cry: String(x.attr.EntityCryGUID || '').toLowerCase(), ziel: g ? zielGuid.get(g.toLowerCase()) ?? null : null, oc, marke: marke === '1' || marke === 'true' };
 }
 
 const socs = p4k.entries(/objectcontainers[\\/].*\.socpak$/i);
@@ -389,10 +443,23 @@ console.log(`socpaks: ${socs.length}`);
 const platziert = new Map(); // record id -> Set(socpakPfad)
 const treffer = (id, pfad) => { if (!platziert.has(id)) platziert.set(id, new Set()); platziert.get(id).add(pfad); };
 const kindSoc = new Map();   // socpakPfad -> Set(kindPfad)
-const spawn = new Map();     // socpakPfad -> [Set(tag)]
-const punkt = (pfad, tags) => { if (!spawn.has(pfad)) spawn.set(pfad, []); spawn.get(pfad).push(tags); };
-const plaetze = [];          // { soc, ziel, oc: [socpakPfad] } je Harvestable-Entity mit bekannter Belegung
-let dateien = 0, fehler = 0, i = 0, entities = 0, ohneZiel = 0, punkteN = 0, ausKlasse = 0;
+const spawn = new Map();     // socpakPfad -> [{ tags:Set, huelle:Set } | null]
+let unlesbarN = 0;
+const punkt = (pfad, tags) => {
+  if (!spawn.has(pfad)) spawn.set(pfad, []);
+  if (tags == null) unlesbarN++;
+  spawn.get(pfad).push(tags == null ? null : { tags, huelle: mitVorfahren(tags, elternVon) });
+};
+// Zaun: objectContainer jeder Harvestable-Entity, die in einem socpak steht
+// (auch ohne lesbare Belegung oder mit Belegung aus der Klasse). Ihre
+// Spawnpunkte fuellt sie selbst, nie die umschliessende Platzierung.
+const zaun = new Map();      // socpakPfad -> Set(objectContainer)
+const umzaeunt = (pfad, oc) => { if (!zaun.has(pfad)) zaun.set(pfad, new Set()); zaun.get(pfad).add(oc); };
+// Eine Entity, deren objectContainer nicht gelesen ist: jedes Kind-socpak,
+// das ihr Text nennt, bleibt fuer die umschliessende Platzierung umzaeunt.
+const kinderUmzaeunen = (pfad, text) => { for (const m of text.matchAll(KINDRX)) { const k = normPfad(m[0]); if (k !== pfad) umzaeunt(pfad, k); } };
+const plaetze = [];          // { soc, ziel, oc: [socpakPfad], marke, fuellt?, nr? } je Harvestable-Entity mit bekannter Belegung
+let dateien = 0, fehler = 0, i = 0, entities = 0, ohneZiel = 0, punkteN = 0, ausKlasse = 0, ohneContainer = 0;
 const fehlerOrte = []; // die ersten unlesbaren socpaks/Dateien fuer die Abbruchmeldung
 const fehlerBei = (wo) => { fehler++; if (fehlerOrte.length < 5) fehlerOrte.push(wo); };
 for (const e of socs) {
@@ -400,7 +467,7 @@ for (const e of socs) {
   const pfad = normPfad(e.name);
   let files; try { files = readZip(p4k.extract(e)); } catch { fehlerBei(pfad); continue; }
   const kids = new Set();
-  const komponenten = new Set(), gelesen = new Set(), entxmlOhne = [];
+  const komponenten = new Set(), gelesen = new Set(), entxmlOhne = [], entxmlFehler = [];
   for (const [name, get] of files) {
     if (/\.(cgf|cga|cgam|cgfm|dds|\d+|skin|chr|cdf|mtl|png|tif)$/i.test(name)) continue;
     let b; try { b = get(); } catch { fehlerBei(`${pfad}:${name}`); continue; }
@@ -429,12 +496,19 @@ for (const e of socs) {
         walk(x);
       }
     } else if (/\.entxml$/i.test(name)) {
-      if (bin && s.includes('HarvestableParams')) {
-        let h; try { h = harvestableEntity(parseCryXml(b)); } catch { fehlerBei(`${pfad}:${name}`); continue; }
+      if (!bin && s.includes('HarvestableParams')) {
+        // Eine Platzierung in Text-XML liest der Scan nicht: unbekannte Form.
+        fehlerBei(`${pfad}:${name} (Text-.entxml mit HarvestableParams)`); kinderUmzaeunen(pfad, s); entxmlFehler.push(s); continue;
+      } else if (bin && s.includes('HarvestableParams')) {
+        let h; try { h = harvestableEntity(parseCryXml(b)); } catch { fehlerBei(`${pfad}:${name}`); kinderUmzaeunen(pfad, s); entxmlFehler.push(s); continue; }
         if (h) {
           entities++;
           gelesen.add(h.cry);
-          if (h.ziel) plaetze.push({ soc: pfad, ziel: h.ziel, oc: h.oc }); else ohneZiel++;
+          for (const oc of h.oc) umzaeunt(pfad, oc);
+          // Kein objectContainer gelesen (etwa unter einer verschachtelten
+          // Entity): jedes Kind-socpak, das die Datei nennt, umzaeunen.
+          if (!h.oc.length) { ohneContainer++; kinderUmzaeunen(pfad, s); }
+          if (h.ziel) plaetze.push({ soc: pfad, ziel: h.ziel, oc: h.oc, marke: h.marke }); else ohneZiel++;
         }
       } else entxmlOhne.push(s);
       for (const m of s.matchAll(KLASSERX)) { const id = zielKlasse.get(m[1].toLowerCase()); if (id) treffer(id, pfad); }
@@ -442,15 +516,27 @@ for (const e of socs) {
   }
   for (const g of komponenten) {
     if (gelesen.has(g)) continue;
+    // Schon als Lesefehler gezaehlt und umzaeunt (Text-.entxml oder unlesbar).
+    if (entxmlFehler.some((t) => t.toLowerCase().includes(g))) continue;
     // Entity ohne eigene HarvestableParams: die Belegung steht in ihrer Klasse
     // (4.10.3: drei Fleet-Week-2022-Kisten auf Orison). Nicht ausgewertet, nur gezaehlt.
-    if (entxmlOhne.some((t) => t.toLowerCase().includes(g))) ausKlasse++;
-    else fehlerBei(`${pfad}: Harvestable-Komponente ${g} ohne gelesene Entity`);
+    const texte = entxmlOhne.filter((t) => t.toLowerCase().includes(g));
+    if (texte.length) {
+      ausKlasse++;
+      // Ihr objectContainer ist nicht gelesen: jedes Kind-socpak, das ihr
+      // Text nennt, bleibt fuer die umschliessende Platzierung umzaeunt.
+      for (const t of texte) kinderUmzaeunen(pfad, t);
+    } else {
+      fehlerBei(`${pfad}: Harvestable-Komponente ${g} ohne gelesene Entity`);
+      // Welche Datei sie traegt, ist unbekannt: alle Kinder dieses socpaks
+      // umzaeunen (wirkt nur unter --trotz-lesefehler).
+      for (const k of kids) umzaeunt(pfad, k);
+    }
   }
   kindSoc.set(pfad, kids);
 }
 p4k.close();
-console.log(`Scan fertig: ${dateien} Dateien, ${fehler} Fehler, ${entities} Harvestable-Entities (${plaetze.length} mit Belegung, ${ohneZiel} ohne; ${ausKlasse} weitere mit Belegung aus der Klasse, nicht ausgewertet), ${punkteN} Spawnpunkte in ${spawn.size} socpaks (${sek()})`);
+console.log(`Scan fertig: ${dateien} Dateien, ${fehler} Fehler, ${entities} Harvestable-Entities (${plaetze.length} mit Belegung, ${ohneZiel} ohne, ${ohneContainer} ohne gelesenen objectContainer; ${ausKlasse} weitere mit Belegung aus der Klasse, nicht ausgewertet), ${punkteN} Spawnpunkte in ${spawn.size} socpaks, davon ${unlesbarN} mit unlesbaren Tags (${sek()})`);
 // Ein unlesbares socpak nimmt seine Belegungen und Kind-socpaks still mit; die
 // Klinken in verify:loot-fundorte sehen den Verlust einzelner Orte nicht.
 if (fehler && !argv.includes('--trotz-lesefehler')) {
@@ -493,11 +579,10 @@ function wurzelnVon(p) {
 }
 
 /* ---------------- 8) Varianten: was waehlen die Spawnpunkte? ---------------- */
-const plaetzeIn = new Map(); // socpak -> Platzierungen, deren Entity dort steht
-for (const p of plaetze) { if (!plaetzeIn.has(p.soc)) plaetzeIn.set(p.soc, []); plaetzeIn.get(p.soc).push(p); }
 // Spawnpunkte unter einem objectContainer, Kind-socpaks eingeschlossen. Ein
 // Kind, das selbst objectContainer einer Harvestable-Entity im Teilbaum ist,
-// fuellt deren Belegung, nicht diese.
+// fuellt deren Belegung, nicht diese (Zaun, auch fuer Entities ohne lesbare
+// Belegung).
 function punkteUnter(oc) {
   const out = [];
   const gesehen = new Set([oc]);
@@ -505,7 +590,7 @@ function punkteUnter(oc) {
   while (stack.length) {
     const p = stack.pop();
     for (const pt of spawn.get(p) || []) out.push(pt);
-    const fremd = new Set((plaetzeIn.get(p) || []).flatMap((x) => x.oc));
+    const fremd = zaun.get(p) || new Set();
     for (const k of kindSoc.get(p) || []) if (!gesehen.has(k) && !fremd.has(k)) { gesehen.add(k); stack.push(k); }
   }
   return out;
@@ -513,14 +598,20 @@ function punkteUnter(oc) {
 // Je Platzierung einer MultiConfig mit Varianten: gewaehlte Varianten und ob
 // ein Punkt keine fand (dort gilt die Grundbelegung, falls es eine gibt).
 const wahl = new Map(); // MultiConfig id -> { varianten:Set(n), grund:boolean }
-let gleichstandN = 0;
+let gleichstandN = 0, uneinigN = 0, unlesbarGezaehlt = 0;
+const uneinigNachN = { unterTags: 0, wahl: 0, leer: 0 };
+let ohneMarkeN = 0;
 for (const p of plaetze) {
   const vs = varianten.get(p.ziel);
   if (!vs) continue;
-  const { gewaehlt, ohneTreffer, gleichstand } = waehleVarianten(vs, p.oc.flatMap((oc) => punkteUnter(oc)));
-  gleichstandN += gleichstand;
-  p.fuellt = { varianten: gewaehlt, grund: ohneTreffer > 0 && mitGrund.get(p.ziel) };
   if (!wahl.has(p.ziel)) wahl.set(p.ziel, { varianten: new Set(), grund: false });
+  if (!p.marke) { p.fuellt = { varianten: new Set(), grund: false }; ohneMarkeN++; continue; }
+  const { gewaehlt, ohneTreffer, gleichstand, uneinig, unlesbar, uneinigNach } = waehleVarianten(vs, p.oc.flatMap((oc) => punkteUnter(oc)));
+  gleichstandN += gleichstand;
+  uneinigN += uneinig;
+  unlesbarGezaehlt += unlesbar;
+  for (const d of Object.keys(uneinigNachN)) uneinigNachN[d] += uneinigNach[d];
+  p.fuellt = { varianten: gewaehlt, grund: ohneTreffer > 0 && mitGrund.get(p.ziel) };
   const w = wahl.get(p.ziel);
   for (const n of gewaehlt) w.varianten.add(n);
   w.grund ||= p.fuellt.grund;
@@ -549,7 +640,7 @@ for (const [m, vs] of [...varianten].sort((a, b) => kurz(byId.get(a[0])).localeC
   }
   console.log(`  ${kurz(byId.get(m))}: ${voll.length}/${pl.length}, ${w.varianten.size}/${vs.length}, ${mitGrund.get(m) ? (w.grund ? 'ja' : 'nie') : '—'}`);
 }
-console.log(`Varianten gewaehlt: ${variantenGewaehlt} von ${variantenN} (Spawnpunkte mit gleich spezifischen Varianten: ${gleichstandN}); davon nur an einem Teil der Himmelskoerper ihrer Belegung: ${enger} (${[...engerBel].join(', ') || '—'})`);
+console.log(`Varianten gewaehlt: ${variantenGewaehlt} von ${variantenN} (unklare Varianten ${variantenUnklar}); Spawnpunkte je Platzierung (ein Punkt unter mehreren Platzierungen zaehlt mehrfach), an denen die Lesarten uneins sind: ${uneinigN} (es kippt, mehrfach moeglich: Unter-Tags ${uneinigNachN.unterTags}, spezifischste/erste ${uneinigNachN.wahl}, Varianten ohne oder mit unklaren Tags ${uneinigNachN.leer}; mit Gleichstand ${gleichstandN}), mit unlesbaren Tags ${unlesbarGezaehlt}; Platzierungen ohne Marke ignoreAttachableTagsForTaggedConfigs: ${ohneMarkeN}; Varianten nur an einem Teil der Himmelskoerper ihrer Belegung: ${enger} (${[...engerBel].join(', ') || '—'})`);
 
 /* ---------------- 9) Orte je Belegung (nach unten vererbt) ---------------- */
 const ortDirekt = new Map(); // id -> { socpaks:Set, wurzeln:Map(w->n) }
@@ -558,13 +649,32 @@ for (const [id, socpaks] of platziert) {
   for (const p of socpaks) for (const x of wurzelnVon(p)) w.set(x, (w.get(x) || 0) + 1);
   ortDirekt.set(id, { socpaks, wurzeln: w });
 }
+// Eine Kante zaehlt, wenn ihre Bedingung gilt; fuer den eigenen Slot einer
+// Behaelter-Entity (sperre) nicht ueber einen gesperrten Behaelter-Weg.
+const geht = (p, x, sperre) => {
+  if (!kanteGilt(p, x)) return false;
+  const frei = sperre ? wegFrei(p, x) : null;
+  return frei == null || frei === 'immer' || [...frei].some((b) => giltBed(p, b));
+};
+// Varianten nur im Kopf einer platzierten Belegung (gemessen 29.11.2026):
+// haengt eine MultiConfig mit Varianten ueber eine geltende Kante unter
+// einer anderen Belegung mit Ort, waehlte sie dort an Spawnpunkten, die
+// dieser Lauf nicht ausrechnet; erzeugendePlaetze gaebe ihren Items dann
+// alle Koerper dieses Orts. Abbruch statt still zu breit.
+function variantenUnterOrt() {
+  const out = [];
+  for (const m of varianten.keys()) for (const p of eltern.get(m) || []) {
+    if (kanteGilt(p, m) && platzierteVorfahren(p).length) out.push(`${kurz(byId.get(m))} unter ${kurz(byId.get(p))}`);
+  }
+  return out;
+}
 // Platzierte Vorfahren eines Knotens (inkl. selbst) ueber Kanten, die gelten.
-function platzierteVorfahren(id, gesehen = new Set()) {
+function platzierteVorfahren(id, sperre = false, gesehen = new Set()) {
   if (gesehen.has(id)) return [];
   gesehen.add(id);
   const out = [];
   if (ortDirekt.has(id)) out.push(id);
-  for (const p of eltern.get(id) || []) if (kanteGilt(p, id)) out.push(...platzierteVorfahren(p, gesehen));
+  for (const p of eltern.get(id) || []) if (geht(p, id, sperre)) out.push(...platzierteVorfahren(p, sperre, gesehen));
   return [...new Set(out)];
 }
 // Ohne platzierten Vorfahren: die obersten Vorfahren, ebenfalls nur ueber
@@ -592,17 +702,20 @@ const stufeAuf = (o, owner) => {
 const plaetzeVon = new Map(); // Ort-id -> fuellende Platzierungen
 plaetze.forEach((p, nr) => { p.nr = nr; if (fuelltEtwas(p)) { if (!plaetzeVon.has(p.ziel)) plaetzeVon.set(p.ziel, []); plaetzeVon.get(p.ziel).push(p); } });
 const vorfahrenC = new Map();
-function vorfahren(id) {
-  if (vorfahrenC.has(id)) return vorfahrenC.get(id);
+function vorfahren(id, sperre = false) {
+  const k = `${id}|${sperre}`;
+  if (vorfahrenC.has(k)) return vorfahrenC.get(k);
   const out = new Set();
   const stack = [id];
   while (stack.length) {
     const x = stack.pop();
-    for (const p of eltern.get(x) || []) if (!out.has(p) && kanteGilt(p, x)) { out.add(p); stack.push(p); }
+    for (const p of eltern.get(x) || []) if (!out.has(p) && geht(p, x, sperre)) { out.add(p); stack.push(p); }
   }
-  vorfahrenC.set(id, out);
+  vorfahrenC.set(k, out);
   return out;
 }
+const unterOrt = variantenUnterOrt();
+if (unterOrt.length) throw new Error(`MultiConfig mit Varianten unter einer Belegung mit Ort: ${unterOrt.slice(0, 5).join('; ')}${unterOrt.length > 5 ? ' …' : ''} — die Wahl dort ist nicht ausgewertet`);
 const mengen = []; const mengeIdx = new Map(); // gleiche Platzierungs-Mengen teilen eine Nummer
 // 'alle' oder Nummer einer Menge von Platzierungs-Nummern
 function erzeugendePlaetze(o, s) {
@@ -610,11 +723,13 @@ function erzeugendePlaetze(o, s) {
   let beds;
   if (s.owner === o) beds = new Set([s.bed]);
   else {
-    const vf = vorfahren(s.owner);
+    const vf = vorfahren(s.owner, Boolean(s.entitaet));
     beds = new Set();
     for (const c of kinder.get(o) || []) {
-      if (!(c === s.owner || vf.has(c)) || !kanteGilt(o, c)) continue;
-      const b = bedingung.get(`${o}>${c}`);
+      if (!(c === s.owner || vf.has(c)) || !geht(o, c, Boolean(s.entitaet))) continue;
+      // Fuer den Slot der Behaelter-Entity nur die offenen Bedingungen.
+      const frei = s.entitaet ? wegFrei(o, c) : null;
+      const b = frei == null ? bedingung.get(`${o}>${c}`) : frei === 'immer' ? null : frei;
       if (b === null) return 'alle';
       for (const x of b) beds.add(x);
     }
@@ -676,10 +791,15 @@ const zuOrt = (it, o, m) => {
   else om.set(o, new Set([m]));
 };
 const loseItems = new Set(), tabellenGenutzt = new Set();
-let ohneOrt = 0, slotsNichtGewaehlt = 0;
+let ohneOrt = 0, slotsNichtGewaehlt = 0, entitaetGesperrt = 0, entitaetOhneOrt = 0;
 for (const s of slots) {
   if (!giltBed(s.owner, s.bed)) { slotsNichtGewaehlt++; continue; }
-  let orte = platzierteVorfahren(s.owner);
+  let orte = platzierteVorfahren(s.owner, Boolean(s.entitaet));
+  // Der Slot einer Behaelter-Entity ohne offenen Weg zu einem Ort fuehrt
+  // nichts: weder unter dem Preset vor einer Sperre noch als Missions-/
+  // Arena-Inhalt (der Preset-Slot traegt die Tabelle dort ohnehin selbst).
+  // entitaetGesperrt zaehlt, wem erst die Sperre den Ort nimmt.
+  if (!orte.length && s.entitaet) { if (platzierteVorfahren(s.owner).length) entitaetGesperrt++; else entitaetOhneOrt++; continue; }
   if (!orte.length) { orte = oberste(s.owner); ohneOrt++; }
   const ausTabellen = s.tabs.size ? slotItems(s) : null;
   for (const t of s.tabs.keys()) tabellenGenutzt.add(t);
@@ -804,7 +924,7 @@ const fd = {
     patch,
     generated: new Date().toISOString().slice(0, 10),
     generator: 'scripts/datamine-loot.mjs',
-    aussage: 'Ein Item steht unter einer Belegung, wenn ein Slot es per Tags waehlen kann, den das Spiel an einem ihrer Orte auch fuellt: von einer Belegung mit Varianten zaehlt je Spawnpunkt nur die spezifischste Variante, deren Tags der Punkt ganz traegt, und jeder poolFilter von Slot und Behaelter gilt. Negative Tags schliessen ihre Unter-Tags mit aus, positive gelten exakt. Die Himmelskoerper folgen der Variante: entsteht ein Item nur an einem Teil der Orte einer Belegung, steht es unter <Belegung>#<kennung> mit genau diesen Koerpern. Gezeigt wird nur, was unter jeder offenen Lesart gilt. Gewichte sind bewusst nicht mitgefuehrt: die Aussage ist „kann dort entstehen", nicht „faellt oft".',
+    aussage: 'Ein Item steht unter einer Belegung, wenn ein Slot es per Tags waehlen kann, den das Spiel an einem ihrer Orte auch fuellt: von einer Belegung mit Varianten waehlt ein Spawnpunkt nur, wo alle offenen Lesarten dieselbe Variante waehlen (Tags des Punktes exakt oder samt Unter-Tags, die spezifischste oder die erste passende, eine Variante ohne Tags passt immer oder nie), und jeder poolFilter von Slot und Behaelter gilt, auch fuer den Slot der Behaelter-Entity. Negative Tags schliessen ihre Unter-Tags mit aus, positive gelten exakt. Die Himmelskoerper folgen der Variante: entsteht ein Item nur an einem Teil der Orte einer Belegung, steht es unter <Belegung>#<kennung> mit genau diesen Koerpern. Gezeigt wird nur, was unter jeder offenen Lesart gilt. Gewichte sind bewusst nicht mitgefuehrt: die Aussage ist „kann dort entstehen", nicht „faellt oft".',
     counts: {
       items: itemBelegungen.size,
       itemsOhneWelt: itemIds.length - itemBelegungen.size,
@@ -818,10 +938,24 @@ const fd = {
       platzierungen: plaetze.length,
       platzierungenOhneFuellung: plaetze.filter((p) => !fuelltEtwas(p)).length,
       platzierungenAusKlasse: ausKlasse,
+      platzierungenOhneMarke: ohneMarkeN,
+      entitaetSlotsGesperrt: entitaetGesperrt,
+      entitaetSlotsOhneOrt: entitaetOhneOrt,
+      behaelterWegeGesperrt: wegeGesperrt,
+      behaelterWegeTeil: wegeTeil,
       spawnpunkte: punkteN,
       varianten: variantenN,
       variantenGewaehlt,
-      spawnpunkteGleichstand: gleichstandN,
+      // je Spawnpunkt im Scan:
+      spawnpunkteUnlesbar: unlesbarN,
+      // je Platzierung x Spawnpunkt (ein Punkt unter mehreren Platzierungen
+      // zaehlt mehrfach); uneinigNach: Dimensionen, die kippen (mehrfach moeglich):
+      platzierungsPunkteUneinig: uneinigN,
+      platzierungsPunkteUneinigNach: uneinigNachN,
+      platzierungsPunkteGleichstand: gleichstandN,
+      platzierungsPunkteUnlesbar: unlesbarGezaehlt,
+      variantenUnklar,
+      entitaetenOhneContainer: ohneContainer,
       socpaks: socs.length,
       socpakDateien: dateien,
       scanFehler: fehler,

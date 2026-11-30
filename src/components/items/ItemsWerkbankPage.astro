@@ -31,6 +31,11 @@ const total = db.counts.items;
 const sourced = db.counts.withObtain;
 const unsourced = total - sourced;
 const unsourcedPct = Math.round((unsourced / total) * 100);
+// Kennzahlen der Leiste, je genau einer Sache: kaufbar wie der Filter
+// „Kaufbar“ (Shop oder Schiffshaendler), mit Fundort laut Spiel. withObtain
+// zaehlt auch Exklusiv-Hinweise wie „nicht im Spiel erhaeltlich“.
+const kaufbar = db.items.filter((i) => i.obtain.some((o) => o.kind === 'shop' || o.kind === 'vehicle')).length;
+const mitFundort = db.items.filter((i) => i.fund != null).length;
 const nKat = roots.reduce((s, r) => s + r.nodes.length, 0);
 const patchLink = patchLinkFromKennung(ITEM_KENNUNG, lang);
 const patchHref = patchLink.href;
@@ -139,7 +144,7 @@ body{background:var(--bg)}
   <div class="wz-info__kopf"><button type="button" class="wz-info__zu" popovertarget="wz-info" popovertargetaction="hide" set:text={de ? 'Schließen' : 'Close'} /></div>
   <aside class="wz-about">
     <p class="wz-about__lead">{de ? 'Jedes Item in Star Citizen an einem Ort: Spielwerte, Kaufpreise, Shop-Orte und Loot-Fundorte.' : 'Every item in Star Citizen in one place: stats, buy prices, shop locations and loot spots.'}</p>
-    <div class="qbar"><span>Items <b>{n(total)}</b></span><span>{de ? 'Mit Quellen' : 'With sources'} <b>{n(sourced)}</b></span><span>{de ? 'Kategorien' : 'Categories'} <b>{n(nKat)}</b></span><span>Patch {patchHref ? <a href={patchHref}><b>{patchLink.version}</b></a> : <b>{patchLink.version}</b>}</span></div>
+    <div class="qbar"><span>Items <b>{n(total)}</b></span><span>{de ? 'Kaufbar' : 'Buyable'} <b>{n(kaufbar)}</b></span><span>{de ? 'Mit Fundort' : 'With loot location'} <b>{n(mitFundort)}</b></span><span>{de ? 'Kategorien' : 'Categories'} <b>{n(nKat)}</b></span><span>Patch {patchHref ? <a href={patchHref}><b>{patchLink.version}</b></a> : <b>{patchLink.version}</b>}</span></div>
     <p class="wz-about__links">
       <a href={href('/armor-sets.html', lang)}>{de ? 'Rüstungssets →' : 'Armor sets →'}</a>
       <a href={href('/topics/crafting.html', lang)}>Crafting →</a>

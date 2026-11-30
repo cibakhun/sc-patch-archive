@@ -9,15 +9,19 @@
 // taggedConfigs) ist ein Katalog. Das Spiel fuellt je Spawnpunkt nur eine
 // Variante, deren tagList ganz in den Tags des Punktes steht; passt keine,
 // gilt die Grundbelegung (defaultConfig), und ohne sie entsteht dort nichts.
-// Passen mehrere, zaehlt nur die spezifischste.
+// Welche von mehreren passenden es nimmt und wie es die Tags des Punktes
+// vergleicht, ist nicht belegt: ein Punkt zaehlt nur, wo alle Lesarten
+// dieselbe Wahl treffen (waehleVarianten).
 //
 // Grundsatz: gezeigt wird nur, was unter jeder offenen Lesart gilt. Eine
 // fehlende Zeile ist eine Luecke, eine falsche ein Fehler.
 //
-// Tag-Vergleich: Ob das Spiel einen Tag exakt oder samt seinen Unter-Tags
-// vergleicht, ist nicht belegt. Es gilt die vorsichtige Lesart, die eher eine
-// Zeile zu wenig zeigt als eine falsche: positive Tags gelten exakt, negative
-// schliessen auch ihre Unter-Tags aus.
+// Tag-Vergleich der Items (Archetypen, poolFilter): Ob das Spiel einen Tag
+// exakt oder samt seinen Unter-Tags vergleicht, ist nicht belegt. Dort gilt
+// die Lesart, die eher eine Zeile zu wenig zeigt als eine falsche: positive
+// Tags gelten exakt (weniger Items passen), negative schliessen auch ihre
+// Unter-Tags aus. Bei der Wahl der Variante taugt diese Abkuerzung nicht:
+// mehr passende Varianten koennen eine andere zur spezifischsten machen.
 
 import { createHash } from 'node:crypto';
 
@@ -49,29 +53,69 @@ export function passtTags(traeger, positiv, negativ, { negativExakt = false } = 
 }
 
 /**
- * Welche Varianten waehlt mindestens einer der Spawnpunkte?
- * varianten = [{ tags: [tag…] }], punkte = Iterable<Set(tag)>.
- * Passen an einem Punkt mehrere, zaehlt nur die spezifischste (meiste Tags):
- * ob das Spiel dort die spezifischste oder irgendeine passende nimmt, ist
- * nicht belegt, und die spezifischste ist unter beiden Lesarten moeglich.
- * Gleich spezifische zaehlen alle (gleichstand = Zahl solcher Punkte).
- * ohneTreffer = Punkte, auf die keine passt (dort gilt die Grundbelegung,
- * falls es eine gibt).
+ * Die offenen Lesarten der Variantenwahl, je Spawnpunkt alle zugleich:
+ * - unterTags: traegt ein Punkt mit „Size.Medium.X" auch „Size.Medium"?
+ * - wahl: unter mehreren passenden die spezifischste (meiste Tags) oder die
+ *   erste der Liste,
+ * - leer: eine Variante mit fehlender Tag-Angabe (keine Tags, oder eine
+ *   Kennung, die zu keinem Tag fuehrt: unklar) passt, soweit ihre Tags
+ *   lesbar sind ('immer'), oder nie.
+ */
+export const LESARTEN = [false, true].flatMap((unterTags) => ['spezifischste', 'erste']
+  .flatMap((wahl) => ['immer', 'nie'].map((leer) => ({ unterTags, wahl, leer }))));
+
+/** Wahl eines Punktes unter einer Lesart: Index, -1 (keine passt) oder 'gleich' (Gleichstand). */
+export function wahlUnter(varianten, punkt, { unterTags, wahl, leer }) {
+  const menge = unterTags ? punkt.huelle : punkt.tags;
+  const passend = [];
+  varianten.forEach((v, i) => {
+    if ((!v.tags.length || v.unklar) && leer === 'nie') return;
+    if (v.tags.every((t) => menge.has(t))) passend.push(i);
+  });
+  if (!passend.length) return -1;
+  if (wahl === 'erste') return passend[0];
+  // Spezifitaet: alle Eintraege der tagList, auch die unlesbaren (laenge).
+  const spez = (i) => varianten[i].laenge ?? varianten[i].tags.length;
+  const max = Math.max(...passend.map(spez));
+  const beste = passend.filter((i) => spez(i) === max);
+  return beste.length === 1 ? beste[0] : 'gleich';
+}
+
+const DIMENSIONEN = ['unterTags', 'wahl', 'leer'];
+
+/**
+ * Welche Varianten waehlen die Spawnpunkte unter jeder Lesart?
+ * varianten = [{ tags: [tag…], unklar?, laenge? }] (unklar: eine Kennung der
+ * tagList fuehrt zu keinem Tag; laenge: Zahl aller Eintraege); punkte = Iterable von
+ * { tags: Set, huelle: Set } (huelle = mitVorfahren(tags)) oder null
+ * (Tags nicht lesbar).
+ * Ein Punkt waehlt eine Variante nur, wenn jede Lesart (LESARTEN) dieselbe
+ * waehlt; findet keine Lesart eine, gilt dort die Grundbelegung (ohneTreffer).
+ * Sonst zaehlt der Punkt nicht (uneinig; gleichstand = davon Punkte, an denen
+ * eine Lesart zwei gleich spezifische fand). Ein unlesbarer Punkt zaehlt nie,
+ * auch nicht fuer die Grundbelegung (unlesbar). uneinigNach zaehlt je
+ * Dimension der Lesarten die Punkte, an denen sie die Wahl kippt (ein Punkt
+ * kann unter mehreren Dimensionen stehen).
  */
 export function waehleVarianten(varianten, punkte) {
   const gewaehlt = new Set();
-  let ohneTreffer = 0, gleichstand = 0;
+  let ohneTreffer = 0, uneinig = 0, gleichstand = 0, unlesbar = 0;
+  // Je Lesart-Dimension: an wie vielen Punkten aendert allein sie die Wahl?
+  const uneinigNach = Object.fromEntries(DIMENSIONEN.map((d) => [d, 0]));
   for (const p of punkte) {
-    let beste = [], max = -1;
-    varianten.forEach((v, i) => {
-      if (!v.tags.every((t) => p.has(t))) return;
-      if (v.tags.length > max) { max = v.tags.length; beste = [i]; } else if (v.tags.length === max) beste.push(i);
-    });
-    if (!beste.length) ohneTreffer++;
-    if (beste.length > 1) gleichstand++;
-    for (const i of beste) gewaehlt.add(i);
+    if (p == null) { unlesbar++; continue; }
+    const wahlen = LESARTEN.map((l) => wahlUnter(varianten, p, l));
+    if (wahlen.every((w) => w === -1)) { ohneTreffer++; continue; }
+    if (typeof wahlen[0] === 'number' && wahlen[0] >= 0 && wahlen.every((w) => w === wahlen[0])) { gewaehlt.add(wahlen[0]); continue; }
+    uneinig++;
+    if (wahlen.includes('gleich')) gleichstand++;
+    for (const d of DIMENSIONEN) {
+      const kippt = LESARTEN.some((l, i) => LESARTEN.some((m, j) => j > i && wahlen[i] !== wahlen[j]
+        && DIMENSIONEN.every((x) => x === d || l[x] === m[x])));
+      if (kippt) uneinigNach[d]++;
+    }
   }
-  return { gewaehlt, ohneTreffer, gleichstand };
+  return { gewaehlt, ohneTreffer, uneinig, gleichstand, unlesbar, uneinigNach };
 }
 
 /**
