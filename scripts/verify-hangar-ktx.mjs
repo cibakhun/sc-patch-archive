@@ -278,9 +278,12 @@ const MAX_MB = 950, MAX_DATEI_MB = 8;
 // vom 29.11.2026: 1.007 Fassungen (345,4 MB), davon 858 der 1.574
 // Farbkarten der Schiffe mit 1.024 px und 149 der 485 mit 512 px auf den
 // Schiffen aus der Viertelstufe; die übrigen sind fast einfarbig (715),
-// ohne passende Quelle (86) oder kleiner. MAX_GROSS_MB ist Krisz' Ja
-// (bis +380 MB).
-const MIN_GROSS = 1007, MIN_GROSS_1024 = 858, MAX_GROSS_MB = 380, MIN_PROBEN_GROSS = 40, GROSS_BILD_DB = 20;
+// ohne passende Quelle (86) oder kleiner. Gehoben am 30.11.2026 (drittes
+// Review von #510: die Suche je Schiff fand die Quelle von 12 Karten erst
+// bei einem anderen Schiff mit derselben Karte): 1.019 Fassungen
+// (354,2 MB), 870 mit 1.024 px; fast einfarbig 717, ohne Quelle 72.
+// MAX_GROSS_MB ist Krisz' Ja (bis +380 MB).
+const MIN_GROSS = 1019, MIN_GROSS_1024 = 870, MAX_GROSS_MB = 380, MIN_PROBEN_GROSS = 40, GROSS_BILD_DB = 20;
 // [8]: die kleinen Fassungen wogen am 15.11.2026 zusammen 163,5 MB (nur im
 // Image, nicht im Repo: public/hangar/ktx-klein/ ist gitignored), 5.447 von
 // 9.621 sind gekürzt, der Rest war schon klein
