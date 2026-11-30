@@ -15984,10 +15984,14 @@ void main() {
     const r = cvs.getBoundingClientRect();
     zufahrtFn?.({ an: true, x: e.clientX - r.left, y: e.clientY - r.top });
   }
+  // Spielraum eines Klicks in Pixeln: Finger und Stift wackeln beim Tippen mehr als die Maus
+  const zfSpiel = (e) => (e.pointerType === 'mouse' ? 6 : 12);
   cvs.addEventListener('pointerdown', (e) => {
-    zufahrtDown = e.button === 0 && e.isPrimary ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null;
+    zufahrtDown = e.button === 0 && e.isPrimary ? { x: e.clientX, y: e.clientY, t: e.timeStamp, id: e.pointerId } : null;
   });
   cvs.addEventListener('pointermove', (e) => {
+    // Gezogen statt geklickt: Wer drehend wegzieht und an den Druckpunkt zurückkehrt, fährt beim Loslassen nicht los
+    if (zufahrtDown && e.pointerId === zufahrtDown.id && Math.hypot(e.clientX - zufahrtDown.x, e.clientY - zufahrtDown.y) > zfSpiel(e)) zufahrtDown = null;
     if (!zufahrtFn || e.buttons) { zfZeiger = null; if (zufahrtAn && e.buttons) zufahrtZeige(false, e); return; }
     zfZeiger = { clientX: e.clientX, clientY: e.clientY };
     zfImZug = true;
@@ -16003,7 +16007,7 @@ void main() {
   cvs.addEventListener('pointerup', (e) => {
     const d = zufahrtDown;
     zufahrtDown = null;
-    if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6 || e.timeStamp - d.t > 600) return;
+    if (!d || e.pointerId !== d.id || Math.hypot(e.clientX - d.x, e.clientY - d.y) > zfSpiel(e) || e.timeStamp - d.t > 600) return;
     zfLetzt.t = -1e9;
     if (!zufahrtTrifft(e.clientX, e.clientY)) return;
     zufahrtZeige(false, e);
