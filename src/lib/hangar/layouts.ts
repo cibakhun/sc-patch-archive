@@ -339,10 +339,12 @@ function build(): LayoutData {
     // Gleich grosse Ausfuehrungen („Jericho XL“ von Hurston und Firestorm)
     // bekommen eigene Schluessel; die erste je Groesse behaelt den bisherigen
     // (scripts/lib/item-ausfuehrung.mjs), gespeicherte Loadouts bleiben gueltig.
+    // Unterscheiden sich die Klassen der Ausfuehrungen, steht sie nur an der
+    // Ausfuehrung (`class`), und die gemeinsame Klasse des Eintrags ist leer.
     const vkeys = g.variants?.length ? ausfuehrungsSchluessel(it.id, g.variants) : [];
     const variants = g.variants?.length
-      ? g.variants.map((v, vi) => ({ size: v.size, grade: v.grade, maker: v.manufacturer, stats: v.stats, key: vkeys[vi] }))
-      : [{ size: g.size, grade: g.grade ?? null, maker: g.manufacturer ?? null, stats: g.stats ?? null, key: it.id }];
+      ? g.variants.map((v, vi) => ({ size: v.size, grade: v.grade, maker: v.manufacturer, klasse: v.class ?? g.class ?? null, stats: v.stats, key: vkeys[vi] }))
+      : [{ size: g.size, grade: g.grade ?? null, maker: g.manufacturer ?? null, klasse: g.class ?? null, stats: g.stats ?? null, key: it.id }];
     for (const v of variants) {
       // Groesse 0 sind die Komponenten der Bodenfahrzeuge und der kleinsten
       // Gleiter (PIN, Radix, Frost-Star SL); sie passen nur in Slots der
@@ -351,7 +353,7 @@ function build(): LayoutData {
       const { f, x } = figures(type, v.stats, it);
       if (!f) continue;
       const de = g.nameDe?.trim();
-      out[v.key] = [it.name, de && de !== it.name ? de : 0, type, v.size, v.maker || 0, g.class || 0, v.grade || 0, f, { ...x, ...ways }, shopPrice(it), it.obtain.length || g.lootable ? 1 : 0];
+      out[v.key] = [it.name, de && de !== it.name ? de : 0, type, v.size, v.maker || 0, v.klasse || 0, v.grade || 0, f, { ...x, ...ways }, shopPrice(it), it.obtain.length || g.lootable ? 1 : 0];
       const n = norm(it.name);
       const sizes = byName.get(n) ?? new Map<number, string>();
       if (!sizes.has(v.size)) sizes.set(v.size, v.key);

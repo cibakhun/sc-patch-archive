@@ -596,6 +596,12 @@ if (DEBUG) console.log(`Pass2: ${built.length} gebaut · ${Date.now() - t0}ms`);
 // Abgestimmt wird ueber die Spieltexte aller regulaeren Records (Items und
 // benannte Dinge ausserhalb der Allowlist), nicht ueber Neben-Dateien: die
 // wiederholen nur dieselben Texte.
+// Ein Kopf zaehlt nur, wenn er einen bekannten Hersteller nennt (ein Record
+// mit Namen oder die Mehrheit eines namenlosen Records). Sonst bleibt der
+// Name des Records: bei XIAN nennen zwei Texte (Thlilye Laser Gatling,
+// Yeng'tu Repeater) Torral Aggregate, das keinen eigenen Record hat, und die
+// Items bleiben Aopoa. Lieber der Spielname als ein Hersteller, den nur
+// einzelne Texte belegen.
 // Kopierte Texte zuerst: gleichnamige, gleich grosse Items mit wortgleichem
 // Text, aber anderem Record und anderen Werten (der Firestorm-Werfer „Jericho
 // XL“ traegt den Text des Hurston-Werfers) — ihr Kopf belegt nichts.
