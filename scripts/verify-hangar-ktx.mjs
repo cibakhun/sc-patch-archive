@@ -131,12 +131,12 @@
          trifft den ausgepackten Zwilling der Karte mit GROSS_BILD_DB, ihr
          Alpha (wo eines von beiden welches traegt) seines mit
          GROSS_ALPHA_DB (Review von #510).
-         Viewer: sieben Nahtstellen (Ort und Rezept an der URL; nur am PC,
+         Viewer: acht Nahtstellen (Ort und Rezept an der URL; nur am PC,
          ohne Deckel, mit Zwillingen; erst nach dem Stehen und nur in der
          hohen Stufe, Schluss bei der Wahl eines anderen Schiffs; die
          Ruhezeit ab dem Stillstand; Schluessel vor dem Umwandeln; erst
-         hochgeladen, dann getauscht, der Zwilling frei; die Kennung an der
-         Textur). Seite:
+         hochgeladen, dann getauscht, der Zwilling frei; der Tausch weckt
+         die ruhende Bildschleife; die Kennung an der Textur). Seite:
          beide Hangar-Seiten geben dem Viewer die Liste mit der Version
          ihres Inhalts.
 
@@ -232,6 +232,8 @@
      g21 im Viewer in dist/ die Ruhezeit wieder ab der
          Uebernahme (ohne scharfSteht)                  -> [10]
      g22 im Viewer in dist/ weiter() ohne token        -> [10]
+     g23 (drittes Review von #510) im Viewer in dist/
+         den Tausch ohne wake fuer die ruhende Schleife -> [10]
    NICHT ERFASST [9]: die WebP-Qualitaet in den Bildern selbst. Die
    Quellen von Idris-M, Idris-P, Perseus und Constellation Mk5 Centaurus
    tragen hoechstens 512 px; einen Rueckfall auf die Stufe mit 512 px und
@@ -813,6 +815,8 @@ say('[10] Schärfere Schiffskarten (2.048 px, nach dem Stehen)');
       `${V}: Rezept und Art einer schärferen Karte werden nicht mehr gelesen, bevor der Puffer zum Umwandler geht`],
     ['erst hochgeladen, dann getauscht, alte frei', /for \(const t of neue\) renderer\.initTexture\(t\);\s*await rast\(\);\s*if \(!weiter\(\)\) \{ for \(const t of neue\) t\.dispose\(\); return; \}\s*for \(const \{ m, k \} of wo\) \{ const t = ersatz\.get\(m\[k\]\); if \(t\) m\[k\] = t; \}/.test(src) && /alt\.dispose\(\); \}\s*freeImages\(neue\);/.test(src) && /for \(const t of neue\) noteTexture\(t\);/.test(src),
       `${V}: eine schärfere Karte wird getauscht, bevor sie bei der Grafikkarte ist (die Fläche blitzte), der Zwilling bleibt im Grafikspeicher, oder ihre Bytes bleiben nach dem Hochladen im Arbeitsspeicher`],
+    ['weckt die ruhende Bildschleife', /if \(t\) m\[k\] = t; \}\s*(?:\/\/[^\n]*\n\s*)*if \(performance\.now\(\) - Math\.max\(seen, activeUntil\) > REST_MS\) wake\(300\);/.test(src),
+      `${V}: der Tausch einer schärferen Karte weckt die ruhende Bildschleife nicht mehr: dauert der Abruf länger als REST_MS, bliebe die alte Karte stehen, bis jemand den Zeiger bewegt (Review von #510)`],
     ['Kennung der Ablage an der Textur', /if \(pooled\) t\.userData\.ablage = KTX_ABLAGE\.exec\(def\.uri\)\?\.\[1\] \?\? null;/.test(src),
       `${V}: die Texturen tragen die Kennung ihres Bildes nicht mehr (userData.ablage): keine Karte fände ihre schärfere Fassung`],
   ];

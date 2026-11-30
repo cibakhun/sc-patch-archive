@@ -518,8 +518,9 @@
    schaerfere Karte, oder der Viewer meldet es nicht mehr), nach --wechsel
    auch, wenn das Zielschiff keine eigene meldet (die Zeilen vor seiner
    Wahl gehoeren dem ersten; Review von #510; ein Auftrag, den die Wahl
-   eines anderen Schiffs abloest, endet ohne Zeile), wenn N unter M
-   bleibt, wenn eine Karte nicht laedt ("[hangar] Schärfere Karte … nicht
+   eines anderen Schiffs abloest, endet ohne Zeile) oder das erste vor dem
+   Wechsel keine (drittes Review von #510), wenn N nicht gleich M ist,
+   wenn eine Karte nicht laedt ("[hangar] Schärfere Karte … nicht
    geladen"), die Liste nicht kommt ("… aus:") oder der Tausch abbricht
    ("… abgebrochen:"). Getauschte Karten zaehlen zu den Programmen und
    Bildern oben: ein freigegebenes Bild, das jemand noch einmal verlangt,
@@ -530,7 +531,10 @@
    404, 34 von 35: 2 FEHLER). Review von #510: im gebauten Viewer
    scharfNach nur fuer das erste Schiff, --wechsel orig-300i von der
    Gladius aus (das Zielschiff meldet keine Zeile, die der Gladius
-   davor schon: 1 FEHLER).
+   davor schon: 1 FEHLER). Drittes Review: im gebauten Viewer scharfNach
+   erst ab dem zweiten Schiff und dessen Zeile mit N + 1, wieder --wechsel
+   orig-300i (das erste Schiff meldet keine, das Zielschiff eine Karte zu
+   viel: 2 FEHLER; der Stand davor blieb gegen denselben Bau gruen).
      CHROME_PATH=/pfad/zu/chromium npm run check:hangar-shader -- --base …
    ============================================================ */
 import { existsSync } from 'node:fs';
@@ -1082,13 +1086,18 @@ const scharfJe = scharfZeilen.filter((z) => z.t.startsWith(SCHARF_KOPF)), scharf
 // nach --wechsel zaehlt fuer das Zielschiff nur eine Zeile seit seiner Wahl (Review von #510): die des ersten
 // sagte nichts darueber, ob es selbst seine Karten bekam, im selben Saal wie nach einem Hallenwechsel
 const scharfZiel = wechsel?.da ? scharfJe.filter((z) => z.bei > wechsel.bei) : null;
-console.log(`  Schärfere Karten: ${scharfJe.length ? scharfJe.map((z) => z.t.slice(SCHARF_KOPF.length, 200)).join(' · ') : 'keine Zeile'}${scharfZiel ? `; seit dem Wechsel ${scharfZiel.length} Zeile(n)` : ''}${scharfStoer.length ? `; Störungen: ${scharfStoer.length}` : ''}`);
+// und das erste Schiff seine eigene vor dem Wechsel (drittes Review von #510): sonst trug die des Zielschiffs
+// allein den Lauf, ob das erste seine Karten bekam, blieb offen; gewertet gegen die Zwillinge der ersten Buehne
+const scharfErst = wechsel ? scharfJe.filter((z) => z.bei <= wechsel.bei) : scharfJe, ktxErst = vor ? vor.ktx : ktx;
+console.log(`  Schärfere Karten: ${scharfJe.length ? scharfJe.map((z) => z.t.slice(SCHARF_KOPF.length, 200)).join(' · ') : 'keine Zeile'}${wechsel ? `; vor dem Wechsel ${scharfErst.length} Zeile(n)` : ''}${scharfZiel ? `, seit dem Wechsel ${scharfZiel.length}` : ''}${scharfStoer.length ? `; Störungen: ${scharfStoer.length}` : ''}`);
 for (const z of scharfStoer.slice(0, 5)) fehler.push(`${z.t.slice(9, 220)} (schärfere Schiffskarten, verify:hangar-ktx [10] prüft die Dateien in dist/)`);
 if (steht && ktx && !scharfJe.length) fehler.push('der Viewer meldet keine Zeile "[hangar] Schärfere Karten:": das stehende Schiff bekam keine Karte mit 2.048 px (scharf in assets/hangar-viewer.js, die Liste opts.gross aus src/components/hangar/HangarApp.astro), oder er meldet es nicht mehr');
-else if (steht && ktx && scharfZiel && !scharfZiel.length) fehler.push(`nach --wechsel meldet der Viewer fuer ${WECHSEL} keine Zeile "[hangar] Schärfere Karten:" (die vor dem Wechsel gehoeren dem ersten Schiff): das Zielschiff bekam keine Karte mit 2.048 px, oder er meldet es nicht mehr`);
+else if (steht && ktxErst && wechsel && !scharfErst.length) fehler.push(`vor --wechsel meldet der Viewer fuer das erste Schiff keine Zeile "[hangar] Schärfere Karten:" (die danach gehoeren ${WECHSEL}): das erste Schiff bekam keine Karte mit 2.048 px, oder er meldet es nicht mehr`);
+if (steht && ktx && scharfJe.length && scharfZiel && !scharfZiel.length) fehler.push(`nach --wechsel meldet der Viewer fuer ${WECHSEL} keine Zeile "[hangar] Schärfere Karten:" (die vor dem Wechsel gehoeren dem ersten Schiff): das Zielschiff bekam keine Karte mit 2.048 px, oder er meldet es nicht mehr`);
 for (const z of scharfJe) {
   const m = /^(\d+) von (\d+) /.exec(z.t.slice(SCHARF_KOPF.length));
-  if (m ? Number(m[1]) < Number(m[2]) : !/keine für dieses Schiff/.test(z.t)) fehler.push(`${z.t.slice(9, 220)}: nicht jede Karte mit einer schärferen Fassung bekam sie`);
+  // gleich, nicht nur nicht weniger (drittes Review von #510): mehr getauscht als Karten mit Fassung hieße, die Zählung stimmt nicht
+  if (m ? Number(m[1]) !== Number(m[2]) : !/keine für dieses Schiff/.test(z.t)) fehler.push(`${z.t.slice(9, 220)}: ${m && Number(m[1]) > Number(m[2]) ? 'mehr Karten getauscht, als das Schiff mit einer schärferen Fassung trägt: die Zählung des Viewers stimmt nicht' : 'nicht jede Karte mit einer schärferen Fassung bekam sie'}`);
 }
 if (bildFehler.length) console.log(`  Bilder nicht geladen: ${bildFehler.length}`);
 if (steht && seit.length < K.programme) fehler.push(`nur ${seit.length} Programme ${vor ? 'seit dem Hallenwechsel ' : ''}gelinkt, Klinke ${K.programme}`);

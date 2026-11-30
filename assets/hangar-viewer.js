@@ -14268,6 +14268,11 @@ void main() {
       await rast();
       if (!weiter()) { for (const t of neue) t.dispose(); return; }
       for (const { m, k } of wo) { const t = ersatz.get(m[k]); if (t) m[k] = t; }
+      // Ruht die Bildschleife schon (Abruf länger als REST_MS, Review von #510),
+      // weckt sie der Tausch, sonst bliebe die alte Karte stehen, bis jemand den
+      // Zeiger bewegt. Vorher nicht: sie zeichnet ohnehin, und wake höbe die
+      // Schärfe des Leerlaufs auf und legte die Zielbilder zweimal neu an.
+      if (performance.now() - Math.max(seen, activeUntil) > REST_MS) wake(300);
       // Grafikspeicher des Zwillings nur bei komprimierten (BC7 und ASTC 4 × 4:
       // ein Byte je Bildpunkt, dazu ein Drittel für die Stufen); das Bild
       // eines WebP ist schon freigegeben und meldete die Frage als Fehler

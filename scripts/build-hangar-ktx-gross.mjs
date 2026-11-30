@@ -49,7 +49,9 @@
      Ein neuer Lauf versucht dekodieren, lesefehler und fehler wieder (Frist,
      Lesefehler) und jede ok-Karte ohne PNG; die übrigen Befunde hängen an
      den Daten und bleiben, bis --nochmal sie neu prüft (etwa nach einem
-     neuen --zerlegt).
+     neuen --zerlegt). Ein ok gilt für die Karte, jeder andere Befund nur für
+     das Schiff, das sie geprüft hat: Trägt ein zweites Schiff dieselbe
+     Karte, sucht es mit seinen eigenen Kandidaten (Review von #510).
 
    --zerlegt slug=<ordner>: ein Schiff, das ships-dec nicht kennt, aus einem
    eigenen zerlegten Export (am 29.11.2026 die Polaris: ihr Paket fehlte
@@ -158,8 +160,10 @@ const rgbaAuf = (img, w, h) => sharp(img).resize(w, h, { fit: 'fill', kernel: 'l
 
 // --- Befunde bisher (jeder Schritt setzt fort) ---
 const erg = new Map();
-if (existsSync(ERG)) for (const l of readFileSync(ERG, 'utf8').split('\n')) if (l.trim()) { const r = JSON.parse(l); erg.set(r.id, r); }
-const notiere = (r) => { erg.set(r.id, r); appendFileSync(ERG, JSON.stringify(r) + '\n'); };
+// je Karte und Schiff der letzte Befund: die Kandidaten baut jedes Schiff aus seinen eigenen Materialien
+const geprueft = new Map(), je = (r) => `${r.id} ${r.slug}`;
+if (existsSync(ERG)) for (const l of readFileSync(ERG, 'utf8').split('\n')) if (l.trim()) { const r = JSON.parse(l); erg.set(r.id, r); geprueft.set(je(r), r.status); }
+const notiere = (r) => { erg.set(r.id, r); geprueft.set(je(r), r.status); appendFileSync(ERG, JSON.stringify(r) + '\n'); };
 const t0 = Date.now();
 
 if (SCHRITT[0] === '--zuordnen') {
@@ -219,8 +223,10 @@ if (SCHRITT[0] === '--zuordnen') {
     let schiffNeu = 0;
     const offen = [];
     for (const [id, k] of karten) {
-      const alt = erg.get(id);
-      if (alt && (alt.status === 'ok' ? existsSync(join(AUS, 'png', `${id}.png`)) : !NOCHMAL && !VORUEBERGEHEND.has(alt.status))) continue;
+      // ok mit PNG gilt für jedes Schiff; ein anderer Befund nur für das, das ihn fand
+      if (erg.get(id)?.status === 'ok' && existsSync(join(AUS, 'png', `${id}.png`))) continue;
+      const hier = geprueft.get(je({ id, slug }));
+      if (hier && hier !== 'ok' && !NOCHMAL && !VORUEBERGEHEND.has(hier)) continue;
       offen.push([id, k]);
     }
     const arbeite = async ([id, k]) => {
