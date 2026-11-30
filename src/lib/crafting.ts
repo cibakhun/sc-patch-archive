@@ -140,12 +140,12 @@ const itemByName = new Map(items.map((i) => [i.name.toLowerCase(), i]));
  * Drei Wege fuehren auf denselben Katalogeintrag, und alle drei sind noetig,
  * weil `datamine-items.mjs` gleichnamige Spiel-Items zusammenzieht:
  *  1. `game.guid` — der Eintrag selbst.
- *  2. `game.guidAliases` — Geschwister, die beim Dedupe wegfielen. Sie tragen
- *     nachweislich dieselbe Groesse, denselben Grade und dieselbe Klasse,
- *     sonst waeren sie nicht aufgenommen worden.
- *  3. `game.variants[].guid` — bei mehrdeutigen Anzeigenamen die einzelne
- *     Ausfuehrung. Hier zaehlt der Treffer MEHR als der Eintrag: er sagt, dass
- *     dieses Rezept die S3 meint und nicht "S3 / S4 / S6".
+ *  2. `game.guidAliases` — weitere Records desselben Gegenstands
+ *     (Sonderfassungen, Starter-Pakete; Regel: scripts/lib/item-ausfuehrung.mjs).
+ *  3. `game.variants[].guid` und `variants[].guidAliases` — bei mehrdeutigen
+ *     Anzeigenamen die einzelne Ausfuehrung. Hier zaehlt der Treffer MEHR als
+ *     der Eintrag: er sagt, dass dieses Rezept die S3 meint und nicht
+ *     "S3 / S4 / S6" (oder den Firestorm- und nicht den Hurston-Werfer).
  */
 interface GuidTreffer { item: Item; variant?: ItemVariant }
 const itemByGuid = new Map<string, GuidTreffer>();
@@ -160,7 +160,10 @@ for (const i of items) {
 // Wuerde der Eintrags-Treffer gewinnen, saehe ausgerechnet diese Karte
 // "S2 / S3" statt ihres eigenen "S2" — der unpraezisere Wert.
 for (const i of items) {
-  for (const v of i.game?.variants ?? []) if (v.guid) itemByGuid.set(v.guid, { item: i, variant: v });
+  for (const v of i.game?.variants ?? []) {
+    if (v.guid) itemByGuid.set(v.guid, { item: i, variant: v });
+    for (const a of v.guidAliases ?? []) if (itemByGuid.get(a)?.variant == null) itemByGuid.set(a, { item: i, variant: v });
+  }
 }
 
 /**
