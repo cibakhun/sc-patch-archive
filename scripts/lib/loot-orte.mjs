@@ -247,7 +247,7 @@ export function wendeFundorteAn(db, fd) {
   }
   if (unbekannt.size) throw new Error(`loot-orte: ${unbekannt.size} Belegung(en) ohne Ortsart — in ORTSARTEN oder VERSTECKT eintragen: ${[...unbekannt].sort().join(', ')}`);
 
-  // Kennzahlen: ein Item mit bestaetigtem Fundort hat eine Bezugsquelle, auch
+  // Kennzahlen: ein Item mit Fundort laut Spiel hat eine Bezugsquelle, auch
   // wenn seine Zeilen erst beim Laden entstehen (tests/e2e/db.test.js 3, 12).
   if (db.counts) {
     const mitQuelle = db.items.filter((i) => i.obtain.length || i.fund != null).length;

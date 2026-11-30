@@ -1,4 +1,4 @@
-// verify-loot-fundorte.mjs — Sind die bestaetigten Fundorte vollstaendig benannt
+// verify-loot-fundorte.mjs — Sind die Fundorte laut Spiel vollstaendig benannt
 // und steht der Katalog auf dem Stand ihrer Rechnung?
 //
 // WARUM ES DEN GIBT: Seit 10.11.2026 (Vorschlag aus #feedback „Loot-only Items –
@@ -65,7 +65,7 @@ const fail = [];
 const need = (cond, msg) => { if (!cond) fail.push(msg); };
 const liste = (xs, n = 12) => xs.slice(0, n).join(', ') + (xs.length > n ? ` … (+${xs.length - n})` : '');
 
-console.log('\n=== verify:loot-fundorte — bestaetigte Fundorte benannt und im Katalog? ===');
+console.log('\n=== verify:loot-fundorte — Fundorte laut Spiel benannt und im Katalog? ===');
 console.log(`Artefakt: ${FD} + ${DB}${existsSync(resolve(ROOT, DIST_DB)) ? ` + ${DIST_DB}` : ''}`);
 
 /* ---------- [1] Bestand ---------- */
@@ -140,7 +140,7 @@ if (fd && db && !fail.length) {
     console.log(`    Items mit Fundort ${z.items} (Klinke ${KLINKEN.katalogItems})   Zeilen ${z.zeilen}   Profile ${z.profile}   Ortsarten ${z.arten} (Klinke ${KLINKEN.ortsarten})`);
     console.log(`    laut Spiel nicht als Loot (keine Zeile, Exklusiv gewinnt): ${z.gesperrt}   nur in versteckten Belegungen: ${z.nurVersteckt}`);
     console.log(`    abweichende Items — Soll: 0   Ist: ${abw.length}`);
-    need(z.items >= KLINKEN.katalogItems, `nur ${z.items} Katalog-Items mit bestaetigtem Fundort, Klinke ${KLINKEN.katalogItems} — Ursache klaeren, nicht die Klinke senken`);
+    need(z.items >= KLINKEN.katalogItems, `nur ${z.items} Katalog-Items mit Fundort laut Spiel, Klinke ${KLINKEN.katalogItems} — Ursache klaeren, nicht die Klinke senken`);
     need(z.arten >= KLINKEN.ortsarten, `nur ${z.arten} Ortsarten in Gebrauch, Klinke ${KLINKEN.ortsarten} — Ursache klaeren, nicht die Klinke senken`);
   }
 }
@@ -178,4 +178,4 @@ if (fail.length) {
   for (const f of fail) console.error(`  ✗ ${f}`);
   process.exit(1);
 }
-console.log(`\nOK — ${fd.meta.patch}: ${Object.keys(fd.belegungen).length} Belegungen, ${soll ? soll.counts.withFundort : '—'} Katalog-Items mit bestaetigtem Fundort, Zuordnung und Katalog stimmig`);
+console.log(`\nOK — ${fd.meta.patch}: ${Object.keys(fd.belegungen).length} Belegungen, ${soll ? soll.counts.withFundort : '—'} Katalog-Items mit Fundort laut Spiel, Zuordnung und Katalog stimmig`);

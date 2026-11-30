@@ -3,8 +3,9 @@
 // Loest die Loot-Ketten des Spiels auf und schreibt, in welchen Behaeltern an
 // welchen Ortsarten ein Item entstehen kann, und auf welchen Planeten, Monden
 // und Stationen diese Ortsarten liegen. Grundlage fuer den Fundort-Status
-// „bestaetigt" im Item Finder und auf den Itemseiten (Discord-Vorschlag
-// „Loot-only Items – Find Locations & How to Get Them", 10.11.2026).
+// „laut Spiel möglich" (bis 29.11.2026 „bestaetigt") im Item Finder und
+// auf den Itemseiten (Discord-Vorschlag „Loot-only Items – Find Locations &
+// How to Get Them", 10.11.2026).
 //
 // Kette (gemessen am 10.11.2026 an der LIVE-Fassung sc-alpha-4.10.2@12913470,
 // Platzierung, Varianten und poolFilter am 29.11.2026 an sc-alpha-4.10.3@13220821):
