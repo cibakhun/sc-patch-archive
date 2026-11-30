@@ -97,14 +97,18 @@ const HALLS = [
   // (Warnleuchten, Notlicht, die Strahler in der Grube unter der Plattform).
   // Der Export schreibt sie mit ihrem nächsten Zustand, der Stärke hat; die
   // Liste <halle>.ruhe.json nennt sie dem Build (scripts/lib/hall-ruhe.mjs).
-  { key: 'util-smltop', socpak: 'util_a\\hangar_smltop_001.socpak', lod: 1, info: true, layers: true, palette: 'hangar_default', decals: true, aufzug: { tor: 'utl_hangar_ship_elev_door_sml_a', plattform: 'utl_hangar_ship_elev_sml_a' }, ruhe: true,
+  // lod: Small und Medium in der vollen Stufe 0 (Paket Q5 der zweiten
+  // Hangar-Runde, 29.11.2026): Fasen, Schrauben und Kantenprofile, die LOD 1
+  // fehlen. Large und XL bleiben bei 1, bis die Messung mit S und M zeigt,
+  // was die volle Stufe kostet (XL hat im 95-%-Wert rund 2 ms Luft).
+  { key: 'util-smltop', socpak: 'util_a\\hangar_smltop_001.socpak', lod: 0, info: true, layers: true, palette: 'hangar_default', decals: true, aufzug: { tor: 'utl_hangar_ship_elev_door_sml_a', plattform: 'utl_hangar_ship_elev_sml_a' }, ruhe: true,
     kinder: {
       folge: [/[\\/]hangar_component_module_cargo_elevator_\w+\.socpak$/i, /[\\/]elev_util_cargo_hangar_\w+\.socpak$/i, /[\\/]spawncloset_static_elev\.socpak$/i, /[\\/]elev_util_dropoff\.socpak$/i],
       lage: [{ cga: 'roomsm_door_10x01x07_a', spur: 'door_open', knochen: 'anim_door' }],
       nur: [{ kind: 'spawncloset_static_elev', netz: ['truck_shaft_door_double_a'] }, { kind: 'elev_util_dropoff', netz: ['hangar_dropoff_elevator_door_double_a'] }],
       anhang: [{ kind: 'elev_util_cargo_hangar_sml_a', gruppe: 'lg_elev_util_cargo_hangar_sml_a', knochen: 'hardpoint_cargo_grid007', anLeuchte: 7 }, { gruppe: 'lg_smltop_lp', knochen: 'pad_helper_01', anLeuchte: 8 }],
     } },
-  { key: 'util-medtop', socpak: 'util_a\\hangar_medtop_001.socpak', lod: 1, info: true, layers: true, palette: 'hangar_default', decals: true, aufzug: { tor: 'utl_hangar_ship_elev_door_med_a', plattform: 'utl_hangar_ship_elev_med_a' }, ruhe: true,
+  { key: 'util-medtop', socpak: 'util_a\\hangar_medtop_001.socpak', lod: 0, info: true, layers: true, palette: 'hangar_default', decals: true, aufzug: { tor: 'utl_hangar_ship_elev_door_med_a', plattform: 'utl_hangar_ship_elev_med_a' }, ruhe: true,
     kinder: {
       folge: [/[\\/]hangar_component_module_cargo_elevator_\w+\.socpak$/i, /[\\/]elev_util_cargo_hangar_\w+\.socpak$/i, /[\\/]spawncloset_static_elev\.socpak$/i, /[\\/]elev_util_dropoff\.socpak$/i],
       lage: [{ cga: 'roomsm_door_15x01x07_a', spur: 'door_open', knochen: 'anim_door' }],

@@ -1,0 +1,252 @@
+{
+  "generatedAt": "2026-11-29",
+  "source": "Implementation-XML + DataCore (Steuerkette Sitz -> Waffen-Controller -> Turm)",
+  "gameVersion": "sc-alpha-4.10.3@13220821",
+  "ships": {
+    "orig-315p": {
+      "hardpoint_tractor": {"by":[["hardpoint_seat_pilot","pilot",10]],"cam":false}
+    },
+    "orig-400i": {
+      "hardpoint_remote_turret_top": {"by":[["hardpoint_seat_copilot_right","crew",253]],"cam":true},
+      "hardpoint_remote_turret_bottom": {"by":[["hardpoint_seat_copilot_left","crew",253]],"cam":true}
+    },
+    "crus-spirit-a1": {
+      "hardpoint_turret_rear": {"by":[["hardpoint_copilot_seat","crew",253],["hardpoint_pilot_seat","pilot",10]],"cam":true}
+    },
+    "crus-starlifter-a2": {
+      "hardpoint_remote_turret_bottom": {"by":[["hardpoint_seat_copilot","crew",253]],"cam":true},
+      "hardpoint_remote_turret_rear": {"by":[["hardpoint_seat_copilot","crew",253]],"cam":true},
+      "hardpoint_bridge_remote_turret": {"by":[["hardpoint_bridge_remote_turret_seat","crew",50],["hardpoint_seat_pilot","pilot",1]],"cam":false},
+      "hardpoint_forward_left_remote_turret": {"by":[["hardpoint_forward_left_remote_turret_seat","crew",253]],"cam":true},
+      "hardpoint_forward_right_remote_turret": {"by":[["hardpoint_forward_right_remote_turret_seat","crew",253]],"cam":true},
+      "hardpoint_rear_left_remote_turret": {"by":[["hardpoint_rear_left_remote_turret_seat","crew",253]],"cam":true},
+      "hardpoint_rear_right_remote_turret": {"by":[["hardpoint_rear_right_remote_turret_seat","crew",253]],"cam":true},
+      "hardpoint_bomb_turret": {"by":[],"cam":true}
+    },
+    "rsi-apollo-medivac": {
+      "hardpoint_turret": {"by":[["hardpoint_seat_co_pilot","crew",100],["hardpoint_seat_pilot","pilot",10]],"cam":false}
+    },
+    "rsi-apollo-triage": {
+      "hardpoint_turret": {"by":[["hardpoint_seat_co_pilot","crew",100],["hardpoint_seat_pilot","pilot",10]],"cam":false}
+    },
+    "anvl-ballista": {
+      "hardpoint_turret": {"by":[["hardpoint_seat_driver","pilot",15]],"cam":false},
+      "hardpoint_torpedo_turret": {"by":[["hardpoint_seat_gunner","crew",15]],"cam":true}
+    },
+    "anvl-ballista-dunestalker": {
+      "hardpoint_turret": {"by":[["hardpoint_seat_driver","pilot",15]],"cam":false},
+      "hardpoint_torpedo_turret": {"by":[["hardpoint_seat_gunner","crew",15]],"cam":true}
+    },
+    "anvl-ballista-snowblind": {
+      "hardpoint_turret": {"by":[["hardpoint_seat_driver","pilot",15]],"cam":false},
+      "hardpoint_torpedo_turret": {"by":[["hardpoint_seat_gunner","crew",15]],"cam":true}
+    },
+    "crus-spirit-c1": {
+      "hardpoint_turret_rear": {"by":[["hardpoint_copilot_seat","crew",253],["hardpoint_pilot_seat","pilot",10]],"cam":true}
+    },
+    "crus-starlifter-c2": {
+      "hardpoint_remote_turret_bottom": {"by":[["hardpoint_seat_copilot","crew",253]],"cam":true},
+      "hardpoint_remote_turret_rear": {"by":[["hardpoint_seat_copilot","crew",253]],"cam":true}
+    },
+    "anvl-carrack": {
+      "hardpoint_turret_remote_turret": {"by":[["hardpoint_seat_bridge_r","crew",50],["hardpoint_seat_pilot","pilot",25]],"cam":false}
+    },
+    "anvl-carrack-expedition": {
+      "hardpoint_turret_remote_turret": {"by":[["hardpoint_seat_bridge_r","crew",50],["hardpoint_seat_pilot","pilot",25]],"cam":false}
+    },
+    "drak-caterpillar": {
+      "hardpoint_tractorbeam_right": {"by":[["hardpoint_seat_tractorbeam_right","crew",253]],"cam":true}
+    },
+    "drak-caterpillar-pirate": {
+      "hardpoint_tractorbeam_right": {"by":[["hardpoint_seat_tractorbeam_right","crew",253]],"cam":true}
+    },
+    "anvl-centurion": {
+      "hardpoint_turret": {"by":[["hardpoint_seat_driver","pilot",15]],"cam":false},
+      "hardpoint_remote_turret": {"by":[["hardpoint_seat_gunner","crew",253]],"cam":true}
+    },
+    "drak-cutlass-black": {
+      "hardpoint_tractor_turret": {"by":[["hardpoint_copilot_seat","crew",253]],"cam":true}
+    },
+    "drak-golem-ox": {
+      "hardpoint_turret": {"by":[["hardpoint_seat_pilot","pilot",10]],"cam":true}
+    },
+    "aegs-idris-m": {
+      "hardpoint_front_left_turret": {"by":[["hardpoint_seat_rear_bridge_front_left","crew",253]],"cam":true},
+      "hardpoint_front_right_turret": {"by":[["hardpoint_seat_rear_bridge_front_right","crew",253]],"cam":true},
+      "hardpoint_rear_tail_turret_right": {"by":[["hardpoint_seat_rear_bridge_back_right","crew",253]],"cam":true},
+      "hardpoint_rear_tail_turret_left": {"by":[["hardpoint_seat_rear_bridge_back_left","crew",253]],"cam":true},
+      "hardpoint_camera_turret_upper": {"by":[["hardpoint_seat_bridge_mid_right","crew",253]],"cam":true},
+      "hardpoint_camera_turret_lower": {"by":[["hardpoint_seat_bridge_mid_right","crew",253]],"cam":true}
+    },
+    "aegs-idris-p": {
+      "hardpoint_front_left_turret": {"by":[["hardpoint_seat_rear_bridge_front_left","crew",253]],"cam":true},
+      "hardpoint_front_right_turret": {"by":[["hardpoint_seat_rear_bridge_front_right","crew",253]],"cam":true},
+      "hardpoint_rear_tail_turret_right": {"by":[["hardpoint_seat_rear_bridge_back_right","crew",253]],"cam":true},
+      "hardpoint_rear_tail_turret_left": {"by":[["hardpoint_seat_rear_bridge_back_left","crew",253]],"cam":true},
+      "hardpoint_camera_turret_upper": {"by":[["hardpoint_seat_bridge_mid_right","crew",253]],"cam":true},
+      "hardpoint_camera_turret_lower": {"by":[["hardpoint_seat_bridge_mid_right","crew",253]],"cam":true}
+    },
+    "drak-ironclad": {
+      "hardpoint_rail_tractor_beam_01": {"by":[["hardpoint_seat_remote_turret_left","crew",253]],"cam":true},
+      "hardpoint_rail_tractor_beam_02": {"by":[["hardpoint_seat_remote_turret_right","crew",253]],"cam":true},
+      "hardpoint_remote_turret_left": {"by":[["hardpoint_seat_remote_turret_left","crew",253]],"cam":true},
+      "hardpoint_remote_turret_right": {"by":[["hardpoint_seat_remote_turret_right","crew",253]],"cam":true},
+      "hardpoint_remote_turret_interior": {"by":[],"cam":true},
+      "hardpoint_tractor_beam_nose": {"by":[["hardpoint_seat_tractor_beam_nose","crew",253]],"cam":true}
+    },
+    "drak-ironclad-assault": {
+      "hardpoint_remote_turret_left": {"by":[["hardpoint_seat_remote_turret_left","crew",253]],"cam":true},
+      "hardpoint_remote_turret_right": {"by":[["hardpoint_seat_remote_turret_right","crew",253]],"cam":true},
+      "hardpoint_remote_turret_interior": {"by":[],"cam":true},
+      "hardpoint_assault_remote_turret_left": {"by":[["hardpoint_seat_assault_remote_turret_left","crew",253]],"cam":true},
+      "hardpoint_assault_remote_turret_right": {"by":[["hardpoint_seat_assault_remote_turret_right","crew",253]],"cam":true}
+    },
+    "aegs-javelin": {
+      "hardpoint_turret_tail_upper": {"by":[["hardpoint_seat_rear_left","crew",253]],"cam":true},
+      "hardpoint_turret_tail_lower": {"by":[["hardpoint_seat_rear_right","crew",253]],"cam":true}
+    },
+    "rsi-lynx": {
+      "hardpoint_turret_mount": {"by":[["hardpoint_seat_driver","pilot",10],["hardpoint_seat_passenger","crew",10]],"cam":false}
+    },
+    "crus-starlifter-m2": {
+      "hardpoint_remote_turret_bottom": {"by":[["hardpoint_seat_copilot","crew",253]],"cam":true},
+      "hardpoint_remote_turret_rear": {"by":[["hardpoint_seat_copilot","crew",253]],"cam":true},
+      "hardpoint_bridge_remote_turret": {"by":[["hardpoint_bridge_remote_turret_seat","crew",50],["hardpoint_seat_pilot","pilot",1]],"cam":false}
+    },
+    "misc-hull-b": {
+      "hardpoint_tractor_beam_right": {"by":[["hardpoint_seat_copilot","crew",253]],"cam":true},
+      "hardpoint_tractor_beam_left": {"by":[["hardpoint_seat_copilot","crew",253]],"cam":true},
+      "hardpoint_turret": {"by":[["hardpoint_seat_copilot","crew",253]],"cam":true}
+    },
+    "misc-hull-c": {
+      "hardpoint_turret_front_top": {"by":[["hardpoint_seat_copilot","crew",253]],"cam":true},
+      "hardpoint_turret_rear_top": {"by":[["hardpoint_seat_copilot","crew",253]],"cam":true},
+      "hardpoint_turret_tractor_beam_top_front": {"by":[["hardpoint_seat_crane","crew",253]],"cam":true},
+      "hardpoint_turret_tractor_beam_bottom_front": {"by":[["hardpoint_seat_crane","crew",253]],"cam":true},
+      "hardpoint_turret_tractor_beam_top_rear": {"by":[["hardpoint_seat_crane","crew",253]],"cam":true},
+      "hardpoint_turret_tractor_beam_bottom_rear": {"by":[["hardpoint_seat_crane","crew",253]],"cam":true}
+    },
+    "misc-starlancer-max": {
+      "hardpoint_turret_front": {"by":[["hardpoint_seat_support_left","crew",253]],"cam":true},
+      "hardpoint_turret_rear": {"by":[["hardpoint_seat_support_right","crew",253]],"cam":true}
+    },
+    "misc-starlancer-tac": {
+      "hardpoint_turret_front": {"by":[["hardpoint_seat_support_left","crew",253]],"cam":true},
+      "hardpoint_turret_rear": {"by":[["hardpoint_seat_support_right","crew",253]],"cam":true},
+      "hardpoint_missile_turret_camera": {"by":[["hardpoint_seat_copilot","crew",10]],"cam":true}
+    },
+    "misc-starlite": {
+      "hardpoint_turret": {"by":[["hardpoint_pilot_seat","pilot",10]],"cam":false}
+    },
+    "argo-moth": {
+      "hardpoint_turret_top": {"by":[["hardpoint_seat_copilot","crew",253]],"cam":true}
+    },
+    "argo-mpuv-1t": {
+      "hardpoint_turret": {"by":[["hardpoint_pilot_chair","pilot",10]],"cam":true}
+    },
+    "grin-mtc": {
+      "hardpoint_grin_mtc_turret": {"by":[["hardpoint_MTC_jumpseat","crew",10],["hardpoint_seat_driver","pilot",10]],"cam":false}
+    },
+    "cnou-nomad": {
+      "hardpoint_turret": {"by":[["hardpoint_seat_pilot","pilot",10]],"cam":true}
+    },
+    "tmbl-nova": {
+      "hardpoint_primary_turret": {"by":[["hardpoint_gunner_seat","crew",25],["hardpoint_seat_driver","pilot",25]],"cam":false},
+      "hardpoint_secondary_turret": {"by":[["hardpoint_co-pilot_seat","crew",25]],"cam":false}
+    },
+    "anvl-paladin": {
+      "hardpoint_remoteturret_middle": {"by":[["hardpoint_seat_copilot","crew",10]],"cam":true},
+      "hardpoint_remoteturret_left": {"by":[["hardpoint_seat_remoteturret_left","crew",50],["hardpoint_seat_pilot","pilot",10]],"cam":false},
+      "hardpoint_remoteturret_right": {"by":[["hardpoint_seat_remoteturret_right","crew",50],["hardpoint_seat_pilot","pilot",10]],"cam":false}
+    },
+    "rsi-perseus": {
+      "hardpoint_turret_torpedo_camera": {"by":[["hardpoint_seat_torpedo_console","crew",10]],"cam":true}
+    },
+    "rsi-polaris": {
+      "hardpoint_turret_torpedo_camera": {"by":[["hardpoint_seat_torpedo_console","crew",10]],"cam":true},
+      "hardpoint_turret_remote_top": {"by":[["hardpoint_seat_turretseatleft","crew",10]],"cam":true},
+      "hardpoint_turret_remote_bottom": {"by":[["hardpoint_seat_turretseatright","crew",253]],"cam":true},
+      "hardpoint_remote_turret_interior_tractor": {"by":[["hardpoint_console_interior_tractor","crew",253]],"cam":true},
+      "hardpoint_copilot_turret_hangar": {"by":[["hardpoint_seat_copilot","crew",10]],"cam":true}
+    },
+    "argo-raft": {
+      "hardpoint_remote_turret": {"by":[["hardpoint_seat_copilot","crew",253],["hardpoint_seat_pilot","pilot",253]],"cam":false},
+      "hardpoint_remote_tractor_turret": {"by":[["hardpoint_seat_cargo","crew",253]],"cam":true}
+    },
+    "gama-railen": {
+      "hardpoint_tractor_left": {"by":[["hardpoint_seat_rear_left","crew",253]],"cam":true},
+      "hardpoint_tractor_right": {"by":[["hardpoint_seat_rear_right","crew",253]],"cam":true}
+    },
+    "aegs-reclaimer": {
+      "hardpoint_remote_turret_top": {"by":[["hardpoint_seat_pilot","pilot",253],["hardpoint_turret_console_01","crew",253]],"cam":true},
+      "hardpoint_remote_turret_bottom": {"by":[["hardpoint_turret_console_02","crew",253]],"cam":true},
+      "hardpoint_remote_turret_front_left": {"by":[["hardpoint_seat_pilot","pilot",253],["hardpoint_turret_console_01","crew",253]],"cam":false},
+      "hardpoint_remote_turret_front_right": {"by":[["hardpoint_seat_pilot","pilot",253],["hardpoint_turret_console_01","crew",253]],"cam":false},
+      "hardpoint_remote_turret_rear_left": {"by":[["hardpoint_turret_console_02","crew",253]],"cam":true},
+      "hardpoint_remote_turret_rear_right": {"by":[["hardpoint_turret_console_02","crew",253]],"cam":true},
+      "hardpoint_remote_turret_salvage_left": {"by":[["hardpoint_seat_tractorbeam_left","crew",253]],"cam":true},
+      "hardpoint_remote_turret_salvage_right": {"by":[["hardpoint_seat_tractorbeam_right","crew",253]],"cam":true}
+    },
+    "aegs-reclaimer-showdown": {
+      "hardpoint_remote_turret_top": {"by":[["hardpoint_seat_pilot","pilot",253],["hardpoint_turret_console_01","crew",253]],"cam":true},
+      "hardpoint_remote_turret_bottom": {"by":[["hardpoint_turret_console_02","crew",253]],"cam":true},
+      "hardpoint_remote_turret_front_left": {"by":[["hardpoint_seat_pilot","pilot",253],["hardpoint_turret_console_01","crew",253]],"cam":false},
+      "hardpoint_remote_turret_front_right": {"by":[["hardpoint_seat_pilot","pilot",253],["hardpoint_turret_console_01","crew",253]],"cam":false},
+      "hardpoint_remote_turret_rear_left": {"by":[["hardpoint_turret_console_02","crew",253]],"cam":true},
+      "hardpoint_remote_turret_rear_right": {"by":[["hardpoint_turret_console_02","crew",253]],"cam":true},
+      "hardpoint_remote_turret_salvage_left": {"by":[["hardpoint_seat_tractorbeam_left","crew",253]],"cam":true},
+      "hardpoint_remote_turret_salvage_right": {"by":[["hardpoint_seat_tractorbeam_right","crew",253]],"cam":true}
+    },
+    "aegs-redeemer": {
+      "hardpoint_turret_remote_front": {"by":[["hardpoint_turret_remote_front_seat","crew",11],["hardpoint_seat_pilot","pilot",10]],"cam":false},
+      "hardpoint_turret_remote_rear": {"by":[["hardpoint_turret_remote_rear_seat","crew",253],["hardpoint_seat_pilot","pilot",10]],"cam":true}
+    },
+    "rsi-scorpius": {
+      "hardpoint_remote_turret": {"by":[["hardpoint_seat_gunner","crew",253],["hardpoint_seat_pilot","pilot",10]],"cam":true}
+    },
+    "rsi-scorpius-antares": {
+      "hardpoint_turret_missile_camera": {"by":[["hardpoint_seat_gunner","crew",253],["hardpoint_seat_pilot","pilot",10]],"cam":true}
+    },
+    "glsn-shiv": {
+      "hardpoint_turret": {"by":[["hardpoint_copilot_seat","crew",50],["hardpoint_seat_pilot","pilot",10]],"cam":false}
+    },
+    "anvl-spartan": {
+      "hardpoint_turret": {"by":[["hardpoint_seat_driver","pilot",15]],"cam":false}
+    },
+    "tmbl-storm": {
+      "hardpoint_primary_turret": {"by":[["hardpoint_seat_pilot","pilot",25]],"cam":false}
+    },
+    "anvl-terrapin": {
+      "hardpoint_scanner_turret": {"by":[["hardpoint_seat_support","crew",100]],"cam":true}
+    },
+    "aegs-tiburon": {
+      "hardpoint_turret_front_left": {"by":[["hardpoint_seat_turret_front_left","crew",253]],"cam":true},
+      "hardpoint_turret_front_right": {"by":[["hardpoint_seat_turret_front_right","crew",253]],"cam":true},
+      "hardpoint_turret_mid_left": {"by":[["hardpoint_seat_turret_mid_left","crew",253]],"cam":true},
+      "hardpoint_turret_mid_right": {"by":[["hardpoint_seat_turret_mid_right","crew",253]],"cam":true}
+    },
+    "gama-tyilui": {
+      "hardpoint_turret_tractor": {"by":[["hardpoint_seat_copilot","crew",253]],"cam":true}
+    },
+    "rsi-ursa-rover": {
+      "hardpoint_turret_mount": {"by":[["hardpoint_seat_driver","pilot",10],["hardpoint_seat_passenger","crew",10]],"cam":false}
+    },
+    "rsi-ursa-rover-emerald": {
+      "hardpoint_turret_mount": {"by":[["hardpoint_seat_driver","pilot",10],["hardpoint_seat_passenger","crew",10]],"cam":false}
+    },
+    "rsi-ursa-medivac": {
+      "hardpoint_turret_mount": {"by":[["hardpoint_seat_driver","pilot",10],["hardpoint_seat_passenger","crew",10]],"cam":false}
+    },
+    "anvl-valkyrie": {
+      "hardpoint_weapon_wing_left": {"by":[["hardpoint_seat_pilot","pilot",253],["hardpoint_turret_console_left","crew",253]],"cam":false},
+      "hardpoint_weapon_wing_right": {"by":[["hardpoint_seat_pilot","pilot",253],["hardpoint_turret_console_right","crew",253]],"cam":false}
+    },
+    "anvl-liberator": {
+      "hardpoint_remote_turret_top": {"by":[["hardpoint_seat_gunner","crew",10],["hardpoint_seat_pilot","pilot",2]],"cam":false},
+      "hardpoint_remote_turret_bottom": {"by":[["hardpoint_seat_gunner","crew",10]],"cam":false}
+    },
+    "rsi-hermes": {
+      "hardpoint_turret": {"by":[["hardpoint_seat_co_pilot","crew",100],["hardpoint_seat_pilot","pilot",10]],"cam":false}
+    }
+  }
+}

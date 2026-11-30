@@ -16,7 +16,7 @@ const doc = document;
 const $ = (id) => doc.getElementById(id);
 const root = $('lo');
 const lib = await import(root.dataset.lib);
-const { encodeLayout, decodeLayout, EMPTY_CODE, shipSlots, rackSlot, rackMissile, cleanSlots, candidates, fits, deltaPct, sameLayout, changeCount, accountStore, newId, WEAPON_TYPES, LOWER, figure, activeShields, mainWeapon, loadoutName, shipShort } = lib;
+const { encodeLayout, decodeLayout, EMPTY_CODE, shipSlots, rackSlot, rackMissile, cleanSlots, candidates, fits, deltaPct, sameLayout, changeCount, accountStore, newId, WEAPON_TYPES, GUN_TYPES, LOWER, figure, activeShields, mainWeapon, platzGruppe, loadoutName, shipShort } = lib;
 
 const loc = root.dataset.loc;
 const de = root.dataset.lang === 'de';
@@ -69,7 +69,7 @@ const times = (n) => (n > 1 ? `${n}× ` : '');
 // Ohne eigenen Namen: Schiff · Hauptwaffe · Tag (loadoutName in
 // hangar-layouts.js), als Platzhalter gezeigt und beim Speichern einmal vergeben.
 const placeholder = () => {
-  const w = data ? mainWeapon(slots, current) : null;
+  const w = data ? mainWeapon(slots, current, new Set(data.pilotTurm?.[draft.ship] ?? [])) : null;
   return loadoutName(shipShort(shipName(draft.ship), draft.ship), w && data.items[w] ? itemName(w) : null, new Date(), de);
 };
 const itemName = (k) => {
@@ -92,13 +92,13 @@ const paintLabel = (name, ship = draft.ship) => {
   return s.trim() || String(name ?? '');
 };
 const dmg = () => m('unit.damage');
-const UNIT = { gun: () => 'DPS', missile: dmg, torpedo: dmg, gmissile: dmg, bomb: dmg, power: () => m('unit.power'), cooler: () => m('unit.cooling'), shield: () => 'HP', quantum: () => 'Mm/s', radar: () => m('unit.sensitivity') };
-const mainEx = (type) => m(`ex.main.${type === 'gun' ? 'gun' : WEAPON_TYPES.has(type) ? 'ord' : type}`);
+const UNIT = { gun: () => 'DPS', rocket: () => 'DPS', missile: dmg, torpedo: dmg, gmissile: dmg, bomb: dmg, power: () => m('unit.power'), cooler: () => m('unit.cooling'), shield: () => 'HP', quantum: () => 'Mm/s', radar: () => m('unit.sensitivity') };
+const mainEx = (type) => m(`ex.main.${GUN_TYPES.has(type) ? 'gun' : WEAPON_TYPES.has(type) ? 'ord' : type}`);
 const CLS = { Military: 'cls.military', Civilian: 'cls.civilian', Industrial: 'cls.industrial', Stealth: 'cls.stealth', Competition: 'cls.competition' };
 function subLine(k) {
   const it = data.items[k];
   if (!it) return '';
-  const parts = it[2] === 'gun'
+  const parts = GUN_TYPES.has(it[2])
     ? [it[4] || null, it[8]?.dt ? m(`dt.${it[8].dt}`) : null]
     : WEAPON_TYPES.has(it[2])
       ? [it[4] || null, it[8]?.trk ? m(`trk.${it[8].trk}`) : null]
@@ -122,6 +122,7 @@ const COL_ORDER = ['sp.alpha', 'dP', 'dE', 'dD', 'dT', 'sp.rate', 'sp.speed', 's
 // Die Spalten, die je Art ohne "Alle Werte" stehen: was beim Waehlen zaehlt.
 const CORE = {
   gun: ['sp.alpha', 'sp.range', 'sp.speed', 'sp.price'],
+  rocket: ['sp.alpha', 'sp.mag', 'sp.range', 'sp.price'],
   missile: ['sp.trk', 'sp.lkR', 'sp.mspeed', 'sp.price'],
   bomb: ['sp.blast', 'sp.arm', 'sp.price'],
   shield: ['sp.regen', 'sp.dly', 'sp.price'],
@@ -162,7 +163,7 @@ function specs(k) {
   const sig = () => { add('sp.pw', x.pw); add('sp.em', x.em); add('sp.ir', x.ir); };
   // Die Aufteilung nach Art lohnt erst bei gemischtem Schaden.
   const split = () => { if (DT.filter(([key]) => x[key] > 0).length > 1) for (const [key, lk] of DT) add(key, x[key], '', m(lk)); };
-  if (it[2] === 'gun') {
+  if (GUN_TYPES.has(it[2])) {
     add('sp.alpha', alphaOf(x));
     split();
     add('sp.rate', x.rate, m('u.rpm'));
@@ -222,7 +223,7 @@ function tally(pick, list = slots, ship = draft.ship) {
     const it = data.items[k];
     if (!it) continue;
     const x = it[8] ?? {};
-    if (it[2] === 'gun') { t.fire += figure(it) * n; t.alpha += alphaOf(x) * n; }
+    if (GUN_TYPES.has(it[2])) { t.fire += figure(it) * n; t.alpha += alphaOf(x) * n; }
     else if (WEAPON_TYPES.has(it[2])) { t.ord += it[7] * n; t.ordn += n; }
     else if (it[2] === 'shield') for (let i = 0; i < n; i++) gens.push([it[7], x.regen ?? 0]);
     else if (it[2] === 'power') t.power += it[7] * n;
@@ -247,7 +248,7 @@ function deltaEl(d, lower = false, fmt = f1, suffix = '') {
 const MISSILE = 'M14.5 4.5l5-1-1 5-8.8 8.8-4-4zM9.7 17.3l-2.2 3.2-1-3-3-1 3.2-2.2M14 10h.01';
 const ICON = {
   gun: 'M12 4.5a7.5 7.5 0 110 15 7.5 7.5 0 010-15zM12 2v5M12 17v5M2 12h5M17 12h5',
-  missile: MISSILE, torpedo: MISSILE, gmissile: MISSILE, bomb: 'M10.5 8.5a6 6 0 110 12 6 6 0 010-12zM14.5 9.5l2.5-2.5M17 4v2M19.5 6.5h-2',
+  rocket: MISSILE, missile: MISSILE, torpedo: MISSILE, gmissile: MISSILE, bomb: 'M10.5 8.5a6 6 0 110 12 6 6 0 010-12zM14.5 9.5l2.5-2.5M17 4v2M19.5 6.5h-2',
   shield: 'M12 3l7.5 3v5.5c0 4.6-3.1 8-7.5 9.5-4.4-1.5-7.5-4.9-7.5-9.5V6z',
   power: 'M13 2.5L5 13.5h6l-1 8 8-11h-6z',
   cooler: 'M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5',
@@ -485,8 +486,13 @@ function sheetTable(slot, k) {
 }
 
 // Plaetze derselben Gruppe, in die das Teil auch passt (Hammerhead: sechs gleiche
-// Tuerme, Gladius: drei Pilotenwaffen der Groesse 3).
-const siblings = (slot, k) => (data.items[k] ? slots.filter((s) => s.key !== slot.key && s.group === slot.group && fits(data.items[k], eff(s))) : []);
+// Tuerme, Gladius: drei Pilotenwaffen der Groesse 3); ein Turm, den der Pilot
+// feuert, mit seinen Schwestertuermen (platzGruppe).
+const siblings = (slot, k) => {
+  if (!data.items[k]) return [];
+  const turm = new Set(data.pilotTurm?.[draft.ship] ?? []);
+  return slots.filter((s) => s.key !== slot.key && platzGruppe(s, turm) === platzGruppe(slot, turm) && fits(data.items[k], eff(s)));
+};
 
 function colsFor(keys, type) {
   const seen = new Map();

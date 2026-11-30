@@ -531,6 +531,12 @@ export function pickHallDecals(decalDoc, { rule = HALL_DECAL_RULE, karten = null
 // Halle auf rund 3 mm: ohne Abstand läge ein Aufdruck stellenweise darunter.
 // COLOR_0 ist Farbe und Deckkraft des Aufdrucks, wo das Material %VERTCOLORS
 // trägt; sonst steht dort anderes, und die Ecken werden weiß und deckend.
+// Die Deckkraft malt das Spiel nur in die volle Stufe: Die _lod1-Dateien
+// tragen sie flach auf 255. Über dem Tor der Small-Halle
+// (hangar_wall_entrance_a_bot_b, Teilnetz 6) stehen die Warnstreifen in der
+// vollen Stufe zum Teil auf 0 und sonst auf rund 35 %, in LOD 1 alle deckend;
+// seit die Halle aus der vollen Stufe kommt (29.11.2026), fehlen dort zwei
+// Streifen wie im Spiel aus der Nähe.
 // keep, mult: Auswahl und Verstärker je Kartendatei aus pickHallDecals.
 // Liefert { added: Map Netz -> neue Primitive, bericht }.
 export function addHallDecals(doc, decalDoc, { keep = null, mult = null, lift = 0.005 } = {}) {

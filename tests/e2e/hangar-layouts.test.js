@@ -12,6 +12,7 @@ import {
   encodeLayout, decodeLayout, EMPTY_CODE, shipSlots, cleanSlots, candidates, deltaPct, groupTotals,
   sameLayout, createStore, STORE_KEY, MAX_NAME, rackSlot, rackMissile, changeCount, activeShields,
   syncLayouts, layoutKey, sessionUid, accountStore, classRank, classStrip, LOWER, figure, mainWeapon, loadoutName, shipShort,
+  holoKacheln, platzGruppe,
 } from '../../assets/hangar-layouts.js';
 import { EMPTY_LAYOUT, parseState, serializeState } from '../../assets/hangar-overview.js';
 
@@ -230,6 +231,54 @@ describe('Werkstatt: passende Teile', () => {
     assert.deepEqual(candidates(rack[0], ord), ['bullet', 'ignite']);
     assert.deepEqual(groupTotals(rack, { missilerack_left_wing_outer: 'bullet' }, ord).get('missile'), { now: 2824 * 2, stock: 2404 * 2 });
     assert.deepEqual(cleanSlots({ missilerack_left_wing_outer: 'igniteG' }, rack, ord), { slots: {}, racks: {}, dropped: 1 });
+  });
+
+  test('Raketenwerfer: tauschen nur gegen Werfer, zaehlen zur Feuerkraft, stellen nicht die Hauptwaffe', () => {
+    const w = {
+      jxl: ['Jericho XL', 0, 'rocket', 3, 'Hurston Dynamics', 0, 0, 150, { dt: 'p', dps: 150, mag: 36 }, 0],
+      lu: ['Liberator Ultra', 0, 'rocket', 3, 'Thermyte Concern', 0, 0, 150, { dt: 'p', dps: 150, mag: 24 }, 0],
+      panther: ['CF-337 Panther Repeater', 0, 'gun', 3, 'Klaus & Werner', 0, 'A', 546, { dt: 'e', dps: 546.4 }, 0],
+      badger: ['CF-227 Badger Repeater', 0, 'gun', 2, 'Klaus & Werner', 0, 'A', 328, { dt: 'e' }, 0],
+    };
+    const delta = shipSlots([['rocket_wing_left', 'rocket', 3, 'jxl', 'pilot', 1], ['rocket_wing_right', 'rocket', 3, 'jxl', 'pilot', 1], ['weapon_nose', 'gun', 2, 'badger', 'pilot', 1], ['weapon_wing', 'gun', 3, 'panther', 'pilot', 1]]);
+    assert.deepEqual(candidates(delta[0], w), ['jxl', 'lu']);
+    assert.deepEqual(candidates(delta[3], w), ['panther']);
+    assert.deepEqual(cleanSlots({ rocket_wing_left: 'panther', weapon_wing: 'lu' }, delta, w), { slots: {}, racks: {}, dropped: 2 });
+    assert.equal(figure(w.jxl), 150);
+    assert.deepEqual(groupTotals(delta, { rocket_wing_left: 'lu' }, w).get('pilot'), { now: 150 * 2 + 328 + 546.4, stock: 150 * 2 + 328 + 546.4 });
+    // der Werfer ist groesser als die Kanone der Nase, die Hauptwaffe bleibt eine Bordwaffe
+    assert.equal(mainWeapon(delta.slice(0, 3), (s) => s.stock), 'badger');
+    assert.equal(mainWeapon(delta.slice(0, 2), (s) => s.stock), 'jxl', 'ohne Bordwaffe zaehlt der Werfer');
+  });
+
+  test('Kacheln der Halle: feste Waffen des Piloten, alle Tuerme, ohne Werfer; jetzt mit dem Stand der Werkstatt', () => {
+    const w = {
+      jxl: ['Jericho XL', 0, 'rocket', 3, 'Hurston Dynamics', 0, 0, 150, { dt: 'p', dps: 150 }, 0],
+      panther: ['CF-337 Panther Repeater', 0, 'gun', 3, 'Klaus & Werner', 0, 'A', 546, { dt: 'e', dps: 546.4 }, 0],
+      badger: ['CF-227 Badger Repeater', 0, 'gun', 3, 'Klaus & Werner', 0, 'A', 328, { dt: 'e' }, 0],
+    };
+    const s = shipSlots([
+      ['weapon_nose', 'gun', 3, 'panther', 'pilot', 2], ['turret_remote.0', 'gun', 3, 'badger', 'pilot', 1],
+      ['rocket_wing', 'rocket', 3, 'jxl', 'pilot', 1], ['turret_top', 'gun', 3, 'panther', 'manned', 2], ['turret_top_pod', 'rocket', 3, 'jxl', 'manned', 1],
+    ]);
+    const turm = new Set(['turret_remote.0']);
+    const t = holoKacheln(s, {}, w, turm);
+    assert.deepEqual(t.dps, { now: 2 * 546.4, stock: 2 * 546.4 });
+    assert.deepEqual(t.tdps, { now: 328 + 2 * 546.4, stock: 328 + 2 * 546.4 });
+    assert.equal(t.shield, null);
+    const g = holoKacheln(s, { weapon_nose: 'badger', 'turret_remote.0': 'panther' }, w, turm);
+    assert.deepEqual(g.dps, { now: 2 * 328, stock: 2 * 546.4 });
+    assert.deepEqual(g.tdps, { now: 546.4 + 2 * 546.4, stock: 328 + 2 * 546.4 });
+    assert.deepEqual(holoKacheln(s.slice(3), {}, w, turm).dps, null, 'ohne feste Waffe des Piloten keine Kachel');
+    // der Turm des Piloten stellt die Hauptwaffe wie ein Fernsteuer-Turm: erst die bemannten
+    const rec = shipSlots([['turret_remote.0', 'gun', 3, 'panther', 'pilot', 1], ['turret_top', 'gun', 5, 'badger', 'manned', 1]]);
+    assert.equal(mainWeapon(rec, (x) => x.stock, turm), 'badger');
+    assert.equal(mainWeapon(rec, (x) => x.stock), 'panther', 'ohne pilotTurm zaehlt er als Pilotenwaffe');
+    // als Platz: der Turm des Piloten bei den Fernsteuer-Tuermen, die feste Waffe bleibt beim Piloten
+    assert.equal(platzGruppe({ key: 'turret_remote.0', group: 'pilot' }, turm), 'remote');
+    assert.equal(platzGruppe({ key: 'weapon_nose', group: 'pilot' }, turm), 'pilot');
+    assert.equal(platzGruppe({ key: 'turret_remote.0', group: 'pilot' }, null), 'pilot', 'ohne pilotTurm bleibt die Gruppe');
+    assert.equal(platzGruppe({ key: 'turret_top', group: 'manned' }, turm), 'manned');
   });
 
   test('Komponenten der Groesse 0 (Bodenfahrzeuge): passen nur in Slots der Groesse 0 und zaehlen im Schild', () => {
