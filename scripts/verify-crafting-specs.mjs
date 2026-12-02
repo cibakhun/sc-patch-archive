@@ -24,10 +24,10 @@
 //
 // Aufruf: node scripts/verify-crafting-specs.mjs   (npm run verify:crafting)
 // Exit 0 = alle Pruefungen unauffaellig, Exit 1 = mindestens ein Befund.
-import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
-import { resolve, dirname, join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { ladeBuendel } from './lib/buendel-im-speicher.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const craftDb = JSON.parse(readFileSync(resolve(ROOT, 'assets', 'crafting-db.json'), 'utf8'));
@@ -39,11 +39,9 @@ const need = (cond, msg) => { if (!cond) fail.push(msg); };
 
 /* ---------- Die echte Quelle laden (kein Nachbau) ---------- */
 
-const tmp = mkdtempSync(join(tmpdir(), 'verify-crafting-'));
 let src;
 try {
-  const esbuild = await import('esbuild');
-  await esbuild.build({
+  src = await ladeBuendel({
     stdin: {
       contents:
         "export * as craft from './src/lib/crafting.ts';\n" +
@@ -52,18 +50,11 @@ try {
       sourcefile: 'verify-entry.ts',
       loader: 'ts',
     },
-    bundle: true,
-    format: 'esm',
-    platform: 'node',
-    outfile: join(tmp, 'src.mjs'),
     loader: { '.json': 'json' },
-    logLevel: 'silent',
   });
-  src = await import(pathToFileURL(join(tmp, 'src.mjs')).href);
 } catch (err) {
   console.error('FEHLER: src/lib/crafting.ts liess sich nicht buendeln — das Gatter kann die echte Logik nicht pruefen.');
   console.error(String(err && err.message ? err.message : err));
-  rmSync(tmp, { recursive: true, force: true });
   process.exit(1);
 }
 
@@ -467,7 +458,6 @@ console.log(`   Verteilung: ${Object.entries(toneDist).sort().map(([k, v]) => `$
 need(toneRangeBad === 0, `${toneRangeBad} Toene ausserhalb der bekannten 9 Werte`);
 
 /* ---------- Verdikt ---------- */
-rmSync(tmp, { recursive: true, force: true });
 console.log('---');
 if (refBad > 0) fail.push(`Referenzwerte: ${refBad} von ${refChecked} abweichend`);
 if (fail.length === 0) {

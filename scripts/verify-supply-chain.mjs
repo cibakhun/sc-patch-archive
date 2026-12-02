@@ -42,6 +42,7 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WORKFLOW_VORLAGEN } from './lib/workflow-vorlagen.mjs';
+import { lockfilePruefen, installSkriptePruefen, OHNE_SKRIPT } from './lib/lockfile-pruefung.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const rel = (p) => p.replace(ROOT + '/', '').replace(ROOT + '\\', '');
@@ -50,7 +51,6 @@ const lesen = (p) => readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
 const LOCKFILES = ['package-lock.json', 'discord/package-lock.json', 'discord/bot/package-lock.json'];
 const DOCKERFILES = ['Dockerfile', 'discord/bot/Dockerfile'];
 const WORKFLOW_DIR = '.github/workflows';
-const REGISTRY = 'https://registry.npmjs.org/';
 
 // Sperrklinken (Grundsatz 5). Nur nach oben; nach unten nur per Commit,
 // dessen Botschaft die Ursache nennt. Stand 29.10.2026.
@@ -58,13 +58,28 @@ const REGISTRY = 'https://registry.npmjs.org/';
 // deshalb dort etwas Luft; sie soll nur erkennen, dass ein Lockfile leer
 // oder unlesbar geworden ist. Die uebrigen Zahlen aendern sich nur mit
 // einer Workflow- oder Dockerfile-Aenderung und stehen auf dem Ist-Stand.
+/* Je Lockfile eine eigene Untergrenze: die Summe allein liesse ein
+   leeres Bot-Lockfile durch (490 + 25 + 0 >= 480; Opus-Review #477,
+   Runde 24). Gemessen 29.11.2026: 490 / 25 / 39. */
+const KLINKE_JE_LOCKFILE = {
+  'package-lock.json': 400,
+  'discord/package-lock.json': 20,
+  'discord/bot/package-lock.json': 30,
+};
+
 const KLINKE = {
   pakete: 480, // Summe ueber alle drei Lockfiles (gemessen 402 + 25 + 75 = 502)
   // 05.11.2026 angehoben: probe-backup.yml und die Vorlage des Backup-Repos
   // (VORLAGEN) kamen dazu — 11/35/14/58 -> 13/40/16/69.
-  workflows: 13,
-  actions: 40, // fremde `uses:`-Zeilen ueber alle Workflows und Vorlagen
-  checkouts: 16,
+  // 26.11.2026 angehoben auf den Ist-Stand mit review-nachweis.yml
+  // (Merge-Gate, docs/review-workflow.md): 13/40/16/69 -> 14/42/17/74.
+  // review-nachweis.yml holt seine Auswertung ueber die API statt per
+  // Checkout (2 GB je Ereignis); deshalb eine Action und ein Checkout
+  // weniger als im ersten Entwurf dieses PRs (43/18). 27.11.2026: 74 -> 75,
+  // Fehlerstatus-Schritt in review-nachweis.yml (Review #477).
+  workflows: 14,
+  actions: 42, // fremde `uses:`-Zeilen ueber alle Workflows und Vorlagen
+  checkouts: 17,
   // 57 + Kopfzeilen-Pruefung nach beiden Deploys (29.10.2026) = 59. Am
   // 01.11.2026 auf 58 GESENKT: der Live-Deploy hat seine Kopfzeilen-Pruefung
   // abgegeben, weil Cloudflare den Runner vor verse-base.com nicht nur sperrt,
@@ -72,7 +87,7 @@ const KLINKE = {
   // rot. Das Urteil liegt jetzt auf Schiene C (npm run check:headers:live).
   // Die Pruefung nach dem Vorschau-Deploy bleibt und zaehlt weiter mit.
   // 05.11.2026 + 11 fuer die Sicherung (probe-backup.yml und Vorlage) = 69.
-  runBloecke: 69,
+  runBloecke: 75,
   basisImages: 4,
 };
 
@@ -91,23 +106,46 @@ const zahl = {};
 
 // ---------------------------------------------------------------- [1]
 console.log('\n[1] Lockfiles: Herkunft registry.npmjs.org + sha512-Integritaet');
+/* Die Pruefung selbst steht in scripts/lib/lockfile-pruefung.mjs: das
+   Dockerfile fuehrt sie fuer package-lock.json schon VOR npm ci aus
+   (scripts/pruefe-lockfile.mjs, Opus-Review #477, Runde 20). */
 zahl.pakete = 0;
 for (const f of LOCKFILES) {
   const abs = join(ROOT, f);
   if (!need(existsSync(abs), `${f} fehlt`)) continue;
-  const lock = JSON.parse(lesen(abs));
-  need(lock.lockfileVersion >= 2, `${f}: lockfileVersion ${lock.lockfileVersion} — ohne "packages"-Tabelle ist nichts pruefbar (npm >= 7 neu sperren)`);
-  let n = 0;
-  for (const [name, p] of Object.entries(lock.packages || {})) {
-    if (name === '' || p.link || p.inBundle) continue;
-    n++;
-    need(typeof p.resolved === 'string' && p.resolved.startsWith(REGISTRY),
-      `${f}: ${name} kommt nicht von ${REGISTRY} (${p.resolved ?? 'ohne resolved'}) — Git-, Tarball- und Spiegelquellen umgehen die Registry-Signatur`);
-    need(/^sha512-[A-Za-z0-9+/]+=*$/.test(p.integrity || ''),
-      `${f}: ${name} ohne sha512-Integritaet (${p.integrity ?? 'fehlt'}) — npm ci koennte ein ausgetauschtes Paket nicht erkennen`);
-  }
-  console.log(`    ${f.padEnd(32)} ${n} Pakete`);
-  zahl.pakete += n;
+  /* Aliase nur aus der package.json neben dem Lockfile (Runde 18). */
+  const pkgPfad = join(dirname(abs), 'package.json');
+  const { fehler, pakete } = lockfilePruefen(JSON.parse(lesen(abs)), existsSync(pkgPfad) ? JSON.parse(lesen(pkgPfad)) : {}, f);
+  fail.push(...fehler);
+  console.log(`    ${f.padEnd(32)} ${pakete} Pakete   Klinke ${KLINKE_JE_LOCKFILE[f]}`);
+  need(pakete >= KLINKE_JE_LOCKFILE[f], `${f}: nur ${pakete} Pakete geprueft, Klinke steht bei ${KLINKE_JE_LOCKFILE[f]} — leer oder unlesbar? Ursache klaeren, nicht die Klinke senken`);
+  zahl.pakete += pakete;
+}
+
+/* Install-Skripte: npm ci laeuft im Dockerfile als root, und die Tor-Stufe
+   setzt auf dieser Stufe auf. Seit Runde 20 laeuft dort KEIN Install-Skript
+   (kein `npm rebuild` mehr), und das Lockfile ist gebunden, bevor npm ci
+   ein Tarball holt. Verlangt wird genau diese Zeile; jedes andere npm, das
+   Pakete holt oder Skripte startet, reisst. Ein Lockfile-Eintrag mit
+   Install-Skript ausserhalb von OHNE_SKRIPT reisst ebenfalls (Runde 18). */
+{
+  const df = existsSync(join(ROOT, 'Dockerfile')) ? lesen(join(ROOT, 'Dockerfile')).replace(/\\\n/g, ' ') : '';
+  const zeilen = df.split('\n').map((z) => z.trim()).filter((z) => !z.startsWith('#'));
+  const SOLL = 'RUN node scripts/pruefe-lockfile.mjs && npm ci --ignore-scripts';
+  const ci = zeilen.filter((z) => /\bnpm\s+ci\b/.test(z));
+  need(ci.length === 1 && ci[0] === SOLL, `Dockerfile: npm ci nicht genau als "${SOLL}" (${ci.join(' | ') || 'keine Zeile'}) — ohne Bindung vorher oder mit Install-Skripten liefe fremder Code als root unter dem Tor`);
+  const fremd = zeilen.filter((z) => /\b(npm\s+(rebuild|install|i|add|exec|x|explore|link|update)|npx|pnpm|yarn)\b/.test(z));
+  need(fremd.length === 0, `Dockerfile: ${fremd.join(' | ')} — Pakete werden nur per "${SOLL}" geholt, Install-Skripte laufen keine`);
+  /* Der Bot-Bau fuehrt Install-Skripte aus: dort bindet dieselbe Pruefung
+     sein Lockfile vor npm ci (Opus-Review #477, Runde 23). */
+  const BOT_SOLL = 'RUN node /pruef/pruefe-lockfile.mjs /app --skripte-laufen && npm ci --omit=dev';
+  const bot = existsSync(join(ROOT, 'discord/bot/Dockerfile')) ? lesen(join(ROOT, 'discord/bot/Dockerfile')).replace(/\\\n/g, ' ').split('\n').map((z) => z.trim()).filter((z) => !z.startsWith('#')) : [];
+  const botCi = bot.filter((z) => /\bnpm\s+ci\b/.test(z));
+  need(botCi.length === 1 && botCi[0] === BOT_SOLL, `discord/bot/Dockerfile: npm ci nicht genau als "${BOT_SOLL}" (${botCi.join(' | ') || 'keine Zeile'}) — ohne Bindung vorher liefen Install-Skripte ungebundener Pakete als root`);
+  const lock = existsSync(join(ROOT, 'package-lock.json')) ? JSON.parse(lesen(join(ROOT, 'package-lock.json'))) : {};
+  const { fehler, mitSkript } = installSkriptePruefen(lock, 'package-lock.json');
+  fail.push(...fehler);
+  console.log(`    Install-Skripte: ${mitSkript} Eintraege, keines laeuft (OHNE_SKRIPT: ${[...OHNE_SKRIPT.keys()].join(', ')})`);
 }
 
 // ---------------------------------------------------------------- [2]

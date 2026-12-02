@@ -154,8 +154,9 @@ Der Meta-Baustein, und bei vielen parallelen KI-Sitzungen der wichtigste:
 
 Konkret: ein Registry-Modul (`scripts/lib/gate-registry.mjs`), in dem jede
 Prüfstrecke mit ihrer Schiene (§ 5) und Begründung steht; ein npm-Skript
-`gate`, das die kanonische Kette ist (Dockerfile ruft nur noch
-`RUN npm run gate` — Dockerfile, CI und lokale Sitzung können nie wieder
+`gate`, das die kanonische Kette ist (Dockerfile ruft in einer eigenen
+Tor-Stufe `RUN node scripts/run-gate.mjs`, dasselbe Programm wie `npm run
+gate`, nur ohne npm — Dockerfile, CI und lokale Sitzung können nie wieder
 auseinanderlaufen); und ein Wächter `verify:wiring`, der reißt, sobald ein
 Prüfskript ohne Registry-Eintrag existiert oder ein Schiene-A-Eintrag nicht
 in der Kette hängt.
@@ -434,7 +435,7 @@ maschinenlesbar in der Registry (B3) und wird von `verify:wiring` erzwungen —
 ```
 SCHIENE A — Auslieferung (jeder Push staging/main; auch lokal: npm run gate)
   Sitzung ──► npm run gate ──► push ──► CI-Docker-Build
-                                          ├─ RUN npm run gate        rot ⇒ kein Image
+                                          ├─ Tor-Stufe: run-gate.mjs rot ⇒ kein Image
                                           ├─ Rauchtest gegen Image   rot ⇒ kein Push   (B6)
                                           └─ push ghcr ──► Coolify
 SCHIENE B — Datenlauf (lokal, wo p4k/Client/UEX existieren)

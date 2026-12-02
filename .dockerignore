@@ -3,6 +3,8 @@ node_modules
 **/node_modules
 dist
 .astro
+# Zwischenspeicher der Tests: die Tor-Stufe legt ihn frisch an (Dockerfile)
+.cache
 
 # VCS / editor / session
 # .github bleibt bewusst IM Kontext: verify:supply-chain prueft im Tor

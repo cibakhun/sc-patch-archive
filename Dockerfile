@@ -5,10 +5,26 @@
 # morgen auf ein anderes Image, und was dann gebaut wird, hat niemand
 # geprueft. Dependabot (.github/dependabot.yml) hebt den Digest woechentlich
 # als PR an, verify:supply-chain reisst bei einem FROM ohne Digest.
-FROM node:22-alpine@sha256:fe4f6d74e20370acb04ad889077d14d0f64a9c8ea6a42bc60cddf1e844699914 AS build
+FROM node:22-alpine@sha256:fe4f6d74e20370acb04ad889077d14d0f64a9c8ea6a42bc60cddf1e844699914 AS deps
 WORKDIR /app
+# Erst binden, dann holen: pruefe-lockfile.mjs (mit dem node dieses
+# Images, ohne node_modules) verlangt fuer jeden Eintrag genau das
+# Registry-Tarball seines Pfads und seiner Version, bevor npm ci etwas
+# laedt; git-, file:- und Ordnerquellen reissen (deren `prepare` startete
+# npm ci trotz --ignore-scripts). Dann ohne Install-Skripte, und zwar
+# ohne jede Ausnahme: npm ci laeuft hier als root, und die Tor-Stufe baut
+# auf dieser Stufe auf. Bis Runde 19 lief noch `npm rebuild esbuild sharp`;
+# rebuild waehlt nach dem Ordnernamen in jeder Tiefe und traf so auch einen
+# gebuendelten `esbuild` eines neuen Pakets (Opus-Review #477, Runde 20).
+# esbuild und sharp brauchen ihr Skript nicht (OHNE_SKRIPT in
+# scripts/lib/lockfile-pruefung.mjs); verify:supply-chain verlangt genau
+# diese Zeile.
 COPY package.json package-lock.json ./
-RUN npm ci
+COPY scripts/pruefe-lockfile.mjs ./scripts/
+COPY scripts/lib/lockfile-pruefung.mjs scripts/lib/lockfile-adresse.mjs ./scripts/lib/
+RUN node scripts/pruefe-lockfile.mjs && npm ci --ignore-scripts
+
+FROM deps AS build
 COPY . .
 # Vorschau-Build (deploy-staging.yml setzt STAGING=1): macht die ganze Seite
 # unindexierbar und blendet die "VORSCHAU"-Marke ein. Siehe src/lib/seo.ts.
@@ -24,6 +40,37 @@ ENV STAGING=$STAGING
 ARG GIT_SHA=""
 ENV GIT_SHA=$GIT_SHA
 RUN npm run build
+# Was der Bau ausser dist/ erzeugt und das Tor liest (Spiegel public/assets,
+# Downloads, geschnittene Hallen-Modelle, kleine KTX-Fassungen): fuer die
+# Tor-Stufe gesammelt, dieselbe Liste wie die Bauausgaben
+# in .gitignore. Fehlt dort etwas, reisst das Tor sichtbar.
+# Die Liste ohne Wortteilung (set --): ein Dateiname mit Leerzeichen oder *
+# holte sonst scripts/ und package.json des Baus mit herueber, und die
+# ersetzten im Tor den frischen Quelltext. Danach muss alles gesammelte in
+# der Positivliste liegen und darf kein Symlink sein (Opus-Review #477,
+# Runde 17).
+RUN set -e; mkdir /bau-ausgaben; set --; \
+    for p in public/assets public/downloads public/hangar/ktx-klein public/hangar/hall/*.furniture.glb public/hangar/hall/*.patch.glb; do \
+      if [ -e "$p" ] || [ -L "$p" ]; then set -- "$@" "$p"; fi; \
+    done; \
+    if [ "$#" -gt 0 ]; then tar -cf /tmp/bau-ausgaben.tar "$@"; tar -xf /tmp/bau-ausgaben.tar -C /bau-ausgaben; rm /tmp/bau-ausgaben.tar; fi; \
+    if [ -n "$(find /bau-ausgaben -type l)" ]; then echo "Bauausgaben: Symlink gefunden" >&2; exit 1; fi; \
+    find /bau-ausgaben -mindepth 1 | while IFS= read -r f; do \
+      case "${f#/bau-ausgaben/}" in \
+        public|public/hangar|public/hangar/hall) ;; \
+        public/assets|public/assets/*|public/downloads|public/downloads/*|public/hangar/ktx-klein|public/hangar/ktx-klein/*) ;; \
+        public/hangar/hall/*/*) echo "Bauausgaben: unerwartet $f" >&2; exit 1 ;; \
+        public/hangar/hall/*.furniture.glb|public/hangar/hall/*.patch.glb) ;; \
+        *) echo "Bauausgaben: unerwartet $f" >&2; exit 1 ;; \
+      esac; \
+    done; \
+    for d in dist /bau-ausgaben; do \
+      if [ -d "$d" ]; then find "$d" -type d -exec chmod 0755 {} +; find "$d" -type f -exec chmod 0644 {} +; fi; \
+    done
+# Rechte vereinheitlicht (letzte zwei Zeilen): der Bau laeuft als root, eine
+# Datei mit setuid-Bit in dist/ oder public/assets/ machte einen spaeteren
+# Schritt des Tors wieder zu root (Opus-Review #477, Runde 18). Ohne x-Bit
+# startet das Konto `node` auch keine Datei mit Faehigkeiten (xattr).
 
 # Qualitaetstor VOR dem Auslieferungs-Image. Hier statt als eigener CI-Schritt,
 # weil dist/ an dieser Stelle schon existiert — ein Schritt in deploy-image.yml
@@ -52,7 +99,64 @@ RUN npm run build
 #
 # Schlaegt eine Strecke fehl, entsteht kein Image und Coolify zieht weiter
 # den letzten guten Stand.
-RUN npm run gate
+#
+# Eigene Stufe auf frischem Quelltext, nicht auf der Baustufe: der Bau
+# laeuft mit vollen Rechten und koennte Pruefer, npm-Konfiguration
+# (.npmrc mit script-shell) oder ein `node` weiter vorn in PATH hinterlassen
+# haben. Von dort kommt nur dist/ herueber (Opus-Review #477, Runden 15 und
+# 16). Das Tor startet ohne npm, jeden Schritt ohne Shell mit demselben node
+# (run-gate), und als Konto `node` ohne Schreibrecht ausserhalb von /tmp
+# und den vier Zwischenspeichern (auch nicht im eigenen Heim, unten), ohne
+# setuid-Datei (Pruefung unten) und ohne einen Prozess, der den Schritt
+# ueberlebt (TOR_STUFE): ein Test kann weder einen Pruefer noch das System
+# noch die ausgelieferte Seite fuer die spaeteren Schritte aendern. Jeder
+# Schritt bekommt ein frisches HOME unter /tmp (run-gate, Runde 19). Den
+# Fingerabdruck von scripts/ und package.json vergleicht run-gate trotzdem
+# nach jedem Schritt.
+FROM deps AS gate
+COPY . .
+# --chown: COPY --from uebernaehme sonst den Besitzer aus dem Bau, und der
+# Bau (root) koennte dist/ dem Konto `node` geben. Dann aenderte ein
+# spaeterer Schritt die ausgelieferte Seite nach allen Pruefern
+# (Opus-Review #477, Runde 19).
+COPY --from=build --chown=0:0 /app/dist ./dist
+COPY --from=build --chown=0:0 /bau-ausgaben/ ./
+# Gegenprobe in dieser Stufe, noch als root, nicht im Vertrauen auf die
+# Baustufe: keine Datei mit setuid oder setgid im App-Ordner (Runde 18),
+# nichts darunter, das nicht root gehoert oder fuer andere beschreibbar ist
+# (Runde 19), keine ausfuehrbare Datei unter dist/ und public/ (Runde 18;
+# public/ umfasst alle Bauausgaben). set -e: scheitert ein find, ist der
+# Schritt rot, statt mit leerer Ausgabe durchzugehen.
+RUN set -e; \
+    f=$(find /app -xdev -perm /6000); if [ -n "$f" ]; then echo "$f" >&2; echo "Tor-Stufe: setuid/setgid gefunden" >&2; exit 1; fi; \
+    f=$(find /app -xdev \( ! -user 0 -o \( ! -type l -perm /022 \) \)); if [ -n "$f" ]; then echo "$f" | head -n 20 >&2; echo "Tor-Stufe: nicht root-eigen oder fuer andere beschreibbar" >&2; exit 1; fi; \
+    f=$(find dist public -type f -perm /111); if [ -n "$f" ]; then echo "$f" >&2; echo "Tor-Stufe: ausfuehrbare Bauausgabe" >&2; exit 1; fi
+# Beschreibbar bleiben nur Zwischenspeicher: .cache/ (Tests), dazu .astro/,
+# node_modules/.astro/ und node_modules/.vite/ (astro check in verify:typen
+# schreibt dort Typen und Daten neu); gelesen wird daraus nur dort.
+# Frisch angelegt, nie uebernommen: ein eingecheckter Symlink `.cache` auf
+# node_modules/ oder /usr/local/bin/ gaebe dem Konto `node` sonst per chown
+# genau das (Opus-Review #477, Runde 17). chown -h folgt keinem Link.
+RUN rm -rf .cache .astro node_modules/.astro node_modules/.vite && \
+    mkdir .cache .astro node_modules/.astro node_modules/.vite && \
+    for p in .cache .astro node_modules/.astro node_modules/.vite; do test -d "$p" && test ! -L "$p" || exit 1; done && \
+    chown -h node:node .cache .astro node_modules/.astro node_modules/.vite
+ARG STAGING=""
+ENV STAGING=$STAGING
+ARG GIT_SHA=""
+ENV GIT_SHA=$GIT_SHA
+# TOR_STUFE=1: run-gate beendet nach jedem Schritt jeden Prozess dieses
+# Kontos, der nach ihm gestartet ist, auch ausserhalb der Gruppe (setsid),
+# und wertet ihn als Fehler (Opus-Review #477, Runde 18).
+ENV TOR_STUFE=1
+# Das Heim des Kontos root-eigen und schreibgeschuetzt: Node laedt Pakete
+# aus $HOME/.node_modules, und ein Schritt koennte sie dort fuer die
+# spaeteren ablegen (Opus-Review #477, Runde 19). run-gate gibt jedem
+# Schritt ohnehin ein eigenes HOME und prueft das echte vor dem Start.
+RUN chown root:root /home/node && chmod 0555 /home/node && \
+    test ! -e /home/node/.node_modules && test ! -e /home/node/.node_libraries
+USER node
+RUN node scripts/run-gate.mjs
 
 FROM nginx:alpine@sha256:785835ea65db4bba6f021acc0f3be91b0fef76a53fe41f8588c6698d2aed0606
 # Testpilot-Tuersteher (Phase 14 Plan 01, D-23): dasselbe Blech wie live, nur
@@ -77,7 +181,8 @@ FROM nginx:alpine@sha256:785835ea65db4bba6f021acc0f3be91b0fef76a53fe41f8588c6698
 # 32046388199): der Mock-Supabase-Weg (HTTP, Bahn B) war unbetroffen, der
 # ECHTE Supabase-Endpunkt (HTTPS, Bahn A) scheiterte.
 RUN apk add --no-cache nginx-module-njs ca-certificates
-COPY --from=build /app/dist /usr/share/nginx/html
+# Aus der Tor-Stufe: so baut BuildKit sie und damit das Tor immer mit.
+COPY --from=gate /app/dist /usr/share/nginx/html
 # Die Fehlerseite des Basis-Images nennt nginx und gehoert nicht zur Seite
 # (default.conf verweist nicht auf sie).
 RUN rm -f /usr/share/nginx/html/50x.html

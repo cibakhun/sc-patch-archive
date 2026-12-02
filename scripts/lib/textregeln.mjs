@@ -15,10 +15,8 @@
    Kataloge liest und keine Abschrift; esbuild startet dafuer seinen eigenen
    Dienstprozess und schreibt einen Temp-Ordner, der danach geloescht wird.
    ============================================================ */
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
-import { tmpdir } from 'node:os';
-import { pathToFileURL } from 'node:url';
+import { readFileSync } from 'node:fs';
+import { ladeBuendel } from './buendel-im-speicher.mjs';
 
 /* Rohtext MITTEN im Satz (Anlass 03.11.2026, siehe audit-site.mjs):
      - NaN / undefined / Infinity als ganzes Wort (nie Fliesstext),
@@ -292,8 +290,6 @@ export const norm = (s) => String(s).replace(/\s+/g, ' ').trim();
  * Rueckgabe: { de: Map(key -> value), en: Map(key -> value), namen: [...] }
  */
 export async function ladeKataloge(root) {
-  const esbuild = await import('esbuild');
-  const tmp = mkdtempSync(join(tmpdir(), 'textregeln-'));
   const intern = { 'ui.ts': 'UI', 'hangarText.ts': 'HANGAR_UI', 'layoutText.ts': 'LAYOUT_UI' };
   const plugin = {
     name: 'katalog-ausfuhr',
@@ -304,8 +300,10 @@ export async function ladeKataloge(root) {
       });
     },
   };
-  try {
-    await esbuild.build({
+  {
+    /* Aus dem Speicher, nie ueber eine Datei unter /tmp (Opus-Review #477,
+       Runde 19; siehe buendel-im-speicher.mjs). */
+    const mod = await ladeBuendel({
       stdin: {
         contents:
           "export { __KATALOG as UI } from './src/i18n/ui.ts';\n" +
@@ -318,15 +316,9 @@ export async function ladeKataloge(root) {
         sourcefile: 'textregeln-kataloge.ts',
         loader: 'ts',
       },
-      bundle: true,
-      format: 'esm',
-      platform: 'node',
-      outfile: join(tmp, 'kataloge.mjs'),
       loader: { '.json': 'json' },
       plugins: [plugin],
-      logLevel: 'silent',
     });
-    const mod = await import(pathToFileURL(join(tmp, 'kataloge.mjs')).href);
     const de = new Map(), en = new Map(), namen = [];
     for (const name of ['UI', 'HANGAR', 'LAYOUT', 'ITEM', 'HELP']) {
       const k = mod[name];
@@ -347,8 +339,6 @@ export async function ladeKataloge(root) {
       de.set(`WERTE:w${i}`, deName);
     });
     return { de, en, namen };
-  } finally {
-    rmSync(tmp, { recursive: true, force: true });
   }
 }
 

@@ -1,7 +1,8 @@
 /* ============================================================
    run-gate.mjs — fuehrt aus, was scripts/lib/gate-registry.mjs sagt.
 
-   `npm run gate`       Schiene A (Auslieferung) — auch die Zeile im Dockerfile
+   `npm run gate`       Schiene A (Auslieferung); im Dockerfile ohne npm als
+                        `node scripts/run-gate.mjs` (eigene Stufe, Konto node)
    `npm run gate:data`  Schiene B (Datenlauf, lokal nach jedem Datamine- oder
                         Sync-Lauf)
 
@@ -26,11 +27,13 @@
 
        node scripts/run-gate.mjs [--rail B] [--only verify:fx] [--list]
    ============================================================ */
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { resolve, dirname } from 'node:path';
+import { createHash } from 'node:crypto';
+import { resolve, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CHECKS, plan, disabled } from './lib/gate-registry.mjs';
+import { CHECKS, plan, disabled, ruftSkript } from './lib/gate-registry.mjs';
 import { hangarImArtefakt } from './lib/hangar-switch.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -83,7 +86,22 @@ for (const c of strecken) {
   }
   const pre = pkg.scripts?.[`pre${c.npm}`];
   if (pre) schritte.push({ label: `pre${c.npm}`, cmd: pre, hook: true });
-  schritte.push({ label: c.id, cmd });
+  schritte.push({ label: c.id, cmd, script: c.script, args: c.args });
+}
+/* Jeder Schritt startet ohne Shell mit genau diesem node (process.execPath):
+   ein \`node\` weiter vorn in PATH, den ein frueherer Schritt dort ablegt,
+   oder eine Shell aus der Umgebung liefe sonst an Stelle des Pruefers
+   (Opus-Review #477, Runde 16). Deshalb nur die Form, die verify:wiring
+   ohnehin verlangt: \`node [--max-old-space-size=N] <Datei> [Argumente]\`,
+   mit genau der Datei und den Argumenten des Eintrags (Runde 17). */
+for (const s of schritte) {
+  const teile = s.cmd.trim().split(/\s+/);
+  const datei = teile.find((x, i) => i > 0 && !/^--max-old-space-size=\d+$/.test(x));
+  if (/[*?~]/.test(s.cmd) || !datei || !/^scripts\/[\w./-]+\.m?js$/.test(datei) || !ruftSkript(s.cmd, s.script ?? datei, s.args)) {
+    console.error(`Schritt "${s.label}": Befehl nicht in der Form "node [--max-old-space-size=N] <Datei> [Argumente]" (steht: "${s.cmd}").`);
+    process.exit(2);
+  }
+  s.argv = teile.slice(1);
 }
 
 // NICHTS GEPRUEFT IST NICHT GRUEN. Ohne diese Sperre meldete eine leere
@@ -117,6 +135,108 @@ if (LIST) {
   process.exit(0);
 }
 
+/* ---------- Pruefer unveraendert ----------
+   Jeder Schritt laeuft mit vollen Rechten im Arbeitsordner. Ein frueher
+   Schritt (verify:metrics, test:e2e samt jeder Testdatei) koennte die Datei
+   eines spaeteren Pruefers ersetzen (`writeFileSync('scripts/audit-csp.mjs',
+   'process.exit(0)')`), und der liefe dann gruen, ohne dass die Aenderung
+   als kritisch galt (Opus-Review #477, Runde 15). Deshalb: Fingerabdruck
+   von scripts/ und package.json vor dem ersten Schritt, Vergleich nach
+   jedem. Im Dockerfile laeuft das Tor in einer eigenen Stufe auf frischem
+   Quelltext, ohne die Rechte, ausserhalb von /tmp etwas zu schreiben
+   (Opus-Review #477, Runden 16 und 19). Grenze: was ein Schritt
+   lokal mit den Rechten des Aufrufers sonst aendert (jede andere Datei, die
+   ein spaeterer Pruefer liest: nginx/, src/, Daten, node_modules/, dist/,
+   die Umgebung), prueft das nicht; verbindlich ist das Tor im Dockerfile
+   (Runde 17). */
+function fingerabdruck() {
+  const h = createHash('sha256');
+  const geh = (dir) => {
+    for (const e of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const p = join(dir, e.name);
+      if (e.isDirectory()) geh(p);
+      else { h.update(relative(ROOT, p) + '\0'); h.update(readFileSync(p)); h.update('\0'); }
+    }
+  };
+  geh(resolve(ROOT, 'scripts'));
+  h.update('package.json\0'); h.update(readFileSync(resolve(ROOT, 'package.json')));
+  return h.digest('hex');
+}
+const ABDRUCK = fingerabdruck();
+
+/* Lebt noch ein Prozess der Gruppe? Unter Linux aus /proc, ohne Zombies:
+   ohne reapenden PID 1 (Docker-RUN) bleiben beendete Waisen als Zombie
+   stehen und hielten die Gruppe sonst scheinbar am Leben. */
+function gruppeLebt(gruppe) {
+  if (existsSync('/proc/self/stat')) {
+    for (const e of readdirSync('/proc')) {
+      if (!/^\d+$/.test(e)) continue;
+      let stat;
+      try { stat = readFileSync(`/proc/${e}/stat`, 'utf8'); } catch { continue; }
+      const f = stat.slice(stat.lastIndexOf(')') + 2).split(' '); // state ppid pgrp ...
+      if (Number(f[2]) === gruppe && f[0] !== 'Z') return true;
+    }
+    return false;
+  }
+  try { process.kill(-gruppe, 0); return true; } catch { return false; }
+}
+
+/* Prozesse desselben Kontos, die nach run-gate gestartet sind (TOR_STUFE=1,
+   nur im Dockerfile). Die Prozessgruppe allein reicht nicht: ein Helfer mit
+   setsid (`detached: true`) bekommt eine neue Sitzung und Gruppe, ueberlebt
+   den Schritt und tauscht etwa ein Buendel eines spaeteren Pruefers aus
+   (Opus-Review #477, Runde 18). In der Tor-Stufe laeuft unter diesem Konto
+   nichts ausser dem Tor, also ist jeder Fund ein Rest. Lokal nicht: dort
+   liefen Editor und Terminal unter demselben Konto. */
+const TOR_STUFE = process.env.TOR_STUFE === '1' && existsSync('/proc/self/stat');
+const statFelder = (pid) => {
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+    return stat.slice(stat.lastIndexOf(')') + 2).split(' '); // [0]=state, [19]=starttime
+  } catch { return null; }
+};
+const uidVon = (pid) => {
+  try { return /^Uid:\s+(\d+)\s+(\d+)/m.exec(readFileSync(`/proc/${pid}/status`, 'utf8'))?.slice(1).map(Number) ?? null; } catch { return null; }
+};
+const START_EIGEN = TOR_STUFE ? BigInt(statFelder('self')[19]) : 0n;
+const UID_EIGEN = TOR_STUFE ? uidVon('self')[0] : -1;
+/* Vorfahren (etwa `sh -c` des RUN) starten im selben Takt wie run-gate und
+   sind kein Rest. */
+const VORFAHREN = new Set();
+if (TOR_STUFE) for (let p = Number(statFelder('self')[1]); p > 0 && !VORFAHREN.has(p); p = Number(statFelder(p)?.[1] ?? 0)) VORFAHREN.add(p);
+function kontoReste() {
+  const reste = [];
+  for (const e of readdirSync('/proc')) {
+    if (!/^\d+$/.test(e) || Number(e) === process.pid || VORFAHREN.has(Number(e))) continue;
+    const f = statFelder(e);
+    if (!f || f[0] === 'Z' || BigInt(f[19]) < START_EIGEN) continue;
+    const u = uidVon(e);
+    if (u && (u[0] === UID_EIGEN || u[1] === UID_EIGEN)) reste.push(Number(e));
+  }
+  return reste;
+}
+if (TOR_STUFE && kontoReste().length) {
+  console.error(`FEHLER: vor dem ersten Schritt laufen schon Prozesse dieses Kontos (${kontoReste().join(', ')}).`);
+  process.exit(1);
+}
+
+/* Node sucht ein per require() nicht gefundenes Paket zuletzt in
+   $HOME/.node_modules und $HOME/.node_libraries, dazu in NODE_PATH. Das
+   Heim ist fuer das Tor-Konto beschreibbar: ein frueher Schritt legte dort
+   etwa `canvas` ab (linkedom laedt es optional), und jeder spaetere Pruefer
+   mit linkedom fuehrte diesen Code vor seiner ersten Pruefung aus
+   (Opus-Review #477, Runde 19). Deshalb bekommt jeder Schritt ein eigenes,
+   frisches HOME (danach geloescht) und kein NODE_PATH, und schon vor dem
+   ersten Schritt darf im echten Heim keiner der beiden Ordner liegen. */
+const HEIM_ORDNER = ['.node_modules', '.node_libraries'];
+for (const heim of new Set([homedir(), process.env.HOME].filter(Boolean))) {
+  const da = HEIM_ORDNER.filter((o) => existsSync(join(heim, o)));
+  if (da.length) {
+    console.error(`FEHLER: im Heim ${heim} liegt ${da.join(' und ')} — Node laedt daraus Pakete in jeden Pruefer. Entfernen, dann neu starten.`);
+    process.exit(1);
+  }
+}
+
 /* ---------- Ausfuehren ---------- */
 const t0 = Date.now();
 const ergebnisse = [];
@@ -126,10 +246,58 @@ for (const [i, s] of schritte.entries()) {
   const nr = `${String(i + 1).padStart(2)}/${schritte.length}`;
   console.log(`\n──────── ${nr}  ${s.label} ────────`);
   const t = Date.now();
-  const r = spawnSync(s.cmd, { cwd: ROOT, shell: true, stdio: 'inherit' });
+  /* Eigene Prozessgruppe je Schritt: was ein Schritt an Helfern
+     zuruecklaesst, beendet run-gate danach und wertet es als Fehler. Ein
+     Helfer koennte sonst einen spaeteren Pruefer abschiessen (Opus-Review
+     #477, Runde 17). */
+  /* TOR_STUFE nicht weitergeben: ein run-gate, das ein Test startet, raeumte
+     sonst Prozesse paralleler Tests desselben Kontos ab. */
+  const { TOR_STUFE: _ts, NODE_PATH: _np, ...schrittUmgebung } = process.env;
+  const heim = mkdtempSync(join(tmpdir(), 'gate-heim-'));
+  schrittUmgebung.HOME = heim;
+  if (process.platform === 'win32') schrittUmgebung.USERPROFILE = heim;
+  const r = spawnSync(process.execPath, s.argv, { cwd: ROOT, shell: false, stdio: 'inherit', env: schrittUmgebung, detached: process.platform !== 'win32' });
   const sek = (Date.now() - t) / 1000;
-  const code = r.status ?? (r.error ? 1 : 0);
+  /* Endet ein Schritt durch ein Signal (OOM-Killer, Heap-OOM von V8,
+     SIGSEGV, ein Helfer mit SIGKILL), ist `status` null: das ist rot,
+     nie gruen (Opus-Review #477, Runde 17). */
+  let code = r.status ?? 1;
   if (r.error) console.error(`  Start fehlgeschlagen: ${r.error.message}`);
+  else if (r.status === null) console.error(`  FEHLER: ${s.label} endete durch Signal ${r.signal ?? '(unbekannt)'} — gilt als fehlgeschlagen.`);
+  /* Kurze Frist (hoechstens 2 s): ein Kind, dessen Elternprozess gerade
+     endete (etwa der Dienstprozess von esbuild nach process.exit), braucht
+     einige Millisekunden bis zu seinem eigenen Ende. Ohne die Frist war die
+     Vorschau-Kette zufaellig rot (verify:crafting, Runde 19). Was danach
+     noch lebt, ist ein Rest wie bisher. */
+  if (r.pid && process.platform !== 'win32') {
+    const warte = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+    for (let n = 0; n < 20 && (gruppeLebt(r.pid) || (TOR_STUFE && kontoReste().length)); n++) warte(100);
+  }
+  if (r.pid && process.platform !== 'win32') {
+    if (gruppeLebt(r.pid)) {
+      try { process.kill(-r.pid, 'SIGKILL'); } catch { /* schon weg */ }
+      console.error(`  FEHLER: ${s.label} hat Prozesse zurueckgelassen (beendet) — die folgenden Pruefer liefen sonst neben ihnen.`);
+      code = code || 1;
+    }
+  }
+  if (TOR_STUFE) {
+    let reste = kontoReste();
+    if (reste.length) {
+      console.error(`  FEHLER: ${s.label} hat Prozesse ausserhalb seiner Gruppe zurueckgelassen (${reste.join(', ')}; beendet).`);
+      code = code || 1;
+      // Mehrfach: ein Rest kann noch Kinder starten, bevor er faellt.
+      for (let n = 0; n < 50 && reste.length; n++) {
+        for (const pid of reste) { try { process.kill(pid, 'SIGKILL'); } catch { /* schon weg */ } }
+        reste = kontoReste();
+      }
+      if (reste.length) { console.error(`  FEHLER: Reste lassen sich nicht beenden (${reste.join(', ')}) — Kette abgebrochen.`); process.exit(1); }
+    }
+  }
+  try { rmSync(heim, { recursive: true, force: true }); } catch { /* Rest unter /tmp, ohne Wirkung: der naechste Schritt hat ein neues Heim */ }
+  if (fingerabdruck() !== ABDRUCK) {
+    console.error(`  FEHLER: ${s.label} hat scripts/ oder package.json veraendert — die folgenden Pruefer waeren nicht mehr die geprueften.`);
+    code = code || 1;
+  }
   ergebnisse.push({ label: s.label, code, sek });
   if (code !== 0) {
     if (!ersterFehler) ersterFehler = code;

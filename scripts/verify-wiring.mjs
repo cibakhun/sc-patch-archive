@@ -42,7 +42,8 @@
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CHECKS, rail, plan, disabled } from './lib/gate-registry.mjs';
+import { CHECKS, rail, plan, disabled, scriptSchluessel, ruftSkript } from './lib/gate-registry.mjs';
+import { BAU_HAKEN } from './lib/review-nachweis.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8'));
@@ -115,6 +116,35 @@ const geisterhaft = mitNpm.filter((c) => !pkg.scripts?.[c.npm]);
 console.log(`    Eintraege mit npm-Skript: ${mitNpm.length}   nicht aufloesbar — Soll: 0   Ist: ${geisterhaft.length}`);
 for (const c of geisterhaft)
   fail.push(`Strecke "${c.id}" nennt npm-Skript "${c.npm}" — package.json kennt es nicht`);
+// Ein zweiter gleichnamiger Schluessel in "scripts" ueberschreibt den
+// ersten still (JSON.parse und npm nehmen den letzten), und run-gate fuehrt
+// dann einen beliebigen Befehl statt des Pruefers aus. JSON.parse sieht das
+// nicht mehr, deshalb zaehlt diese Pruefung im Rohtext (Opus-Review #477,
+// Runde 12). Dazu muss jeder Befehl die Datei seines Eintrags aufrufen.
+const rohPkg = readFileSync(resolve(ROOT, 'package.json'), 'utf8');
+const schluessel = scriptSchluessel(rohPkg) ?? [];
+const doppelteSchluessel = schluessel.filter((s, i, a) => a.indexOf(s) !== i);
+console.log(`    Schluessel in package.json#scripts: ${schluessel.length}   doppelt — Soll: 0   Ist: ${doppelteSchluessel.length}`);
+need(new Set(schluessel).size === Object.keys(pkg.scripts || {}).length && schluessel.length > 0, `package.json#scripts im Rohtext nicht lesbar (${new Set(schluessel).size} Schluessel gefunden, ${Object.keys(pkg.scripts || {}).length} erwartet)`);
+for (const s of new Set(doppelteSchluessel))
+  fail.push(`package.json#scripts nennt "${s}" mehrfach — der letzte Eintrag ueberschreibt den ersten still`);
+const fremdBefehl = mitNpm.filter((c) => c.script && pkg.scripts?.[c.npm] && !ruftSkript(pkg.scripts[c.npm], c.script, c.args));
+console.log(`    npm-Befehle ohne die Datei ihres Eintrags — Soll: 0   Ist: ${fremdBefehl.length}`);
+for (const c of fremdBefehl)
+  fail.push(`Strecke "${c.id}": package.json#${c.npm} ruft ${c.script}${c.args ? ` ${c.args}` : ''} nicht so auf (steht: "${pkg.scripts[c.npm]}"; Argumente nur wie im Eintrag unter args)`);
+// run-gate fuehrt den pre-Haken jeder Strecke vor ihr aus, npm auch den
+// post-Haken: ein neuer Haken liefe im Tor mit und koennte die Datei eines
+// Pruefers vorher ersetzen (Opus-Review #477, Runde 13). Nur benannte Haken.
+const ERLAUBTE_HAKEN = { 'pretest:e2e': 'scripts/_test-prereqs.mjs' };
+const namen = new Set(['gate', 'gate:data', ...mitNpm.map((c) => c.npm)]);
+// Dazu die Haken, die npm ci und npm run build im Dockerfile vor dem Tor
+// ausfuehren (Opus-Review #477, Runde 14), als Positivliste ueber alle
+// Lebenszyklen von npm (BAU_HAKEN, eine Quelle mit review-nachweis, Runde 15).
+const haken = Object.keys(pkg.scripts || {}).filter((k) => BAU_HAKEN.includes(k) || (/^(pre|post)/.test(k) && namen.has(k.replace(/^(pre|post)/, ''))));
+const fremdeHaken = haken.filter((k) => !(k in ERLAUBTE_HAKEN) || !ruftSkript(pkg.scripts[k], ERLAUBTE_HAKEN[k]));
+console.log(`    Haken (pre/post) an Strecken und am Bau: ${haken.length}   nicht benannt — Soll: 0   Ist: ${fremdeHaken.length}`);
+for (const k of fremdeHaken)
+  fail.push(`package.json#${k} haengt einen Haken an die Tor-Kette (steht: "${pkg.scripts[k]}") — nur benannte Haken (ERLAUBTE_HAKEN in scripts/verify-wiring.mjs)`);
 
 console.log('\n[3] Schienen-Verkabelung');
 const A = rail('A'), B = rail('B'), C = rail('C');

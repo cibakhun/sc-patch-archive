@@ -53,6 +53,35 @@ jobs:
           provenance: false
           tags: verse-base-rank-bot:pr-${{ github.event.pull_request.number }}
 
+  # Tests des Review-Gates im Runner, als root. Im Tor (Konto node, busybox)
+  # ueberspringen sie, was bash oder root braucht: den Holschritt von
+  # review-nachweis.yml und den setsid-Helfer der Tor-Stufe. Hier laeuft
+  # alles, und ein uebersprungener Test ist rot (Opus-Review #477, Runde 19).
+  gate-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+      - name: Abhaengigkeiten wie im Dockerfile (Lockfile gebunden, ohne Install-Skripte)
+        run: node scripts/pruefe-lockfile.mjs && npm ci --ignore-scripts
+      - name: Tests als root, keiner uebersprungen
+        run: |
+          set -euo pipefail
+          sudo "$(command -v node)" --test --test-reporter=tap tests/e2e/review-nachweis.test.js | tee "$RUNNER_TEMP/gate-tests.txt"
+          grep -qx '# fail 0' "$RUNNER_TEMP/gate-tests.txt"
+          if ! grep -qx '# skipped 0' "$RUNNER_TEMP/gate-tests.txt"; then
+            echo "::error::Tests des Review-Gates uebersprungen (hier muessen alle laufen)"
+            grep -E '# SKIP|# skip|braucht|kein bash' "$RUNNER_TEMP/gate-tests.txt" || true
+            exit 1
+          fi
+
   # Herkunft der angehefteten Actions: jeder Commit-SHA liegt auf einem Zweig
   # oder Tag im Repo der Action selbst, nicht nur in einem Fork
   # (scripts/verify-action-pins.mjs, Schiene B: braucht git und Netz). Nicht
