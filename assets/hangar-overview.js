@@ -2634,7 +2634,16 @@ export function boot(doc) {
       // dem Abstand zur Serie statt des Rangs, der nur fuer die Serie gilt
       // gezaehlt wie der Kennwert der Kachel (holoTiles in der Werkstatt)
       const t = lo?.tiles?.[k] ?? null;
-      const d = t && Number.isFinite(x) ? Math.round(t.now) - Math.round(t.stock) : 0;
+      // Traegt der Stand der Werkstatt eine Waffe ohne eindeutige DPS, die die
+      // Serie nicht traegt, ist die Feuerkraft nur eine Untergrenze: „≥“,
+      // ohne Abstand zur Serie (die Serie selbst steht dann ohne Zahl, x null)
+      if (t?.offenTausch && t.offen && Number.isFinite(x)) {
+        return {
+          label: m[w], value: `≥ ${figureText(x + Math.round(t.now) - Math.round(t.stock), { digits: row.digits, unit: '' }, loc)}`, unit: row.unit,
+          rank: '', pct: r ? (r.of - r.n + 1) / r.of : 0,
+        };
+      }
+      const d = t && !t.offenTausch && Number.isFinite(x) ? Math.round(t.now) - Math.round(t.stock) : 0;
       if (d) {
         const p = x > 0 ? Math.round((Math.abs(d) / x) * 100) : 0;
         return {

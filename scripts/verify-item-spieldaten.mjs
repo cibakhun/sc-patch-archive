@@ -51,6 +51,14 @@ import { schnittSumme } from './lib/item-feldregister.mjs';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const argv = process.argv.slice(2);
 const argOf = (f) => { const i = argv.indexOf(f); return i >= 0 ? argv[i + 1] : null; };
+// Optionen mit Pflichtangabe: ohne Dateinamen nicht still auf die Data.p4k
+// ausweichen (das schriebe den Stempel aus einem anderen Lauf als gemeint)
+for (const f of ['--roh', '--roh-schreiben', '--p4k']) {
+  if (argv.includes(f) && (!argOf(f) || argOf(f).startsWith('--'))) {
+    console.error(`verify:item-spieldaten: ${f} braucht einen Dateinamen (${f} <datei.json.gz>)`);
+    process.exit(2);
+  }
+}
 const katalog = JSON.parse(readFileSync(resolve(ROOT, 'assets', 'universal-items.json'), 'utf8'));
 
 const guids = new Set();

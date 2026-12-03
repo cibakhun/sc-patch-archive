@@ -550,7 +550,10 @@ function pruefeTechDaten(pfad, html) {
     if (notiz('data-specs-je-variante') !== SPECS_JE_VARIANTE[sprache]) probleme.push('Hinweis „Werte je Variante" im anderen Wortlaut');
     if (werte || chipsDa || descDa || hatOhneWerte) probleme.push('Hinweis „Werte je Variante" neben Angaben im Abschnitt');
     const nachher = html.slice(html.indexOf(sek) + sek.length);
-    if (!/class="dp-variant-h"[\s\S]*?class="dp-stats"/.test(nachher)) probleme.push('Hinweis „Werte je Variante", aber keine Variante mit Werten');
+    // eine Variante, deren Kopf direkt eine Werteliste mit gefuellter Zeile
+    // (Bezeichnung in <b>) folgt; eine leere Liste oder Werte eines anderen
+    // Abschnitts zaehlen nicht
+    if (!/class="dp-variant-h"[^>]*>[^<]*<\/h3>\s*<ul\b[^>]*class="dp-stats"[^>]*>\s*<li\b[^>]*class="dp-stat"[^>]*>\s*<b\b[^>]*>[^<\s]/.test(nachher)) probleme.push('Hinweis „Werte je Variante", aber keine Variante mit Werten');
   }
   if (hatNichtImSpiel !== (item?.nichtImSpiel === true)) probleme.push(hatNichtImSpiel ? 'Hinweis „nicht im Spiel", der Katalog markiert es nicht' : 'Katalog: nicht im Spiel, die Seite sagt es nicht');
   if (item?.nichtImSpiel && item.game) probleme.push('Katalog: nicht im Spiel, traegt aber Spieldaten');

@@ -70,24 +70,33 @@
   var ladeFehler = false;
 
   // Zwilling von isIndexable() in src/lib/items.ts (wie im Finder).
+  // verify:werkbank-items [14] haelt beide gegen dist/items/ fest.
+  var ALLTAGSWERTE = { tempMin: 1, tempMax: 1, storageScu: 1 };
+  function statKeys(st) {
+    var r = [];
+    if (st) for (var k in st) if (Object.prototype.hasOwnProperty.call(st, k)) r.push(k);
+    return r;
+  }
+  // Nur Temperaturbereich und Stauraum (wie nurAlltagswerte): allein tragen
+  // sie keine Seite, solange das Teil weder zu kaufen noch zu finden ist.
+  function nurAlltagswerte(g) {
+    var keys = statKeys(g.stats);
+    (g.variants || []).forEach(function (v) { keys = keys.concat(statKeys(v.stats)); });
+    return keys.length > 0 && keys.every(function (k) { return ALLTAGSWERTE[k] === 1; });
+  }
   function hasPage(it) {
     if (it.obtain.length > 0) return true;
     if (it.guide) return true;
     var g = it.game;
+    var werteZaehlen = !g || g.lootable === true || !nurAlltagswerte(g);
     // Flugblaetter: Seite nur mit Bezugsweg oder Fundort (wie isIndexable).
     if (g && g.gameType === 'FlightController') return false;
     // Mehrdeutige Namen tragen ihre Werte je Ausfuehrung in variants (wie
     // isIndexable): auch sie haben ein Datenblatt, wenn eine davon Werte hat
     // oder es sie in mehreren Groessen gibt.
-    if (g && g.variants && g.variants.some(function (v) {
-      if (!v.stats) return false;
-      for (var k in v.stats) if (Object.prototype.hasOwnProperty.call(v.stats, k)) return true;
-      return false;
-    })) return true;
+    if (werteZaehlen && g && g.variants && g.variants.some(function (v) { return statKeys(v.stats).length > 0; })) return true;
     if (g && g.variants && g.variants.some(function (v) { return v.size !== g.variants[0].size; })) return true;
-    if (!g || !g.stats) return false;
-    for (var k in g.stats) if (Object.prototype.hasOwnProperty.call(g.stats, k)) return true;
-    return false;
+    return werteZaehlen && !!(g && statKeys(g.stats).length > 0);
   }
   function itemUrl(it) { return (C.itemBase || '/items/') + encodeURIComponent(it.id) + '.html'; }
   function minPrice(it) {

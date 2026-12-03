@@ -57,11 +57,21 @@ const katalog = JSON.parse(lies('assets/universal-items.json'));
 const gesehen = { item: new Map(), game: new Map(), stats: new Map(), variant: new Map() };
 const sieh = (ebene, k, it) => { const m = gesehen[ebene]; if (!m.has(k)) m.set(k, { n: 0, bsp: it.id }); m.get(k).n++; };
 let mitSpieldaten = 0;
+// Die Marke „ohne Werte" nimmt ein Item aus der Werteprobe der Gegenprobe
+// (Moebel, Pflanzen …): neben Werten wuerde sie diese ungeprueft durchlassen
+// (cubic zu PR #516). Werte und Marke zugleich: FEHLER.
+let ohneWerteMarken = 0;
+const ohneWerteMitWerten = [];
+const hatWerte = (st) => !!st && Object.keys(st).length > 0;
 for (const it of katalog.items) {
   for (const k of Object.keys(it)) sieh('item', k, it);
   const g = it.game;
   if (!g) continue;
   mitSpieldaten++;
+  if (g.ohneWerte) {
+    ohneWerteMarken++;
+    if (hatWerte(g.stats) || (g.variants || []).some((v) => hatWerte(v?.stats))) ohneWerteMitWerten.push(it.id);
+  }
   for (const k of Object.keys(g)) sieh('game', k, it);
   for (const k of Object.keys(g.stats || {})) sieh('stats', k, it);
   for (const v of g.variants || []) {
@@ -104,6 +114,8 @@ for (const [typ, ebene] of [['ItemStats', 'stats'], ['ItemGame', 'game'], ['Item
 console.log(`[1] Register: ${registerFelder} Felder (Klinke ${KLINKEN.felder}); Katalog ${katalog.items.length} Items, ${mitSpieldaten} mit Spieldaten (Klinke ${KLINKEN.items}), ${[...Object.values(gesehen)].reduce((a, m) => a + m.size, 0)} verschiedene Felder; ${typFelder} Typfelder in src/lib/items.ts`);
 need(registerFelder >= KLINKEN.felder, `[1] nur ${registerFelder} Felder im Register, Klinke ${KLINKEN.felder}`);
 need(mitSpieldaten >= KLINKEN.items, `[1] nur ${mitSpieldaten} Items mit Spieldaten, Klinke ${KLINKEN.items}`);
+console.log(`[1] Marke „ohne Werte": ${ohneWerteMarken} Items, davon mit Werten — Soll: 0   Ist: ${ohneWerteMitWerten.length}`);
+need(!ohneWerteMitWerten.length, `[1] ${ohneWerteMitWerten.length} Item(s) tragen die Marke „ohne Werte" UND Werte — die Marke nimmt sie aus der Gegenprobe, die Werte stuenden ungeprueft auf der Seite; Datenlauf (scripts/build-universal-db.mjs) pruefen — ${liste(ohneWerteMitWerten)}`);
 
 /* ---------------- [2] Anzeige ---------------- */
 /** Rumpf einer Funktion (Klammern gezaehlt; reicht fuer diese Dateien). */
@@ -129,13 +141,23 @@ const LESER = [
   { datei: 'assets/items-werkbank.js', fn: 'kennStats', v: 's', ebene: 'stats' },
   { datei: 'assets/items-werkbank.js', fn: 'primaryStatOhneArt', v: 's', ebene: 'stats' },
   { datei: 'assets/items-werkbank.js', fn: 'primaryStat', v: 's', ebene: 'stats' },
+  // Kopfzeile je Ausfuehrung (Groesse, Hersteller, Grade, Teil, Klasse); ihre
+  // Werte zeigt statRows wie oben (cubic zu PR #516: lag ausserhalb von [2])
+  { datei: 'src/lib/itemStats.ts', fn: 'variantHeads', v: 'v', ebene: 'variant' },
+  { datei: 'assets/items-werkbank.js', fn: 'variantKoepfe', v: 'v', ebene: 'variant' },
 ];
-const gelesen = { stats: new Set(), game: new Set() };
+const gelesen = { stats: new Set(), game: new Set(), variant: new Set() };
 const quellen = {};
 for (const l of LESER) {
   const r = rumpf((quellen[l.datei] ??= lies(l.datei)), l.fn);
   if (!r) { fail.push(`[2] ${l.datei}: Funktion ${l.fn} nicht gefunden — LESER anpassen`); continue; }
-  const ks = new Set([...r.matchAll(new RegExp(`\\b${l.v}\\??\\.([A-Za-z_]\\w*)`, 'g'))].map((x) => x[1]));
+  // Punkt- und feste Klammerzugriffe (s.x, s?.x, s['x'], s?.['x']); ein
+  // Klammerzugriff mit Variable laesst sich hier nicht lesen und ist FEHLER
+  const ks = new Set([
+    ...[...r.matchAll(new RegExp(`\\b${l.v}\\??\\.([A-Za-z_]\\w*)`, 'g'))].map((x) => x[1]),
+    ...[...r.matchAll(new RegExp(`\\b${l.v}(?:\\?\\.)?\\[\\s*(['"\`])([A-Za-z_]\\w*)\\1\\s*\\]`, 'g'))].map((x) => x[2]),
+  ]);
+  for (const x of r.matchAll(new RegExp(`\\b${l.v}(?:\\?\\.)?\\[\\s*(?!(['"\`])[A-Za-z_]\\w*\\1\\s*\\])([^\\]]*)\\]`, 'g'))) fail.push(`[2] ${l.datei} ${l.fn}: Zugriff ${x[0]} mit veraenderlichem Schluessel — das Tor sieht nicht, welches Feld angezeigt wird; als feste Felder schreiben`);
   need(ks.size > 0, `[2] ${l.datei} ${l.fn}: liest kein Feld von ${l.v} — LESER anpassen`);
   for (const k of ks) {
     gelesen[l.ebene].add(k);
@@ -145,8 +167,8 @@ for (const l of LESER) {
   }
 }
 for (const [k, r] of Object.entries(STAT_FELDER)) if (r.anzeige && !gelesen.stats.has(k)) warn.push(`[2] stats.${k} gilt im Register als angezeigt, keine Wertefunktion liest es`);
-const anzeigeFelder = gelesen.stats.size + gelesen.game.size;
-console.log(`[2] Anzeige: ${LESER.length} Wertefunktionen lesen ${gelesen.stats.size} Wertefelder und ${gelesen.game.size} Angaben (Klinke ${KLINKEN.anzeigeFelder})`);
+const anzeigeFelder = gelesen.stats.size + gelesen.game.size + gelesen.variant.size;
+console.log(`[2] Anzeige: ${LESER.length} Wertefunktionen lesen ${gelesen.stats.size} Wertefelder, ${gelesen.game.size} Angaben und ${gelesen.variant.size} Felder der Ausfuehrungen (Klinke ${KLINKEN.anzeigeFelder})`);
 need(anzeigeFelder >= KLINKEN.anzeigeFelder, `[2] nur ${anzeigeFelder} gelesene Anzeigefelder, Klinke ${KLINKEN.anzeigeFelder}`);
 
 /* ---------------- [3] Abgeleitete Werte ---------------- */
@@ -215,22 +237,33 @@ const STEMPEL = 'scripts/lib/item-gegenprobe.json';
 if (!existsSync(resolve(ROOT, STEMPEL))) fail.push(`[5] ${STEMPEL} fehlt — npm run verify:item-spieldaten auf dem Betreiber-Rechner (Schiene B) schreibt ihn`);
 else {
   const st = JSON.parse(lies(STEMPEL));
-  const anzahl = Object.keys(st.items || {}).length;
-  need(anzahl >= KLINKEN.stempel, `[5] Stempel traegt nur ${anzahl} Items, Klinke ${KLINKEN.stempel}`);
+  // Klinke nur ueber Items, die es im Katalog noch gibt: ein Eintrag zu einem
+  // gestrichenen Item zeigt nichts, darf die Zahl aber nicht tragen
+  const ids = new Set(katalog.items.map((it) => it.id));
+  const stempelIds = Object.keys(st.items || {});
+  const anzahl = stempelIds.filter((id) => ids.has(id)).length;
+  console.log(`[5] Stempel: ${anzahl} Items des Katalogs, ${stempelIds.length - anzahl} Eintraege zu Items, die es nicht mehr gibt`);
+  need(anzahl >= KLINKEN.stempel, `[5] Stempel traegt nur ${anzahl} Items des Katalogs, Klinke ${KLINKEN.stempel}`);
   need(st.katalog === katalog.gameVersion, `[5] Stempel gilt fuer ${st.katalog}, der Katalog ist ${katalog.gameVersion} — npm run verify:item-spieldaten gegen diesen Stand`);
+  // Items mit Spieldaten im Quellkatalog: jedes muss auch im ausgelieferten stehen
+  const mitSumme = new Set(katalog.items.filter((it) => schnittSumme(it)).map((it) => it.id));
   for (const rel of ['assets/universal-items.json', 'dist/assets/universal-items.json']) {
     if (!existsSync(resolve(ROOT, rel))) { fail.push(`[5] ${rel} fehlt`); continue; }
     const db = rel.startsWith('assets/') ? katalog : JSON.parse(lies(rel));
     const anders = [];
+    const da = new Set();
     let geprueft = 0;
     for (const it of db.items) {
       const h = schnittSumme(it);
       if (!h) continue;
       geprueft++;
+      da.add(it.id);
       if (st.items?.[it.id] !== h) anders.push(st.items?.[it.id] ? it.id : `${it.id} (neu)`);
     }
-    console.log(`[5] ${rel}: ${geprueft} Items gegen den Stempel (${st.patch}) — ohne gruene Gegenprobe Soll: 0   Ist: ${anders.length}`);
+    const fehlen = [...mitSumme].filter((id) => !da.has(id));
+    console.log(`[5] ${rel}: ${geprueft} Items gegen den Stempel (${st.patch}) — ohne gruene Gegenprobe Soll: 0   Ist: ${anders.length}; fehlen gegen den Quellkatalog Soll: 0   Ist: ${fehlen.length}`);
     need(!anders.length, `[5] ${rel}: ${anders.length} Item(s) mit Werten, die seit der letzten Gegenprobe gegen die Spieldaten anders aussehen — npm run verify:item-spieldaten auf dem Betreiber-Rechner (Schiene B) und den Stempel ${STEMPEL} mitcommitten — ${liste(anders)}`);
+    need(!fehlen.length, `[5] ${rel}: ${fehlen.length} Item(s) mit Spieldaten aus assets/universal-items.json fehlen dort oder ohne Spieldaten — ausgelieferter Katalog unvollstaendig, Bau pruefen — ${liste(fehlen)}`);
   }
   // Jedes Spielfeld mit Katalogwerten ist in der Gegenprobe geprueft worden
   const pruefname = (ebene, k) => (ebene === 'stats' ? `wert:${k}` : k);

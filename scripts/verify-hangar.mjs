@@ -4233,7 +4233,10 @@ const KACHEL_WEG = 'erst die Befunde zu Gruppe, pilotTurm und holoTiles hier und
         if ((a === null) !== (e === null) || Math.abs((a ?? 0) - (e ?? 0)) > 0.01) bad.push(`${id} ${k}: holoKacheln ${a === null ? 'ohne Kachel' : Math.round(a)}, nach der Regel ${e === null ? 'ohne Kachel' : Math.round(e)} — assets/hangar-layouts.js holoTiles/holoKacheln`);
         const kw = veh.get(id)?.[f] ?? null, b = kw ?? 0;
         if (liste[k].some((x) => lib.feuerOffen(items[x.stock]))) {
-          if (kw === null) { kacheln++; kachelnOffen++; if (regel) kachelnRegel++; }
+          // Stimmig nur, wenn auch die Kachel sich als offen ausweist (sonst
+          // naehme die Halle die Teilsumme fuer die Feuerkraft) — das ist Code
+          if (!(t[k]?.offenSerie > 0)) bad.push(`${id} ${k}: Waffe ohne eindeutige DPS in Serie, holoKacheln weist die Kachel nicht als offen aus (offenSerie) — assets/hangar-layouts.js holoKacheln/groupTotals`);
+          if (kw === null && t[k]?.offenSerie > 0) { kacheln++; kachelnOffen++; if (regel) kachelnRegel++; }
           else (regel ? regelAb : kachelAb).push(`${id} ${k} offen (Waffe ohne eindeutige DPS) statt ${Math.round(b)}`);
         } else if ((a ?? 0) === 0 && b === 0) leer++;
         else if (Math.abs((a ?? 0) - b) <= 1) { kacheln++; if (regel) kachelnRegel++; }

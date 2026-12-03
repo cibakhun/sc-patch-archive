@@ -16,8 +16,11 @@
 export const NICHT_SPIELER = [
   [/_reference(?:[_.]|$)/i, 'Referenz-Record'],
   [/_template(?:[_.]|$)/i, 'Vorlage'],
-  [/_fake(?:[_.]|$)/i, 'Platzhalter'],
-  [/^invisible_/i, 'unsichtbarer Platzhalter'],
+  // auch angehaengt: behr_binoculars_01_fakeoptic (die Optik des Fernglases
+  // unter dem Namen „EE16 (16x Telescopic)"), …_mounted_s1_fakehologram
+  [/_fake/i, 'Platzhalter'],
+  // auch mit Geschlecht davor: m_invisible_jetpack, f_invisible_jetpack („Intrepid-OS")
+  [/(?:^|_)invisible_/i, 'unsichtbarer Platzhalter'],
   [/_dmg_/i, 'Schadensmodell'],
   [/_ai_exclusive(?:[_.]|$)/i, 'nur fuer KI'],
   [/_fps_balance(?:[_.]|$)/i, 'Abgleich-Record'],

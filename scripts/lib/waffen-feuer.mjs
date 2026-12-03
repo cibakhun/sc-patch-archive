@@ -75,7 +75,9 @@ export function feuerart(a) {
     if (!teile.length) return { ...leer, grund: 'Parallel ohne Feuerart' };
     const k0 = teile[0];
     const gleich = teile.every((k) => k.kugeln === k0.kugeln && k.faktor === k0.faktor && /einzel|dauer/.test(k.art));
-    if (!gleich) return { ...leer, art: 'parallel', grund: 'Parallel uneinheitlich' };
+    // Laeufe mit verschiedenen Kugeln oder Faktoren: welcher Schaden je Schuss
+    // gilt, ist offen — kein Einzelwert (uneinheitlich), auch nicht in der Huelle
+    if (!gleich) return { ...leer, art: 'parallel', grund: 'Parallel uneinheitlich', uneinheitlich: true };
     return { art: 'parallel', rate: null, grund: 'Parallel ohne eindeutige Kadenz', kugeln: k0.kugeln, faktor: k0.faktor, laeufe: teile.length };
   }
   if (t === 'Sequence') {
@@ -83,7 +85,7 @@ export function feuerart(a) {
     if (!e.length) return { ...leer, art: 'folge', grund: 'leere Folge' };
     const innen = e.map((x) => feuerart(x.weaponAction));
     const k0 = innen[0];
-    const basis = { art: 'folge', kugeln: k0.kugeln, faktor: k0.faktor, laeufe: 1 };
+    const basis = { art: 'folge', kugeln: k0.kugeln, faktor: k0.faktor, laeufe: 1, ...(innen.some((k) => k.uneinheitlich) ? { uneinheitlich: true } : {}) };
     if (!innen.every((k) => /einzel|dauer/.test(k.art) && k.rate && k.kugeln === k0.kugeln && k.faktor === k0.faktor)) return { ...basis, rate: null, grund: 'Folge mit Salve, Ladung oder ungleichen Geschossen' };
     if (innen.some((k, i) => (zahl(e[i].repetitions) ?? 1) !== 1)) return { ...basis, rate: null, grund: 'Folge mit Wiederholungen' };
     const abstand = e.map((x) => {
@@ -138,7 +140,9 @@ export function schadenJeSchuss(proGeschoss, f, runden = true) {
  */
 export function dpsAus(proGeschoss, f) {
   const rate = f?.rateGenau ?? f?.rate;
-  if (!proGeschoss || !rate) return null;
+  // Eine Feuerart ohne Werfer (Strahl, Heilung, Traktor) verschiesst keine
+  // Geschosse: ihr Schaden je Geschoss gilt nicht, auch wenn sie eine Kadenz hat
+  if (!proGeschoss || !rate || f?.ohneWerfer || f?.uneinheitlich) return null;
   const s = Object.values(schadenJeSchuss(proGeschoss, f, false)).reduce((a, b) => a + b, 0);
   return s > 0 ? RUND((s * rate) / 60) : null;
 }

@@ -282,8 +282,12 @@ const COMPONENT_TYPES = new Set(['power', 'cooler', 'shield', 'quantum', 'radar'
 /**
  * Summe des Kennwerts je Gruppe, jetzt und in Serie (Kennwert mal Stueckzahl;
  * jetzt mit der Anzahl der gewaehlten Halterung). Slots ohne bekanntes Teil
- * zaehlen 0. offen (nur wenn > 0): Waffen ohne eindeutige DPS in der Summe (jetzt).
- * @returns {Map<string, { now: number, stock: number, offen?: number }>}
+ * zaehlen 0. offen (nur wenn > 0): Waffen ohne eindeutige DPS in der Summe
+ * (jetzt), offenSerie dasselbe in Serie; die Summe ist dann eine Untergrenze.
+ * offenTausch: ein getauschter Slot traegt auf einer Seite eine solche Waffe,
+ * der Abstand jetzt − Serie ist dann unbekannt (sonst hebt sich die
+ * Unbekannte auf, weil sie auf beiden Seiten dieselbe ist).
+ * @returns {Map<string, { now: number, stock: number, offen?: number, offenSerie?: number, offenTausch?: true }>}
  */
 export function groupTotals(slots, layout, items, rackSel = null, racks = null, shieldAct = 0) {
   const out = new Map();
@@ -301,7 +305,10 @@ export function groupTotals(slots, layout, items, rackSel = null, racks = null, 
     const t = out.get(s.group) ?? { now: 0, stock: 0 };
     t.now += figure(items[now]) * n;
     t.stock += figure(items[s.stock]) * s.count;
-    if (feuerOffen(items[now])) t.offen = (t.offen ?? 0) + n;
+    const oJetzt = feuerOffen(items[now]), oSerie = feuerOffen(items[s.stock]);
+    if (oJetzt) t.offen = (t.offen ?? 0) + n;
+    if (oSerie) t.offenSerie = (t.offenSerie ?? 0) + s.count;
+    if ((oJetzt || oSerie) && (now !== s.stock || n !== s.count)) t.offenTausch = true;
     out.set(s.group, t);
   }
   if (out.has('shield')) out.set('shield', { now: activeShields(gens.now, shieldAct)[0], stock: activeShields(gens.stock, shieldAct)[0] });
@@ -331,14 +338,22 @@ export function holoTiles(slots, turm, sum) {
  * holoTiles, je Kachel die Summe ueber alle Waffengruppen der Auswahl,
  * jetzt und in Serie, dazu der Schild wie in groupTotals. layout, items,
  * rackSel, racks und shieldAct wie dort; turm: die Schluessel aus pilotTurm.
- * board() reicht das Ergebnis unveraendert als tiles an die Tafel.
- * @returns {{ dps: {now:number,stock:number}|null, tdps: {now:number,stock:number}|null, shield: {now:number,stock:number}|null }}
+ * board() reicht das Ergebnis unveraendert als tiles an die Tafel. Waffen
+ * ohne eindeutige DPS stehen wie in groupTotals dabei (offen, offenSerie,
+ * offenTausch): die Summe ist dann nur eine Untergrenze.
+ * @returns {{ dps: {now:number,stock:number,offen?:number,offenSerie?:number,offenTausch?:true}|null, tdps: dasselbe|null, shield: {now:number,stock:number}|null }}
  */
 export function holoKacheln(slots, layout, items, turm, rackSel = null, racks = null, shieldAct = 0) {
   const sum = (list) => {
     const m = groupTotals(list, layout, items, rackSel, racks);
     const ts = MAIN_WEAPON_GROUPS.map((g) => m.get(g)).filter(Boolean);
-    return ts.length ? { now: ts.reduce((a, t) => a + t.now, 0), stock: ts.reduce((a, t) => a + t.stock, 0) } : null;
+    if (!ts.length) return null;
+    const r = { now: ts.reduce((a, t) => a + t.now, 0), stock: ts.reduce((a, t) => a + t.stock, 0) };
+    const offen = ts.reduce((a, t) => a + (t.offen ?? 0), 0), offenSerie = ts.reduce((a, t) => a + (t.offenSerie ?? 0), 0);
+    if (offen) r.offen = offen;
+    if (offenSerie) r.offenSerie = offenSerie;
+    if (ts.some((t) => t.offenTausch)) r.offenTausch = true;
+    return r;
   };
   return { ...holoTiles(slots, turm, sum), shield: groupTotals(slots, layout, items, rackSel, racks, shieldAct).get('shield') ?? null };
 }
@@ -1291,7 +1306,8 @@ export function initWorkshop(doc, bridge) {
       }
       const gd = slotsHost.querySelector(`[data-gd="${g}"]`);
       if (!gd) continue;
-      const d = Math.round(t.now - t.stock);
+      // Abstand zur Serie nur, wo kein Tausch eine Waffe ohne eindeutige DPS beruehrt
+      const d = t.offenTausch ? 0 : Math.round(t.now - t.stock);
       gd.textContent = d ? new Intl.NumberFormat(loc, { signDisplay: 'exceptZero' }).format(d) : '';
       gd.className = `hgl-gd ${d > 0 ? 'is-up' : d < 0 ? 'is-down' : ''}`;
     }
@@ -1990,8 +2006,9 @@ export function initWorkshop(doc, bridge) {
       const t = SUMMED.has(gid) ? totals.get(gid) : null;
       return {
         id: gid, title: m(`grp.${gid}`),
-        total: t ? `${nf.format(Math.round(t.now))} ${groupUnit(gid)}` : '',
-        ...(t ? pctOf(Math.round(t.now), Math.round(t.stock)) : { delta: '', dir: 0 }),
+        // Waffen ohne eindeutige DPS: Untergrenze („≥“) und kein Prozentvergleich
+        total: t ? `${t.offen ? '≥ ' : ''}${nf.format(Math.round(t.now))} ${groupUnit(gid)}` : '',
+        ...(t && !t.offen && !t.offenSerie ? pctOf(Math.round(t.now), Math.round(t.stock)) : { delta: '', dir: 0 }),
         rows: mine.map((s) => {
           const now = current(s), it = data.items[now], st = s.stock ? data.items[s.stock] : null;
           const e = eff(s), changed = isChanged(s), rk = draft.racks?.[s.key];

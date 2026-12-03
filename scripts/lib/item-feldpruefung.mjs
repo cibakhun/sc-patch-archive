@@ -24,10 +24,13 @@ const findeTypen = (o, rx, hits = []) => {
 };
 const erstes = (o, rx) => findeTypen(o, rx)[0] || null;
 const zahl = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-// Katalogwerte sind auf 2 (teils 3 oder 4) Nachkommastellen gerundet
+// Katalogwerte sind auf 2 (teils 3 oder 4) Nachkommastellen gerundet: erlaubt
+// ist der Rundungsfehler der Stelle, dazu nur das Rauschen einer 32-Bit-Zahl
+// des Records (relativ 1e-6). Vorher relativ 1e-4: 10.001 gegen 10.000 galt
+// als gleich (CodeRabbit zu PR #516).
 const gleichZahl = (a, b, stellen = 2) => {
   if (a == null || b == null) return a == null && b == null;
-  return Math.abs(a - b) <= Math.max(0.51 * 10 ** -stellen, Math.abs(b) * 1e-4);
+  return Math.abs(a - b) <= Math.max(0.51 * 10 ** -stellen, Math.abs(b) * 1e-6);
 };
 // Nachkommastellen, auf die der Katalog ein Feld rundet (Rest: 2)
 const STELLEN = { range: 0, storageScu: 6, volumeScu: 4, lifetime: 3, decayRatio: 3, integrityToBreak: 3, spreadMin: 3, spreadMax: 3, heatPerShot: 3, fuelPerGm: 4, oxygen: 4, resist: 3, absorb: 3 };
@@ -35,6 +38,8 @@ const BAD_LOC = /^@|^PH$|PLACEHOLDER|LOC_EMPTY|\[PH\]|TRANSLATION NOT FOUND/;
 const textOk = (t) => (t && !BAD_LOC.test(t) ? t : null);
 const roh2text = (s) => (s ? s.replace(/\\n/g, '\n').replace(/\r/g, '').replace(/[ \t]+\n/g, '\n').trim() : null);
 
+/** Form einer Kopfzeile „Schluessel: Wert" (wie kopfzeilen unten). */
+const KOPFFORM = /^\s*[A-Za-zÄÖÜäöüß][A-Za-zÄÖÜäöüß .()/-]{0,40}?\s*:/;
 /** Kopfzeilen „Schluessel: Wert" der Spielbeschreibung (das, was das Spiel im Inventar zeigt). */
 export function kopfzeilen(text) {
   const out = new Map();
@@ -83,16 +88,25 @@ export function kadenz(a) {
   if (t === 'FireBurst') return { rate: zahl(a.fireRate), art: 'burst', schuesse: zahl(a.shotCount), pause: zahl(a.cooldownTime) };
   if (t === 'FireCharged') return { rate: null, art: 'geladen', ladezeit: zahl(a.chargeTime), ladeFaktor: zahl(a.maxChargeModifier?.damageMultiplier) };
   if (t === 'DynamicCondition') return { ...kadenz(a.defaultWeaponAction), dynamisch: true };
-  if (t === 'Parallel') return { rate: null, art: 'parallel', laeufe: (a.weaponActions || []).filter(Boolean).length };
+  if (t === 'Parallel') {
+    const teile = (a.weaponActions || []).filter(Boolean);
+    // Laeufe mit verschiedenen Kugeln oder Faktoren (oder keine einfachen
+    // Schuesse): kein eindeutiger Schaden je Schuss
+    const ws = teile.map((x) => werfer(x) ?? { kugeln: 1, faktor: 1 });
+    const einheitlich = teile.length > 0 && teile.every((x) => /^Fire(Single|Rapid)$/.test(art(x))) && ws.every((w) => w.kugeln === ws[0].kugeln && w.faktor === ws[0].faktor);
+    return { rate: null, art: 'parallel', laeufe: teile.length, ...(einheitlich ? {} : { uneinheitlich: true }) };
+  }
   if (t === 'Sequence') {
     const e = (a.sequenceEntries || []).filter(Boolean);
     if (!e.length) return { rate: null, art: 'folge-leer' };
     const inner = e.map((x) => kadenz(x.weaponAction));
     const sek = e.map((x) => { const d = zahl(x.delay); if (!(d > 0)) return null; return x.unit === 'RPM' ? 60 / d : x.unit === 'Seconds' ? d : null; });
-    const info = { art: 'folge-uneindeutig', modus: a.mode, innen: inner.map((k) => `${k.art}@${k.rate}`), sek };
+    const info = { art: 'folge-uneindeutig', modus: a.mode, innen: inner.map((k) => `${k.art}@${k.rate}`), sek, ...(inner.some((k) => k.uneinheitlich) ? { uneinheitlich: true } : {}) };
     if (!inner.every((k) => (k.art === 'single' || k.art === 'rapid') && k.rate)) return { rate: null, ...info };
+    // Wiederholungen vor der Einzel-Regel: ein Eintrag, der zweimal feuert, hat keine eigene Kadenz
+    if (e.some((x) => (zahl(x.repetitions) ?? 1) !== 1)) return { rate: null, ...info };
     if (e.length === 1 && sek[0] == null) return { rate: inner[0].rate, art: 'folge', eintraege: 1 };
-    if (a.mode !== 'Looping' || sek.some((v) => v == null) || e.some((x) => (zahl(x.repetitions) ?? 1) !== 1)) return { rate: null, ...info };
+    if (a.mode !== 'Looping' || sek.some((v) => v == null)) return { rate: null, ...info };
     let dauer = 0;
     for (const v of sek) dauer += v;
     // Ein Lauf, der in seiner eigenen Kadenz laenger braucht als der Durchlauf: offen
@@ -128,7 +142,13 @@ function munitionVon(c) {
   // Schiffswaffe: eigener Munitionsbehaelter; Handwaffe: Magazin der Standardbelegung
   const ac = c.komp(/^SAmmoContainerComponentParams$/);
   if (ac?.ammoParamsRecord) return { ammo: c.neben(ac.ammoParamsRecord), magazin: zahl(ac.maxAmmoCount), quelle: 'eigen' };
-  for (const m of Object.values(c.x.magazine || {})) {
+  // Das Magazin bestimmt die Munition: Klassen …_mag… zuerst, danach jede
+  // andere Belegung mit eigener Munition (Rakete im Werfer, Ampulle im
+  // ParaMed). Ohne diese Folge entschiede die Reihenfolge im Record, sobald
+  // eine Waffe neben dem Magazin noch etwas mit Munition traegt.
+  const belegung = Object.entries(c.x.magazine || {});
+  const istMag = ([ecn]) => /_mag(_|azine|$)/i.test(ecn);
+  for (const [, m] of [...belegung.filter(istMag), ...belegung.filter((b) => !istMag(b))]) {
     const mac = m.komponenten.find((k) => /SAmmoContainerComponentParams/.test(k.__type || ''));
     if (mac?.ammoParamsRecord) return { ammo: roh_neben(c, mac.ammoParamsRecord), magazin: zahl(mac.maxAmmoCount), quelle: 'magazin' };
   }
@@ -279,7 +299,7 @@ function erwartung(c, gameType) {
     const m = munitionsSchaden(mu.ammo);
     e.proKugel = m.treffer;
     // Schaden nur, wo die Aktion Geschosse wirft (Strahl, Heilung, Traktor: nicht)
-    if (m.treffer && w) {
+    if (m.treffer && w && !k.uneinheitlich) {
       const laeufe = k.art === 'parallel' ? k.laeufe : 1;
       const mal = w.kugeln * w.faktor * laeufe;
       s.damage = malSchaden(m.treffer, mal);
@@ -361,7 +381,9 @@ export function pruefeFelder(katalog, roh, { nurFelder = null } = {}) {
   const ohneRecord = [];
   for (const it of katalog.items) {
     const g = it.game;
-    if (!g || !g.guid) continue;
+    if (!g) continue;
+    // Spieldaten ohne Record-Id: nie gegen einen Record verglichen (Zusicherung 2)
+    if (!g.guid) { ohneRecord.push(`${it.name} (ohne Record-Id)`); continue; }
     const c = kontext(roh, g.guid);
     if (!c) { ohneRecord.push(it.name); continue; }
     records++;
@@ -397,9 +419,18 @@ export function pruefeFelder(katalog, roh, { nurFelder = null } = {}) {
       f.geprueft++;
       if (!ist) { melde(feld, it, null, (soll || '').slice(0, 60), 'luecke'); continue; }
       if (!soll) { melde(feld, it, ist.slice(0, 60), null, 'unbelegt'); continue; }
-      const zeilen = new Set(soll.split('\n').map((z) => z.trim()).filter(Boolean));
-      const fremd = ist.split('\n').map((z) => z.trim()).filter((z) => z && !zeilen.has(z));
+      const sollZeilen = soll.split('\n').map((z) => z.trim()).filter(Boolean);
+      const zeilen = new Set(sollZeilen);
+      const istZeilen = new Set(ist.split('\n').map((z) => z.trim()).filter(Boolean));
+      const fremd = [...istZeilen].filter((z) => !zeilen.has(z));
+      // Und andersherum: jede Prosazeile des Spieltexts steht auf der Seite.
+      // Fehlen duerfen nur Kopfzeilen („Schluessel: Wert"), vor der ersten
+      // Zeile, die die Seite zeigt, auch „Manufacturer X" ohne Doppelpunkt
+      // (der Kopf, den der Datenlauf nimmt).
+      const erste = sollZeilen.findIndex((z) => istZeilen.has(z));
+      const fehlt = sollZeilen.filter((z, i) => !istZeilen.has(z) && !KOPFFORM.test(z) && !(i < erste && /^(?:Manufacturer|Hersteller)\s+\S[^:]{0,60}$/.test(z)));
       if (fremd.length) melde(feld, it, fremd[0].slice(0, 80), '(nicht im Spieltext)', 'abweichend');
+      else if (erste < 0 || fehlt.length) melde(feld, it, '(Zeile fehlt)', (fehlt[0] ?? sollZeilen[0]).slice(0, 80), 'abweichend');
       else f.gleich++;
       // keine Kopfzeile, deren Wert die Seite strukturiert zeigt
       const dk = F(`${feld}:kopf`);

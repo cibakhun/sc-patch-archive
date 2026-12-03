@@ -556,7 +556,8 @@ function gunStats(s, deep) {
     const modes = actions.slice(1).map((a) => {
       const f = feuerart(a);
       const inner = abdrueckende(a);
-      return clean({ name: a.name || inner?.name || null, fireRate: round(f.rate), dps: s._geschoss ? dpsAus(s._geschoss, f) : null });
+      // DPS je Modus nach derselben Regel wie oben: nicht neben einer Explosion
+      return clean({ name: a.name || inner?.name || null, fireRate: round(f.rate), dps: s._geschoss && !s.explosionDamage ? dpsAus(s._geschoss, f) : null });
     }).filter((m) => m.name || m.fireRate);
     if (modes.length) s.modes = modes;
   }
@@ -579,7 +580,9 @@ function weaponStats(s, deep, direct) {
   }
   const geschoss = ammo?.damage ?? null;
   // Schaden je Schuss = je Geschoss x Kugeln x Schadensfaktor (x Laeufe bei Parallel)
-  if (geschoss && f.wirft) {
+  // Parallel mit ungleichen Laeufen (f.uneinheitlich): kein Schaden je Schuss,
+  // das Spiel traegt dafuer keinen eindeutigen Wert
+  if (geschoss && f.wirft && !f.uneinheitlich) {
     s.damage = schadenJeSchuss(geschoss, f);
     s._geschoss = geschoss; // nur fuer die Feuermodi in gunStats, wird vor dem Schreiben entfernt
     const kugeln = (f.kugeln || 1) * (f.laeufe || 1);
@@ -589,7 +592,7 @@ function weaponStats(s, deep, direct) {
       if (f.ladeFaktor && f.ladeFaktor !== 1) s.damageCharged = schadenJeSchuss(geschoss, { ...f, faktor: (f.faktor ?? 1) * f.ladeFaktor });
     }
   }
-  if (ammo?.explosion && f.wirft) {
+  if (ammo?.explosion && f.wirft && !f.uneinheitlich) {
     s.explosionDamage = schadenJeSchuss(ammo.explosion, f);
     if (ammo.blast) s.blastRadius = round(ammo.blast);
   }

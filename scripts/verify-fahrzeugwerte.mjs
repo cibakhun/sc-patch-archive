@@ -114,6 +114,12 @@ for (const v of vehicles) {
   // Raketenwerfer (rocket) tragen ihre DPS an der Waffe, zaehlen aber in
   // keine Summe (datamine-vehicles.mjs, raketenwerfer)
   const pilot = (v.fixedWeapons ?? []).filter((w) => !w.rocket);
+  // Nur Raketenwerfer: es gibt nichts zu summieren, die Summe ist leer (null).
+  // Ohne diese Zeile liefe eine Zahl hier ungeprueft durch (cubic zu PR #516).
+  if (!pilot.length && (v.fixedWeapons ?? []).length) {
+    summen++;
+    if (v.pilotDps != null) fail.push(`${v.id}: pilotDps ${v.pilotDps}, aber an den Pilotplaetzen nur Raketenwerfer — die zaehlen in keine Summe, Soll ohne Wert; Zaehlung im Erzeuger pruefen`);
+  }
   if (v.pilotDps != null && pilot.length && pilot.every((w) => w.dps != null)) {
     summen++;
     const s = rund(summe(pilot, 'dps'));
@@ -125,6 +131,10 @@ for (const v of vehicles) {
   // Gattung PDC in turrets[]. Soll also: Turmwaffen minus PDC.
   const pdcDps = (v.turrets ?? []).filter((g) => g.label === 'Punktverteidigung (PDC)').reduce((n, g) => n + (g.dps ?? 0), 0);
   if (pdcDps) pdcSchiffe++;
+  if (!turm.length && (v.turretWeapons ?? []).length) {
+    summen++;
+    if (v.turretDps != null) fail.push(`${v.id}: turretDps ${v.turretDps}, aber an den Tuermen nur Raketenwerfer — die zaehlen in keine Summe, Soll ohne Wert; Zaehlung im Erzeuger pruefen`);
+  }
   if (v.turretDps != null && turm.length && turm.every((w) => w.dps != null)) {
     summen++;
     const s = rund(summe(turm, 'dps') - pdcDps);
