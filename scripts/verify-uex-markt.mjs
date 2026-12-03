@@ -163,7 +163,8 @@ for (const lang of ['en', 'de']) {
     const f = join(DIST, lang === 'de' ? 'de' : '', 'items', `${it.id}.html`);
     if (!existsSync(f)) continue;
     blaetter++;
-    const html = readFileSync(f, 'utf8');
+    // Was in einem HTML-Kommentar steht, sieht niemand (CodeRabbit #530).
+    const html = readFileSync(f, 'utf8').replace(/<!--[\s\S]*?-->/g, '');
     const karte = liBlock(html, 'data-weg="spielermarkt"');
     const e = je.get(it.id);
     const rel = `${lang === 'de' ? 'de/' : ''}items/${it.id}.html`;

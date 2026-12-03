@@ -635,7 +635,8 @@ if (existsSync(DIST) && Object.keys(standSoll).length) {
       if (/\sdata-stand-q="shop-schnappschuss"/.test(aussen)) soll.add('shop-schnappschuss');
       if (/\sdata-stand-q="fundorte"/.test(aussen)) soll.add('fundorte');
       if (/\sdata-stand-q="fundorte-spiel"/.test(aussen)) { soll.add('fundorte-spiel'); fundSeiten++; }
-      if (/\sdata-stand-q="uex-markt"/.test(aussen)) { soll.add('uex-markt'); marktSeiten++; }
+      // Die Karte selbst verlangt die Zeile, auch wenn ihr die Marke fehlte (CodeRabbit #530).
+      if (/\sdata-stand-q="uex-markt"/.test(aussen) || /\sdata-weg="spielermarkt"/.test(aussen)) { soll.add('uex-markt'); marktSeiten++; }
     }
     if (g.name === 'Items-Seite' && marktKatalog > 0) soll.add('uex-markt');
     if (g.name === 'Items-Seite' && schnappKatalog.size) soll.add('shop-schnappschuss');

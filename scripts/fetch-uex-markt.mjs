@@ -53,7 +53,9 @@ if (body?.status !== 'ok' || !Array.isArray(body.data)) {
   process.exit(1);
 }
 
-const zahl = (v) => { const n = Number(v); return Number.isFinite(n) ? n : null; };
+// null und '' sind keine Null (Number(null) === 0): sonst stuende eine fehlende
+// Stufe als Q0 und eine fehlende Angebotszahl als 0 da (CodeRabbit #530).
+const zahl = (v) => { if (v === null || v === undefined || (typeof v === 'string' && v.trim() === '')) return null; const n = Number(v); return Number.isFinite(n) ? n : null; };
 const zeilen = [];
 let verworfen = 0;
 let neuester = 0;

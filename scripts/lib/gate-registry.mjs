@@ -1574,7 +1574,14 @@ export const CHECKS = [
     // „2. Dezember 2026“ in einem Blatt und „December 2, 2026“ in der
     // Konfiguration von dist/items.html: 2 FEHLER, [4] „unter der
     // Ueberschrift … Soll …“ und [5] „Werkbank nennt Stand …“; Exit 1,
-    // Dateien per Sicherung zurueck. Am echten Bau: 988 Items mit
+    // Dateien per Sicherung zurueck. Review #530 (CodeRabbit): (i) in
+    // dist/de/items/ace-interceptor-helmet.html die Marke data-stand-q der
+    // Karte und die Zeile „uex-markt“ im Datenstand entfernt:
+    // verify:patch-angaben 1 FEHLER [6] „die Seite zeigt
+    // Spielermarkt-Preise, die Zeile „uex-markt“ fehlt im Datenstand“;
+    // (j) dieselbe Karte in einen HTML-Kommentar gelegt: 1 FEHLER [4]
+    // „Spielerpreis bekannt (UEX 4453), die Karte „Spielermarkt“ fehlt“;
+    // je Exit 1, Datei per Sicherung zurueck. Am echten Bau: 988 Items mit
     // Spielerpreis.
     id: 'verify:uex-markt',
     npm: 'verify:uex-markt',
