@@ -15994,9 +15994,11 @@ void main() {
   // und wo auf der Seite (schon gedrückt oder währenddessen dazu), das
   // Kontextmenü (Strg-Klick am Mac, langes Drücken). Nicht geprüft: Umschalt,
   // Strg oder Alt bei einem sonst gewöhnlichen Klick (er fährt hinein); ein
-  // anderer Zeiger, der still gedrückt liegt, seit mehr als 5 s oder seit vor
-  // dem Aufbau der Bühne (er zählt wieder, sobald er sich gedrückt bewegt); einer,
-  // den der Browser zum Blättern oder Zoomen übernommen hat (pointercancel).
+  // Zeiger anderer Art (Maus, Finger, Stift), der still gedrückt liegt, seit
+  // mehr als 5 s oder seit vor dem Aufbau der Bühne (er zählt wieder, sobald er
+  // sich gedrückt bewegt; ein gleichartiger macht den Klickenden ohnehin nicht
+  // isPrimary); einer, den der Browser zum Blättern oder Zoomen übernommen hat
+  // (pointercancel).
   // Spielraum in Pixeln: Finger und Stift wackeln beim Tippen mehr als die Maus
   const zfSpiel = (e) => (e.pointerType === 'mouse' ? 6 : 12);
   // Gedrückte Zeiger der ganzen Seite mit dem Zeitpunkt ihres letzten Drucks
