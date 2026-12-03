@@ -12,7 +12,7 @@
 
 import type { Locale } from '../i18n/ui';
 import { itemT, type ItemUIKey } from '../i18n/itemText';
-import { hasGradeSemantics, hasMeaningfulGrade, num, sizeLabel, type DamageMap, type Item, type ItemStats, type ItemVariant, type ResistMap } from './items';
+import { hasGradeSemantics, hasMeaningfulGrade, num, sizeLabel, type DamageMap, type Item, type ItemStats, type ItemVariant, type OrdnanceGroup, type ResistMap } from './items';
 import { blattName } from './itemKategorien';
 
 export type Row = [label: string, value: string];
@@ -264,6 +264,24 @@ export function variantTabelle(i: Item, lang: Locale): VariantTabelle | null {
   return { gemeinsam, spalten, mitSchiffen: roh.some((z) => z.schiffe), zeilen };
 }
 
+/**
+ * Plaetze eines Halters (Krisz 03.12.2026: „wie viele bombs da reinkönnen …
+ * es sollte grundsätzlich dabei stehen"): Bezeichnung nach der Art der
+ * Munition, Wert „8 × S1" (Spanne „8 × S1–S3", mehrere Gruppen mit „+").
+ * Dieselbe Regel steht in assets/items-werkbank.js (ordnanceZeile).
+ */
+const ORD_ART: Record<string, ItemUIKey> = {
+  bomb: 'statOrdBomb', missile: 'statOrdMissile', torpedo: 'statOrdTorpedo',
+  groundMissile: 'statOrdGround', 'missile+torpedo': 'statOrdMissileTorpedo',
+};
+export function ordnanceRow(o: OrdnanceGroup[] | null | undefined, lang: Locale): Row | null {
+  if (!o?.length) return null;
+  const t = itemT(lang);
+  const arten = [...new Set(o.flatMap((g) => g.kinds))].sort().join('+');
+  const wert = o.map((g) => `${g.count} × ${g.sizeMin != null ? `S${g.sizeMin}–S${g.size}` : `S${g.size}`}`).join(' + ');
+  return [t(ORD_ART[arten] ?? 'statOrdnance'), wert];
+}
+
 /** Alle darstellbaren Werte des Items, in der Reihenfolge des Finder-Modals. */
 export function statEntries(i: Item, lang: Locale): Row[] {
   return statRows(i.game?.stats, lang);
@@ -298,6 +316,8 @@ export function statRows(s: ItemStats | null | undefined, lang: Locale): Row[] {
   if (s.fireRate) out.push([t('statFireRate'), `${n(s.fireRate)} ${t('unitRpm')}`]);
   if (s.dps) out.push([t('statDps'), n(s.dps)]);
   if (s.magazine) out.push([t('statMagazine'), n(s.magazine)]);
+  const ord = ordnanceRow(s.ordnance, lang);
+  if (ord) out.push(ord);
   if (s.shieldHp) out.push([t('statShieldHp'), n(s.shieldHp)]);
   if (s.regen) out.push([t('statRegen'), `${n(s.regen)}/s`]);
   if (s.driveSpeed) out.push([t('statQtSpeed'), `${n(Math.round(s.driveSpeed / 1e6))} Mm/s`]);
@@ -351,6 +371,9 @@ export function primaryStat(i: Item, lang: Locale): Row | null {
   if (s.empRadius) return [t('statEmpRadius'), `${n(s.empRadius)} m`];
   if (s.fuelCapacity) return [t('statFuel'), n(s.fuelCapacity)];
   if (s.scmSpeed) return [t('statScm'), `${n(s.scmSpeed)} m/s`];
+  // Halter: die Plaetze sagen mehr als die Bauteil-HP
+  const ord = ordnanceRow(s.ordnance, lang);
+  if (ord) return ord;
   if (s.damage) {
     let tot = 0;
     for (const k of DMG_ORDER) tot += s.damage[k] ?? 0;

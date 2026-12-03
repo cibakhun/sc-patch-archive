@@ -29,7 +29,6 @@ const NEU: Record<string, string> = {
   livery: '<rect x="4" y="3.5" width="14" height="5" rx="1.2"/><path d="M18 6h2v5.5h-8V14"/><path d="M10.8 14h2.4v6.5h-2.4z"/>',
   arm: '<path d="M4 20.5h7"/><path d="M7.5 20.5v-4l4-6.5"/><circle cx="11.5" cy="9.5" r="1.6"/><path d="M12.8 8.5 17.5 5"/><path d="M17.5 5l2.5 1.5M17.5 5l.5-2.5"/>',
   fabr: WB_ICONS.fab,
-  seat: '<path d="M7.5 3.5H11l-1 9h6a2 2 0 0 1 2 2V16H7z"/><path d="M12 16v4.5M8.5 20.5h7"/>',
   thruster: '<path d="M9 3.5h6v3H9z"/><path d="M10 6.5c0 3-3 5.5-3 9h10c0-3.5-3-6-3-9"/><path d="M9.5 18v1.8M12 18v2.8M14.5 18v1.8"/>',
   // Zugang und Aussehen
   card: '<rect x="3.5" y="6" width="17" height="12" rx="1.8"/><rect x="6.5" y="9" width="4" height="3.2" rx=".6"/><path d="M6.5 15h7M15.5 9.5h2"/>',
