@@ -15,6 +15,13 @@
    ========================================================================== */
 (function () {
   'use strict';
+  // Eine Stilvariable in px. Maße stehen als calc(Nrem / 18) da: N px bei
+  // 18-px-Wurzel, auf großen Schirmen wachsen sie mit (verify:skala).
+  // parseFloat las daraus NaN.
+  function cssPx(v) {
+    var m = /^\s*calc\(\s*(-?[\d.]+)rem\s*\/\s*18\s*\)\s*$/.exec(v);
+    return m ? m[1] * parseFloat(getComputedStyle(document.documentElement).fontSize) / 18 : parseFloat(v);
+  }
 
   var node = document.getElementById('wb-data');
   if (!node) return;
@@ -1319,7 +1326,7 @@ function nPct(v) { var s = (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, 
     var bar = document.querySelector('.wb__seg');
     if (!bar) return;
     var kopf = 0;
-    try { kopf = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--nav-h')) || 0; } catch (e) { kopf = 0; }
+    try { kopf = cssPx(getComputedStyle(document.documentElement).getPropertyValue('--nav-h')) || 0; } catch (e) { kopf = 0; }
     var oben = bar.getBoundingClientRect().top;
     if (oben < kopf && window.scrollBy) window.scrollBy(0, oben - kopf - 8);
     if (wie.tastatur) {

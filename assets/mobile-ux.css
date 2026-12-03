@@ -122,7 +122,7 @@
   input[type='button'],
   select,
   summary {
-    min-height: 44px;
+    min-height: calc(44rem / 18);
   }
   /* Icon-Knoepfe (Schliessen, Ansichts-Umschalter) sind quadratisch
      gedacht und brauchen die Breite mit. */
@@ -136,7 +136,7 @@
   .sid__mini,
   .cbp__own,
   .cbp__add {
-    min-width: 44px;
+    min-width: calc(44rem / 18);
   }
   /* `.cbar__x` (Loeschkreuz der Archivsuche), gemessen 20x44 px: die
      Breite fehlte. BEWUSST nicht ueber die `min-width`-Liste darueber —
@@ -153,8 +153,8 @@
     position: absolute;
     left: 50%;
     top: 50%;
-    width: 44px;
-    height: 44px;
+    width: calc(44rem / 18);
+    height: calc(44rem / 18);
     transform: translate(-50%, -50%);
   }
   /* Ein `min-height` allein reicht nicht, wenn das Element per
@@ -177,7 +177,7 @@
   }
   summary {
     display: list-item;
-    min-height: 44px;
+    min-height: calc(44rem / 18);
     padding-block: 0.35rem;
   }
 
@@ -231,8 +231,8 @@
      nicht Zierrat. Hier waechst die gezeichnete Flaeche mit — 44 px
      Sterne sind auf dem Telefon richtig. */
   .fbx-star {
-    min-width: 44px;
-    min-height: 44px;
+    min-width: calc(44rem / 18);
+    min-height: calc(44rem / 18);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -242,12 +242,12 @@
      Chip-Wort), einmal die Hoehe (Verweis mit 6 px Polsterung). */
   .wb__chip,
   .fc__chip {
-    min-width: 44px;
+    min-width: calc(44rem / 18);
   }
   .wb__link,
   .holo__rail a,
   #holorail a {
-    min-height: 44px;
+    min-height: calc(44rem / 18);
   }
 
   /* Gemessen 142x24 (.do__link), 41x20 (.alm__series a), 222x27
@@ -271,8 +271,8 @@
     left: 50%;
     top: 50%;
     transform: translate(-50%, -50%);
-    width: max(100%, 44px);
-    height: max(100%, 44px);
+    width: max(100%, 44rem / 18);
+    height: max(100%, 44rem / 18);
   }
 }
 
@@ -299,7 +299,7 @@
   .mdb-loc-link {
     display: inline-flex;
     align-items: center;
-    min-height: 44px;
+    min-height: calc(44rem / 18);
   }
 
   /* Nachzuegler aus dem zweiten Messdurchgang. Sie standen in keiner
@@ -330,7 +330,7 @@
   .uf-browse a {
     display: inline-flex;
     align-items: center;
-    min-height: 44px;
+    min-height: calc(44rem / 18);
   }
   /* Teileliste eines Ruestungs-Sets (/armor-sets.html): gemessen 19 px
      hohe Verweise, direkt untereinander in einer <ul> — der schlimmste
@@ -341,12 +341,12 @@
   .as-parts li a {
     display: flex;
     align-items: center;
-    min-height: 44px;
+    min-height: calc(44rem / 18);
   }
   /* Listenzeilen, die als Ganzes klickbar sind (Wikelo-Handelsposten):
      als Zeile, nicht als Textstreifen. */
   .wk-linkable {
-    min-height: 44px;
+    min-height: calc(44rem / 18);
     display: flex;
     align-items: center;
   }
@@ -371,7 +371,7 @@
   .eyebrow a {
     display: inline-flex;
     align-items: center;
-    min-height: 44px;
+    min-height: calc(44rem / 18);
   }
 
   /* Gestapelte Verweis-Reihen: je eine Zeile pro Link, untereinander.
@@ -387,7 +387,7 @@
   .as-jump a {
     display: flex;
     align-items: center;
-    min-height: 44px;
+    min-height: calc(44rem / 18);
   }
 
   /* Textfelder: nur die Schriftgroesse zu heben reichte nicht, die Felder
@@ -399,7 +399,7 @@
   input[type='email'],
   input[type='password'],
   textarea {
-    min-height: 44px;
+    min-height: calc(44rem / 18);
   }
 }
 
@@ -435,8 +435,8 @@
     position: absolute;
     left: 50%;
     top: 50%;
-    width: 44px;
-    height: 44px;
+    width: calc(44rem / 18);
+    height: calc(44rem / 18);
     transform: translate(-50%, -50%);
   }
   /* Die Zeile um das Kaestchen ist selbst der Treffer (ein <label>
@@ -448,7 +448,7 @@
   .mdb-sidebar label,
   .cdb-check,
   .mdb-check {
-    min-height: 44px;
+    min-height: calc(44rem / 18);
     display: flex;
     align-items: center;
     gap: 0.55rem;
@@ -465,18 +465,18 @@
 ------------------------------------------------------------ */
 @media (max-width: 820px) {
   input[type='range'] {
-    height: 44px;
+    height: calc(44rem / 18);
     /* touch-action: die vertikale Wischgeste bleibt Scrollen,
        die horizontale gehoert dem Regler. */
     touch-action: pan-y;
   }
   input[type='range']::-webkit-slider-thumb {
-    width: 26px;
-    height: 26px;
+    width: calc(26rem / 18);
+    height: calc(26rem / 18);
   }
   input[type='range']::-moz-range-thumb {
-    width: 26px;
-    height: 26px;
+    width: calc(26rem / 18);
+    height: calc(26rem / 18);
   }
 }
 
@@ -642,7 +642,7 @@ summary:active {
 .sd__paints::-webkit-scrollbar,
 .dp-tablewrap::-webkit-scrollbar {
   display: block !important;
-  height: 8px !important;
+  height: calc(8rem / 18) !important;
   background: transparent !important;
 }
 .do__tablewrap::-webkit-scrollbar-thumb,
@@ -776,7 +776,7 @@ summary:active {
     scrollbar-gutter: stable;
     /* Faengt den Hover-Hub der Karten (translateY(-2px) plus Schatten)
        ab, der an Ober- und Unterkante sonst abgeschnitten wird. */
-    padding-block: 3px;
+    padding-block: calc(3rem / 18);
   }
 }
 
@@ -849,8 +849,8 @@ summary:active {
   display: block !important;
   /* width UND height: .dp-tablewrap scrollt beide Achsen und traegt
      ebenfalls .vb-scrollbox. */
-  width: 8px !important;
-  height: 8px !important;
+  width: calc(8rem / 18) !important;
+  height: calc(8rem / 18) !important;
   background: transparent !important;
 }
 .vb-scrollbox::-webkit-scrollbar-thumb,
@@ -895,7 +895,7 @@ summary:active {
 .mm__terms::-webkit-scrollbar,
 .cdb-plan-shop::-webkit-scrollbar {
   display: block !important;
-  width: 6px !important;
+  width: calc(6rem / 18) !important;
   background: transparent !important;
 }
 .cdb-res-list::-webkit-scrollbar-thumb,
@@ -947,7 +947,7 @@ summary:active {
        mehr konstant (mobil bis 131 px statt 69 px) — die festen 4.5rem
        liessen den Anker dann unter der Leiste landen. --nav-h kommt aus
        SiteNav; der Rueckfallwert deckt Seiten ohne SiteNav ab. */
-    scroll-margin-top: calc(var(--nav-h, 68px) + 0.8rem);
+    scroll-margin-top: calc(var(--nav-h, calc(68rem / 18)) + 0.8rem);
   }
 }
 

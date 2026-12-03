@@ -28,7 +28,7 @@ const dossierCss = `/assets/account-dossier.css?v=${cssVer('assets/account-dossi
 {/* Seit UX-Audit A6 (24.11.2026) steht unter der Kopfleiste die lokale
     Mining-Leiste; der Dossier-Rahmen polstert sonst nur fest mit --nav (64 px),
     und die Leiste laege auf der Ueberschrift. --nav-h ist 104/116 px mit Zeile. */}
-<style is:inline>main .dsr.rf{padding-top:var(--nav-h,var(--nav,64px))}</style>
+<style is:inline>main .dsr.rf{padding-top:var(--nav-h,var(--nav,calc(64rem / 18)))}</style>
 <a class="skip" href="#main">Skip to content</a>
 
 <SiteNav crumbs={[{ label: 'Mining', href: '/topics/mining.html' }, { label: 'Refinery' }]} hasEn={true} />

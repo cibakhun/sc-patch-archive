@@ -47,7 +47,7 @@ const hinweis = de ? 'Auf Englisch · öffnet in neuem Tab' : 'Opens in a new ta
 
 <style>
   .opl-wrap {
-    max-width: var(--maxw, 1180px);
+    max-width: var(--maxw, calc(1180rem / 18));
     margin-inline: auto;
     padding: 1rem clamp(1.25rem, 5vw, 4rem) 2rem;
   }
@@ -67,8 +67,8 @@ const hinweis = de ? 'Auf Englisch · öffnet in neuem Tab' : 'Opens in a new ta
     flex: none;
     display: grid;
     place-items: center;
-    width: 52px;
-    height: 52px;
+    width: calc(52rem / 18);
+    height: calc(52rem / 18);
     color: var(--accent, #2dd4ff);border:1px solid var(--line, var(--line-soft));background:var(--veil);
   }
   .opl__txt {
@@ -120,7 +120,7 @@ const hinweis = de ? 'Auf Englisch · öffnet in neuem Tab' : 'Opens in a new ta
     }
   }
   .opl-dl {
-    max-width: var(--maxw, 1180px);
+    max-width: var(--maxw, calc(1180rem / 18));
     margin-inline: auto;
     padding: 0 clamp(1.25rem, 5vw, 4rem) 2rem;
   }

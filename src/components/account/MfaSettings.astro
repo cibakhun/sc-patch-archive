@@ -183,7 +183,7 @@ const COPY = {
   .mfa-steps li > span, .mfa-steps li > label { display: flex; align-items: center; gap: 0.5rem; font-weight: 700; }
   .mfa-steps li > span::before, .mfa-steps li > label::before { content: counter(mfa); flex: none; width: 1.4rem; height: 1.4rem; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: #031018; font-size: var(--fs-6); }
   /* Weißer Rand ums Bild = Ruhezone, die Kamera-Apps zum Erkennen brauchen. */
-  .mfa-qr { display: block; width: 168px; height: 168px; padding: 10px; box-sizing: border-box; background: #fff; border-radius: 6px; }
+  .mfa-qr { display: block; width: calc(168rem / 18); height: calc(168rem / 18); padding: calc(10rem / 18); box-sizing: border-box; background: #fff; border-radius: 6px; }
   /* Umbruch nur zwischen den Vierergruppen, nie mitten in einer. */
   .mfa-secret { word-break: normal; overflow-wrap: normal; letter-spacing: var(--ls-6); }
   .mfa-confirm { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; }
