@@ -45,7 +45,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { pruefeFelder, pruefeSammelseiten } from './lib/item-feldpruefung.mjs';
+import { pruefeFelder, pruefeSammelseiten, halterErwartung } from './lib/item-feldpruefung.mjs';
 import { schnittSumme } from './lib/item-feldregister.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -219,6 +219,31 @@ for (const [feld, min] of Object.entries(FELD_KLINKEN)) {
   console.log(`    Klinke ${feld}: ${n} Pruefungen (Klinke ${min})`);
   if (n < min) fail.push(`[5] ${feld}: nur ${n} Pruefungen, Klinke ${min} — liest datamine-items.mjs oder item-feldpruefung.mjs das Feld nicht mehr?`);
 }
+// Halter mit Munitions-Ports einer Form, die keine Regel kennt (Missile ohne
+// oder mit neuem Untertyp, Groesse fehlt): Datenlauf und Gegenprobe lassen die
+// Plaetze dann beide leer, keine Zeile oben risse, und die Seite zeigte keine
+// Plaetze. Statt die Bedeutung zu raten (cubic auf #529: leere Untertypen als
+// Platzhalter fuer alle Arten), reisst es hier; die neue Form gehoert in
+// halterPlaetze (datamine-items.mjs) und halterErwartung. Nur Records, die der
+// Katalog fuehrt. CL 13220821: 161 Halter-Records mit Munitions-Ports, alle
+// lesbar (Klinke 161).
+const HALTER_TYP = /^(MissileLauncher|BombLauncher|GroundVehicleMissileLauncher)$/;
+const katalogGuids = new Set(katalog.items.flatMap((it) => [it.game?.guid, ...(it.game?.guidAliases || []),
+  ...(it.game?.variants || []).flatMap((v) => [v?.guid, ...(v?.guidAliases || [])])]).filter(Boolean));
+let halterGelesen = 0;
+const halterUnlesbar = [];
+for (const [guid, x] of Object.entries(roh.items)) {
+  if (!katalogGuids.has(guid)) continue;
+  const komp = (rx) => (x.komponenten || []).find((k) => rx.test(k.__type || '')) || null;
+  if (!HALTER_TYP.test(komp(/^SAttachableComponentParams$/)?.AttachDef?.Type || '')) continue;
+  const pc = komp(/^SItemPortContainerComponentParams$/);
+  if (!(pc?.Ports || []).some((p) => (p?.Types || []).some((t) => t?.Type === 'Missile' || t?.Type === 'Bomb'))) continue;
+  halterGelesen++;
+  if (!halterErwartung(pc)) halterUnlesbar.push(`${x.nameEn ?? '?'} (${x.datei})`);
+}
+console.log(`    Halter mit Munitions-Ports: ${halterGelesen} Records des Katalogs (Klinke 161), davon Form ohne Regel — Soll: 0   Ist: ${halterUnlesbar.length}`);
+if (halterGelesen < 161) fail.push(`[5] nur ${halterGelesen} Halter-Records mit Munitions-Ports im Katalog, Klinke 161 — fehlen Halter oder ihre Ports im Rohauszug (item-rohwerte.mjs)?`);
+if (halterUnlesbar.length) fail.push(`[3] ordnance: ${halterUnlesbar.length} Halter mit Munitions-Ports einer Form ohne Regel, die Seite zeigt keine Plaetze — halterPlaetze (scripts/datamine-items.mjs) und halterErwartung (scripts/lib/item-feldpruefung.mjs) um die Form ergaenzen — ${halterUnlesbar.slice(0, 5).join('; ')}`);
 AUSNAHMEN.forEach((a, i) => { if (!genutzt.has(i)) fail.push(`[3] Ausnahme ohne Anlass: ${a.feld} ${a.art} „${a.item}" (${a.grund}) — streichen`); });
 for (const feld of Object.keys(DECKEN)) if (!felder[feld]) fail.push(`[4] Decke fuer ${feld}, aber das Feld wird nicht mehr geprueft — streichen`);
 

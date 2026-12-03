@@ -313,26 +313,38 @@ else {
 /* ---------------- [6] Halter-Seiten ---------------- */
 // Gegen das Artefakt: die gebaute Seite, nicht itemStats.ts. Eine Seite fehlt
 // nur, wo das Item keine eigene hat (hasPage); das zaehlt der Lauf mit.
+// Gezaehlt, nicht nur gesucht (cubic auf #529): jede Ausfuehrung zeigt ihre
+// Plaetze in einer eigenen Zeile (li.dp-stat), dazu der Eintrag selbst, wenn
+// er sie traegt. MSD-543 hat drei Ausfuehrungen mit „4 × S3"; fehlte eine
+// Zeile, faende ein „steht es irgendwo" das nicht. Ab VARIANT_TABELLE_AB
+// Ausfuehrungen (Tabelle, src/lib/itemStats.ts) stehen gleiche Werte nur einmal;
+// dort bleibt es beim Vorkommen (Seiten mit Tabelle zaehlt der Lauf mit).
 {
   const ordText = (g) => `${g.count} × ${g.sizeMin !== undefined ? `S${g.sizeMin}–S${g.size}` : `S${g.size}`}`;
-  let seiten = 0, ohneSeite = 0;
+  const zeile = (o) => o.map(ordText).join(' + ');
+  const rx = (t) => new RegExp(`<li class="dp-stat"[^>]*><b[^>]*>[^<]*</b><span[^>]*>${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}</span>`, 'g');
+  let seiten = 0, ohneSeite = 0, mitTabelle = 0;
   const fehlt = [];
   for (const it of katalog.items) {
     const g = it.game;
     if (!g) continue;
     const saetze = [g.stats, ...(g.variants || []).map((v) => v?.stats)].filter((x) => x?.ordnance && ordFormOk(x.ordnance));
     if (!saetze.length) continue;
-    const soll = [...new Set(saetze.flatMap((x) => x.ordnance.map(ordText)))];
+    const soll = new Map();
+    for (const x of saetze) soll.set(zeile(x.ordnance), (soll.get(zeile(x.ordnance)) ?? 0) + 1);
     for (const rel of [`dist/items/${it.id}.html`, `dist/de/items/${it.id}.html`]) {
       if (!existsSync(resolve(ROOT, rel))) { ohneSeite++; continue; }
       seiten++;
       const html = lies(rel);
-      const nicht = soll.filter((t) => !html.includes(t));
+      const tabelle = html.includes('dp-vartab');
+      if (tabelle) mitTabelle++;
+      const nicht = [...soll].filter(([t, n]) => (tabelle ? (html.includes(t) ? n : 0) : (html.match(rx(t)) || []).length) !== n)
+        .map(([t, n]) => `${t}: ${tabelle ? 'fehlt' : `${(html.match(rx(t)) || []).length} statt ${n} Zeilen`}`);
       if (nicht.length) fehlt.push(`${rel} (${nicht.join(', ')})`);
     }
   }
-  console.log(`[6] Halter-Seiten: ${seiten} Seiten mit Plaetzen gelesen (Klinke ${KLINKEN.halterSeiten}), ${ohneSeite} ohne eigene Seite — ohne die Plaetze Soll: 0   Ist: ${fehlt.length}`);
-  need(!fehlt.length, `[6] ${fehlt.length} Halter-Seite(n) zeigen nicht alle Plaetze („8 × S1") — itemStats.ts ordnanceRow/statRows und ItemDetail.astro pruefen — ${liste(fehlt)}`);
+  console.log(`[6] Halter-Seiten: ${seiten} Seiten mit Plaetzen gelesen (Klinke ${KLINKEN.halterSeiten}), ${mitTabelle} mit Tabelle, ${ohneSeite} ohne eigene Seite — Plaetze nicht je Ausfuehrung Soll: 0   Ist: ${fehlt.length}`);
+  need(!fehlt.length, `[6] ${fehlt.length} Halter-Seite(n) zeigen die Plaetze nicht je Ausfuehrung („8 × S1") — itemStats.ts ordnanceRow/statRows und ItemDetail.astro pruefen — ${liste(fehlt)}`);
   need(seiten >= KLINKEN.halterSeiten, `[6] nur ${seiten} Halter-Seiten gelesen, Klinke ${KLINKEN.halterSeiten} — fehlt dist/ oder der Katalog ohne Plaetze?`);
 }
 

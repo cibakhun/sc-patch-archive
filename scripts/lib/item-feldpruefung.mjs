@@ -529,8 +529,9 @@ export function pruefeFelder(katalog, roh, { nurFelder = null } = {}) {
       // keine Kopfzeile, deren Wert die Seite strukturiert zeigt
       const dk = F(`${feld}:kopf`);
       dk.geprueft++;
-      const stats = g.stats || {};
-      const doppelt = ist.split('\n').find((z) => KOPF_DOPPELT.test(z) || KOPF_WENN_WERT.some(([k, rx]) => stats[k] != null && rx.test(z)));
+      // Werte auch der Ausfuehrungen: die Plaetze eines Halters stehen oft nur
+      // dort (Retaliator-Torpedohalter), wie bei nurKopf oben (cubic auf #529)
+      const doppelt = ist.split('\n').find((z) => KOPF_DOPPELT.test(z) || KOPF_WENN_WERT.some(([k, rx]) => kopfStats.some((st) => st[k] != null) && rx.test(z)));
       if (doppelt) dk.abweichend.push({ item: it.name, ist: doppelt.slice(0, 80), soll: '(Wert steht strukturiert daneben)' });
       else dk.gleich++;
     }
