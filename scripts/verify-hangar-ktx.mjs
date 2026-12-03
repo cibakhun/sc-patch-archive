@@ -538,7 +538,7 @@ say('[6] Nahtstellen im Viewer');
     // vorgeführt rot mit der alten Form, und „Zwilling zuerst gefragt“ mit twin.load(k) ohne cap)
     ['niedrige Stufe ohne die großen Stufen', /const deckel = kante \|\| TEX_MAX;\s*if \(deckel\) while \(t\.mipmaps\.length > 1 && Math\.max\(t\.mipmaps\[0\]\.width, t\.mipmaps\[0\]\.height\) > deckel\) t\.mipmaps\.shift\(\);/.test(src)
       && /const cap = max && kante \? Math\.min\(max, kante\) : max;/.test(src),
-      `${V}: in der niedrigen Stufe gehen die großen Mip-Stufen der Zwillinge wieder zur Grafikkarte (TEX_MAX): viermal so viel Grafikspeicher wie mit dem verkleinerten WebP`],
+      `${V}: in der niedrigen Stufe oder unter dem Deckel eines Loaders (die Halle am Telefon, HALL_TEL_KANTE) gehen die großen Mip-Stufen der Zwillinge wieder zur Grafikkarte: viermal so viel Grafikspeicher wie mit dem verkleinerten WebP (03.12.2026)`],
     ['Wächter des Umwandlers', Number(/const KTX_STILL_S = (\d+);/.exec(src)?.[1] ?? NaN) <= 30 && /if \(\+\+ktxWach\.still >= KTX_STILL_S\) ktxTot\(/.test(src) && /L\.parse\(buf, \(t\) => fertig\(ja, t\), \(e\) => fertig\(nein, e\)\);/.test(src)
       && /ktxLoader = Promise\.resolve\(null\);[\s\S]{0,260}?for \(const nein of offen\) nein\(new Error\(why\)\);/.test(src),
       `${V}: antwortet der Umwandler nicht (Worker scheitert beim Start), wartet der Viewer wieder ohne Ende auf ihn, statt nach höchstens 30 s auf das WebP zurückzufallen: der Hangar bliebe beim Laden stehen`],
