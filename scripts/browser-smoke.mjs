@@ -3530,12 +3530,18 @@ async function probeWerkbank(page) {
   // ersten noch einblendeten (Krisz: „die ersten 2 reihen der blueprints
   // [haben] eine animation die restilchen nicht“). Die Regel hat zwei Stufen
   // (werkbankDesign.ts, AUF_GROSS_AB: ab 1500 px Breite ODER 1000 px Hoehe die
-  // ersten 120 Kacheln, darunter die ersten zwoelf), deshalb vier Fenster:
-  //   3840 x 2160  der groesste gemessene Fall (108 Kacheln im Bild),
+  // ersten 120 Kacheln, darunter die ersten zwoelf), deshalb fuenf Fenster:
+  //   2160 x 3840  hochkant gedrehter 4K-Schirm, der groesste gemessene Fall
+  //                (60 Kacheln im Bild). Bis zum Grossbild-Umbau (03.12.2026)
+  //                war das 3840 x 2160 mit 96 bis 108 Kacheln; seitdem waechst
+  //                die Seite dort mit (Wurzel 31,5 px) und zeigt 20, waehrend
+  //                ein Hochkant-Schirm nur auf 19,7 px waechst, weil die
+  //                Breite die Wurzel bestimmt,
+  //   3840 x 2160  4K quer, 20 Kacheln: die grosse Stufe muss auch hier greifen,
   //   2560 x 900   nur breit, 18 Kacheln: reisst, wenn aus dem ODER ein UND wird,
   //   1080 x 1920  nur hoch (hochkant gedrehter Bildschirm), 16 Kacheln: ebenso,
   //   1499 x 999   das groesste Fenster der kleinen Stufe, acht Kacheln.
-  // Bei den beiden mittleren muessen mehr als zwoelf Kacheln im Bild stehen,
+  // Bei den drei mittleren muessen mehr als zwoelf Kacheln im Bild stehen,
   // sonst sagen sie ueber die grosse Stufe nichts. Im kleinen Fenster gilt
   // zusaetzlich ein Deckel: laufen dort mehr als 30 Kacheln mit, greift die
   // kleine Stufe nicht mehr, und ein Telefon bewegt Kacheln, die es nie zeigt.
@@ -3544,7 +3550,8 @@ async function probeWerkbank(page) {
   // setzt sie deshalb selbst.
   const AUFTAKT_FENSTER = [
     // Breite, Hoehe, Kacheln mindestens im Bild, Kacheln hoechstens im Auftakt (0: ohne Deckel)
-    [3840, 2160, 60, 0],
+    [2160, 3840, 40, 0],
+    [3840, 2160, 13, 0],
     [2560, 900, 13, 0],
     [1080, 1920, 13, 0],
     [1499, 999, 6, 30],
