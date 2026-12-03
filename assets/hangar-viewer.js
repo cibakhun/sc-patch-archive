@@ -15993,25 +15993,37 @@ void main() {
   // liegt. Kein Klick: eine zweite Taste, ein zweiter Zeiger gleich welcher Art
   // und wo auf der Seite (schon gedrückt oder währenddessen dazu), das
   // Kontextmenü (Strg-Klick am Mac, langes Drücken). Nicht geprüft: Umschalt,
-  // Strg oder Alt bei einem sonst gewöhnlichen Klick, er fährt hinein.
+  // Strg oder Alt bei einem sonst gewöhnlichen Klick, er fährt hinein, und ein
+  // anderer Zeiger, der länger als 5 s still gedrückt liegt (zfGedrueckt).
   // Spielraum in Pixeln: Finger und Stift wackeln beim Tippen mehr als die Maus
   const zfSpiel = (e) => (e.pointerType === 'mouse' ? 6 : 12);
-  // Gedrückte Zeiger der ganzen Seite mit dem Zeitpunkt ihres Drucks; ein
-  // verlorenes Loslassen (etwa mit dem Knoten entfernt) sperrt höchstens 5 s
+  // Gedrückte Zeiger der ganzen Seite mit dem Zeitpunkt, zu dem sie zuletzt
+  // gedrückt oder bewegt wurden. Ein Zeiger, der ohne Taste weiterzieht, ist
+  // losgelassen. Grenze: Ein Druck, der länger als 5 s still liegt, zählt nicht
+  // mehr; so sperrt ein verlorenes Loslassen (etwa mit dem Knoten entfernt)
+  // höchstens 5 s
   const zfGedrueckt = new Map();
   const zfRunter = (e) => {
     zfGedrueckt.set(e.pointerId, e.timeStamp);
     if (zufahrtDown && e.pointerId !== zufahrtDown.id) zufahrtDown = null;
   };
+  const zfZieht = (e) => {
+    if (!zfGedrueckt.has(e.pointerId)) return;
+    if (e.buttons) zfGedrueckt.set(e.pointerId, e.timeStamp); else zfGedrueckt.delete(e.pointerId);
+  };
   const zfHoch = (e) => { zfGedrueckt.delete(e.pointerId); };
   const zfLeer = () => { zfGedrueckt.clear(); zufahrtDown = null; };
   window.addEventListener('pointerdown', zfRunter, { capture: true, passive: true });
+  window.addEventListener('pointermove', zfZieht, { capture: true, passive: true });
   window.addEventListener('pointerup', zfHoch, { capture: true, passive: true });
   window.addEventListener('pointercancel', zfHoch, { capture: true, passive: true });
   window.addEventListener('blur', zfLeer);
   cvs.addEventListener('pointerdown', (e) => {
     let allein = true;
-    for (const [id, t] of zfGedrueckt) if (id !== e.pointerId && e.timeStamp - t < 5000) allein = false;
+    for (const [id, t] of zfGedrueckt) {
+      if (id === e.pointerId) continue;
+      if (e.timeStamp - t < 5000) allein = false; else zfGedrueckt.delete(id);
+    }
     zufahrtDown = e.button === 0 && e.isPrimary && allein ? { x: e.clientX, y: e.clientY, t: e.timeStamp, id: e.pointerId } : null;
   });
   cvs.addEventListener('contextmenu', () => { zufahrtDown = null; });
@@ -17043,6 +17055,7 @@ void main() {
       window.removeEventListener('blur', onWalkBlur);
       document.removeEventListener('pointermove', onHover);
       window.removeEventListener('pointerdown', zfRunter, { capture: true });
+      window.removeEventListener('pointermove', zfZieht, { capture: true });
       window.removeEventListener('pointerup', zfHoch, { capture: true });
       window.removeEventListener('pointercancel', zfHoch, { capture: true });
       window.removeEventListener('blur', zfLeer);
