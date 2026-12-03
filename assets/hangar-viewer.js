@@ -15816,6 +15816,9 @@ void main() {
     if (!Z || !zufahrtFn || ort !== 'halle' || trip || walk || post || !revealed || performance.now() < zfSperre) return false;
     const r = cvs.getBoundingClientRect();
     if (!r.width || !r.height) return false;
+    // Nur auf der Bühne: OrbitControls fängt den Zeiger beim Druck, das Loslassen
+    // neben der Bühne kommt deshalb auch hier an und gilt wie bei einem Knopf nicht
+    if (cx < r.left || cx >= r.right || cy < r.top || cy >= r.bottom) return false;
     // Tafeln einer Station auf derselben Bühne (hangar-holo3d.js, Rechtecke in
     // px der Bühne) liegen vor der Mündung: Ihr Klick gehört ihnen, nicht der Fahrt
     const sx = ((cx - r.left) * W()) / r.width, sy = ((cy - r.top) * H()) / r.height;
@@ -15990,8 +15993,9 @@ void main() {
     zufahrtDown = e.button === 0 && e.isPrimary ? { x: e.clientX, y: e.clientY, t: e.timeStamp, id: e.pointerId } : null;
   });
   cvs.addEventListener('pointermove', (e) => {
-    // Gezogen statt geklickt: Wer drehend wegzieht und an den Druckpunkt zurückkehrt, fährt beim Loslassen nicht los
-    if (zufahrtDown && e.pointerId === zufahrtDown.id && Math.hypot(e.clientX - zufahrtDown.x, e.clientY - zufahrtDown.y) > zfSpiel(e)) zufahrtDown = null;
+    // Gezogen statt geklickt: Wer drehend wegzieht und an den Druckpunkt zurückkehrt, fährt beim Loslassen nicht los.
+    // Eine zweite Taste dazu (die Maus meldet sie als Bewegung, nicht als Druck) macht ebenfalls keinen Klick daraus
+    if (zufahrtDown && e.pointerId === zufahrtDown.id && ((e.buttons & ~1) !== 0 || Math.hypot(e.clientX - zufahrtDown.x, e.clientY - zufahrtDown.y) > zfSpiel(e))) zufahrtDown = null;
     if (!zufahrtFn || e.buttons) { zfZeiger = null; if (zufahrtAn && e.buttons) zufahrtZeige(false, e); return; }
     zfZeiger = { clientX: e.clientX, clientY: e.clientY };
     zfImZug = true;
@@ -16007,7 +16011,7 @@ void main() {
   cvs.addEventListener('pointerup', (e) => {
     const d = zufahrtDown;
     zufahrtDown = null;
-    if (!d || e.pointerId !== d.id || Math.hypot(e.clientX - d.x, e.clientY - d.y) > zfSpiel(e) || e.timeStamp - d.t > 600) return;
+    if (!d || e.button !== 0 || e.pointerId !== d.id || Math.hypot(e.clientX - d.x, e.clientY - d.y) > zfSpiel(e) || e.timeStamp - d.t > 600) return;
     zfLetzt.t = -1e9;
     if (!zufahrtTrifft(e.clientX, e.clientY)) return;
     zufahrtZeige(false, e);
