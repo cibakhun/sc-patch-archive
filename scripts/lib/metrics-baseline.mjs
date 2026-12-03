@@ -63,10 +63,11 @@ export const BASELINE = [
   },
   {
     id: 'ruestungsSets',
-    wert: 139,
+    wert: 135,
     regel: 'min',
     anlass:
-      'Messlauf 09.08.2026. Die Sets entstehen aus der Dreier-Kette in scripts/lib/armor-sets.mjs; reisst die Kette, faellt die Zahl auf 0 und /armor-sets.html ist leer, ohne dass etwas bricht. 4.10-Datenlauf 27.08.2026: 136 -> 139, drei neue Sets.',
+      'Messlauf 09.08.2026. Die Sets entstehen aus der Dreier-Kette in scripts/lib/armor-sets.mjs; reisst die Kette, faellt die Zahl auf 0 und /armor-sets.html ist leer, ohne dass etwas bricht. 4.10-Datenlauf 27.08.2026: 136 -> 139, drei neue Sets. ' +
+      '03.12.2026: 143 -> 135 (Klinke 139 -> 135) — Helme mit eigenem Namen gehoeren jetzt zum Set ihres Dateistamms (Schritt 2a, helmeZuordnen): die acht Helm-„Sets“ Balor HCH, CBH-3, G-2, Fortifier, Oracle, Morningstar, Horizon und Argus stehen als Helme in ADP, PAB-1, ORC-mkV, Citadel/Citadel-SE, Lynx, Inquisitor, MacFlex und TrueDef-Pro.',
   },
 
   // ---------------- Fahrzeuge ----------------

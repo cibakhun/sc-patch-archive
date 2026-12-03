@@ -76,10 +76,16 @@ describe('Set-Preis', async () => {
     // Klinken, gemessen am 24.11.2026: 143 Sets, 48 mit Preis, 21 mit einem
     // Laden fuer jedes Kernteil mit Preis (zwei und mehr), 2 davon ohne Preis
     // fuer ein weiteres Kernteil (FBL-8a, Lynx).
-    assert.ok(sets >= 140, `nur ${sets} Sets`);
-    assert.ok(mitPreis >= 48, `nur ${mitPreis} Sets mit Preis`);
+    // 03.12.2026 gesenkt auf 135 / 40 / 21 / 1: die Helme mit eigenem Namen
+    // stehen jetzt in ihrem Set (scripts/lib/armor-sets.mjs, Schritt 2a). Die
+    // acht Helm-„Sets“ (Balor HCH, CBH-3, G-2, Fortifier, Oracle, Morningstar,
+    // Horizon, Argus) fallen weg, sieben davon hatten einen Preis; Clash
+    // verliert den Preis des falsch zugeordneten „The Butcher Helmet“, und
+    // Lynx hat mit den Oracle-Helmen fuer jedes Kernteil einen Preis.
+    assert.ok(sets >= 135, `nur ${sets} Sets`);
+    assert.ok(mitPreis >= 40, `nur ${mitPreis} Sets mit Preis`);
     assert.ok(mitOrt >= 21, `nur ${mitOrt} Sets mit gemeinsamem Laden`);
-    assert.ok(mitTeilOrt >= 2, `nur ${mitTeilOrt} Sets mit Laden fuer die Teile mit Preis`);
+    assert.ok(mitTeilOrt >= 1, `nur ${mitTeilOrt} Sets mit Laden fuer die Teile mit Preis`);
   });
 
   test('Rechnung am Beispiel: guenstigste Variante je Teil, Laden mit allem', () => {

@@ -2153,6 +2153,14 @@
   function i3dFarbe(it, st) {
     if (!st) { var q = /["“„]([^"“”„]+)["“”]/.exec(it._n); return q ? q[1].trim() : ''; }
     var n = ' ' + String(it._n).replace(/["“”„]/g, ' ') + ' ';
+    // Ein Teil aus einer Reihe mit eigenem Namen (der Helm des ADP-Sets heisst
+    // im Spiel „Balor HCH Helmet“): bis einschliesslich des Stellen-Worts steht
+    // der Name der Reihe, die Farbe dahinter („Balor HCH Helmet Aqua“: „Aqua“).
+    var erstes = String(st.name).split(/\s+/)[0];
+    if (erstes && n.replace(/\s+/g, ' ').toLowerCase().indexOf(' ' + erstes.toLowerCase() + ' ') < 0) {
+      var sw = /\s(?:helmet|core|torso|arms|legs|backpack|undersuit)(?=\s)/i.exec(n);
+      if (sw) n = ' ' + n.slice(sw.index + sw[0].length) + ' ';
+    }
     String(st.name).split(/\s+/).forEach(function (wort) {
       if (!wort) return;
       n = n.replace(new RegExp('\\s' + wort.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?=\\s)', 'i'), ' ');
