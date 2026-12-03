@@ -139,13 +139,14 @@ export function herstellerOrdnen({ records, text, items }) {
   // Wie viele Items auf jeden Record verweisen: der meistgenutzte ist das Kuerzel seines Namens
   const verweise = new Map();
   for (const it of items) if (it?.rec) verweise.set(it.rec, (verweise.get(it.rec) || 0) + 1);
+  const meistgenutzt = (a, b) => (verweise.get(b.rec) || 0) - (verweise.get(a.rec) || 0)
+    || (a.code === a.rec ? 0 : 1) - (b.code === b.rec ? 0 : 1) || a.rec.length - b.rec.length || a.rec.localeCompare(b.rec);
   const vertreter = (name) => {
     // je Name ein Record als Kuerzel: der meistgenutzte (AEGS vor dem leeren
     // Geschwister TRAS, SASU vor ROO), dann der, dessen Code sein Record-Name
     // ist, dann der kuerzeste
     const alle = [...nachRec.values()].filter((x) => x.name === name);
-    alle.sort((a, b) => (verweise.get(b.rec) || 0) - (verweise.get(a.rec) || 0)
-      || (a.code === a.rec ? 0 : 1) - (b.code === b.rec ? 0 : 1) || a.rec.length - b.rec.length || a.rec.localeCompare(b.rec));
+    alle.sort(meistgenutzt);
     return alle[0]?.rec ?? null;
   };
   const indexAufbauen = () => {
@@ -206,10 +207,23 @@ export function herstellerOrdnen({ records, text, items }) {
     const x = nachRec.get(rec);
     x.konsens = { name: sieger.name, code: sieger.code, stimmen: sieger.n, von: [...s.values()].reduce((a, b) => a + b.n, 0) };
   }
-  // Mehrheitsnamen, die keinen bekannten Hersteller treffen, werden selbst bekannt (FSKI)
+  // Mehrheitsnamen, die keinen bekannten Hersteller treffen, werden selbst bekannt (FSKI).
+  // Tragen mehrere namenlose Records denselben solchen Namen, bekommen alle das
+  // Kuerzel des meistgenutzten (Review #509) — sonst hinge das Kuerzel davon ab,
+  // ob ein Item eine Kopfzeile hat.
+  const eigene = new Map(); // Schluessel des Mehrheitsnamens -> Records
   for (const x of nachRec.values()) {
     if (!x.konsens || x.konsens.code !== x.rec) continue;
-    const h = { name: x.konsens.name, code: x.rec };
+    const k = herstellerSchluessel(x.konsens.name);
+    if (!eigene.has(k)) eigene.set(k, []);
+    eigene.get(k).push(x);
+  }
+  for (const xs of eigene.values()) {
+    const code = [...xs].sort(meistgenutzt)[0].rec;
+    for (const x of xs) x.konsens.code = code;
+  }
+  for (const x of [...eigene.values()].flat()) {
+    const h = { name: x.konsens.name, code: x.konsens.code };
     const k = herstellerSchluessel(h.name);
     if (!index.has(k)) index.set(k, h);
     const kr = herstellerSchluessel(x.rec);
@@ -292,7 +306,7 @@ export function kopierteKoepfe(items) {
 export function lackHersteller(item, ctx) {
   const g = item.game || {};
   const marke = markeNachFahrzeug(ctx.verzeichnis);
-  const ausFahrzeugen = (ids, quelle) => {
+  const herstellerVon = (ids, quelle) => {
     const m = new Map();
     for (const id of ids) {
       const f = ctx.fahrzeuge.get(id);
@@ -300,12 +314,20 @@ export function lackHersteller(item, ctx) {
       const h = marke(f);
       if (!m.has(h.name)) m.set(h.name, { ...h, quelle, schiff: f.id });
     }
-    return m.size === 1 ? [...m.values()][0] : null;
+    return m;
   };
-  // 1. Zuordnung Lack -> Schiff aus den Spieldaten
+  // 1. Zuordnung Lack -> Schiff aus den Spieldaten. Gehoert der Lack zu Schiffen
+  //    verschiedener Hersteller, duerfen die Rueckfaelle nur einen davon
+  //    liefern (oder keinen), nie einen dritten (Review #509).
   const ids = new Set();
   for (const guid of [g.guid, ...(g.guidAliases || [])]) for (const id of ctx.schiffeNachLack.get(guid) || []) ids.add(id);
-  if (ids.size) { const h = ausFahrzeugen(ids, 'schiff'); if (h) return h; }
+  let erlaubt = null;
+  if (ids.size) {
+    const m = herstellerVon(ids, 'schiff');
+    if (m.size === 1) return [...m.values()][0];
+    if (m.size > 1) erlaubt = new Set([...m.keys()].map(herstellerSchluessel));
+  }
+  const zulassen = (h) => (h && (!erlaubt || erlaubt.has(herstellerSchluessel(h.name))) ? h : null);
   // 2. Schiffsname vorn im Namen der Lackierung: der ganze Name („890 Jump
   //    Skyline Livery“), sein erstes Wort („Avenger Copernicus“ zu „Avenger
   //    Titan“) oder sein letztes („Centurion Ice Storm“ zu „HM6 Centurion“).
@@ -319,9 +341,9 @@ export function lackHersteller(item, ctx) {
     const kandidaten = [fn, woerter[0], woerter[woerter.length - 1]].filter((w, i) => i === 0 || w.length >= 4);
     if (kandidaten.some((w) => n.startsWith(w + ' '))) vorn.push(f.id);
   }
-  if (vorn.length) { const h = ausFahrzeugen(vorn, 'schiffsname'); if (h) return h; }
+  if (vorn.length) { const m = herstellerVon(vorn, 'schiffsname'); const h = m.size === 1 ? zulassen([...m.values()][0]) : null; if (h) return h; }
   // 3. ein echter Hersteller-Record (kein Lack-Logo) bleibt stehen
-  if (g.manufacturer && g.manufacturerCode && !istLackLogo(g.manufacturerCode)) return { name: g.manufacturer, code: g.manufacturerCode, quelle: 'record' };
+  if (g.manufacturer && g.manufacturerCode && !istLackLogo(g.manufacturerCode)) return zulassen({ name: g.manufacturer, code: g.manufacturerCode, quelle: 'record' });
   return null;
 }
 
