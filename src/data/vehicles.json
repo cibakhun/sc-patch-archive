@@ -8653,9 +8653,9 @@
       "shieldHp": 2160,
       "qtSpeedMs": 263040000,
       "qtSpoolS": 4.800000190734863,
-      "qtRangeM": 136054420155,
-      "qtFuel": 0.8,
-      "h2Fuel": 3.4,
+      "qtRangeM": 289115642830,
+      "qtFuel": 1.7,
+      "h2Fuel": 2.5,
       "oreSCU": null,
       "cargoSCU": 2,
       "insClaimMin": 1.3,
@@ -31036,7 +31036,7 @@
           "count": 8
         }
       ],
-      "cmLaunchers": 2,
+      "cmLaunchers": 4,
       "components": {
         "powerPlants": [
           {

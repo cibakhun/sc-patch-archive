@@ -802,12 +802,13 @@ herstellerKorrekturen.sort((a, b) => a.rec.localeCompare(b.rec));
 // leihen (record-art.mjs); `counts.wertAbweichend` zaehlt Ausfuehrungen, in
 // denen trotzdem Spieler-Records verschiedene Werte tragen (Soll 0).
 // Je Ausfuehrung stehen die Schiffe, die einen ihrer Records ab Werk tragen
-// (`schiffe`, aus src/data/ship-loadouts.json); daran unterscheidet die Seite
+// (`schiffe`, aus src/data/ship-loadouts.json und ship-klassen.json); daran unterscheidet die Seite
 // gleich grosse Ausfuehrungen eines Herstellers.
 const JUNK_FILE = /_pob_|_hologram|_generic/i;
 const SCHIFFE = schiffeJeKlasse(
   JSON.parse(readFileSync(resolve(__dirname, '..', 'src', 'data', 'ship-loadouts.json'), 'utf8')),
   JSON.parse(readFileSync(resolve(__dirname, '..', 'src', 'data', 'vehicles.json'), 'utf8')),
+  JSON.parse(readFileSync(resolve(__dirname, '..', 'src', 'data', 'ship-klassen.json'), 'utf8')),
 );
 // Die Werte-Erweiterung (Flugbahn, Hitze, Strom, Signaturen …) zählt hier nicht mit:
 // sie würde sonst bei Gleichstand einen anderen Repräsentanten wählen (GVSR Repeater
