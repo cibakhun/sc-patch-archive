@@ -15816,8 +15816,9 @@ void main() {
     if (!Z || !zufahrtFn || ort !== 'halle' || trip || walk || post || !revealed || performance.now() < zfSperre) return false;
     const r = cvs.getBoundingClientRect();
     if (!r.width || !r.height) return false;
-    // Nur auf der Bühne: OrbitControls fängt den Zeiger beim Druck, das Loslassen
-    // neben der Bühne kommt deshalb auch hier an und gilt wie bei einem Knopf nicht
+    // Nur auf der Bühne: Die Nachprüfung am letzten Ort des Zeigers
+    // (zfNachpruefen), nachdem die Bühne sich verschoben oder verkleinert hat,
+    // fragt sonst Punkte neben ihr
     if (cx < r.left || cx >= r.right || cy < r.top || cy >= r.bottom) return false;
     // Tafeln einer Station auf derselben Bühne (hangar-holo3d.js, Rechtecke in
     // px der Bühne) liegen vor der Mündung: Ihr Klick gehört ihnen, nicht der Fahrt
@@ -15987,15 +15988,33 @@ void main() {
     const r = cvs.getBoundingClientRect();
     zufahrtFn?.({ an: true, x: e.clientX - r.left, y: e.clientY - r.top });
   }
-  // Spielraum eines Klicks in Pixeln: Finger und Stift wackeln beim Tippen mehr als die Maus
+  // Ein Klick auf die Zufahrt ist ein einzelner kurzer Druck der linken Taste,
+  // eines Fingers oder Stifts ohne Ziehen, losgelassen, wo die Bühne zuoberst
+  // liegt. Kein Klick: eine zweite Taste, ein zweiter Zeiger gleich welcher Art
+  // und wo auf der Seite (schon gedrückt oder währenddessen dazu), das
+  // Kontextmenü (Strg-Klick am Mac, langes Drücken). Nicht geprüft: Umschalt,
+  // Strg oder Alt bei einem sonst gewöhnlichen Klick, er fährt hinein.
+  // Spielraum in Pixeln: Finger und Stift wackeln beim Tippen mehr als die Maus
   const zfSpiel = (e) => (e.pointerType === 'mouse' ? 6 : 12);
+  // Gedrückte Zeiger der ganzen Seite mit dem Zeitpunkt ihres Drucks; ein
+  // verlorenes Loslassen (etwa mit dem Knoten entfernt) sperrt höchstens 5 s
+  const zfGedrueckt = new Map();
+  const zfRunter = (e) => {
+    zfGedrueckt.set(e.pointerId, e.timeStamp);
+    if (zufahrtDown && e.pointerId !== zufahrtDown.id) zufahrtDown = null;
+  };
+  const zfHoch = (e) => { zfGedrueckt.delete(e.pointerId); };
+  const zfLeer = () => { zfGedrueckt.clear(); zufahrtDown = null; };
+  window.addEventListener('pointerdown', zfRunter, { capture: true, passive: true });
+  window.addEventListener('pointerup', zfHoch, { capture: true, passive: true });
+  window.addEventListener('pointercancel', zfHoch, { capture: true, passive: true });
+  window.addEventListener('blur', zfLeer);
   cvs.addEventListener('pointerdown', (e) => {
-    zufahrtDown = e.button === 0 && e.isPrimary ? { x: e.clientX, y: e.clientY, t: e.timeStamp, id: e.pointerId } : null;
+    let allein = true;
+    for (const [id, t] of zfGedrueckt) if (id !== e.pointerId && e.timeStamp - t < 5000) allein = false;
+    zufahrtDown = e.button === 0 && e.isPrimary && allein ? { x: e.clientX, y: e.clientY, t: e.timeStamp, id: e.pointerId } : null;
   });
-  // Ein zweiter Finger irgendwo auf der Seite (etwa auf einem Knopf über der
-  // Bühne, dessen Druck die Bühne nie erreicht) macht aus dem ersten keinen Klick
-  const zfFremd = (e) => { if (zufahrtDown && e.pointerId !== zufahrtDown.id) zufahrtDown = null; };
-  document.addEventListener('pointerdown', zfFremd, { capture: true, passive: true });
+  cvs.addEventListener('contextmenu', () => { zufahrtDown = null; });
   cvs.addEventListener('pointermove', (e) => {
     // Gezogen statt geklickt: Wer drehend wegzieht und an den Druckpunkt zurückkehrt, fährt beim Loslassen nicht los.
     // Eine zweite Taste dazu (die Maus meldet sie als Bewegung, nicht als Druck) macht ebenfalls keinen Klick daraus
@@ -17023,7 +17042,10 @@ void main() {
       window.removeEventListener('keyup', onWalkKey, { capture: true });
       window.removeEventListener('blur', onWalkBlur);
       document.removeEventListener('pointermove', onHover);
-      document.removeEventListener('pointerdown', zfFremd, { capture: true });
+      window.removeEventListener('pointerdown', zfRunter, { capture: true });
+      window.removeEventListener('pointerup', zfHoch, { capture: true });
+      window.removeEventListener('pointercancel', zfHoch, { capture: true });
+      window.removeEventListener('blur', zfLeer);
       controls.dispose();
       disposeObject(scene);
       envRT.dispose();
