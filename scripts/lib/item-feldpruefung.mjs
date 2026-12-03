@@ -423,8 +423,15 @@ export function kopfPlaetze(kopf) {
   }
   return null;
 }
-/** Plaetze als „8xS1" (Summe je Groesse), fuer den Vergleich mit dem Kopf. */
-export const plaetzeKurz = (o) => (Array.isArray(o) && o.length ? o.map((g) => `${g.count}xS${g.sizeMin != null ? `${g.sizeMin}-${g.size}` : g.size}`).join('+') : null);
+/** Plaetze als „8xS1" (Summe je Groesse ueber alle Arten), fuer den Vergleich
+ *  mit dem Kopf: zwei S3-Gruppen verschiedener Art sind „2xS3", nicht „1xS3+1xS3"
+ *  (CodeRabbit auf #529). */
+export const plaetzeKurz = (o) => {
+  if (!Array.isArray(o) || !o.length) return null;
+  const summe = new Map();
+  for (const g of o) { const k = g.sizeMin != null ? `${g.sizeMin}-${g.size}` : `${g.size}`; summe.set(k, (summe.get(k) ?? 0) + g.count); }
+  return [...summe].map(([k, n]) => `${n}xS${k}`).join('+');
+};
 function findeWert(o, key) {
   let r;
   (function w(x) { if (r !== undefined || !x || typeof x !== 'object') return; if (key in x && x[key] != null && typeof x[key] !== 'object') { r = x[key]; return; } for (const v of Object.values(x)) w(v); })(o);

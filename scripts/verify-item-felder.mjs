@@ -224,6 +224,12 @@ for (const it of katalog.items) {
       rechnungen++;
       if (!ordFormOk(s.ordnance)) r3.ordnance.push(`${it.id} (Form ${JSON.stringify(s.ordnance).slice(0, 60)})`);
       else if (!HALTER.has(g.gameType)) r3.ordnance.push(`${it.id} (Plaetze an ${g.gameType}, kein Halter)`);
+      // Mehrere Gruppen verschiedener Art: ordnanceRow (itemStats.ts) und
+      // ordnanceZeile (items-werkbank.js) zeigen eine Bezeichnung fuer alle
+      // Gruppen, die Zuordnung Art -> Gruppe ginge verloren (CodeRabbit auf
+      // #529). CL 13220821: kein Halter mit mehr als einer Gruppe. Erst die
+      // Anzeige je Gruppe beschriften, dann diese Sperre lockern.
+      else if (new Set(s.ordnance.map((x) => x.kinds.join('+'))).size > 1) r3.ordnance.push(`${it.id} (Gruppen verschiedener Art, die Anzeige beschriftet nicht je Gruppe)`);
     }
   }
   if (g.sizes || g.variants) {
@@ -337,7 +343,7 @@ else {
       seiten++;
       const html = lies(rel);
       const tabelle = html.includes('dp-vartab');
-      if (tabelle) mitTabelle++;
+      if (tabelle) { mitTabelle++; warn.push(`[6] ${rel}: Halter mit Variantentabelle, die Plaetze sind dort nur auf Vorkommen geprueft, nicht je Zeile — Zaehlregel fuer Tabellen ergaenzen (CodeRabbit auf #529)`); }
       const nicht = [...soll].filter(([t, n]) => (tabelle ? (html.includes(t) ? n : 0) : (html.match(rx(t)) || []).length) !== n)
         .map(([t, n]) => `${t}: ${tabelle ? 'fehlt' : `${(html.match(rx(t)) || []).length} statt ${n} Zeilen`}`);
       if (nicht.length) fehlt.push(`${rel} (${nicht.join(', ')})`);
