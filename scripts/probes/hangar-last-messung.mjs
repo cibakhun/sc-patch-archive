@@ -41,7 +41,8 @@
        [--ersetze /assets/hangar-viewer.js=G:\…\hangar-viewer.js …]
 
    --ersetze (03.12.2026, Large-Ausbau): liefert unter diesem Pfad der
-   Seite die lokale Datei statt der ausgelieferten (mehrfach möglich).
+   Seite die lokale Datei statt der ausgelieferten (mehrfach möglich,
+   jeder Pfad einmal).
    So misst man eine Änderung an Viewer oder Crew-Modul gegen staging,
    bevor sie gebaut ist: einmal ohne, einmal mit, abwechselnd.
    Lädt die Seite einen Pfad nie, warnt der Bericht (dann ist die
@@ -66,8 +67,14 @@ const SECS = Number(flag('--secs', '8'));
 const W = Number(flag('--w', '1920')), H = Number(flag('--h', '970'));
 const JSON_OUT = flag('--json', null), SHOT = flag('--shot', null);
 const TOP = Number(flag('--top', '15'));
-const ERSETZE = argv.flatMap((a, i) => (a === '--ersetze' ? [argv[i + 1] ?? ''] : [])).map((s) => [s.slice(0, s.indexOf('=')), s.slice(s.indexOf('=') + 1)]);
-for (const [pfad, datei] of ERSETZE) if (!/^\/[\w./-]+$/.test(pfad) || !existsSync(datei) || !statSync(datei).isFile()) { console.error(`\n--ersetze ${pfad}=${datei}: Pfad der Seite (/…) und eine vorhandene Datei noetig\n`); process.exit(2); }
+const ERSETZE = argv.flatMap((a, i) => (a === '--ersetze' ? [argv[i + 1] ?? ''] : [])).map((s) => { const i = s.indexOf('='); return i > 0 ? [s.slice(0, i), s.slice(i + 1), s] : ['', s, s]; });
+// --ersetze, VERTRAG: jeder Eintrag ist Pfad der Seite (/…) = reguläre Datei, mit „=“ dazwischen (ohne „=“ kein
+// Pfad, exit 2), jeder Pfad nur einmal (sonst liefert Playwright nur die zuletzt angemeldete Route, und beide
+// Einträge zählten dieselben Ladevorgänge); ersetzt werden nur Anfragen an die Seite selbst (Herkunft von --base).
+// GRENZE, nicht geprüft: ob die Datei JavaScript ist (die Route liefert sie als text/javascript) und ob die Seite den Pfad
+// lädt (das meldet der Bericht nach dem Lauf)
+for (const [pfad, datei, roh] of ERSETZE) if (!/^\/[\w./-]+$/.test(pfad) || !existsSync(datei) || !statSync(datei).isFile()) { console.error(`\n--ersetze ${roh}: Pfad der Seite (/…), „=“ und eine vorhandene Datei noetig\n`); process.exit(2); }
+if (new Set(ERSETZE.map(([pfad]) => pfad)).size !== ERSETZE.length) { console.error(`\n--ersetze: ${[...new Set(ERSETZE.map(([pfad]) => pfad).filter((p, i, l) => l.indexOf(p) !== i))].join(', ')} mehrfach, jeder Pfad nur einmal\n`); process.exit(2); }
 if (SHIP && !/^[a-z0-9][a-z0-9-]{0,63}$/.test(SHIP)) { console.error(`\n--ship ${SHIP}: keine Schiffskennung\n`); process.exit(2); }
 if (!['hoch', 'mittel', 'niedrig', 'auto'].includes(GRAFIK)) { console.error(`\n--grafik ${GRAFIK}: hoch, mittel, niedrig oder auto\n`); process.exit(2); }
 
@@ -276,8 +283,8 @@ const ctx = await browser.newContext(TELEFON
   : { viewport: { width: W, height: H }, deviceScaleFactor: 1, bypassCSP: true });
 const page = await ctx.newPage();
 // je Pfad, wie oft die Seite die lokale Datei bekam: 0 heißt, gemessen ist die ausgelieferte
-const ERSETZT = new Map(ERSETZE.map(([pfad]) => [pfad, 0]));
-for (const [pfad, datei] of ERSETZE) await page.route((u) => u.pathname === pfad, (route) => (ERSETZT.set(pfad, ERSETZT.get(pfad) + 1), route.fulfill({ path: datei, contentType: 'text/javascript; charset=utf-8', headers: { 'cache-control': 'no-store' } })));
+const ERSETZT = new Map(ERSETZE.map(([pfad]) => [pfad, 0])), HERKUNFT = new URL(BASE).origin;
+for (const [pfad, datei] of ERSETZE) await page.route((u) => u.origin === HERKUNFT && u.pathname === pfad, (route) => (ERSETZT.set(pfad, ERSETZT.get(pfad) + 1), route.fulfill({ path: datei, contentType: 'text/javascript; charset=utf-8', headers: { 'cache-control': 'no-store' } })));
 if (HEADED) await page.bringToFront();
 const GPU_NAME = TELEFON ? 'Apple GPU' : 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 Direct3D11 vs_5_0 ps_5_0)';
 await page.addInitScript(vorSeite, { soft: SOFT, gpu: GPU_NAME });
