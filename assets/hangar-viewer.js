@@ -16009,9 +16009,15 @@ void main() {
     zfGedrueckt.set(e.pointerId, e.timeStamp);
     if (zufahrtDown && e.pointerId !== zufahrtDown.id) zufahrtDown = null;
   };
-  const zfZieht = (e) => { if (e.buttons) zfGedrueckt.set(e.pointerId, e.timeStamp); else zfGedrueckt.delete(e.pointerId); };
+  const zfZieht = (e) => {
+    if (!e.buttons) { zfGedrueckt.delete(e.pointerId); return; }
+    zfGedrueckt.set(e.pointerId, e.timeStamp);
+    if (zufahrtDown && e.pointerId !== zufahrtDown.id) zufahrtDown = null;
+  };
   const zfHoch = (e) => { zfGedrueckt.delete(e.pointerId); };
-  const zfLeer = () => { zfGedrueckt.clear(); zufahrtDown = null; };
+  // Fokus verloren (anderes Fenster, Adressleiste): kein Klick; die Liste bleibt,
+  // ein dabei verlorenes Loslassen heilt wie jedes andere
+  const zfLeer = () => { zufahrtDown = null; };
   window.addEventListener('pointerdown', zfRunter, { capture: true, passive: true });
   window.addEventListener('pointermove', zfZieht, { capture: true, passive: true });
   window.addEventListener('pointerup', zfHoch, { capture: true, passive: true });
