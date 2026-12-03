@@ -812,6 +812,23 @@ export const CHECKS = [
     // [1] „keine Item-Id“. Zurueckgespielt, gruen.
   },
   {
+    // Namensreste (03.12.2026, Krisz: „seats sind gefühlt nur da um
+    // datenloch zu füllen“): 74 Sitz-Eintraege waren Namenstexte der
+    // Sprachdatei ohne Record, ein Sitz ist im Spiel kein Item. Regeln und
+    // Messung in scripts/lib/katalog-namensreste.mjs. Kein git, kein Netz,
+    // kein Kindprozess: committete JSON und dist/.
+    id: 'verify:katalog-namensreste',
+    npm: 'verify:katalog-namensreste',
+    script: 'scripts/verify-katalog-namensreste.mjs',
+    rail: 'A',
+    checks:
+      'jede Namensrest-Regel hat Muster, Art und Anlass; weder assets/ noch dist/assets/universal-items.json (das die Items-Werkbank laedt) fuehrt einen Eintrag, dessen Name zu einer Regel passt und der weder Spieldaten noch Bezugsweg, Guide oder Fundort traegt; der Katalogkopf zaehlt die ausgelassenen Reste (fehlt der Zaehler: Bauskript vor der Regel; 0: Regel ohne Anlass, streichen); keine Zeile der Kategorie-Listenseiten in dist/ (EN und DE) traegt einen solchen Namen; Klinken fuer Katalog-Items und gelesene Listenzeilen',
+    // VORGEFUEHRT ROT am 03.12.2026 gegen den Bau vor dem Nachzug: 4 FEHLER,
+    // exit 1 — [2] je 74 Namensreste in assets/ und dist/assets/, [3]
+    // counts.catalogNamensreste fehlt, [4] 148 Listenzeilen mit Namensrest
+    // auf 286 Seiten (18.924 Zeilen gelesen). Nach dem Nachzug gruen.
+  },
+  {
     // Gleichnamige Items (29.11.2026, Krisz: „Eine Seite mit Ausführungen“):
     // „Jericho XL“ (Hurston und Firestorm), „ADP-mk4 Core Justified“ (Helm,
     // Torso, Beine) und 25 weitere Namen standen als EIN Eintrag mit Werten
