@@ -449,7 +449,12 @@ function harvestableEntity(x) {
   walk(x);
   if (!base) return null;
   const g = base.attr.multiConfigRef ?? base.attr.subConfigRef ?? null;
-  return { cry: String(x.attr.EntityCryGUID || '').toLowerCase(), ziel: g ? zielGuid.get(g.toLowerCase()) ?? null : null, oc };
+  // Die Marke steht an der MultiConfig (mitMarke). Nennt eine Platzierung sie
+  // selbst (4.10.3: nie), ist nicht belegt, ob sie die der MultiConfig
+  // ersetzt: gezaehlt, und „aus" an der Platzierung waehlt dort nichts.
+  const m = base.attr.ignoreAttachableTagsForTaggedConfigs;
+  const markeOrt = m == null ? null : /^(1|true)$/i.test(String(m));
+  return { cry: String(x.attr.EntityCryGUID || '').toLowerCase(), ziel: g ? zielGuid.get(g.toLowerCase()) ?? null : null, oc, markeOrt };
 }
 
 const socs = p4k.entries(/objectcontainers[\\/].*\.socpak$/i);
@@ -472,7 +477,7 @@ const umzaeunt = (pfad, oc) => { if (!zaun.has(pfad)) zaun.set(pfad, new Set());
 // Eine Entity, deren objectContainer nicht gelesen ist: jedes Kind-socpak,
 // das ihr Text nennt, bleibt fuer die umschliessende Platzierung umzaeunt.
 const kinderUmzaeunen = (pfad, text) => { for (const m of text.matchAll(KINDRX)) { const k = normPfad(m[0]); if (k !== pfad) umzaeunt(pfad, k); } };
-const plaetze = [];          // { soc, ziel, oc: [socpakPfad], fuellt?, nr? } je Harvestable-Entity mit bekannter Belegung
+const plaetze = [];          // { soc, ziel, oc: [socpakPfad], markeOrt: boolean|null, fuellt?, nr? } je Harvestable-Entity mit bekannter Belegung
 let dateien = 0, fehler = 0, i = 0, entities = 0, ohneZiel = 0, punkteN = 0, ausKlasse = 0, ohneContainer = 0;
 const fehlerOrte = []; // die ersten unlesbaren socpaks/Dateien fuer die Abbruchmeldung
 const fehlerBei = (wo) => { fehler++; if (fehlerOrte.length < 5) fehlerOrte.push(wo); };
@@ -522,7 +527,7 @@ for (const e of socs) {
           // Kein objectContainer gelesen (etwa unter einer verschachtelten
           // Entity): jedes Kind-socpak, das die Datei nennt, umzaeunen.
           if (!h.oc.length) { ohneContainer++; kinderUmzaeunen(pfad, s); }
-          if (h.ziel) plaetze.push({ soc: pfad, ziel: h.ziel, oc: h.oc }); else ohneZiel++;
+          if (h.ziel) plaetze.push({ soc: pfad, ziel: h.ziel, oc: h.oc, markeOrt: h.markeOrt }); else ohneZiel++;
         }
       } else entxmlOhne.push(s);
       for (const m of s.matchAll(KLASSERX)) { const id = zielKlasse.get(m[1].toLowerCase()); if (id) treffer(id, pfad); }
@@ -614,12 +619,13 @@ function punkteUnter(oc) {
 const wahl = new Map(); // MultiConfig id -> { varianten:Set(n), grund:boolean }
 let gleichstandN = 0, uneinigN = 0, unlesbarGezaehlt = 0;
 const uneinigNachN = { unterTags: 0, wahl: 0, leer: 0 };
-let ohneMarkeN = 0;
+let ohneMarkeN = 0, markeAmOrtN = 0;
 for (const p of plaetze) {
   const vs = varianten.get(p.ziel);
   if (!vs) continue;
   if (!wahl.has(p.ziel)) wahl.set(p.ziel, { varianten: new Set(), grund: false });
-  if (!mitMarke.get(p.ziel)) { p.fuellt = { varianten: new Set(), grund: false }; ohneMarkeN++; continue; }
+  if (p.markeOrt != null) markeAmOrtN++;
+  if (!mitMarke.get(p.ziel) || p.markeOrt === false) { p.fuellt = { varianten: new Set(), grund: false }; ohneMarkeN++; continue; }
   const { gewaehlt, ohneTreffer, gleichstand, uneinig, unlesbar, uneinigNach } = waehleVarianten(vs, p.oc.flatMap((oc) => punkteUnter(oc)));
   gleichstandN += gleichstand;
   uneinigN += uneinig;
@@ -655,7 +661,7 @@ for (const [m, vs] of [...varianten].sort((a, b) => kurz(byId.get(a[0])).localeC
   }
   console.log(`  ${kurz(byId.get(m))}: ${voll.length}/${pl.length}, ${w.varianten.size}/${vs.length}, ${mitGrund.get(m) ? (w.grund ? 'ja' : 'nie') : '—'}`);
 }
-console.log(`Varianten gewaehlt: ${variantenGewaehlt} von ${variantenN} (unklare Varianten ${variantenUnklar}); Spawnpunkte je Platzierung (ein Punkt unter mehreren Platzierungen zaehlt mehrfach), an denen die Lesarten uneins sind: ${uneinigN} (es kippt, mehrfach moeglich: Unter-Tags ${uneinigNachN.unterTags}, spezifischste/erste ${uneinigNachN.wahl}, Varianten ohne oder mit unklaren Tags ${uneinigNachN.leer}; mit Gleichstand ${gleichstandN}), mit unlesbaren Tags ${unlesbarGezaehlt}; Platzierungen ohne Marke ignoreAttachableTagsForTaggedConfigs: ${ohneMarkeN}; Varianten nur an einem Teil der Himmelskoerper ihrer Belegung: ${enger} (${[...engerBel].join(', ') || '—'})`);
+console.log(`Varianten gewaehlt: ${variantenGewaehlt} von ${variantenN} (unklare Varianten ${variantenUnklar}); Spawnpunkte je Platzierung (ein Punkt unter mehreren Platzierungen zaehlt mehrfach), an denen die Lesarten uneins sind: ${uneinigN} (es kippt, mehrfach moeglich: Unter-Tags ${uneinigNachN.unterTags}, spezifischste/erste ${uneinigNachN.wahl}, Varianten ohne oder mit unklaren Tags ${uneinigNachN.leer}; mit Gleichstand ${gleichstandN}), mit unlesbaren Tags ${unlesbarGezaehlt}; Platzierungen ohne Marke ignoreAttachableTagsForTaggedConfigs: ${ohneMarkeN} (mit eigener Marke an der Platzierung ${markeAmOrtN}); Varianten nur an einem Teil der Himmelskoerper ihrer Belegung: ${enger} (${[...engerBel].join(', ') || '—'})`);
 
 /* ---------------- 9) Orte je Belegung (nach unten vererbt) ---------------- */
 const ortDirekt = new Map(); // id -> { socpaks:Set, wurzeln:Map(w->n) }
@@ -967,6 +973,7 @@ const fd = {
       platzierungenOhneFuellung: plaetze.filter((p) => !fuelltEtwas(p)).length,
       platzierungenAusKlasse: ausKlasse,
       platzierungenOhneMarke: ohneMarkeN,
+      platzierungenMitEigenerMarke: markeAmOrtN,
       entitaetSlotsGesperrt: entitaetGesperrt,
       entitaetSlotsOhneOrt: entitaetOhneOrt,
       slotsGesperrt,
