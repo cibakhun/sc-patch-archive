@@ -347,7 +347,8 @@ export const CHECKS = [
     // [7] seit dem 03.12.2026 (Vorschaubilder auf den Karten der Werkbank).
     // VORGEFUEHRT ROT im Vorschau-Bau derselben Lieferung: mit der Probe-
     // Liste von 12 Bildern -> 1 FEHLER [7] („12 Items mit Vorschaubild,
-    // Klinke 6000“); in dist/hangar-item3d.json einen Eintrag aus
+    // Klinke 6000“; nach dem ersten vollen Lauf, 6127 von 6128, steht sie
+    // auf 6100); in dist/hangar-item3d.json einen Eintrag aus
     // bilder.ohne gestrichen -> FEHLER [7] („bilder.ohne weicht ab … 1
     // fehlen“, dazu [6] Kennung je Sprache); dazu bilder.ordner auf "../x/"
     // -> zusaetzlich FEHLER [7] („bilder.ordner "../x/", erwartet "b1/"“);

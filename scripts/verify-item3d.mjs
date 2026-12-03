@@ -71,7 +71,7 @@ const LISTE_DATEI = 'hangar-item3d.json';
 // Vorschaubilder der Karten ([7]): Staemme mit hochgeladenem Bild.
 const BILD_LISTE = resolve(ROOT, 'src/data/item-bild.json');
 const STAMM_FORM = /^[a-z0-9][a-z0-9-]*\.[0-9a-f]{8}$/;
-const MIN_BILDER = 6000; // Items mit Vorschaubild
+const MIN_BILDER = 6100; // Items mit Vorschaubild (erster Lauf 03.12.2026: 6127 von 6128)
 
 const fehler = [];
 const fail = (m) => fehler.push(m);
