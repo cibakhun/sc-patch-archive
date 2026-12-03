@@ -104,6 +104,12 @@ export const ITEM_FELDER = {
   guide: { quelle: 'ausnahme', grund: 'Fundort-Guide ohne Spielbeleg, wird gestrichen (Krisz 29.11.2026)', anzeige: true },
   game: S(),
   nichtImSpiel: { quelle: 'marke', anzeige: true },
+  // Ab Werk (Krisz 03.12.2026, Cyclone-EMP): Schiffe aus der Serienbelegung
+  // ueber den Namen im Spiel, alte Namen ueber die Klasse ihres Schluessels
+  // (scripts/lib/ab-werk.mjs); verify:ab-werk rechnet nach und prueft Seiten
+  // und Werkbank
+  werk: { quelle: 'tor', pruefung: ['verify:ab-werk'], anzeige: true },
+  werkAls: { quelle: 'tor', pruefung: ['verify:ab-werk'], anzeige: true },
 };
 
 /** Quellen, deren Werte die Gegenprobe gegen den Record haelt. */

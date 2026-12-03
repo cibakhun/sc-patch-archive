@@ -121,6 +121,7 @@ const sonderNamen = [...new Set(w.sonderweg.map((o) => obtainLabel(o, lang)))];
         <li class="bw-weg" data-weg="ab-werk">
           <span class="bw-art">{t('stock')}</span>
           <span class="bw-neben">{stockText}</span>
+          {item.werkAls && <span class="bw-neben" data-werk-als>{fill(t('stockAls'), { name: item.werkAls })}</span>}
           <a class="bw-link" href="#serie">{t('stockAll')} ↓</a>
         </li>
       )}

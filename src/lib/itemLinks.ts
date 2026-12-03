@@ -13,6 +13,8 @@
 // 06.11.2026 über alle Item-Seiten:
 //   Serienbelegung   3.656 von 3.709 Blättern eindeutig, 0 mehrdeutig
 //   Schiffsseiten    Waffen 598 von 599, Bauteile 1.072 von 1.082, 0 mehrdeutig
+// (Die Richtung Item -> Schiffe liest seit dem 03.12.2026 `werk` aus dem
+// Katalog, siehe unten; Name + Groesse gilt nur noch fuer Schiff -> Item.)
 // Ein Name, der auf MEHR als eine Item-Seite passt, wird nie verlinkt — der
 // Build bricht nicht ab, er lässt den Text stehen (das Tor verify:metrics hält
 // die Zahl der Treffer als Sperrklinke, damit ein Datenlauf, der den Join
@@ -20,7 +22,6 @@
 //
 // Nur Seiten mit Datenblatt (pageItemIds) sind Ziel: ein Link auf ein Item
 // ohne eigene Seite wäre ein toter Link.
-import LOADOUTS from '../data/ship-loadouts.json';
 import VEHICLES from '../data/vehicles.json';
 import MINING_MODEL from '../../assets/mining-model.json';
 import WIKELO from '../../assets/wikelo-trades.json';
@@ -58,45 +59,42 @@ export function itemForPart(name: string | null | undefined, size: number | null
 
 /* ---------- Serienbelegung: Item -> Schiffe ---------- */
 
-// Nur echte Bauteile. Ausgelassen: Treibstofftanks ("Internal Tank" heisst auf
-// 205 Schiffen dasselbe Teil — keine Aussage), Täuschkörperwerfer (an fast
-// jedem Schiff, und der Katalog trennt Werfer und Munition nicht sauber) und
-// Erzbehälter.
-const STOCK_CATS = new Set(['weapon', 'missile', 'shield', 'power', 'cooler', 'quantum', 'radar']);
-
-interface LoadoutLeaf { name: string | null; size: number; cat: string; cls: string; count: number }
-const shipLoadouts = (LOADOUTS as unknown as { ships: Record<string, Record<string, LoadoutLeaf[]>> }).ships;
+// Bis zum 03.12.2026 verknuepfte diese Datei die Serienbelegung selbst, ueber
+// Name plus Groesse und nur fuer sieben Arten (Waffe, Rakete, Schild,
+// Kraftwerk, Kuehler, Quantenantrieb, Radar). Tanks, Werfer, Tuerme,
+// Halter, Panzerung und Teile ohne ausgewertete Werte fielen durch, und der
+// EMP im Cyclone AA stand mit „Keine Handelsdaten" da (Krisz 03.12.2026:
+// „löse das problem kategoriell auf der ganzen seite"). Jetzt traegt der
+// Katalog die Schiffe selbst (`werk`, scripts/lib/ab-werk.mjs): jedes Item,
+// dessen Name ein Teil am Schiff traegt, jeder Art, und alte Namen ueber ihre
+// Klasse (`werkAls`). Seite, Werkbank und Tor lesen dieselbe Angabe.
 const vehicleInfo = new Map(
   (VEHICLES as unknown as { vehicles: { id: string; name: string; isSpaceship?: boolean }[] }).vehicles.map(
     (v) => [v.id, { name: v.name, spaceship: v.isSpaceship !== false }],
   ),
 );
-
-const stockByItem = new Map<string, Set<string>>();
-for (const [shipId, ports] of Object.entries(shipLoadouts)) {
-  if (!vehicleInfo.has(shipId)) continue; // nur Schiffe mit eigener Seite
-  for (const leaves of Object.values(ports)) {
-    for (const leaf of leaves) {
-      if (!STOCK_CATS.has(leaf.cat)) continue;
-      const it = itemForPart(leaf.name, leaf.size);
-      if (!it) continue;
-      const set = stockByItem.get(it.id);
-      if (set) set.add(shipId);
-      else stockByItem.set(it.id, new Set([shipId]));
-    }
-  }
-}
+const vehicleIdByName = new Map([...vehicleInfo].map(([id, v]) => [v.name, id]));
 
 /** spaceship: false bei Bodenfahrzeugen (Cyclone, Nova …) — die Seite sagt dann "Fahrzeuge". */
 export interface StockShip { id: string; name: string; spaceship: boolean }
 
+const alsSchiffe = (ids: Iterable<string>): StockShip[] =>
+  [...ids].map((id) => ({ id, ...vehicleInfo.get(id)! })).sort((a, b) => a.name.localeCompare(b.name, 'en'));
+
 /** Schiffe, auf denen dieses Item ab Werk verbaut ist, nach Namen sortiert. */
 export function stockShips(item: Item): StockShip[] {
-  const ids = stockByItem.get(item.id);
-  if (!ids) return [];
-  return [...ids]
-    .map((id) => ({ id, ...vehicleInfo.get(id)! }))
-    .sort((a, b) => a.name.localeCompare(b.name, 'en'));
+  const ids = (item.werk ?? []).map((n) => vehicleIdByName.get(n)).filter((id): id is string => !!id);
+  return alsSchiffe(new Set(ids));
+}
+
+const seiteNachName = new Map(pageItems.map((it) => [it.name.toLowerCase(), it]));
+
+/**
+ * Alter Name ab Werk (`werkAls`): das Item unter seinem heutigen Namen, wenn
+ * es eine eigene Seite hat; sonst null (der Name steht dann ohne Link).
+ */
+export function werkAlsItem(item: Item): Item | null {
+  return item.werkAls ? seiteNachName.get(item.werkAls.toLowerCase()) ?? null : null;
 }
 
 /* ---------- Werkzeuge, die zu einem Item passen ---------- */
@@ -204,15 +202,15 @@ export const wikeloBlueprintTrades = (bpName: string): number => wikeloBp.get(bp
 // 215 Item-Blaetter zeigten im Block „So bekommst du es" keinen einzigen Weg,
 // die meisten davon Teile, die nur mit ihrem Schiff kommen: Raketenhalter,
 // Tuerme, Module, Bodykits, schiffseigene Taeuschkoerperwerfer. Kaufen kann
-// man sie nicht, finden auch nicht — der Weg ist das Schiff. Zwei Quellen,
-// beide vorsichtig („lieber kein Link als der falsche"):
-//   1. Serienbelegung der Taeuschkoerperwerfer (oben ausgelassen, weil sie an
-//      fast jedem Schiff sitzen): nur wo der Werfer an hoechstens
-//      SCHIFFSTEIL_MAX Schiffen sitzt, also wirklich zu wenigen gehoert.
-//   2. Der Name nennt das Schiff („Aegis Eclipse Torpedo Rack"), nur in den
-//      Kategorien schiffsgebundener Teile. Einwortnamen („Liberator",
-//      „Galaxy") zaehlen nur, wenn auch der Hersteller passt — die
-//      Liberator-Raketen von Thermyte sind kein Teil der Anvil Liberator.
+// man sie nicht, finden auch nicht — der Weg ist das Schiff. Seit dem
+// 03.12.2026 sagt das fuer jedes Teil am Schiff die Serienbelegung (`werk`,
+// oben; frueher hier eine eigene Zaehlung nur fuer Taeuschkoerperwerfer).
+// Fuer Teile, die dort unter ihrem Namen nicht vorkommen, bleibt eine
+// vorsichtige Quelle („lieber kein Link als der falsche"): Der Name nennt das
+// Schiff („Aegis Eclipse Torpedo Rack"), nur in den Kategorien
+// schiffsgebundener Teile. Einwortnamen („Liberator", „Galaxy") zaehlen nur,
+// wenn auch der Hersteller passt — die Liberator-Raketen von Thermyte sind
+// kein Teil der Anvil Liberator.
 const SCHIFFSTEIL_MAX = 8;
 const TEIL_KATEGORIEN = /^Vehiclegear \/ (?:Weapons \/ (?:Missile Racks|Turrets)|Module|Salvage|Tool Arm|Countermeasures)$/;
 const SCHIFFSPANZER = /\bShip Armou?r\b/i;
@@ -232,24 +230,6 @@ const nennungen = FAHRZEUGE.filter((v) => vehicleInfo.has(v.id)).map((v) => {
   if (erstes === marke || erstes === (v.makerCode ?? '').toLowerCase()) formen.add(` ${name.trim().split(' ').slice(1).join(' ')} `);
   return { id: v.id, marke, mehrwortig: name.trim().includes(' '), formen: [...formen].filter((f) => f.trim()) };
 });
-
-const cmSchiffe = new Map<string, Set<string>>();
-for (const [shipId, ports] of Object.entries(shipLoadouts)) {
-  if (!vehicleInfo.has(shipId)) continue;
-  for (const leaves of Object.values(ports)) {
-    for (const leaf of leaves) {
-      if (leaf.cat !== 'countermeasure') continue;
-      const it = itemForPart(leaf.name, leaf.size);
-      if (!it) continue;
-      const set = cmSchiffe.get(it.id);
-      if (set) set.add(shipId);
-      else cmSchiffe.set(it.id, new Set([shipId]));
-    }
-  }
-}
-
-const alsSchiffe = (ids: Iterable<string>): StockShip[] =>
-  [...ids].map((id) => ({ id, ...vehicleInfo.get(id)! })).sort((a, b) => a.name.localeCompare(b.name, 'en'));
 
 function schiffAusName(item: Item): string[] {
   if (!TEIL_KATEGORIEN.test(item.category ?? '') && !SCHIFFSPANZER.test(item.name)) return [];
@@ -274,9 +254,7 @@ function schiffAusName(item: Item): string[] {
  * Zuordnung nicht eindeutig genug ist.
  */
 export function schiffeZumTeil(item: Item): StockShip[] {
-  if (stockByItem.has(item.id) || item.category === 'Vehicle') return [];
-  const cm = cmSchiffe.get(item.id);
-  if (cm && cm.size <= SCHIFFSTEIL_MAX) return alsSchiffe(cm);
+  if (item.werk?.length || item.category === 'Vehicle') return [];
   const ausName = schiffAusName(item);
   return ausName.length && ausName.length <= SCHIFFSTEIL_MAX ? alsSchiffe(ausName) : [];
 }

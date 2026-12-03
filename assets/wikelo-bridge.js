@@ -146,6 +146,11 @@
       if (obtain.length > shown.length) {
         html += '<p class="wkb__note">' + esc(tr('more', '+{n} weitere Quellen auf der Items-Seite').replace('{n}', obtain.length - shown.length)) + '</p>';
       }
+    } else if (it.werk && it.werk.length) {
+      // Ab Werk auf einem Schiff (`werk`, scripts/lib/ab-werk.mjs), wie auf der Items-Seite.
+      html += '<p class="wkb__note" data-ab-werk="' + it.werk.length + '">' + esc(it.werk.length === 1
+        ? tr('stockOne', 'Ab Werk auf {name} verbaut.').replace('{name}', it.werk[0])
+        : tr('stockMany', 'Ab Werk auf {n} Schiffen und Fahrzeugen verbaut, z. B. {names}.').replace('{n}', it.werk.length.toLocaleString(LOC)).replace('{names}', it.werk.slice(0, 2).join(', '))) + '</p>';
     } else {
       html += '<p class="wkb__note">' + esc(leerNote(mine)) + '</p>';
     }

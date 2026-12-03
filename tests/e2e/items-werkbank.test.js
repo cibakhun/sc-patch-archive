@@ -265,14 +265,15 @@ describe('Laden und Grundzustand', () => {
     assert.ok(waffen.querySelector('em').textContent === '3');
   });
 
-  test('5. Fundart-Filter: Alle, Kaufbar, Loot, Exklusiv, Nur Katalog mit Anzahl', async () => {
+  test('5. Fundart-Filter: Alle, Kaufbar, Loot, Ab Werk, Exklusiv, Nur Katalog mit Anzahl', async () => {
     const s = await seite();
     const art = [...s.doc.querySelectorAll('#wz-f-art .wz-f')].map((b) => b.getAttribute('data-art'));
-    assert.deepStrictEqual(art, ['all', 'buy', 'loot', 'exclusive', 'catalog']);
+    assert.deepStrictEqual(art, ['all', 'buy', 'loot', 'stock', 'exclusive', 'catalog']);
     const n = (k) => s.filter('art', k).querySelector('em').textContent;
     assert.strictEqual(n('all'), String(ALLE));
     assert.strictEqual(n('buy'), '4');
     assert.strictEqual(n('loot'), '2');
+    assert.strictEqual(n('stock'), '0');
     assert.strictEqual(n('exclusive'), '1');
     assert.strictEqual(n('catalog'), '4');
   });
@@ -1435,5 +1436,63 @@ describe('Was sonst nur das Datenblatt wusste', () => {
       'SCM-Geschwindigkeit=203 m/s', 'Höchstgeschwindigkeit=1.075 m/s', 'Boost vorwärts=425 m/s',
       'Nicken=32,5 °/s', 'Gieren=27,5 °/s', 'Rollen=95 °/s',
     ]);
+  });
+});
+
+// Krisz 03.12.2026 (Bild der Werkbank): „Tumbril Cyclone EMP Device“ stand
+// mit „Keine Handelsdaten“ da, obwohl das Teil ab Werk im Cyclone AA sitzt.
+// Der Katalog traegt dafuer `werk` (Schiffe) und bei alten Namen `werkAls`
+// (scripts/lib/ab-werk.mjs); verify:ab-werk prueft Katalog, Seiten und
+// /items-wege.json, hier die Karte, der Filter und das Blatt.
+describe('Ab Werk statt „Keine Handelsdaten“', () => {
+  function mitWerk() {
+    const db = makeDb();
+    db.items.push(
+      { id: 'tromag-burst-generator', name: 'TroMag Burst Generator', category: 'Other', obtain: [], werk: ['Cyclone AA', 'Hawk', 'Sabre Raven'] },
+      { id: 'tumbril-cyclone-emp-device', name: 'Tumbril Cyclone EMP Device', category: 'Other', obtain: [], werk: ['Cyclone AA'], werkAls: 'TroMag Burst Generator' },
+    );
+    return db;
+  }
+
+  test('101. Karte: „Ab Werk“ und das erste Schiff mit „+N“, kein „Keine Handelsdaten“', async () => {
+    for (const sprache of ['de', 'en']) {
+      const s = await seite({ db: mitWerk(), sprache });
+      const k = s.kachel('tromag-burst-generator');
+      assert.strictEqual(k.querySelector('.wz-k__preis').textContent, s.T.kindStock, sprache);
+      const ort = k.querySelector('.wz-k__ort');
+      assert.strictEqual(ort.getAttribute('data-ab-werk'), '3');
+      assert.ok(ort.textContent.startsWith('Cyclone AA'), ort.textContent);
+      assert.strictEqual(ort.querySelector('i').textContent, '+2');
+      const alt = s.kachel('tumbril-cyclone-emp-device');
+      assert.strictEqual(alt.querySelector('.wz-k__preis').textContent, s.T.kindStock, sprache);
+      assert.strictEqual(alt.querySelector('.wz-k__ort').textContent, 'Cyclone AA');
+      assert.ok(!alt.textContent.includes(s.T.noTradeData), alt.textContent);
+      assert.deepStrictEqual(s.p.fehler, []);
+    }
+  });
+
+  test('102. Fundart „Ab Werk“ findet genau diese, „Nur Katalog“ nicht mehr, auch per Adresse', async () => {
+    const s = await seite({ db: mitWerk() });
+    assert.strictEqual(s.filter('art', 'stock').querySelector('em').textContent, '2');
+    await s.klick(s.filter('art', 'stock'));
+    assert.deepStrictEqual(s.namen().sort(), ['TroMag Burst Generator', 'Tumbril Cyclone EMP Device']);
+    await s.klick(s.filter('art', 'catalog'));
+    assert.ok(!s.namen().some((n) => n.includes('TroMag') || n.includes('Cyclone')), s.namen().join(', '));
+    const a = await seite({ db: mitWerk(), query: '?art=stock' });
+    assert.deepStrictEqual(a.namen().sort(), ['TroMag Burst Generator', 'Tumbril Cyclone EMP Device']);
+  });
+
+  test('103. Alter Name: das Blatt nennt den heutigen Namen und oeffnet ihn', async () => {
+    const db = mitWerk();
+    const wege = makeWege(db);
+    wege.i[db.items.findIndex((x) => x.id === 'tumbril-cyclone-emp-device')] = { s: [['Cyclone AA', 0]] };
+    const s = await seite({ db, wege });
+    await s.klick(s.kachel('tumbril-cyclone-emp-device'));
+    const notiz = s.blatt().querySelector('[data-wegpanel="ab-werk"] [data-werk-als]');
+    assert.ok(notiz, 'kein Hinweis auf den heutigen Namen');
+    assert.strictEqual(notiz.textContent, s.T.stockAls.replace('{name}', 'TroMag Burst Generator'));
+    await s.klick(notiz.querySelector('button[data-oeffne="tromag-burst-generator"]'));
+    assert.match(s.blatt().textContent, /TroMag Burst Generator/);
+    assert.ok(!s.blatt().querySelector('[data-werk-als]'), 'der heutige Name ist kein alter');
   });
 });

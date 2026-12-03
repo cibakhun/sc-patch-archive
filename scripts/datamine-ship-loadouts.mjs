@@ -1,7 +1,8 @@
 // datamine-ship-loadouts.mjs — Default-(Stock-)Loadout je Hardpoint aus dem
 // DataCore (Game2.dcb), node-nativ über scripts/lib/datacore.mjs. Ausgabe:
 // src/data/ship-loadouts.json  { <ship-id>: { <itemPortName>: {name,size,cat,cls} } }
-// und src/data/ship-klassen.json { <ship-id>: [<record-klasse>, …] } (s. KLASSEN_OUT).
+// und src/data/ship-klassen.json { ships: { <ship-id>: [<record-klasse>, …] },
+// namen: { <record-klasse>: <Name im Spiel> } } (s. KLASSEN_OUT).
 //
 // WARUM: vehicles.json (aus der FleetYards-API) aggregiert das Loadout und wirft
 // die Zuordnung Waffe->Hardpoint weg. Das Holo jointe darum per Reihenfolge und
@@ -38,6 +39,11 @@ const OUT = resolve(__dirname, '..', 'src', 'data', 'ship-loadouts.json');
 // Teil mit anderen Trefferpunkten, und nur das Schiff sagt, welches welches
 // ist. Eigene Datei: ship-loadouts.json lesen Hangar, Holo und Schiffsseiten
 // beim Bauen, und keiner davon braucht diese Liste.
+// `namen` traegt je Klasse den Namen, den das Teil im Spiel zeigt (EN). Daran
+// haengt der Katalog „ab Werk“ an jedes Item, dessen Name ein Teil am Schiff
+// traegt, jeder Art (scripts/lib/ab-werk.mjs; Krisz 03.12.2026: der EMP im
+// Cyclone AA stand ohne Bezugsquelle, weil die Seite nur sieben Arten ueber
+// Name plus Groesse verknuepfte).
 const KLASSEN_OUT = resolve(__dirname, '..', 'src', 'data', 'ship-klassen.json');
 const argv = process.argv.slice(2);
 const argOf = (f) => { const i = argv.indexOf(f); return i >= 0 ? argv[i + 1] : null; };
@@ -263,6 +269,7 @@ if (psFehlt.length) throw new Error(`Power-Suit-Record fehlt im Spiel: ${psFehlt
 const REAL = new Set(['weapon', 'missile', 'power', 'shield', 'cooler', 'quantum', 'radar', 'countermeasure', 'qtfueltank', 'h2fueltank', 'orepod']);
 let lastCargoScu = 0;
 let lastKlassen = new Set();
+const klassenNamen = new Map(); // Klasse (klein) -> Name im Spiel
 function extractLoadout(rec) {
   const o = db.readRecord(rec, { maxDepth: 20, typed: true });
   const comp = findType(o, /SEntityComponentDefaultLoadoutParams/i);
@@ -386,7 +393,10 @@ function klassenImBaum(entry, acc, depth = 0) {
   if (!entry || typeof entry !== 'object' || depth > 12) return acc;
   const r = resolveEntryRecord(entry);
   const info = r ? itemInfoFromRecord(r) : null;
-  if (info?.cls) acc.add(info.cls.toLowerCase());
+  if (info?.cls) {
+    acc.add(info.cls.toLowerCase());
+    if (info.name) klassenNamen.set(info.cls.toLowerCase(), info.name);
+  }
   const kids = entriesOf(entry);
   const list = kids.length || !info || info.cat !== 'mount' ? kids : ownLoadoutEntries(r);
   const seenPorts = new Set();
@@ -515,9 +525,10 @@ console.log(`\n=== Schiffe mit 0 benannten core+arms-Ports (${zero.length}) ===\
 if (!AUDIT && !ONLY) {
   writeFileSync(OUT, JSON.stringify({ generatedAt: new Date().toISOString().slice(0, 10), source: 'DataCore Game2.dcb / SEntityComponentDefaultLoadoutParams', count: matched.length, ships: out, ports: portsOut, cargo: cargoOut, turretStations: turretStationsOut }, null, 0));
   console.log(`\n-> ${OUT} geschrieben (${matched.length} Schiffe)`);
-  const nKlassen = new Set(Object.values(klassenOut).flat()).size;
-  writeFileSync(KLASSEN_OUT, JSON.stringify({ generatedAt: new Date().toISOString().slice(0, 10), count: matched.length, klassen: nKlassen, ships: klassenOut }, null, 0));
-  console.log(`-> ${KLASSEN_OUT} geschrieben (${nKlassen} Record-Klassen ab Werk)`);
+  const alleKlassen = [...new Set(Object.values(klassenOut).flat())].sort();
+  const namen = Object.fromEntries(alleKlassen.filter((c) => klassenNamen.has(c)).map((c) => [c, klassenNamen.get(c)]));
+  writeFileSync(KLASSEN_OUT, JSON.stringify({ generatedAt: new Date().toISOString().slice(0, 10), count: matched.length, klassen: alleKlassen.length, ships: klassenOut, namen }, null, 0));
+  console.log(`-> ${KLASSEN_OUT} geschrieben (${alleKlassen.length} Record-Klassen ab Werk, ${Object.keys(namen).length} mit Namen)`);
 } else {
   console.log(`\n(Audit-Modus: keine Datei geschrieben)`);
 }
