@@ -20928,7 +20928,8 @@
           "size": 3,
           "count": 2,
           "cls": "RPOD_S3_HRST_18x_S1",
-          "dps": 150
+          "dps": 150,
+          "rocket": true
         }
       ],
       "fixedWeaponMounts": [
@@ -28893,7 +28894,8 @@
           "size": 3,
           "count": 3,
           "cls": "RPOD_S3_FSKI_9x_S3",
-          "dps": 150
+          "dps": 150,
+          "rocket": true
         }
       ],
       "turrets": [
@@ -28911,7 +28913,8 @@
               "name": "Jericho XL",
               "size": 3,
               "count": 3,
-              "dps": 150
+              "dps": 150,
+              "rocket": true
             }
           ],
           "payloadTypes": [],

@@ -701,7 +701,9 @@ function buildVehicle(id) {
   if (oreScu != null) { oreScu = round(oreScu, 1); stats.ore++; }
 
   // --- Waffen-DPS (01.4-02, Gruppe A, Schritt 1) ---
-  const withDps = (map) => [...map.values()].map((w) => ({ ...w, dps: weaponDps(w.cls) }));
+  // rocket: Raketenwerfer, die in keiner Summe zaehlen (s. raketenwerfer);
+  // weaponDps fuellt die Menge, deshalb steht die Abfrage dahinter.
+  const withDps = (map) => [...map.values()].map((w) => ({ ...w, dps: weaponDps(w.cls), ...(raketenwerfer.has(w.cls) ? { rocket: true } : {}) }));
   const pilotWithDps = withDps(pilot);
   const turretWithDps = withDps(turret);
   // sumDps (01.4-06, Gap 1 — vorher "alle-oder-nichts"): EIN Nicht-Waffen-Item

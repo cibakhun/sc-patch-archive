@@ -145,6 +145,8 @@ const weaponFitted = z.object({
   count: z.number(),
   dps: z.number().nullable(),
   cls: z.string().optional(),
+  /** Raketenwerfer: DPS an der Waffe, in keiner Summe (pilotDps, turretDps) */
+  rocket: z.literal(true).optional(),
 });
 
 const vehicles = defineCollection({

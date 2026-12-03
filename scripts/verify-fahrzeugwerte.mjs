@@ -111,13 +111,15 @@ console.log('\n[4] Summen und Reihenfolgen');
 let summen = 0;
 let pdcSchiffe = 0;
 for (const v of vehicles) {
-  const pilot = v.fixedWeapons ?? [];
+  // Raketenwerfer (rocket) tragen ihre DPS an der Waffe, zaehlen aber in
+  // keine Summe (datamine-vehicles.mjs, raketenwerfer)
+  const pilot = (v.fixedWeapons ?? []).filter((w) => !w.rocket);
   if (v.pilotDps != null && pilot.length && pilot.every((w) => w.dps != null)) {
     summen++;
     const s = rund(summe(pilot, 'dps'));
     if (Math.abs(s - v.pilotDps) > 0.5) fail.push(`${v.id}: pilotDps ${v.pilotDps}, Summe der Pilotwaffen ${s} — Zaehlung im Erzeuger pruefen`);
   }
-  const turm = v.turretWeapons ?? [];
+  const turm = (v.turretWeapons ?? []).filter((w) => !w.rocket);
   // Die Punktverteidigung (PDC) steht in turretWeapons, zaehlt aber nicht in
   // turretDps (Krisz 24.11.2026, datamine-vehicles.mjs); ihre DPS traegt die
   // Gattung PDC in turrets[]. Soll also: Turmwaffen minus PDC.
