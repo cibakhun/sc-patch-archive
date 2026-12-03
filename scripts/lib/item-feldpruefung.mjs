@@ -107,9 +107,10 @@ export function kadenz(a) {
   if (t === 'FireSingle' || t === 'FireRapid') return { rate: zahl(a.fireRate), art: t === 'FireRapid' ? 'rapid' : 'single' };
   if (t === 'FireBurst') return { rate: zahl(a.fireRate), art: 'burst', schuesse: zahl(a.shotCount), pause: zahl(a.cooldownTime) };
   if (t === 'FireCharged') {
-    // Laeufe mit ungleichem Schaden bleiben auch unter der Ladung offen
+    // Laeufe mit ungleichem Schaden bleiben auch unter der Ladung offen;
+    // gleiche Laeufe feuern auch geladen zugleich (Schaden je Abzug = Summe)
     const innen = kadenz(a.weaponAction);
-    return { rate: null, art: 'geladen', ladezeit: zahl(a.chargeTime), ladeFaktor: zahl(a.maxChargeModifier?.damageMultiplier), ...(innen.uneinheitlich ? { uneinheitlich: true } : {}) };
+    return { rate: null, art: 'geladen', ladezeit: zahl(a.chargeTime), ladeFaktor: zahl(a.maxChargeModifier?.damageMultiplier), ...(innen.laeufe ? { laeufe: innen.laeufe } : {}), ...(innen.uneinheitlich ? { uneinheitlich: true } : {}) };
   }
   if (t === 'DynamicCondition') return { ...kadenz(a.defaultWeaponAction), dynamisch: true };
   if (t === 'Parallel') {
@@ -126,9 +127,10 @@ export function kadenz(a) {
     if (!e.length) return { rate: null, art: 'folge-leer' };
     const inner = e.map((x) => kadenz(x.weaponAction));
     const sek = e.map((x) => { const d = zahl(x.delay); if (!(d > 0)) return null; return x.unit === 'RPM' ? 60 / d : x.unit === 'Seconds' ? d : null; });
-    // Eintraege mit anderen Kugeln, Faktoren oder ohne Geschoss neben einem mit: kein eindeutiger Schaden je Schuss
+    // Eintraege mit anderen Kugeln, Faktoren oder ohne Geschoss neben einem mit,
+    // oder ein Eintrag mit mehreren Laeufen: kein eindeutiger Schaden je Schuss
     const ws = e.map((x) => werfer(x.weaponAction));
-    const gemischt = inner.some((k) => k.uneinheitlich) || ws.some((w) => !w !== !ws[0] || (w && ws[0] && (w.kugeln !== ws[0].kugeln || w.faktor !== ws[0].faktor)));
+    const gemischt = inner.some((k) => k.uneinheitlich || (k.laeufe ?? 1) !== 1) || ws.some((w) => !w !== !ws[0] || (w && ws[0] && (w.kugeln !== ws[0].kugeln || w.faktor !== ws[0].faktor)));
     const info = { art: 'folge-uneindeutig', modus: a.mode, innen: inner.map((k) => `${k.art}@${k.rate}`), sek, ...(gemischt ? { uneinheitlich: true } : {}) };
     if (!inner.every((k) => (k.art === 'single' || k.art === 'rapid') && k.rate)) return { rate: null, ...info };
     // ungleiche Geschosse (Kugeln, Faktor; ohne Werfer zaehlt wie ein Geschoss): keine Kadenz, wie in waffen-feuer.mjs
@@ -331,7 +333,7 @@ function erwartung(c, gameType) {
     e.proKugel = m.treffer;
     // Schaden nur, wo die Aktion Geschosse wirft (Strahl, Heilung, Traktor: nicht)
     if (m.treffer && w && !k.uneinheitlich) {
-      const laeufe = k.art === 'parallel' ? k.laeufe : 1;
+      const laeufe = k.laeufe ?? 1; // Parallel, auch unter Bedingung oder Ladung
       const mal = w.kugeln * w.faktor * laeufe;
       s.damage = malSchaden(m.treffer, mal);
       if (w.kugeln * laeufe > 1) s.pellets = w.kugeln * laeufe;
