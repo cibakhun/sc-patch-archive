@@ -95,8 +95,11 @@ const byBpName = (name) => byName.get(name.toLowerCase())?.[0] ?? null;
 
 /* ---------- 1) Referenzwerte ---------- */
 console.log('1) Referenzwerte …');
+// Allegro trug bis 03.12.2026 Grade A: der Vorgabewert 1 aus AttachDef.Grade.
+// Der Spieltext nennt „Grade: Bespoke" (eigens fuers 890 Jump gebaut), keine
+// Stufe A-D -> kein Grade-Chip (scripts/datamine-items.mjs, gradeAus).
 const REFERENCE = [
-  ['Allegro', 4, 'A', 'Civilian'],
+  ['Allegro', 4, null, 'Civilian'],
   ['Atlas', 1, 'A', 'Civilian'],
   ['Hemera', 2, 'A', 'Civilian'],
   ['Erebos', 3, 'A', 'Civilian'],
@@ -104,6 +107,8 @@ const REFERENCE = [
   ['Cassandra', 2, 'A', 'Stealth'],
   ['Cirrus', 2, 'C', 'Stealth'],
   ['Drift', 1, 'C', 'Stealth'],
+  // Draug: Spieltext „Grade: C", AttachDef.Grade 1 (bis 03.12.2026 als "A" gezeigt)
+  ['Draug', 3, 'C', 'Civilian'],
 ];
 let refChecked = 0, refBad = 0;
 for (const [name, size, grade, tone] of REFERENCE) {
@@ -280,13 +285,18 @@ console.log('6) Abdeckung je Vehiclegear-Typ …');
 // 4.10-Datenlauf 27.08.2026: Powerplant und Shield je -1, weil die
 // Entdopplung in datamine-crafting.mjs genau dort je eine zeichengleiche
 // Doublette entfernt hat (FullForce = Powerplant, Glacis = Shield).
+// 03.12.2026 (Datenlauf mit Gegenprobe): Grade folgt dem Kopf der
+// Spielbeschreibung, AttachDef.Grade nur noch ohne Kopfzeile. Acht Karten
+// nennen dort „Bespoke" statt einer Stufe und tragen keinen Grade-Chip mehr:
+// Kraftwerk Stellate x2, Kuehler Algid und Serac x2, Schild Glacis und
+// RS-Barrier, Quantenantrieb Allegro (zuvor alle "A" = Vorgabewert).
 const COVERAGE_EXPECTED = {
   // 4.10.2-Datenlauf 11.10.2026: +1 Kraftwerk, der neue Bauplan "DayBreak".
-  Powerplant: { n: 75, leer: 0, size: 75, grade: 75, tone: 73 },
-  Cooler: { n: 75, leer: 2, size: 73, grade: 73, tone: 72 },
-  Shield: { n: 62, leer: 0, size: 62, grade: 62, tone: 60 },
+  Powerplant: { n: 75, leer: 0, size: 75, grade: 73, tone: 73 },
+  Cooler: { n: 75, leer: 2, size: 73, grade: 70, tone: 72 },
+  Shield: { n: 62, leer: 0, size: 62, grade: 60, tone: 60 },
   Radar: { n: 60, leer: 2, size: 58, grade: 58, tone: 58 },
-  Quantumdrive: { n: 57, leer: 0, size: 57, grade: 57, tone: 56 },
+  Quantumdrive: { n: 57, leer: 0, size: 57, grade: 56, tone: 56 },
 };
 for (const [type, exp] of Object.entries(COVERAGE_EXPECTED)) {
   const bps = craftDb.blueprints.filter((b) => b.category.includes('Vehiclegear') && b.category.includes(`/ ${type}`));
@@ -343,7 +353,10 @@ for (const b of craftDb.blueprints) {
   if (sp.grade != null) totalGrade++;
   if (sp.tone != null) {
     totalTone++;
-    if (item?.game?.class) toneFromClass++; else toneFromPath++;
+    // Aus dem Pfad nur, wenn der Pfad den Ton liefert und das Item keine
+    // Klasse traegt. Zuvor zaehlte jeder Ton ohne namensgleiches Item als
+    // Pfad-Ton, auch Karten, die ihr Item per guid finden (Arrowhead u. a.).
+    if (!item?.game?.class && toneFromWeaponCategoryPath(b.category) === sp.tone) toneFromPath++; else toneFromClass++;
   }
 }
 console.log(`   Chip-Reihen (mind. 1 Angabe): ${totalWithSpec} | Groesse: ${totalSize} | Grade: ${totalGrade} | Ton: ${totalTone} (${toneFromClass} aus game.class, ${toneFromPath} aus dem Pfad) | ohne jede Angabe: ${totalNone}`);
@@ -387,7 +400,8 @@ need(totalSize === 1599, `Groesse: erwartet 1599, gemessen ${totalSize}`);
 // Kuehler 70, Schild 62, Radar 55, Quantenantrieb 57 = 315). Zuvor trugen 1194
 // Karten ein "Grade A", das nur der Vorgabewert aus AttachDef.Grade war —
 // aufgefallen an einer Dominance-1 Scattergun. Siehe GRADE_BEARING_TYPES.
-need(totalGrade === 325, `Grade: erwartet 325, gemessen ${totalGrade}`);
+// 325 -> 317 am 03.12.2026: die acht „Bespoke"-Karten aus Abschnitt 6.
+need(totalGrade === 317, `Grade: erwartet 317, gemessen ${totalGrade}`);
 need(
   ['PowerPlant', 'Cooler', 'Shield', 'Radar', 'QuantumDrive'].every((t) => gradeBearingTypes.has(t)),
   `gradeBearingTypes deckt die fuenf Bauteilarten nicht ab: [${[...gradeBearingTypes].sort().join(', ')}]`,
@@ -396,9 +410,15 @@ need(
   !['WeaponGun', 'WeaponPersonal', 'Char_Armor_Helmet', 'Paints'].some((t) => gradeBearingTypes.has(t)),
   `gradeBearingTypes laesst eine Art mit konstantem Grade durch: [${[...gradeBearingTypes].sort().join(', ')}]`,
 );
-need(totalTone === 511, `Ton: erwartet 511, gemessen ${totalTone}`);
-need(toneFromClass === 408, `Ton aus game.class: erwartet 408, gemessen ${toneFromClass}`);
-need(toneFromPath === 103, `Ton aus dem Pfad: erwartet 103, gemessen ${toneFromPath}`);
+// 511 -> 590 am 03.12.2026: die Handwaffen mit Energie tragen ihre Klasse aus
+// dem Spieltext („Class: Energy (Laser)"); das Muster liess bis dahin keine
+// Klammer zu. 79 Karten mehr, alle aus game.class. Am selben Tag zaehlt der
+// Pfad-Ton nur noch, wo der Pfad ihn liefert: 103 -> 99, genau die 99
+// Schiffswaffen aus Abschnitt 7; die vier uebrigen Karten finden ihr Item per
+// guid und tragen dessen Klasse (408 + 79 + 4 = 491).
+need(totalTone === 590, `Ton: erwartet 590, gemessen ${totalTone}`);
+need(toneFromClass === 491, `Ton aus game.class: erwartet 491, gemessen ${toneFromClass}`);
+need(toneFromPath === 99, `Ton aus dem Pfad: erwartet 99, gemessen ${toneFromPath}`);
 // 62 -> 65 im 4.10-Datenlauf 27.08.2026. Zusammen mit 1540 Chip-Reihen ergibt
 // das genau die 1.605 Bauplaene — die Selbstprobe eine Zeile tiefer haelt beide
 // Zahlen aneinander, eine allein koennte still auseinanderlaufen.
@@ -446,9 +466,11 @@ console.log(`   gleichnamige Gruppen: ${dupGroups.length} | Beschriftungssaetze 
 
 /* ---------- 9) Wertebereich Ton ---------- */
 console.log('9) Wertebereich Ton …');
+// 9 -> 12 am 03.12.2026: die drei Energie-Klassen der Handwaffen (s. o.).
 const VALID_TONES = new Set([
   'Ballistic', 'Civilian', 'Military', 'Industrial', 'Laser',
   'Stealth', 'Competition', 'Electron', 'Distortion',
+  'Energy (Laser)', 'Energy (Electron)', 'Energy (Plasma)',
 ]);
 let toneRangeChecked = 0, toneRangeBad = 0;
 const toneDist = {};
@@ -462,9 +484,9 @@ for (const b of craftDb.blueprints) {
     fail.push(`Wertebereich Ton: "${b.name}" hat unbekannten Ton "${sp.tone}"`);
   }
 }
-console.log(`   Ton geprueft: ${toneRangeChecked} | ausserhalb der bekannten 9 Werte: ${toneRangeBad}`);
+console.log(`   Ton geprueft: ${toneRangeChecked} | ausserhalb der bekannten ${VALID_TONES.size} Werte: ${toneRangeBad}`);
 console.log(`   Verteilung: ${Object.entries(toneDist).sort().map(([k, v]) => `${k} ${v}`).join(', ')}`);
-need(toneRangeBad === 0, `${toneRangeBad} Toene ausserhalb der bekannten 9 Werte`);
+need(toneRangeBad === 0, `${toneRangeBad} Toene ausserhalb der bekannten ${VALID_TONES.size} Werte`);
 
 /* ---------- Verdikt ---------- */
 rmSync(tmp, { recursive: true, force: true });

@@ -1233,7 +1233,11 @@
     if (!list.length) return '';
     return '<div class="wzb-kenn">' + list.map(function (k) {
       if (k.dmg) return '<div><span title="' + esc(k.l) + '">' + esc(k.l) + '</span><b class="is-dmg">' + dmgHtml(k.dmg) + '</b></div>';
-      return '<div><span title="' + esc(k.l) + '">' + esc(k.l) + '</span><b' + (k.wert ? ' class="is-wert"' : k.txt ? ' class="is-txt"' : '') + '>' + esc(k.v) + (k.u ? '<small>' + esc(k.u) + '</small>' : '') + '</b></div>';
+      // Lange Zahlen („26.800", „-80 / 110") kleiner, damit sie in vier Kacheln
+      // nicht mitten in der Zahl umbrechen („26.80" / „0" las sich als 26,8)
+      var cls = k.wert ? 'is-wert' : k.txt ? 'is-txt' : '';
+      if (!k.txt && String(k.v).replace(/\s/g, '').length >= 6) cls = (cls ? cls + ' ' : '') + 'is-lang';
+      return '<div><span title="' + esc(k.l) + '">' + esc(k.l) + '</span><b' + (cls ? ' class="' + cls + '"' : '') + '>' + esc(k.v) + (k.u ? '<small>' + esc(k.u) + '</small>' : '') + '</b></div>';
     }).join('') + '</div>';
   }
   var KIND = null;
