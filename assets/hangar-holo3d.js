@@ -2150,13 +2150,18 @@ export function holoLayer(ctx) {
     tick(now) {
       const rest = ctx.rest();
       const ready = rest && fontsOk;
+      // busy: noch Bilder nötig, und jedes Bild, in dem Tafeln kommen, gehen
+      // oder umziehen (ihre Rechtecke ändern sich, rects(); der Viewer misst
+      // die Zufahrt darunter nach, zfBildGeaendert)
+      let busy = false;
       // Wechsel: erst ausblenden, dann neu bauen
       const key = want?.data?.key ?? null;
       if (built && (!ready || !want || built.key !== key || rest.key !== restKey)) {
         if (alphaTo !== 0) { alphaFrom = alpha; alphaTo = 0; fadeAt = now; }
-        if (alpha <= 0.001) { clear(); dimCorner = ''; }
+        if (alpha <= 0.001) { clear(); dimCorner = ''; busy = true; }
       }
       if (!built && want && ready) {
+        busy = true;
         built = buildShip(rest, want.data);
         restKey = rest.key;
         partWant = null; partSync();
@@ -2166,15 +2171,16 @@ export function holoLayer(ctx) {
         alphaFrom = 0; alphaTo = 1; fadeAt = now;
       }
       // Größe und Drehung je Bild; neuer Platz erst, wenn die Kamera ruht
-      let busy = false;
       if (built) {
         if (camChanged()) {
           camMoved = now;
           // Rad oder Nachlauf unter dem ruhenden Zeiger: Liegt das Schiff noch darunter?
           if (ZEIGER && zeiger && !gedrueckt) schiffTreffer(zeiger, pick(zeiger));
         }
-        if (now - camMoved > REST_MS && settledAt < camMoved) { retarget(now, false); settledAt = now; }
-        if (!settledAt) { retarget(now, false); settledAt = now; }
+        // Das Bild des Umzugs zählt mit (busy), auch wenn keine Tafel gleitet
+        // (reduceMotion, nach safe())
+        if (now - camMoved > REST_MS && settledAt < camMoved) { retarget(now, false); settledAt = now; busy = true; }
+        if (!settledAt) { retarget(now, false); settledAt = now; busy = true; }
         // Bilder weiter, bis die Tafeln nach der Fahrt ihren neuen Platz
         // haben: sonst hielt der Viewer an, bevor REST_MS um war, und die
         // Tafel blieb, wo die Drehung sie gelassen hatte (hinter dem Rumpf)
@@ -2196,7 +2202,7 @@ export function holoLayer(ctx) {
       if (ownMoved || (built && now - camMoved < MOVE_HOLD)) busy = true;
       partAlpha();
       if (t < 1) busy = true;
-      if (built && alphaTo === 0 && alpha <= 0.001 && want === null) { clear(); dimCorner = ''; }
+      if (built && alphaTo === 0 && alpha <= 0.001 && want === null) { clear(); dimCorner = ''; busy = true; }
       return busy;
     },
     dispose() {

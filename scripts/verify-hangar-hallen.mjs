@@ -128,6 +128,28 @@
        gepackt hätte. Eine Halle, die noch vor P3 gebaut ist, wird
        genannt und ist kein FEHLER; ein Eintrag in GETEILT ohne
        ausgelieferte Halle ist einer (Zombie). Klinke MIN_TEILE.
+   [9] Werkhalle (28.11.2026, Large-Ausbau; Krisz zur Bildtafel „passt“):
+       Die Werkhalle der Bodenfahrzeuge steht nicht mehr nur hinter der
+       Westnische der Halle von Revel & York (verify:hangar-hall [18]),
+       sondern hinter der Drohnenbucht West der Large-Halle; die Kamera
+       fährt durch deren Tunnel hinein. Wo, nennt der Viewer je Halle
+       (WERK_ORTE, werkOrt), die Bühne schneidet die Stirnwand auf
+       (hgDoor), verwirft, was die Halle in die Garage ragen lässt
+       (hgWerkG), und stellt Schild, Pfeile und Torlicht. Ob das am Modell
+       passt, sieht man im Browser erst, wenn man hinfährt. Hier: Beide
+       Seiten schicken Bodenfahrzeuge in dieselbe Stufe (werkHalle), nur
+       deren Halle bekommt die Garage, der Viewer kennt für sie einen Ort,
+       und jeder Ort hat seine Halle mit Garage (Zombie-Wächter). Am
+       ausgelieferten Modell, in Hallenmetern wie die Bühne: Der Schnitt
+       trifft die Stirnwand (Dreiecke über der Klinke), im Innenraum der
+       Garage steht keine Fläche der Halle, die der Shader nicht verwirft,
+       die Fahrt auf der Achse ist frei (je Strecke fünf Strahlen, ohne
+       was der Shader verwirft, auch genau auf dem Punkt zwischen zwei
+       Strecken; eine Selbstprobe hält das fest), das Schild ist von der Halle aus frei zu
+       sehen und hat 0,6 m dahinter die Wand, das Torlicht ist aus dem
+       Tunnel zu sehen und sitzt am Rahmen des Durchgangs, unter jedem
+       Pfeil liegt Boden auf seiner Höhe. Klinken je Halle
+       (KLINKE_WERK_FEST), MIN_WERK_FEST.
 
    Schiene A: liest dist/ und für [3] das Manifest
    src/data/hangar-assets.json. Kein git, kein Netz, kein Kindprozess. Im
@@ -819,6 +841,103 @@
        Groesse ausgeliefert — der Eintrag hat seinen Anlass verloren“.
        Ohne Eingriff: 2 von 2 Hallen über ihrer Klinke, 13 geteilte
        Stücke in 41 Teilen, größtes 0,88 MiB.
+   (üi) 28.11.2026, die Werkhalle in der Large-Halle ([9]) im Cloud-Rechner
+       gegen den Vorschau-Bau, je Gegenprobe der Viewer in dist/ geändert
+       und danach zurückgestellt: versatz 3 m in die Halle: „[9]
+       util-lrgtop: 0 Dreiecke der Stirnwand im Schnitt des Durchgangs,
+       Klinke 1752 …“ und je Leiste „… sitzt nicht am Rahmen des
+       Durchgangs …“; das Torlicht an seiner ersten Stelle (x −71,12, in
+       der Stirnwand): „… die Leiste des Torlichts (x -71.12, z 35.08, …)
+       sitzt nicht am Rahmen …“; die Zeile mit hgWerkG aus dem Shader
+       genommen: „[9] util-lrgtop: 18 Dreiecke der Halle stehen im
+       Innenraum der Garage …, und der Shader der Halle verwirft sie nicht
+       mehr“; der Ort der Large-Halle umbenannt: „[9] WERK_ORTE nennt
+       util-lrgtop-alt, HALL_FEST kennt die Halle nicht …“ und „[9]
+       util-lrgtop: die Seite gibt der Halle die Garage mit, der Viewer
+       kennt keinen Ort dafuer …“; das Schild 1,7 m vor die Wand: „…
+       hinter dem Schild (x -49.5) liegt auf 0,6 m keine Wand …“; ein
+       Pfeil 0,4 m hoch: „… der Pfeil bei x -62 liegt an 25 von 25
+       Messpunkten nicht auf dem Boden …“. Jedes Mal dazu „[9] nur 0
+       Halle(n) fester Groesse mit Werkhalle in Ordnung, Klinke 1“.
+       Ungestellt rot war die erste Fassung selbst: Sie fand das Torlicht
+       in der Stirnwand, das Rohr der Halle in der Garage und eine Fahrt
+       durch Flächen, die der Schnitt verwirft (seither zählen sie nicht).
+       29.11.2026: Die Ränder von hgWerkG liest [9] aus der Zuweisung in
+       werkBauen; deren Form im Viewer in dist/ geändert („- 0.3 - 0“):
+       „[9] util-lrgtop: 18 Dreiecke der Halle stehen im Innenraum der
+       Garage …, (hgWerkG: Zeile im Shader oder Zuweisung in werkBauen
+       nicht gefunden)“ (seit dem Review unten: „(hgWerkG: die Zuweisung
+       von hallWerkG in werkBauen fehlt oder hat eine andere Form)“). Seither muss der Quader den gezählten Innenraum
+       decken; mit 0,5 m statt 0,02 m vor dem Tor: „… (hgWerkG: sein Quader
+       deckt den Innenraum nicht, Raender in werkBauen vor 0.5, seitlich
+       0.3, oben 0.5 m, erlaubt hoechstens 0.3 vor dem Tor …)“.
+       29.11.2026, nach dem Review: Treffer im Türquader zählen nur nicht,
+       wenn der Shader ihn wirklich verwirft. Gegenproben im Viewer in
+       dist/: die Zeile mit hgDoor aus hgCutOut genommen: „[9]
+       util-lrgtop: der Shader der Halle verwirft den Durchgang nicht (die
+       Zeile mit hgDoor fehlt in hgCutOut oder steht hinter einem return
+       oder #if)“, dazu fünf Fahrten durch die Wand mit „(Folge davon …)“; den Aufruf
+       hgCutOut( vHgP ) aus hallShader genommen: „… (hallShader ruft
+       hgCutOut( vHgP ) im Fragment-Shader nicht mehr)“, und die Garage
+       „… verwirft sie nicht mehr (hgWerkG: hallShader ruft …)“; das
+       return von hgCut vor die Zeile mit hgDoor gezogen: „… steht hinter
+       einem return“ für Tür und Garage; hallDoorB ohne wkBase.y: „… (die
+       Zuweisung von hallDoor und hallDoorB in werkBauen fehlt oder hat
+       eine andere Form)“; die Scheibe 0,2 statt 0,6 m vor der Wand: „…
+       1424 Dreiecke der Stirnwand im Schnitt des Durchgangs, Klinke 1752“
+       und fünf Fahrten durch die Wand. Auskommentiert statt gelöscht (dist/
+       trägt Kommentare mit; die erste Fassung blieb dabei grün): die Zeile
+       mit hgDoor („… fehlt in hgCutOut …“), der Aufruf in hallShader
+       („… ruft hgCutOut( vHgP ) … nicht mehr“), m.userData.cut („… setzen
+       userData.cut nicht mehr …“), hallDoor.value.set („… Zuweisung …“),
+       die Zeile mit hgWerkG („… (hgWerkG: die Zeile mit hgWerkG fehlt in
+       hgCutOut …)“). In hgCutOut auch die Zeile mit hgDoor in einem
+       Blockkommentar oder in #if 0 … #endif: „… steht hinter einem return
+       oder #if“, nur für die Tür, die Garage dahinter bleibt; die Abfrage
+       hgCutOn < 0.25 statt < 0.5: nur „(hgCutOut beginnt nicht mehr mit
+       der Abfrage von hgCutOn …)“, ohne Tür und Garage fälschlich
+       mitzunennen. KONTROLLE, bleibt grün: derselbe Viewer mit CRLF (so
+       liegt dist/ unter Windows; die erste Fassung fand dort hallShader
+       nicht), eine auskommentierte Kopie der Zeile mit hgDoor über der
+       echten und eine Kommentarzeile mit „return“ darüber.
+       30.11.2026, nach dem Review von CodeRabbit: Die Fahrt zählt Treffer
+       auch genau auf dem Punkt, an dem zwei Strecken einander fortsetzen
+       (Mündung, Nische; zu in streckeTrifft, aus gleichen Koordinaten
+       abgeleitet, Klinke zu 5 Enden), dazu die Selbstprobe der Fahrt.
+       Gegenproben in einer Kopie des Tors gegen den Vorschau-Bau: eine
+       Wandfläche genau auf der Mündung ins Modell gelegt: „[9]
+       util-lrgtop: die Fahrt von x -45.0 (y 4.34, z 40.03) nach x -51.0
+       trifft 1 Dreiecke der Halle …“ und dieselbe für die Strecke
+       dahinter ab x -51.0, „14 freie Strecken der Fahrt, Klinke 20“;
+       dieselbe Fläche mit den alten offenen Enden: nur die drei Strahlen
+       davor, „17 freie Strecken“ (die Lücke, die CodeRabbit fand: an der
+       Mündung selbst sah sie keine Strecke); nur die offenen Enden: „[9]
+       Selbstprobe der Fahrt: Die Fahrt trifft eine Wandflaeche genau auf
+       dem Punkt zwischen zwei Strecken 0-mal (erwartet 2 …)“; ZU_RAND 0:
+       „[9] Selbstprobe der Fahrt: Eine schraege Wandflaeche durch den
+       Punkt zwischen zwei Strecken trifft die Fahrt 0-mal (erwartet 2) —
+       die Rundung legt sie knapp hinter beide Enden …“; offene Enden mit
+       t = 0 und 1 gezählt: „… Mit offenen Enden zaehlt streckeTrifft die
+       Wandflaeche auf dem Endpunkt 2-mal (erwartet 0) …“; kein Ende
+       geteilt: „[9] util-lrgtop: 0 geteilte Enden der Fahrt …, Klinke 5“,
+       ebenso, wenn die Fahrt zu nicht an treffer() weitergibt (die
+       Klinke zählt, was treffer() bekommt); der schräge Fall durch den
+       geraden ersetzt: „[9] Selbstprobe der Fahrt: Im schraegen Fall
+       liegt t nicht mehr hinter beiden Enden (1 und 0, …) — er prueft den
+       Spielraum ZU_RAND nicht mehr …“; die dritte Ecke der schrägen
+       Fläche verschoben, so dass sie km verfehlt: „… Die schraege
+       Wandflaeche liegt nicht mehr auf dem Punkt zwischen den Strecken
+       (t kein Treffer und kein Treffer …) — die Probe selbst ist
+       verstellt …“, ebenso nur daneben (t 1.0733 und 0.0692); die Zahlen
+       der schrägen Fläche ausgeschrieben (0.1 statt 0.3 - 0.2): „… Im
+       schraegen Fall liegt t nicht mehr hinter beiden Enden
+       (1.0000000000000002 und 6.4763009769800815e-18 …) …“. Die ersten
+       beiden meldeten dazu fälschlich offene Enden (die schräge Fläche
+       lag im Inneren einer Strecke); seither zählt dort nur der gerade
+       Fall. KONTROLLE, bleibt grün: die
+       Wegpunkte jeder Strecke als eigene Kopie (gleiche Zahlen, andere
+       Felder), weiter 5 geteilte Enden. Ungestellt: 20 von 20 Strecken
+       frei, die Selbstprobe 2, 2 und 0, t 1 + 2,2e-16 und -9,3e-18.
    KONTROLLE, bleibt grün: das Gehäuse
    comms_screenroom_large_screens_1_mtl_plastic_black_02 hell (0.9). Die
    erste Fassung zählte jedes Material mit „screen“ im Namen und meldete
@@ -862,6 +981,12 @@ const GETEILT = ['util-smltop', 'util-medtop', 'util-xltop'];
 const MIN_TEILE = 41;
 // so packt der Bau die Lage der vollen Hallen (quantizePosition in scripts/build-hangar-assets.mjs)
 const LAGE_BITS = 16;
+// [9] Werkhalle in einer Halle fester Größe (28.11.2026: die Large-Halle, Krisz zur Bildtafel „passt“), und je
+// Halle, gemessen am gebauten Stand: Dreiecke der Stirnwand im Schnitt des Durchgangs, freie Strecken der Fahrt
+// (je Strecke fünf Strahlen), geteilte Enden der Fahrt (30.11.2026: 5, die Mündung zweimal, die Nische dreimal; so viele
+// Enden bekam treffer() in der Fahrt geschlossen), Schild frei und an der Wand, Leisten des Torlichts, Pfeile auf dem Boden
+const MIN_WERK_FEST = 1;
+const KLINKE_WERK_FEST = { 'util-lrgtop': { schnitt: 1752, strecken: 20, zu: 5, schild: 1, torlicht: 2, pfeile: 2 } };
 // je Halle, gemessen am gebauten Stand: Lampen des Spiels, Teile des Bodentors, Dreiecke der Schrift im Modell,
 // Dreiecke ausgeschalteter Schirme im Modell, vom Build ausgeschaltete Schirme, Tafeln mit Logo, Netze mit
 // Aufklebern, aus der vollen Stufe geholte Schilder, eingehängte Kind-Container mit Geometrie.
@@ -1005,7 +1130,11 @@ const proSeite = PAGES.map((page) => {
   let cfg = null;
   try { cfg = JSON.parse(/<script type="application\/json" id="hg-stage">([\s\S]*?)<\/script>/.exec(page.html)?.[1] ?? 'null'); } catch { /* unten */ }
   if (!cfg) { fail(`[1] ${page.file}: keine StageConfig (#hg-stage) — die Seite startet keine Buehne`); return null; }
-  return cfg.halls ?? {};
+  // Die Worte des Schilds ueber der Zufahrt zur Werkhalle stehen in der Sprache der Seite (werk.schild); alles
+  // andere ist in beiden Sprachen gleich. [9] prueft, dass beide Seiten Worte nennen
+  const halls = JSON.parse(JSON.stringify(cfg.halls ?? {}));
+  for (const h of Object.values(halls)) if (h?.werk) delete h.werk.schild;
+  return halls;
 });
 if (proSeite.every(Boolean) && JSON.stringify(proSeite[0]) !== JSON.stringify(proSeite[1])) {
   const anders = [...new Set([...Object.keys(proSeite[0]), ...Object.keys(proSeite[1])])].map((s) => [s, [...new Set([...Object.keys(proSeite[0][s] ?? {}), ...Object.keys(proSeite[1][s] ?? {})])].filter((k) => JSON.stringify(proSeite[0][s]?.[k]) !== JSON.stringify(proSeite[1][s]?.[k]))]).filter(([, k]) => k.length);
@@ -1734,6 +1863,255 @@ for (const [id, { hall }] of HALLEN) {
 }
 if (HALLEN.size && teileGut < MIN_TEILE) fail(`[8] nur ${teileGut} Teil(e) auf dem Raster ihres Stuecks, Klinke ${MIN_TEILE} — eine geteilte Halle kam ungeteilt zurueck, oder die Pruefung liefe leer`);
 say(`    ${stueckeGelesen} Stuecke in ${HALLEN.size} Halle(n) gelesen; ${unterGrenze.length} von ${GETEILT.length} geteilten Halle(n) ohne Stueck ab ${grenze} Bytes${unterGrenze.length ? ` (${unterGrenze.join(', ')})` : ''}, ihr groesstes ${(groesstes / 1048576).toFixed(2)} MiB; ${familien} geteilte Stuecke in ${teileGut} Teilen auf dem Raster ihres Stuecks (Klinke ${MIN_TEILE})${geteiltZeilen.length ? `: ${geteiltZeilen.join(', ')}` : ''}${ungeteilt.length ? `; noch ungeteilt, Bau vor Paket P3 (kein FEHLER): ${ungeteilt.join('; ')}` : ''}`);
+/* ---------- [9] Werkhalle ---------- */
+say('[9] Werkhalle: die Halle der Stufe werkHalle traegt die Garage hinter ihrer Zufahrt, gemessen am ausgelieferten Modell: Schnitt in der Stirnwand, Garage und Fahrt frei von der Halle, Schild und Torlicht sichtbar und an der Wand, Pfeile auf dem Boden');
+const worteM = /\/\* werk-orte \*\/([\s\S]*?)\/\* \/werk-orte \*\//.exec(viewerSrc), werkM = /\/\* werk \*\/([\s\S]*?)\/\* \/werk \*\//.exec(viewerSrc);
+let ORTE = null, WERKB = null;
+try { ORTE = worteM ? JSON.parse(worteM[1]) : null; } catch (e) { fail(`[9] WERK_ORTE im ausgelieferten Viewer ist kein JSON mehr (${e.message})`); }
+try { WERKB = werkM ? JSON.parse(werkM[1]) : null; } catch (e) { fail(`[9] WERK im ausgelieferten Viewer ist kein JSON mehr (${e.message})`); }
+const werkHallen = ankSeiten.map((c) => c?.werkHalle ?? null);
+if (werkHallen[0] !== werkHallen[1]) fail(`[9] ${PAGES[0].file} nennt die Werkhalle in Stufe ${werkHallen[0] ?? '(keiner)'}, ${PAGES[1].file} in ${werkHallen[1] ?? '(keiner)'} — je nach Sprache stuenden Bodenfahrzeuge in einer anderen Halle`);
+const werkHalle = werkHallen[0];
+const hallenMitWerk = [...HALLEN].filter(([, H]) => H.hall.werk);
+const werkZeilen = [];
+let werkGut = 0;
+if (werkHalle != null && !STUFEN.includes(werkHalle)) fail(`[9] werkHalle nennt die Stufe „${werkHalle}“, die es nicht gibt (${STUFEN.join(', ')})`);
+if (werkHalle != null && !hallenMitWerk.some(([, H]) => H.stufe === werkHalle)) fail(`[9] die Seite schickt Bodenfahrzeuge in die Halle der Stufe ${werkHalle} (werkHalle), gibt dieser Halle aber keine Garage mit (halls.${werkHalle}.werk) — sie stuenden in der leeren Halle`);
+for (const [id, H] of hallenMitWerk) if (H.stufe !== werkHalle) fail(`[9] ${id}: die Seite gibt der Halle der Stufe ${H.stufe} die Garage mit, Bodenfahrzeuge gehen aber in ${werkHalle ?? 'die Halle von Revel & York'} (werkHalle) — die Garage luede mit dieser Halle, ohne dass je ein Fahrzeug hineinkommt`);
+if (hallenMitWerk.length && !worteM) fail('[9] die Seite gibt einer Halle fester Groesse die Garage mit, der ausgelieferte Viewer traegt keinen Block /* werk-orte */ … /* /werk-orte */ — umbenannt oder entfernt? Dann dieses Tor mitnehmen');
+if (hallenMitWerk.length && typeof viewer?.werkOrt !== 'function') fail('[9] der ausgelieferte Viewer nennt die Lage der Werkhalle je Halle nicht mehr (werkOrt) — wo die Buehne Garage, Schild und Fahrt hinstellt, liesse sich nur raten');
+// Zombie-Waechter: jeder Eintrag ausser der Halle von Revel & York (WERK.halle, verify:hangar-hall [18]) hat seine Halle mit Garage
+for (const id of Object.keys(ORTE ?? {})) {
+  if (id === WERKB?.halle) continue;
+  if (!FEST[id]) fail(`[9] WERK_ORTE nennt ${id}, HALL_FEST kennt die Halle nicht — ein Ort ohne Halle (Zombie): Eintrag entfernen oder an den neuen Namen anpassen`);
+  else if (HALLEN.has(id) && !HALLEN.get(id).hall.werk) fail(`[9] WERK_ORTE nennt ${id}, die Seite gibt der Halle aber keine Garage mit — ein Eintrag ohne Anlass (Zombie): herausnehmen, oder HangarApp.astro gibt sie wieder mit (WERK_SIZE)`);
+}
+// Dreieck gegen Strecke (Moeller-Trumbore), T im Raster (je 9 Zahlen). Die Enden zaehlen nicht (t = 0 oder 1: ein
+// Auge, ein Schild, ein Licht an der Wand beruehrt sie), ausser zu[0] oder zu[1]: Dort setzt die Fahrt in einer
+// zweiten Strecke fort, und eine Wand genau auf diesem Punkt laege sonst fuer beide auf dem offenen Ende (bis ZU_RAND
+// darueber hinaus, damit Rundung sie nicht zwischen beide fallen laesst)
+const ZU_RAND = 1e-6;
+const streckeTrifft = (T, o, a, b, zu = [false, false], rand = ZU_RAND) => {
+  const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
+  const e1x = T[o + 3] - T[o], e1y = T[o + 4] - T[o + 1], e1z = T[o + 5] - T[o + 2], e2x = T[o + 6] - T[o], e2y = T[o + 7] - T[o + 1], e2z = T[o + 8] - T[o + 2];
+  const px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x, det = e1x * px + e1y * py + e1z * pz;
+  if (Math.abs(det) < 1e-12) return false;
+  const inv = 1 / det, sx = a[0] - T[o], sy = a[1] - T[o + 1], sz = a[2] - T[o + 2], u = (sx * px + sy * py + sz * pz) * inv;
+  if (u < 0 || u > 1) return false;
+  const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x, v = (dx * qx + dy * qy + dz * qz) * inv;
+  if (v < 0 || u + v > 1) return false;
+  const t = (e2x * qx + e2y * qy + e2z * qz) * inv;
+  return (zu[0] ? t >= -rand : t > 0) && (zu[1] ? t <= 1 + rand : t < 1) ? t : false;
+};
+// Treffer, die der Shader der Halle verwirft, zaehlen nicht (verworfen(p): Schnitt des Durchgangs, Innenraum der Garage)
+// zuGesehen zaehlt die geschlossenen Enden, die treffer() bekommt: Die Fahrt misst daran, dass sie zu wirklich weitergibt
+let zuGesehen = 0;
+const treffer = (R, a, b, verworfen = () => false, zu = [false, false]) => {
+  let n = 0;
+  zuGesehen += !!zu[0] + !!zu[1];
+  for (const id of R.nahe(Math.min(a[0], b[0]), Math.min(a[2], b[2]), Math.max(a[0], b[0]), Math.max(a[2], b[2]))) {
+    const t = streckeTrifft(R.tris, id * 9, a, b, zu);
+    if (t !== false && !verworfen([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t])) n++;
+  }
+  return n;
+};
+// Selbstprobe der Fahrt (Review von #498): eine einzelne Wandflaeche genau auf dem Punkt, an dem zwei Strecken einander
+// fortsetzen. genau: eine Wand quer zur Fahrt, t kommt als 1 und 0 heraus; mit zu trifft die Fahrt sie in beiden
+// Strecken, mit offenen Enden in keiner. rund: eine schraege Wand durch den Punkt (0,3; 0; 0), die Strecken schraeg
+// dazu; die Rundung legt t auf 1 + 2,2e-16 und -9,3e-18, beide Strecken verfehlten sie ohne den Spielraum ZU_RAND
+const zuProbe = (() => {
+  const zaehle = (T, a, m, b) => {
+    const P = hallenRaster({ zelle: 1, bereich: [-2, -2, 2, 2], band: [-2, 2] });
+    P.dazu(...T);
+    return { zu: treffer(P, a, m, undefined, [false, true]) + treffer(P, m, b, undefined, [true, false]), offen: treffer(P, a, m) + treffer(P, m, b) };
+  };
+  const genau = zaehle([[0, -1, -1], [0, 1, -1], [0, 0, 1]], [-1, 0, 0], [0, 0, 0], [1, 0, 0]);
+  // Die Zahlen stehen absichtlich als Summen (0.3 - 0.2 statt 0.1): Erst ihre Rundung legt t hinter beide Enden.
+  // Ausgeschrieben laege t2 bei +6,5e-18, und die Probe meldete, sie pruefe den Spielraum nicht mehr
+  const kipp = [[0.3 - 0.2, -1, -1 - 0.7], [0.3 + 0.2, 1, -1 + 0.7], [0.3, 0, 1]], ka = [-1, 0.5, 0], km = [0.3, 0, 0], kb = [1.7, -0.5, 0.2];
+  const rund = zaehle(kipp, ka, km, kb);
+  // t des schraegen Falls ohne Grenze an den Enden: liegt es nicht hinter beiden Enden, prueft der Fall den Spielraum
+  // nicht mehr; trifft er die Flaeche nicht bei km (t weiter als 1e-9 von 1 und 0), ist die Probe selbst verstellt
+  const T = kipp.flat(), t1 = streckeTrifft(T, 0, ka, km, [true, true], Infinity), t2 = streckeTrifft(T, 0, km, kb, [true, true], Infinity);
+  return { zu: genau.zu, offen: genau.offen, rund: rund.zu, t: [t1, t2], liegt: t1 !== false && t2 !== false && Math.abs(t1 - 1) < 1e-9 && Math.abs(t2) < 1e-9, kippt: t1 > 1 && t2 < 0 };
+})();
+// Die Bühne verwirft Flächen der Halle im Innenraum der Garage (hgWerkG im Shader der Halle): sonst stünde, was
+// die Halle hinter ihre Außenhaut ragen lässt, in der Werkhalle
+// Die Raender des Quaders liest das Tor aus der Zuweisung in werkBauen (vor dem Tor, seitlich, ueber der Decke): Aendert
+// sie jemand, misst verworfen() unten mit den neuen Werten, statt mit eigenen Zahlen gruen zu bleiben
+const werkGSet = /^[ \t]*if \(wkOrt\.zufahrt && Array\.isArray\(gz\) && gz\.length === 2 && Number\.isFinite\(top\)\) hallWerkG\.value\.set\(GC\.x \+ wkBase\.x - ([\d.]+), wkBase\.z \+ \(\(gz\[0\] \+ gz\[1\]\) \/ 2\) \* gs, \(\(gz\[1\] - gz\[0\]\) \/ 2\) \* gs \+ ([\d.]+), wkBase\.y \+ \(top - \(D\.floorY \?\? 0\)\) \* gs \+ ([\d.]+)\)/m.exec(viewerSrc);
+const werkGRand = werkGSet ? { vor: +werkGSet[1], seite: +werkGSet[2], oben: +werkGSet[3] } : null;
+// Der Quader des Shaders muss den gezaehlten Innenraum (0,3 m innen) ganz decken: x bis hoechstens 0,3 m vor dem Tor,
+// seitlich und oben hoechstens 0,3 m enger. Sonst stuenden gezaehlte Dreiecke ausserhalb dessen, was er verwirft
+const werkGDeckt = !!werkGRand && werkGRand.vor <= 0.3 && werkGRand.seite >= -0.3 && werkGRand.oben >= -0.3;
+// Beides verwirft hgCutOut nur, wenn die Materialien der Halle es rufen: userData.cut beim Laden, daraus hgCutOn in
+// hallShader, und der Aufruf im Fragment-Shader. Fehlt eines, stuende die Wand im Durchgang und die Halle in der Garage.
+// Die Stuecke liest das Tor zeilenweise aus dem Text (CRLF wie LF: dist/ ist eine Kopie der Quelle, unter Windows mit
+// CRLF), jedes am Anfang seiner Zeile: Auskommentiert mit // (dist/ traegt die Kommentare mit) zaehlt es nicht, in
+// hgCutOut auch nicht in /* */ oder hinter #if. Bekannte Luecke: ein Block /* */ im JavaScript (der Viewer traegt /*
+// auch in Zeichenketten, das Zaehlen waere unsicher). Im Befund nennt es nur, was fehlt
+const abschnitt = (anfang, ende) => { const m = anfang.exec(viewerSrc); if (!m) return ''; ende.lastIndex = m.index; const e = ende.exec(viewerSrc); return e ? viewerSrc.slice(m.index, e.index) : ''; };
+const hallShaderSrc = abschnitt(/^[ \t]*const hallShader = \(m\) => \(sh\) => \{/m, /\r?\n  \};\r?\n/g);
+// Kommentare in hgCutOut (Block und Zeile) werden Leerzeichen, die Zeilen bleiben, wo sie sind
+const cutSrc = abschnitt(/^void hgCutOut\( vec3 p \) \{/m, /\r?\n\}/g).replace(/\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/g, (k) => k.replace(/[^\r\n]/g, ' '));
+const cutKopf = /^void hgCutOut\( vec3 p \) \{\s*if \( hgCutOn < 0\.5 \) return;/.exec(cutSrc);
+// eine Zeile in hgCutOut, die erste am Anfang ihrer Zeile (eine auskommentierte Kopie davor zaehlt nicht), ohne return
+// und ohne offenes #if davor nach der Abfrage von hgCutOn (sonst erreichte der Shader sie nicht immer)
+const inCut = (re) => {
+  if (!cutKopf) return null;
+  for (const m of cutSrc.matchAll(new RegExp(re.source, 'g'))) {
+    if (!/(^|\n)[ \t]*$/.test(cutSrc.slice(0, m.index))) continue;
+    const vor = cutSrc.slice(cutKopf[0].length, m.index), offen = (vor.match(/^[ \t]*#\s*if/gm) ?? []).length - (vor.match(/^[ \t]*#\s*endif/gm) ?? []).length;
+    return /\breturn\b/.test(vor) || offen > 0 ? null : m;
+  }
+  return null;
+};
+const cutFehlt = [
+  [!!cutSrc, 'hgCutOut steht nicht mehr als void hgCutOut( vec3 p ) { … } im Viewer'],
+  [!cutSrc || !!cutKopf, 'hgCutOut beginnt nicht mehr mit der Abfrage von hgCutOn (void hgCutOut( vec3 p ) { if ( hgCutOn < 0.5 ) return;)'],
+  [/^[ \t]*m\.userData\.cut = true;\s*m\.userData\.grow = !!gs;\s*m\.onBeforeCompile = hallShader\(m\);/m.test(viewerSrc), 'die Materialien der Halle setzen userData.cut nicht mehr vor onBeforeCompile = hallShader(m)'],
+  [!!hallShaderSrc, 'hallShader steht nicht mehr als const hallShader = (m) => (sh) => { … } im Viewer'],
+  [!hallShaderSrc || /^[ \t]*sh\.uniforms\.hgCut = hallCut; sh\.uniforms\.hgDoor = hallDoor; sh\.uniforms\.hgDoorB = hallDoorB; sh\.uniforms\.hgWerkG = hallWerkG;\s*sh\.uniforms\.hgCutOn = \{ value: m\.userData\.cut \? 1 : 0 \};/m.test(hallShaderSrc), 'hallShader gibt hgDoor, hgDoorB, hgWerkG und hgCutOn (aus userData.cut) nicht mehr weiter'],
+  [!hallShaderSrc || /^[ \t]*\.replace\('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\\n\\thgCutOut\( vHgP \);'\)/m.test(hallShaderSrc), 'hallShader ruft hgCutOut( vHgP ) im Fragment-Shader nicht mehr'],
+].filter(([ok]) => !ok).map(([, was]) => was).join('; ');
+const cutVerdrahtet = !cutFehlt;
+const garageZeile = inCut(/if \( hgWerkG\.z > 0\.0 && p\.x < hgWerkG\.x && abs\( p\.z - hgWerkG\.y \) < hgWerkG\.z && p\.y < hgWerkG\.w \) discard;/);
+const garageVerworfen = cutVerdrahtet && werkGDeckt && !!garageZeile;
+const garageFehlt = [!werkGRand && 'die Zuweisung von hallWerkG in werkBauen fehlt oder hat eine andere Form', werkGRand && !werkGDeckt && `sein Quader deckt den Innenraum nicht, Raender in werkBauen vor ${werkGRand.vor}, seitlich ${werkGRand.seite}, oben ${werkGRand.oben} m, erlaubt hoechstens 0.3 vor dem Tor und mindestens -0.3`, cutFehlt, cutKopf && !garageZeile && 'die Zeile mit hgWerkG fehlt in hgCutOut oder steht hinter einem return oder #if'].filter(Boolean).join('; ');
+// Der Durchgang: die Zeile in hgCutOut (die Scheibe vor und hinter der Wand liest das Tor aus ihr) und die Zuweisung
+// in werkBauen. Nur wenn beides steht, zaehlen Treffer in der Scheibe nicht; sonst fuehre die Kamera durch die Wand
+const tuerGlsl = inCut(/if \( hgDoor\.w > 0\.0 && p\.x > hgDoor\.x - ([\d.]+) && p\.x < hgDoor\.x \+ ([\d.]+) && abs\( p\.z - hgDoorB\.x \) < hgDoor\.y && p\.y > hgDoorB\.y && p\.y < hgDoor\.z \) discard;/);
+const tuerSet = /^[ \t]*hallDoor\.value\.set\(T\.x \+ wkBase\.x, T\.b \/ 2, T\.h \+ wkBase\.y, 1\);\s*hallDoorB\.value\.set\(wkBase\.z, T\.unten \+ wkBase\.y\);/m.test(viewerSrc);
+const tuerRand = tuerGlsl ? { vor: +tuerGlsl[1], hinter: +tuerGlsl[2] } : { vor: 0.6, hinter: 0.12 };
+const tuerVerworfen = cutVerdrahtet && !!tuerGlsl && tuerSet;
+const tuerFehlt = [cutFehlt, cutKopf && !tuerGlsl && 'die Zeile mit hgDoor fehlt in hgCutOut oder steht hinter einem return oder #if', !tuerSet && 'die Zuweisung von hallDoor und hallDoorB in werkBauen fehlt oder hat eine andere Form'].filter(Boolean).join('; ');
+// Verwirft der Shader den Durchgang nicht, treffen auch Strahlen durch ihn die Wand. Den Hinweis tragen nur Befunde,
+// die ohne die Treffer im Durchgang weniger Treffer haetten
+const FOLGE = ' (Folge davon, dass der Shader den Durchgang nicht verwirft: erst diesen Befund beheben)';
+const quader = (x0, x1, z0, z1) => ({ c: [(x0 + x1) / 2, (z0 + z1) / 2], a: 0, hx: (x1 - x0) / 2, hz: (z1 - z0) / 2 });
+for (const [id, H] of hallenMitWerk) {
+  const tag = `[9] ${id}`, hall = H.hall, K = KLINKE_WERK_FEST[id];
+  const O = typeof viewer?.werkOrt === 'function' ? viewer.werkOrt(id) : null;
+  if (!O) { fail(`${tag}: die Seite gibt der Halle die Garage mit, der Viewer kennt keinen Ort dafuer (WERK_ORTE, werkOrt) — die Buehne baute keine Werkhalle, Bodenfahrzeuge stuenden in der leeren Halle`); continue; }
+  if (!K) { fail(`${tag}: die Halle traegt die Werkhalle, hat aber keine Klinke (KLINKE_WERK_FEST) — schnitte der Durchgang wieder ins Leere, bliebe das Tor gruen`); continue; }
+  const fin = (...v) => v.every(Number.isFinite), paar = (q) => Array.isArray(q) && q.length === 2 && fin(...q) && q[0] < q[1];
+  const T = O.tuer, B = O.bahn, Z = O.zufahrt, V = O.versatz, GA = WERKB?.garage;
+  const form = Array.isArray(V) && V.length === 3 && fin(...V) && T && fin(T.x, T.b, T.h, T.tief, T.vor, T.unten) && B && fin(B.vor, B.nische, B.y, B.aus) && (B.mund === undefined || fin(B.mund)) && Array.isArray(B.zurueck) && B.zurueck.length === 2 && fin(...B.zurueck)
+    && Z && fin(Z.x) && paar(Z.z) && paar(Z.y) && (!Z.schild || fin(Z.schild.x, Z.schild.y, Z.schild.z, Z.schild.b)) && (!Z.pfeile || (Array.isArray(Z.pfeile) && Z.pfeile.every((p) => Array.isArray(p) && p.length === 5 && fin(...p))))
+    && (!Z.torlicht || (fin(Z.torlicht.x) && Array.isArray(Z.torlicht.z) && Z.torlicht.z.length === 2 && fin(...Z.torlicht.z) && paar(Z.torlicht.y)));
+  if (!form) { fail(`${tag}: WERK_ORTE.${id} braucht versatz [x, y, z], tuer {x, b, h, tief, unten}, bahn {vor, mund?, nische, y, aus, zurueck [x, y]} und zufahrt {x, z [von, bis], y [von, bis], schild? {x, y, z, b}, pfeile? [[x, y, z, Laenge, Breite]], torlicht? {x, z [zwei], y [von, bis]}}: Block im Viewer nachziehen`); continue; }
+  const worte = ankSeiten.map((c) => c?.halls?.[H.stufe]?.werk?.schild ?? null);
+  if (Z.schild && !worte.every((w) => typeof w?.wort === 'string' && w.wort.trim())) { fail(`${tag}: ${PAGES.filter((_, i) => !worte[i]?.wort?.trim()).map((p) => p.file).join(' und ')} nennt keine Worte fuer das Schild ueber der Zufahrt (halls.${H.stufe}.werk.schild.wort) — die Buehne stellte kein Schild, ueber dem Tunnel stuende weiter das des Spiels`); continue; }
+  if (T.x - T.tief - GA?.x > 0.01 || T.x - T.tief - GA?.x < -0.01) { fail(`${tag}: der Durchgang endet bei x ${(T.x - T.tief).toFixed(2)}, die Torebene der Garage steht bei x ${GA?.x} (beides vor dem Versatz): Dazwischen klafft ein Spalt oder die Garage steckt im Rahmen. tuer.tief nachziehen`); continue; }
+  if (!GA || !fin(GA.x) || hall.werk.id !== GA.id) { fail(`${tag}: die Seite gibt die Garage ${hall.werk.id} mit, WERK.garage nennt ${GA?.id ?? 'keine'} — die Buehne baute die Werkhalle nicht (HangarApp.astro, Manifest werkhalle)`); continue; }
+  let GD = null;
+  try { GD = JSON.parse(readFileSync(inDist(hall.werk.json), 'utf8')); } catch (e) { fail(`${tag}: die Masse der Garage (${String(hall.werk.json).split('?')[0]}) fehlen in dist/ oder sind kein JSON (${e.message})`); continue; }
+  if (!(paar(GD?.interior?.x) && paar(GD?.interior?.z) && fin(GD?.ceiling?.max))) { fail(`${tag}: ${String(hall.werk.json).split('?')[0]} nennt Innenraum (interior x, z) und Decke (ceiling.max) der Garage nicht`); continue; }
+  const doc = DOCS.get(id), Og = typeof viewer?.hallOrigin === 'function' ? viewer.hallOrigin(hall) : null;
+  if (!doc || !Og) { fail(`${tag}: ohne ${doc ? 'den Ursprung der Halle (hallOrigin)' : 'das Modell der Halle ([2])'} laesst sich die Zufahrt nicht am Modell messen`); continue; }
+  // Alles in Hallenmetern wie in der Buehne: Modell minus hallOrigin, die Werkhalle um versatz gerueckt
+  const [vx, vy, vz] = V, sG = GA.s ?? 1, tx = T.x + vx, gx1 = GA.x + vx, gx0 = gx1 - GD.interior.z[1] * sG;
+  const gz = GD.interior.x.map((v) => v * sG + vz), gTop = vy + (GD.ceiling.max - (GD.floorY ?? 0)) * sG;
+  const S = Z.schild, sH = S ? (S.b * 480) / 1700 : 0;
+  const yHoch = Math.max(gTop, S ? S.y + sH / 2 : 0, Z.y[1]) + 1.5;
+  const bereich = [gx0 - 1, Math.min(Z.z[0], gz[0]) - 3, Z.x + 16, Math.max(Z.z[1], gz[1]) + 3];
+  const R = hallenRaster({ zelle: 1, bereich, band: [vy - 1, yHoch] });
+  const boden = hallenRaster({ zelle: 1, bereich, band: [vy - 0.3, 0.3] });
+  const lauf = (node) => {
+    const mesh = node.getMesh();
+    if (mesh) {
+      const m = node.getWorldMatrix();
+      for (const prim of mesh.listPrimitives()) {
+        const Pa = prim.getAttribute('POSITION')?.getArray(), I = prim.getIndices()?.getArray();
+        if (!Pa) continue;
+        const cnt = I ? I.length : Pa.length / 3;
+        const at = (i) => { const x = Pa[i * 3], y = Pa[i * 3 + 1], z = Pa[i * 3 + 2]; return [m[0] * x + m[4] * y + m[8] * z + m[12] - Og[0], m[1] * x + m[5] * y + m[9] * z + m[13] - Og[1], m[2] * x + m[6] * y + m[10] * z + m[14] - Og[2]]; };
+        for (let i = 0; i + 2 < cnt; i += 3) {
+          const a = at(I ? I[i] : i), b = at(I ? I[i + 1] : i + 1), c = at(I ? I[i + 2] : i + 2);
+          R.dazu(a, b, c);
+          const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], wx = c[0] - a[0], wy = c[1] - a[1], wz = c[2] - a[2];
+          const ny = uz * wx - ux * wz, len = Math.hypot(uy * wz - uz * wy, ny, ux * wy - uy * wx);
+          if (len > 1e-10 && ny / len >= 0.7) boden.dazu(a, b, c);
+        }
+      }
+    }
+    for (const k of node.listChildren()) lauf(k);
+  };
+  for (const sz of doc.getRoot().listScenes()) for (const k of sz.listChildren()) lauf(k);
+  const ist = { schnitt: 0, garage: 0, fahrt: 0, geprueft: 0, strecken: 0, zu: 0, schild: 0, torlicht: 0, pfeile: 0 }, bruch = [];
+  // Schnitt: so viele Dreiecke der Stirnwand liegen in der Scheibe, die der Shader verwirft (hgDoor, hgDoorB);
+  // fast keine hiesse, der Durchgang laege neben der Wand und die Garage stuende unsichtbar dahinter
+  ist.schnitt = hallImQuader(quader(tx - tuerRand.vor, tx + tuerRand.hinter, vz - T.b / 2, vz + T.b / 2), vy + T.unten, vy + T.h, R, 0);
+  if (!tuerVerworfen) bruch.push(`der Shader der Halle verwirft den Durchgang nicht (${tuerFehlt}) — die Stirnwand stuende im Tor, die Kamera fuehre durch sie hindurch`);
+  // Garage: kein Dreieck der Halle in ihrem Innenraum (ab 0,3 m hinter der Torebene, 0,3 m von Waenden, Boden und Decke)
+  ist.garage = hallImQuader(quader(gx0 + 0.3, gx1 - 0.3, gz[0] + 0.3, gz[1] - 0.3), vy + 0.3, gTop - 0.3, R, 0);
+  if (ist.garage && !garageVerworfen) bruch.push(`${ist.garage} Dreiecke der Halle stehen im Innenraum der Garage (x ${gx0.toFixed(1)}..${gx1.toFixed(1)}, z ${gz.map((v) => v.toFixed(1)).join('..')}, bis ${gTop.toFixed(1)} m), und der Shader der Halle verwirft sie nicht mehr (hgWerkG: ${garageFehlt}) — man saehe sie in der Werkhalle`);
+  const imTuer = (p) => p[0] > tx - tuerRand.vor && p[0] < tx + tuerRand.hinter && Math.abs(p[2] - vz) < T.b / 2 && p[1] > vy + T.unten && p[1] < vy + T.h;
+  const folgeArt = new Set(), folgeVon = (art, a, b, n, zu) => { if (tuerVerworfen || treffer(R, a, b, (p) => imTuer(p) || verworfen(p), zu) >= n) return ''; folgeArt.add(art); return FOLGE; };
+  const verworfen = (p) => (tuerVerworfen && imTuer(p)) || (garageVerworfen && p[0] < gx1 - werkGRand.vor && Math.abs(p[2] - (gz[0] + gz[1]) / 2) < (gz[1] - gz[0]) / 2 + werkGRand.seite && p[1] < gTop + werkGRand.oben);
+  // Fahrt auf der Achse wie werkPath: vor der Muendung knapp ueber Tuerhoehe, durch den Tunnel, durch den Durchgang; hinaus von bahn.zurueck.
+  // Je Strecke ein Buendel aus fuenf Strahlen (Mitte und je 0,5 m seitlich und hoch): frei von der Halle. zu nennt die
+  // Enden, an denen die Fahrt in der naechsten Strecke weitergeht (Muendung, Nische): Dort zaehlt auch ein Treffer genau
+  // auf dem Punkt. Offen bleiben nur Anfang und Ende der ganzen Fahrt (vor der Muendung, hinter dem Durchgang, bahn.zurueck)
+  // (ein Ende ist geteilt, wenn eine andere Strecke einen Punkt mit denselben Koordinaten nennt: so traegt ein neuer
+  // Wegpunkt seine Enden selbst richtig, auch als zweimal geschriebene Zahlen. Die Kamera faehrt durch jeden Wegpunkt,
+  // ein Treffer dort ist also immer echt. Wie viele Enden so zaehlen, nennt die Zeile, mit Klinke zu)
+  const yd = Math.min(B.y, vy + T.h * 0.55), nP = [tx + B.nische, yd, vz], durch = [tx - 1.5, yd, vz], mP = [(B.mund ?? B.vor) + vx, yd + 0.6, vz];
+  const wege = [[[B.vor + vx, yd + 2, vz], mP], [mP, nP], [nP, durch], [[B.zurueck[0] + vx, B.zurueck[1], vz], nP]];
+  const gleich = (p, q) => p[0] === q[0] && p[1] === q[1] && p[2] === q[2];
+  const geteilt = (p, i) => wege.some((w, j) => j !== i && (gleich(w[0], p) || gleich(w[1], p)));
+  for (const [i, [a, b]] of wege.entries()) for (const [dy, dz] of [[0, 0], [0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]]) {
+    const zu = [geteilt(a, i), geteilt(b, i)];
+    ist.geprueft++;
+    const vorher = zuGesehen;
+    const a2 = [a[0], a[1] + dy, a[2] + dz], b2 = [b[0], b[1] + dy, b[2] + dz], n = treffer(R, a2, b2, verworfen, zu);
+    if (!dy && !dz) ist.zu += zuGesehen - vorher;
+    if (!n) ist.strecken++;
+    else { ist.fahrt += n; bruch.push(`die Fahrt von x ${a[0].toFixed(1)} (y ${(a[1] + dy).toFixed(2)}, z ${(a[2] + dz).toFixed(2)}) nach x ${b[0].toFixed(1)} trifft ${n} Dreiecke der Halle — die Kamera fuehre durch die Wand; bahn in WERK_ORTE nachziehen${folgeVon('strecken', a2, b2, n, zu)}`); }
+  }
+  // Schild: von der Halle aus frei zu sehen (Mitte und Ecken, 12 m davor, 3 m tiefer), dahinter auf 0,6 m die Wand
+  if (S) {
+    const vorn = [S.x + 12, S.y - 3, S.z], punkte = [[0, 0], [-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => [S.x + 0.03, S.y + (v * sH) / 2 * 0.9, S.z + (u * S.b) / 2 * 0.9]);
+    const zuP = punkte.filter((p) => treffer(R, vorn, p, verworfen)), zu = zuP.length, wand = treffer(R, [S.x + 0.02, S.y, S.z], [S.x - 0.6, S.y, S.z], verworfen);
+    const fo = zuP.map((p) => folgeVon('schild', vorn, p, treffer(R, vorn, p, verworfen))).find(Boolean) ?? '';
+    if (zu) bruch.push(`das Schild ist an ${zu} von 5 Punkten von der Halle aus verdeckt — Teile der Halle stehen davor; schild in WERK_ORTE nachziehen${fo}`);
+    if (!wand) bruch.push(`hinter dem Schild (x ${S.x}) liegt auf 0,6 m keine Wand — es schwebte; schild.x nachziehen`);
+    if (!zu && wand) ist.schild = 1;
+  }
+  // Torlicht: jede Leiste aus dem Tunnel frei zu sehen, und sie sitzt am Rahmen, den die Buehne um den Schnitt
+  // baut (werkBauen: von der Torebene der Garage bis tuer.vor vor die Wand, innen bei ± tuer.b / 2)
+  if (Z.torlicht) {
+    const L = Z.torlicht, ym = (L.y[0] + L.y[1]) / 2, auge = [Z.x - 4, yd, vz];
+    for (const z of L.z) {
+      const seite = Math.sign(z - vz) || 1, p = [L.x + 0.08, ym, z - seite * 0.08];
+      const zu = treffer(R, auge, p, verworfen), amRahmen = Math.abs(Math.abs(z - vz) - T.b / 2) <= 0.15 && L.x >= gx1 - 0.01 && L.x <= tx + T.vor + 0.01 && L.y[0] >= vy - 0.05 && L.y[1] <= vy + T.h + 0.05;
+      if (zu) bruch.push(`die Leiste des Torlichts bei z ${z} ist aus dem Tunnel nicht zu sehen (${zu} Dreiecke davor) — steckt sie in der Wand? torlicht in WERK_ORTE nachziehen${folgeVon('torlicht', auge, p, zu)}`);
+      else if (!amRahmen) bruch.push(`die Leiste des Torlichts (x ${L.x}, z ${z}, y ${L.y.join('..')}) sitzt nicht am Rahmen des Durchgangs (innen bei z ${(vz + (seite * T.b) / 2).toFixed(2)}, x ${gx1.toFixed(2)}..${(tx + T.vor).toFixed(2)}, bis ${(vy + T.h).toFixed(2)} m) — sie stuende frei oder steckte in der Wand`);
+      else ist.torlicht++;
+    }
+  }
+  // Pfeile: unter jedem liegt Boden auf seiner Hoehe (± 2 cm), unter wenigstens 90 % der Messpunkte
+  for (const [x, y, z, l, b] of Z.pfeile ?? []) {
+    const r = bodenUnter(quader(x - l / 2, x + l / 2, z - b / 2, z + b / 2), y - 0.006, boden, { tol: 0.02 });
+    if (r.auf < 0.9 * r.von) bruch.push(`der Pfeil bei x ${x} liegt an ${r.von - r.auf} von ${r.von} Messpunkten nicht auf dem Boden (Hoehe ${y}) — er hinge in der Luft oder laege im Boden`);
+    else ist.pfeile++;
+  }
+  for (const b of bruch) fail(`${tag}: ${b}`);
+  for (const [k, was] of [['schnitt', 'Dreiecke der Stirnwand im Schnitt des Durchgangs'], ['strecken', 'freie Strecken der Fahrt'], ['zu', 'geteilte Enden der Fahrt, an denen auch ein Treffer genau auf dem Wegpunkt zaehlt (wege in [9] dieses Tors: jeden Wegpunkt einmal benennen, in beiden Strecken verwenden und zu an treffer() weitergeben)'], ['schild', 'Schild frei und an der Wand'], ['torlicht', 'Leisten des Torlichts frei und am Rahmen'], ['pfeile', 'Pfeile auf dem Boden']]) {
+    if (!(ist[k] >= (K[k] ?? Infinity))) fail(`${tag}: ${ist[k]} ${was}, Klinke ${K[k] ?? 'fehlt'}${k === 'schnitt' ? ' — der Durchgang schnitte nicht in die Stirnwand, die Garage stuende unsichtbar dahinter: tuer.x und versatz in WERK_ORTE nachziehen' : folgeArt.has(k) ? FOLGE : ''}`);
+  }
+  if (!bruch.length) werkGut++;
+  werkZeilen.push(`    ${id} (Stufe ${H.stufe}): ${ist.schnitt} Dreiecke im Schnitt (Klinke ${K.schnitt}); Garage ${GA.id} mit ${ist.garage} Dreiecken der Halle im Innenraum${ist.garage ? (garageVerworfen ? ', die der Shader verwirft' : ', NICHT verworfen') : ''}; Durchgang ${tuerVerworfen ? 'vom Shader verworfen' : 'NICHT verworfen'}; ${ist.strecken} von ${ist.geprueft} Strecken der Fahrt frei, ${ist.zu} geteilte Enden (Klinke ${K.zu}); Schild ${ist.schild ? 'frei und an der Wand' : 'NICHT in Ordnung'}; ${ist.torlicht} Leisten des Torlichts, ${ist.pfeile} Pfeile auf dem Boden; gegen ${R.tris.length / 9} Dreiecke der Halle um die Zufahrt gemessen`);
+}
+if (werkGut < MIN_WERK_FEST) fail(`[9] nur ${werkGut} Halle(n) fester Groesse mit Werkhalle in Ordnung, Klinke ${MIN_WERK_FEST}`);
+if (zuProbe.zu !== 2) fail(`[9] Selbstprobe der Fahrt: Die Fahrt trifft eine Wandflaeche genau auf dem Punkt zwischen zwei Strecken ${zuProbe.zu}-mal (erwartet 2, einmal je Strecke) — streckeTrifft zaehlt die geteilten Enden nicht mehr nach zu, oder treffer() reicht zu nicht weiter, und eine Fahrt durch eine Wand an der Muendung oder Nische bliebe gruen`);
+else if (!zuProbe.liegt) fail(`[9] Selbstprobe der Fahrt: Die schraege Wandflaeche liegt nicht mehr auf dem Punkt zwischen den Strecken (t ${zuProbe.t.map((t) => (t === false ? 'kein Treffer' : t)).join(' und ')} ohne Grenze an den Enden, erwartet knapp 1 und 0) — die Probe selbst ist verstellt: kipp, ka, km und kb in zuProbe so waehlen, dass die Flaeche durch km geht`);
+else if (!zuProbe.kippt) fail(`[9] Selbstprobe der Fahrt: Im schraegen Fall liegt t nicht mehr hinter beiden Enden (${zuProbe.t.join(' und ')}, erwartet ueber 1 und unter 0) — er prueft den Spielraum ZU_RAND nicht mehr: einen Fall waehlen, den die Rundung hinter beide Enden legt`);
+else if (zuProbe.rund !== 2) fail(`[9] Selbstprobe der Fahrt: Eine schraege Wandflaeche durch den Punkt zwischen zwei Strecken trifft die Fahrt ${zuProbe.rund}-mal (erwartet 2) — die Rundung legt sie knapp hinter beide Enden, und ZU_RAND (${ZU_RAND}) faengt das nicht mehr auf`);
+if (zuProbe.offen) fail(`[9] Selbstprobe der Fahrt: Mit offenen Enden zaehlt streckeTrifft die Wandflaeche auf dem Endpunkt ${zuProbe.offen}-mal (erwartet 0) — Augen, Schilder und Lichter an der Wand zaehlten dann als verdeckt`);
+say(`    Selbstprobe der Fahrt: Wand genau auf dem Punkt zwischen zwei Strecken ${zuProbe.zu}-mal getroffen, schraeg und gerundet ${zuProbe.rund}-mal (je 2 erwartet; t ${zuProbe.t.map((t) => (t === false ? 'kein Treffer' : t)).join(' und ')}), mit offenen Enden ${zuProbe.offen}-mal (0 erwartet)`);
+for (const z of werkZeilen) say(z);
+if (!werkZeilen.length) say('    keine Halle fester Groesse traegt die Werkhalle');
 
 if (fehler.length) {
   console.error(`\nverify-hangar-hallen: ${fehler.length} FEHLER`);

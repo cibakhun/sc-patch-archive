@@ -248,6 +248,7 @@ const DE = {
   'ort.leit': 'Leitstand',
   'ort.an.leit': 'Im Leitstand. Das Terminal zeigt die Seite.',
   'ort.an.halle': 'Zurück in der Halle.',
+  'ort.zufahrt': 'Bodenfahrzeuge · Klick fährt durch den Tunnel hinein',
   // Hangargröße des Schiffs (13.11.2026): vier Stufen wie im Spiel, mit
   // deren Namen. „own“: Kein Hangar fasst das Schiff (Javelin). Dahinter das
   // Feld der Halle (feld), für Maus und Vorleser die freie Höhe (frei).
@@ -582,6 +583,7 @@ const EN: Readonly<Record<HangarKey, string>> = {
   'ort.leit': 'Control room',
   'ort.an.leit': 'In the control room. The terminal shows the site.',
   'ort.an.halle': 'Back in the hall.',
+  'ort.zufahrt': 'Ground vehicles · click to drive through the tunnel',
   'gr.S': 'Small hangar',
   'gr.M': 'Medium hangar',
   'gr.L': 'Large hangar',

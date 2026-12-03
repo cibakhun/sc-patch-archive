@@ -1107,6 +1107,14 @@ export function boot(doc) {
   }
 
   function render(prev) {
+    // Das Schild an der Muendung des Tunnels (onZufahrt) gilt dem Zeiger ueber
+    // dieser Buehne: Ein anderes Schiff oder ein anderer Ort, auch per Taste,
+    // nimmt es mit, bevor die Buehne es selbst zuruecknehmen koennte. Den
+    // Umbau auf eine andere Halle (umbauen) loest nur ein anderes Schiff aus;
+    // die alte Buehne misst unter dem stehenden Zeiger bis zu ihrem Abbau
+    // weiter nach, darf das Schild aber nur zuruecknehmen: onZufahrt fragt
+    // umbau, und das gilt ueber alle Durchgaenge bis zur neuen Buehne.
+    if (prev.ship !== state.ship || prev.ort !== state.ort) zufahrtWeg();
     if (prev.ship !== state.ship) {
       syncFleetBtn();
       showShip(state.ship);
@@ -2458,6 +2466,36 @@ export function boot(doc) {
     const b = e.target.closest('[data-ort]');
     if (b) goPlace(b.dataset.ort);
   });
+  // Zufahrt zur Werkhalle in der Halle (viewer.onZufahrt, Large-Ausbau
+  // 28.11.2026): Steht der Zeiger über der Mündung des Tunnels, nennt ein
+  // Schild am Zeiger den Ort; ein Klick dort nimmt denselben Weg wie
+  // „Werkhalle“ in der Ortsleiste (goPlace).
+  const zufahrtEl = $('hg-zufahrt');
+  function zufahrtWeg() {
+    const el = doc.getElementById('hg-zufahrt');
+    if (el) el.hidden = true;
+  }
+  function onZufahrt(e) {
+    if (e.klick) {
+      if (zufahrtEl) zufahrtEl.hidden = true;
+      // ohne Schild auch keine Fahrt: im Umbau gilt die alte Buehne nicht mehr
+      if (!umbau) goPlace('werk');
+      return;
+    }
+    if (!zufahrtEl) return;
+    // waehrend eines Umbaus auf eine andere Halle nur zurueck: Die alte Buehne
+    // misst unter dem stehenden Zeiger bis zu ihrem Abbau weiter nach
+    zufahrtEl.hidden = !e.an || umbau;
+    if (zufahrtEl.hidden) return;
+    // rechts und unten am Rand der Buehne klappt das Schild auf die andere
+    // Seite des Zeigers (14 px Abstand wie der Versatz im CSS), sonst schnitte
+    // die Buehne es ab
+    const box = zufahrtEl.offsetParent, w = zufahrtEl.offsetWidth, h = zufahrtEl.offsetHeight;
+    // passt es auf keiner Seite (schmale Buehne), bleibt es am linken bzw. oberen Rand
+    const x = box && e.x + 14 + w > box.clientWidth ? Math.max(-14, e.x - 28 - w) : e.x;
+    const y = box && e.y + 14 + h > box.clientHeight ? Math.max(-14, e.y - 28 - h) : e.y;
+    zufahrtEl.style.translate = `${Math.round(x)}px ${Math.round(y)}px`;
+  }
   // Escape fuehrt aus dem Leitstand zurueck aufs Feld (nicht, wenn es schon
   // etwas anderes geschlossen hat, und nicht aus dem Fenster der Seite heraus:
   // dort gehoert die Taste der Seite)
@@ -2741,13 +2779,18 @@ export function boot(doc) {
   // mal alle Gangarten vollständig aus“. Jede Stufe hat die Halle, die das
   // Spiel fuer sie baut; die Buehne laeuft immer mit genau einer (vier Hallen
   // zugleich hielte keine Grafikkarte). hallOf: die Halle fuer ein Fahrzeug,
-  // die seiner Stufe oder, ohne eigene (und in der Werkhalle), die der Seite.
+  // die seiner Stufe oder, ohne eigene, die der Seite; ein Bodenfahrzeug die
+  // Halle mit der Werkhalle (stageCfg.werkHalle, seit 28.11.2026 die
+  // Large-Halle: der Weg dorthin fuehrt durch ihren Tunnel, ohne Wechsel),
+  // ohne sie wie bisher die der Seite.
   // hallNow: mit welcher die Buehne laeuft (null: ohne echte Halle, etwa die
   // leichte Buehne am Telefon). Verlangt ein Schiff eine andere, baut die
   // Seite die Buehne um (umbauen), ohne selbst neu zu laden.
   const hallOf = (id) => {
     const m = stageCfg.models[id];
-    return (m && m[3] === 'halle' && m[4] && stageCfg.halls?.[m[4]]) || stageCfg.opts.hall || null;
+    return (m && m[3] === 'halle' && m[4] && stageCfg.halls?.[m[4]])
+      || (m && m[3] === 'werk' && stageCfg.werkHalle && stageCfg.halls?.[stageCfg.werkHalle])
+      || stageCfg.opts.hall || null;
   };
   let hallNow = null;
   // Stellvertreter der Buehne (buehnenHalter, oben): Die Seite spricht nur mit ihm
@@ -3823,6 +3866,10 @@ export function boot(doc) {
             // Telefon lagen die Knoepfe ueber der Meldung, und was noch laedt,
             // blendete sie sonst wieder ein.
             main.dataset.lost = 'on';
+            // Die Erklaerung der Schiffsauswahl geht ebenso zu: Beim ersten
+            // Besuch steht sie offen neben dem Dock und lag zur Haelfte ueber
+            // der Meldung. Wer sie danach selbst oeffnet, sieht sie.
+            main.querySelector('.hg-dock details.tool-help[open]')?.removeAttribute('open');
             const stufe = lauf?.stufe ?? v.quality().start, phase = lauf?.phase ?? null;
             // fuer die Spur: wie lange die Phase lief und woher die Bilder kamen
             const mehr = { dauer: lauf ? Math.round((Date.now() - lauf.seit) / 1000) : null, bilder: v.bilder?.() ?? null };
@@ -3909,6 +3956,7 @@ export function boot(doc) {
         // Leitstand hat (buehneKann)
         v.onStation?.(onStationAct);
         v.onPlace?.(onPlace);
+        v.onZufahrt?.(onZufahrt);
         v.onHangar?.(onHangar);
         buehneKann(v);
         viewerShow(state.ship);
