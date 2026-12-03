@@ -120,10 +120,17 @@ const KOERPER = new Set(['Char_Armor_Torso', 'Char_Armor_Arms', 'Char_Armor_Legs
  *     echten Faelle liegen bei 20/20, 32/32 oder 19/20 (Argus: ein Helm mehr
  *     als TrueDef-Pro Farben hat); der Morozov-SH-C-Helm, eine eigene Reihe
  *     neben dem Morozov-SH, nur bei 1/7 — er bleibt ein eigenes Set.
+ *   - Ein Wirt bekommt hoechstens EINE Helm-Reihe: zeigen in einer Stamm-Gruppe
+ *     mehrere Helm-Reihen auf denselben Wirt, geht keine von ihnen hinein
+ *     (welche die richtige ist, belegt das Spiel dann nicht). Sie bleiben
+ *     eigene Sets und stehen unter `strittig` im Protokoll des Datenlaufs.
+ *     Gemessen 4.10.3: kein solcher Fall.
  * Helm-Cluster ohne Stamm (Sondereditionen wie `…_helmet_01_01_gld`, ueber den
- * Set-Tag gruppiert) folgen ihrem Namen, wenn alle Helme dieses Namens in
- * Sets EINES Namens gegangen sind.
- * @returns {{kept: object[], zuordnung: {helm: string, set: string, stamm: string|null, teile: number, belege: string}[]}}
+ * Set-Tag gruppiert) folgen ihrem Namen nur, wenn JEDE Helm-Reihe dieses
+ * Namens mit Stamm in ein Set gegangen ist, und zwar in Sets EINES Namens.
+ * Bleibt eine davon draussen (kein Wirt, strittig, zu wenig Belege), folgt
+ * die Sonderedition niemandem.
+ * @returns {{kept: object[], zuordnung: {helm: string, set: string, stamm: string|null, teile: number, belege: string}[], strittig: {helm: string, set: string, stamm: string}[]}}
  */
 export function helmeZuordnen(clusters) {
   const nurHelm = (c) => c.parts.length > 0 && c.parts.every((p) => p.gameType === HELM);
@@ -131,6 +138,7 @@ export function helmeZuordnen(clusters) {
   const varianten = (c) => new Set(c.parts.map((p) => variantOf(p.file)).filter(Boolean));
   const weg = new Set();
   const zuordnung = [];
+  const strittig = [];
   const zielJeName = new Map(); // norm(Helm-Name) -> Map(norm(Set-Name) -> Wirt)
   const anWirt = (h, wirt, stamm, belege) => {
     wirt.parts = wirt.parts.concat(h.parts);
@@ -145,6 +153,9 @@ export function helmeZuordnen(clusters) {
     if (liste.length < 2) continue;
     const wirte = liste.filter(wirtFaehig);
     if (!wirte.length) continue;
+    // Erst alle Treffer der Gruppe sammeln, dann je Wirt entscheiden: so haengt
+    // das Ergebnis nicht von der Reihenfolge der Helm-Reihen ab.
+    const jeWirt = new Map(); // Wirt -> [{ h, n, von }]
     for (const h of liste.filter(nurHelm)) {
       const hv = varianten(h);
       if (!hv.size) continue;
@@ -153,25 +164,39 @@ export function helmeZuordnen(clusters) {
         .filter((t) => t.n * 2 > hv.size);
       if (treffer.length !== 1) continue;
       const { w, n } = treffer[0];
-      anWirt(h, w, stamm, `${n}/${hv.size}`);
+      (jeWirt.get(w) || jeWirt.set(w, []).get(w)).push({ h, n, von: hv.size });
+    }
+    for (const [w, helme] of jeWirt) {
+      if (helme.length > 1) {
+        for (const { h } of helme) strittig.push({ helm: h.name, set: w.name, stamm });
+        continue;
+      }
+      const { h, n, von } = helme[0];
+      anWirt(h, w, stamm, `${n}/${von}`);
       const k = norm(h.name);
       const ziele = zielJeName.get(k) || zielJeName.set(k, new Map()).get(k);
       if (!ziele.has(norm(w.name))) ziele.set(norm(w.name), w);
     }
   }
+  // Helm-Reihen mit Stamm, die in kein Set gegangen sind: ihr Name sperrt den
+  // Namens-Nachzug unten, sonst ginge eine Sonderedition in ein Set, obwohl
+  // eine gleichnamige Reihe dort nicht belegt ist.
+  const draussen = new Set(clusters.filter((c) => c.stem && nurHelm(c) && !weg.has(c)).map((c) => norm(c.name)));
   for (const c of clusters) {
     if (weg.has(c) || c.stem || !nurHelm(c)) continue;
-    const ziele = zielJeName.get(norm(c.name));
+    const k = norm(c.name);
+    if (draussen.has(k)) continue;
+    const ziele = zielJeName.get(k);
     if (!ziele || ziele.size !== 1) continue;
     anWirt(c, [...ziele.values()][0], null, 'Name');
   }
-  return { kept: clusters.filter((c) => !weg.has(c)), zuordnung };
+  return { kept: clusters.filter((c) => !weg.has(c)), zuordnung, strittig };
 }
 
 /**
  * Ordnet Ruestungsteile zu Sets.
  * @param {Array<{key:string,name:string,gameType:string,file:string,tagPaths:string[],manufacturer?:string|null}>} parts
- * @returns {{sets: object[], setIdByKey: Map<string,string>, conflicts: object[], stats: object}}
+ * @returns {{sets: object[], setIdByKey: Map<string,string>, conflicts: object[], helmZuordnung: object[], helmStrittig: object[], stats: object}}
  */
 export function resolveArmorSets(parts, shortByStem) {
   // --- 1) gruppieren: Dateistamm zuerst, sonst ersatzweise ueber den Set-Tag ---
@@ -357,7 +382,7 @@ export function resolveArmorSets(parts, shortByStem) {
 
   sets.sort((a, b) => (a.manufacturer || 'zzz').localeCompare(b.manufacturer || 'zzz', 'en') || a.name.localeCompare(b.name, 'en'));
   return {
-    sets, setIdByKey, conflicts, helmZuordnung: helme.zuordnung,
+    sets, setIdByKey, conflicts, helmZuordnung: helme.zuordnung, helmStrittig: helme.strittig,
     stats: {
       partsIn: parts.length, grouped: stemmed + viaTag, viaStem: stemmed, viaTagOnly: viaTag, ungrouped,
       groups: groups.size, splitGroups: split, clusters: clusters.length, absorbed,

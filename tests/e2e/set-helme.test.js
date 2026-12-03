@@ -102,6 +102,49 @@ test('Ein Helm-Name, der in zwei Sets ging, folgt ohne Stamm keinem (Fortifier: 
   assert.ok(sonder && sonder !== r.setIdByKey.get('Citadel Arms Icefall') && sonder !== r.setIdByKey.get('Citadel-SE Arms Maroon'));
 });
 
+test('Zwei Helm-Reihen fuer denselben Wirt: keine geht hinein, beide stehen als strittig da (Review #520)', () => {
+  // Die Reihenfolge darf nicht entscheiden, welcher Helm zum Set gehoert.
+  for (const umgedreht of [false, true]) {
+    const helme = [
+      teil('Vigil Helmet Ash', 'Helmet', 'kap_armor_heavy_helmet_01_01_01'),
+      teil('Vigil Helmet Dust', 'Helmet', 'kap_armor_heavy_helmet_01_01_02'),
+      teil('Warden Helmet Ash', 'Helmet', 'kap_armor_heavy_helmet_01_01_03'),
+      teil('Warden Helmet Dust', 'Helmet', 'kap_armor_heavy_helmet_01_01_04'),
+    ];
+    const r = resolveArmorSets([
+      teil('Bastion Arms Ash', 'Arms', 'kap_armor_heavy_arms_01_01_01'),
+      teil('Bastion Arms Dust', 'Arms', 'kap_armor_heavy_arms_01_01_02'),
+      teil('Bastion Core Ash', 'Torso', 'kap_armor_heavy_core_01_01_03'),
+      teil('Bastion Core Dust', 'Torso', 'kap_armor_heavy_core_01_01_04'),
+      ...(umgedreht ? helme.reverse() : helme),
+    ], new Map());
+    const bastion = r.setIdByKey.get('Bastion Arms Ash');
+    for (const h of ['Vigil Helmet Ash', 'Warden Helmet Ash'])
+      assert.notStrictEqual(r.setIdByKey.get(h), bastion, `${h} darf nicht ohne Beleg zu Bastion`);
+    assert.strictEqual(r.helmZuordnung.length, 0);
+    assert.deepStrictEqual(r.helmStrittig.map((z) => [z.helm, z.set]).sort(), [['Vigil', 'Bastion'], ['Warden', 'Bastion']]);
+  }
+});
+
+test('Bleibt eine gleichnamige Helm-Reihe draussen, folgt die Sonderedition niemandem (Review #520)', () => {
+  const r = resolveArmorSets([
+    teil('Citadel Arms Icefall', 'Arms', 'outlaw_legacy_heavy_armor_arms_01_02_01'),
+    teil('Citadel Core Icefall', 'Torso', 'outlaw_legacy_heavy_armor_core_01_02_01'),
+    teil('Citadel Arms Brimstone', 'Arms', 'outlaw_legacy_heavy_armor_arms_01_02_04'),
+    teil('Fortifier Helmet Icefall', 'Helmet', 'outlaw_legacy_heavy_armor_helmet_01_02_01'),
+    teil('Fortifier Helmet Brimstone', 'Helmet', 'outlaw_legacy_heavy_armor_helmet_01_02_04'),
+    // Gleicher Name in einem anderen Stamm, dort ohne Wirt: diese Reihe geht in kein Set
+    teil('Fortifier Helmet Rust', 'Helmet', 'outlaw_pirate_armor_helmet_01_01_01'),
+    teil('Fortifier Helmet Ash', 'Helmet', 'outlaw_pirate_armor_helmet_01_01_02'),
+    teil('Fortifier Helmet Sonder', 'Helmet', 'outlaw_legacy_heavy_armor_helmet_01_01_xyz', 'Armor.FPS.Set.KastakArms.Fortifier'),
+  ], new Map());
+  const citadel = r.setIdByKey.get('Citadel Arms Icefall');
+  assert.strictEqual(r.setIdByKey.get('Fortifier Helmet Icefall'), citadel, 'die belegte Reihe geht weiter zu Citadel');
+  assert.notStrictEqual(r.setIdByKey.get('Fortifier Helmet Rust'), citadel);
+  assert.notStrictEqual(r.setIdByKey.get('Fortifier Helmet Sonder'), citadel, 'Sonderedition ohne Beleg bei Citadel');
+  assert.deepStrictEqual(r.helmZuordnung.map((z) => [z.helm, z.set, z.belege]), [['Fortifier', 'Citadel', '2/2']]);
+});
+
 test('Im Datenstand stehen die bekannten Helme bei ihrem Set, kein Helm-Set einzeln daneben', () => {
   // Gegenprobe am ausgelieferten Katalog: die acht bekannten Faelle sind zu,
   // und keines der Helm-Sets von vorher steht noch einzeln da.
