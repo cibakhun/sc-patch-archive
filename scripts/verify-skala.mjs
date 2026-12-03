@@ -73,6 +73,11 @@
      [3] über eine Variable: vor dem Umbau von account-dashboard.ts auf
          cssPx: Ist: 1 — account-dashboard.ts:113 parseInt(navRoh) (navRoh
          aus --nav)
+     [3] über einen Empfänger: parseFloat(cs.getPropertyValue('--nav-h'))
+         in missions-app.js:443: Ist: 1 — assets/missions-app.js:443
+     [6] gap:calc(4REM / 18) in gate.astro (Großschreibung): Ist: 1 in 3 —
+         src/pages/gate.astro:123 4REM / 18 → px; Leser blind (<htmlx in
+         eigenesDokumentOhneWurzel): Ist: 0 in 0 — keine, unter der Klinke 3
      jeweils „ROT: [n] — verify:skala", Ausgang 1.
 
        node scripts/verify-skala.mjs
@@ -93,6 +98,8 @@ const MIN_MITWACHSEND = 3400;
 const MIN_DEKLARATIONEN = 20000;
 // 196 feste Größen an <svg>/<img> in 39 Werten (Stand 03.12.2026).
 const MIN_ATTRIBUTE = 190;
+// [6]: gate.astro, BayDocument.astro, MenueTest.astro (Stand 03.12.2026).
+const MIN_DOKUMENTE = 3;
 const LAYOUT = 'src/layouts/Layout.astro';
 
 const fail = [];
@@ -227,14 +234,15 @@ console.log(`  gelesen: ${dateien} Dateien, ${stuecke} Stilblöcke, ${deklaratio
   const falsch = [];
   for (const f of docs) {
     const t = readFileSync(f, 'utf8');
-    const re = /-?[\d.]+rem\s*\/\s*18\b/g;
+    const re = /-?[\d.]+rem\s*\/\s*18\b/gi;
     let m;
     while ((m = re.exec(t))) falsch.push(`${relative(ROOT, f)}:${zeileVon(t, m.index)}  ${m[0]}  → px (hier ist 1rem 16 px)`);
   }
-  zeile(!falsch.length, '[6] eigene Dokumente ohne 18-px-Wurzel (eigenes <html>, kein Layout) tragen kein rem / 18',
-    `0 in ${docs.length} Dokumenten`, `${falsch.length} — ${docs.map((f) => relative(ROOT, f)).join(', ') || 'keine'}`);
+  const ok = !falsch.length && docs.length >= MIN_DOKUMENTE;
+  zeile(ok, '[6] eigene Dokumente ohne 18-px-Wurzel (eigenes <html>, kein Layout) tragen kein rem / 18',
+    `0 in ≥ ${MIN_DOKUMENTE} Dokumenten`, `${falsch.length} in ${docs.length} — ${docs.map((f) => relative(ROOT, f)).join(', ') || 'keine'}`);
   for (const x of falsch.slice(0, 20)) console.log(`          ${x}`);
-  if (falsch.length) fail.push('[6]');
+  if (!ok) fail.push('[6]');
 }
 
 console.log(`\n${fail.length ? `ROT: ${fail.join(' ')}` : 'GRÜN'} — verify:skala`);
