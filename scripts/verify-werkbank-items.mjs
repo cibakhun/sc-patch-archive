@@ -83,7 +83,7 @@ if (!existsSync(DIST)) { console.error(`verify:werkbank-items: ${DIST} fehlt —
  * 26.11.2026 gibt es keine gleichnamigen Item-Seiten mehr (0 = 0 wird trotzdem
  * verglichen, sobald wieder welche entstehen). */
 const KLINKE = {
-  items: 9400, // Items im Katalog der Werkbank (9.462)
+  items: 9330, // Items im Katalog der Werkbank (9.388; 03.12.2026 von 9.400 gesenkt: 74 Sitz-Namen ohne Gegenstand im Spiel gingen, scripts/lib/katalog-namensreste.mjs)
   blaetter: 5700, // davon mit Datenblatt, verglichen (5.783)
   wege: 5550, // Blaetter mit mindestens einem Weg (5.645)
   missionen: 660, // Blaetter mit Missionen zum Bauplan (686)
