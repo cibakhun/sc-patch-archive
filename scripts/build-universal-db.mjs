@@ -39,7 +39,7 @@ import { fileURLToPath } from 'node:url';
 import { openP4k, DEFAULT_P4K, clientKennung } from './lib/p4k.mjs';
 import { ohneDoppelteZeilen } from './lib/hersteller-zeilen.mjs';
 import { katalogName } from './lib/item-namen-aliase.mjs';
-import { kategorieFuer } from './lib/kategorie-ordnung.mjs';
+import { kategorieFuer, WAFFENWORT } from './lib/kategorie-ordnung.mjs';
 import { lackHersteller } from './lib/hersteller-ordnung.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -125,13 +125,16 @@ const isPlaceholder = (name) => !name || PLACEHOLDER.test(name) || name.startsWi
 const CAT_RULES = [
   [/\b(helmet|undersuit|armor|armour|backpack|torso|visor|balaclava|mask)\b/i, 'Armour'],
   [/\b(jacket|pants|shirt|t-shirt|shoes|sneakers?|boots?|hat|cap|beanie|glasses|sunglasses|vest|slacks|skirt|dress|sweater|hoodie|jumpsuit|flightsuit|gloves?)\b/i, 'Clothing'],
+  [/\b(magazine|scope|sight|suppressor|compensator|barrel|underbarrel|foregrip)\b/i, 'Attachment'],
+  [/\b(ammo|ammunition)\b/i, 'Ammo'],
   // Keine Regel fuer „Weapons“ (03.12.2026): ob etwas eine Waffe ist und
   // welche Art, sagt nur der Waffen-Record des Spiels (scripts/lib/waffen-
   // klasse.mjs). Die Namensregel hatte 138 Eintraege ohne Record zu Waffen
-  // gemacht, darunter „Vanduul Blade Cooler“ (wegen „Blade“), „Pistol Ammo
-  // Box“ und „Gallant Rifle Red Dot Sight“.
-  [/\b(magazine|scope|sight|suppressor|compensator|barrel|underbarrel|foregrip)\b/i, 'Attachment'],
-  [/\b(ammo|ammunition)\b/i, 'Ammo'],
+  // gemacht, darunter „Vanduul Blade Cooler“ (wegen „Blade“) und „Pistol Ammo
+  // Box“. Ein Waffenwort ohne Record bleibt „Other“ (WAFFENWORT in
+  // scripts/lib/kategorie-ordnung.mjs), nach Aufsatz und Munition, vor den
+  // Schiffsteilen.
+  [WAFFENWORT, 'Other'],
   [/\b(cooler|power ?plant|quantum (drive|enforcement)|shield generator|radar|mining (laser|head|module)|tractor beam|salvage|thruster|missile|torpedo|turret|gimbal|fuel (tank|intake|pod)|nozzle|scanner module)\b/i, 'Vehiclegear'],
   [/\b(medpen|med-?gun|multi-?tool|gadget|cutter|beacon|flare|batter(y|ies)|oxypen|cruz|burrito|sandwich|coffee|water|whiskey|vodka|beer|snack|food|drink|bottle|flask)\b/i, 'Utility'],
 ];

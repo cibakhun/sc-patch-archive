@@ -1084,6 +1084,13 @@ for (const it of items) {
   const ids = [it.id, ...(it.guidAliases || []), ...(it.variants || []).flatMap((v) => [v.guid, ...(v.guidAliases || [])])];
   for (const g of ids) if (g) itemNachRecord.set(g, it.name);
 }
+// Mehrere Records koennen denselben Dateinamen tragen (Ordner): alle zaehlen.
+const recordsNachBasis = new Map();
+for (const r of ECD) {
+  const b = basename(norm(r.fileName), '.xml').toLowerCase();
+  if (!recordsNachBasis.has(b)) recordsNachBasis.set(b, []);
+  recordsNachBasis.get(b).push(r);
+}
 const etiketten = new Map();
 const eigenerName = (k) => byName.has(k) || identityByName.has(k);
 for (const [key, roh] of EN) {
@@ -1092,8 +1099,8 @@ for (const [key, roh] of EN) {
   const k = text.toLowerCase();
   if (!text || BAD_LOC.test(text) || PLACEHOLDER_NAME.test(text) || etiketten.has(k) || eigenerName(k)) continue;
   const kurz = /_short$/.test(key);
-  const rec = byBasename.get(key.replace(/^item_?name_?/, '').replace(/_short$/, ''));
-  const item = rec ? itemNachRecord.get(rec.id) : null;
+  const recs = recordsNachBasis.get(key.replace(/^item_?name_?/, '').replace(/_short$/, '')) || [];
+  const item = recs.map((r) => itemNachRecord.get(r.id)).find(Boolean) ?? null;
   if (item && item.toLowerCase() !== k) etiketten.set(k, { name: text, art: kurz ? 'kurz' : 'alt', item });
 }
 for (const [k, name] of serienControllerNamen) if (!eigenerName(k) && !etiketten.has(k)) etiketten.set(k, { name, art: 'serie' });

@@ -23,8 +23,22 @@
 // Wegfallende Listenseiten leiten per 301 auf ihre neue Kategorie
 // (nginx/umzuege.conf, verify:redirects [6]).
 
+/**
+ * Waffenwoerter im Namen eines Eintrags OHNE Waffen-Record (03.12.2026):
+ * Ob etwas eine Waffe ist und welche Art, sagt nur der Waffen-Record des
+ * Spiels (scripts/lib/waffen-klasse.mjs). Ein Name mit „Grenade“ oder
+ * „Pistol“, den kein Spiel-Item traegt, bleibt deshalb „Other“ — weder
+ * Waffe noch, wegen eines zweiten Worts, Schiffsteil („DS-12 Force
+ * Propulsion Grenade“ waere sonst ein Triebwerk, „Insta-Friends Radar
+ * Scatter Grenade“ ein Radar). „Blade“ zaehlt nicht: Flight Blade und
+ * Vanduul Blade sind Schiffsteile. build-universal-db.mjs prueft das Wort
+ * nach Aufsatz und Munition („Gallant Rifle Red Dot Sight“ bleibt Aufsatz).
+ */
+export const WAFFENWORT = /\b(rifle|pistol|shotgun|smg|lmg|sniper|launcher|railgun|knife|dagger|sword|grenade|crossbow)\b/i;
+
 /** Erste passende Regel gewinnt; `re` laeuft gegen den Anzeigenamen. */
 export const SONSTIGES_REGELN = [
+  { re: WAFFENWORT, kategorie: 'Other', anlass: 'Waffenwort ohne Waffen-Record' },
   // Ein Name, der in Wahrheit eine Beschreibung ist, bleibt, wo er ist.
   { re: /^.{120,}$/, kategorie: 'Other', anlass: 'Beschreibung statt Name' },
   // Mehrdeutig: Bildschirm im Schiff oder Zierstueck, Stirnlampe statt Leuchte.
