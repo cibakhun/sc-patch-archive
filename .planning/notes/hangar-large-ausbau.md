@@ -54,3 +54,13 @@ Pfade unter `/mnt/project-files/…` liegen in der Projektablage, Pfade unter `G
 - Bewusst gelassen: Die Garage (6,6 MB) lädt mit jeder Large-Halle mit; das gehört in den Handy-PR. Die Halle von Revel & York trägt weiter ihre Garage, lädt aber für kein Fahrzeug mehr.
 - Nächste Schritte nach dem Merge: neuer Thread mit Zugriff auf den PC. Erst Bildrate der Large-Halle messen (sichtbares Fenster), dann Crew an Fracht, Munition, Betankung und Tunnel (Rig-Crew aus `assets/hangar-crew.js`, Vorschlag hoch 14 / mittel 10 / Handy 4), danach die leichtere Large-Halle fürs Telefon mit Orten als Zeichen und Test auf Krisz' iPhone. Danach XL, Medium, Small genauso.
 - Werkzeug für Bilder aus der Cloud (nur lokal, in der Projektablage): `/mnt/project-files/hangar-large-ausbau/werkzeug/` (keeper.mjs mit CDP, lib-render.js). Die 1,8 Mio. Dreiecke der Halle nie in der Seite strahlen (Container stirbt), Klicks als synthetische PointerEvents, Bilder über `toDataURL`.
+
+## Stand 2026-12-03 (Crew an den Szenen)
+
+- PR #498 ist auf staging (89b0296a). Dieser Zweig baut Punkt 3 der Tafel: Crew an Fracht, Munition, Betankung, Wartung und am Tunnel.
+- Zahlen je Stufe (`CREW_ZAHL` im Viewer): hoch 14 (8 am Schiff, 6 an den Szenen), mittel 10 (6 + 4), niedrig 4, jedes Telefon 4. Eine Halle ohne Plätze an den Szenen behält ihre 8 am Schiff (hoch und mittel). Fällt die Stufe beim Laufen, sinkt die Zahl mit (`stepDown`).
+- Plätze (`CREW_SZENEN` im Viewer, in Rangfolge): zufahrt-nord (Einweiser neben der Mündung), fracht-stapler, munition-ptv, zufahrt-sued, betankung-generator, wartung-kraftwerk. Plätze in einer Zone stehen in deren Raum (rücken mit ihr), die an der Zufahrt in Hallenmetern. Auf mittel fehlen Betankung und Wartung (Zonen der hohen Stufe), also stehen dort die ersten vier.
+- Crew-Modul (`assets/hangar-crew.js`): `CREW_SCHIFF` 8 + `CREW_SZENE` 6 Figuren, `setCount(alle, szenen)`; Figuren an den Szenen gehen nicht, sie drehen sich ein und spielen Abläufe aus `WORK` in Folge (`szeneAn`). Wer an den Szenen keinen Platz bekommt, geht ans Schiff.
+- Tor: `verify:hangar-hallen [10]` (jeder Platz frei von Halle und Deko, Boden, außerhalb des Aufzugsfelds, neben der Tunnelfahrt, Gerät am Blickpunkt; Gegenprobe Wand; Zahlen je Stufe), `verify:hangar-crew [7]` (Verkabelung). Beide vorgeführt rot.
+- Gemessen in der Cloud: 8 Figuren kosten rund 0,2 ms je Bild. Die Messung der Bildrate am PC im sichtbaren Fenster steht aus (Gerät war in diesem Thread nicht verbunden).
+- Danach: leichtere Large-Halle fürs Telefon (eigener PR, Test auf Krisz' iPhone).

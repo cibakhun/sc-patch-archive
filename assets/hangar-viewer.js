@@ -4207,6 +4207,49 @@ export function dekoGlieder(zn, groesse) {
   return { glieder, ohne };
 }
 
+// Arbeitsplätze der Crew an den Szenen einer Halle fester Größe (Krisz
+// 28.11.2026 zur Bildtafel des Large-Ausbaus „passt“: Arbeiter auch an
+// Fracht, Munition, Betankung, Wartung und am Tunnel). Je Platz ein Name,
+// wo er liegt, at der Standort der Figur, blick der Punkt, zu dem sie sich
+// dreht (dort steht ihr Gerät), und arbeit die Abläufe, die sie dort
+// spielt (WORK in assets/hangar-crew.js, nur solche ohne Gehen:
+// SZENE_ARBEIT). zone: im Raum dieser Zone aus WORK_DEKO_FEST, wie deren
+// glieder (der Platz rückt mit der Zone); werk: in Hallenmetern wie
+// WERK_ORTE.zufahrt. Die Folge ist die Rangfolge: Eine Stufe mit weniger
+// Figuren an den Szenen (CREW_ZAHL) besetzt die ersten. Steht eine Zone
+// auf dieser Stufe nicht (hoch) oder fehlt die Werkhalle, bleibt ihr Platz
+// leer, und die Figur geht ans Schiff.
+// verify:hangar-hallen [10] liest diesen Block und prüft jeden Platz am
+// ausgelieferten Modell: frei von Halle und Deko, Boden darunter, außerhalb
+// des Aufzugs, am Blickpunkt ein Gerät der Szene.
+const CREW_SZENEN = /* crew-szenen */ {
+  "util-lrgtop": [
+    { "name": "zufahrt-nord", "werk": true, "at": [-49.2, 34.2], "blick": [-49.2, 40.03], "arbeit": ["einweisen", "schauen"] },
+    { "name": "fracht-stapler", "zone": "fracht-west", "at": [-2.2, -18.4], "blick": [0.8, -15.4], "arbeit": ["bestand", "schauen"] },
+    { "name": "munition-ptv", "zone": "munition-ost", "at": [-5.2, -16.4], "blick": [-2.6, -15.8], "arbeit": ["fahrwerk", "bestand"] },
+    { "name": "zufahrt-sued", "werk": true, "at": [-47.8, 46.2], "blick": [-50.6, 44.2], "arbeit": ["bestand", "schauen"] },
+    { "name": "betankung-generator", "zone": "betankung-west", "at": [3.4, -2.6], "blick": [3.4, -1.3], "arbeit": ["unten", "schalttafel"] },
+    { "name": "wartung-kraftwerk", "zone": "wartung-ost", "at": [-2.6, -7.6], "blick": [-2.6, -5.6], "arbeit": ["schalttafel", "unten"] }
+  ]
+} /* /crew-szenen */;
+// Plätze der Halle id in ihrer Rangfolge (leer: keine Szenen mit Crew)
+export const crewSzenen = (id) => CREW_SZENEN[id] ?? [];
+// Wie viele Figuren je Stufe: alle zusammen, davon an den Szenen (Krisz
+// 28.11.2026, Vorschlag der Bildtafel: 14 bei hoher Grafik, 10 bei
+// mittlerer, 4 am Handy). Am Schiff gehen höchstens CREW_SCHIFF
+// (assets/hangar-crew.js); eine Halle ohne Plätze behält dort ihre acht.
+// telefon gilt auf jedem Telefon, gleich welche Stufe.
+export const CREW_ZAHL = { hoch: { alle: 14, szenen: 6 }, mittel: { alle: 10, szenen: 4 }, niedrig: { alle: 4, szenen: 0 }, telefon: { alle: 4, szenen: 0 } };
+// Standort und Blickpunkt eines Platzes im Modellraum der Halle (Maßstab 1),
+// mit der Rechnung von dekoGlieder: zn ist die Zone des Platzes; ein Platz
+// an der Zufahrt (werk) liegt in Hallenmetern und bleibt, wie er ist.
+export function szenePunkte(zn, s) {
+  if (!zn) return { at: [...s.at], blick: [...s.blick], boden: 0 };
+  const th = DEKO_WAND[zn.wand] * (Math.PI / 180), c = Math.cos(th), si = Math.sin(th), [ax, az] = zn.at;
+  const p = ([x, z]) => [ax + x * c + z * si, az - x * si + z * c];
+  return { at: p(s.at), blick: p(s.blick), boden: zn.boden ?? 0 };
+}
+
 // Grundriss des Schiffs von unten für den Wartungsplatz: je Zelle
 // (DIENST_CELL) die tiefste Höhe des Rumpfs darüber, Infinity, wo nichts
 // ist. Im Raum des Schiffs (Mitte, Boden 0) über ±hw × ±hl und DIENST_OVER
@@ -5731,17 +5774,19 @@ function buildLife(scene, reduceMotion, withStage = true) {
   // Gelenkgerüst der gebauten Arbeiter gehängt — so laufen, schweißen und
   // hämmern echte Figuren mit denselben Bewegungen.
   let rigged = false;
-  // Leistungsstufe: Schatten der Crew (nur hoch) und wie viele gehen
-  let castOn = true, count = crew.length;
+  // Leistungsstufe: Schatten der Crew (nur hoch) und wie viele gehen:
+  // count zusammen, davon bis szenen an den Szenen der Halle (CREW_ZAHL;
+  // die gebauten Arbeiter gehen nur am Schiff, höchstens acht)
+  let castOn = true, count = crew.length, szenen = 0;
   function setShadows(on) {
     castOn = on;
     root.traverse((n) => { if (n.userData.crewPart) n.castShadow = on; });
     rig?.setShadows(on);
   }
-  function setCount(n) {
-    count = Math.min(n, crew.length);
-    crew.forEach((w, i) => { w.root.visible = i < count; });
-    rig?.setCount(count);
+  function setCount(n, sz = 0) {
+    count = n; szenen = sz;
+    crew.forEach((w, i) => { w.root.visible = i < Math.min(n, crew.length); });
+    rig?.setCount(count, szenen);
   }
   // Crew mit Skelett und Spielanimationen (assets/hangar-crew.js): ersetzt
   // die gebauten Arbeiter ganz. Sie bekommt Gerät, Rumpf, Arbeitsplätze, Feld
@@ -5754,7 +5799,7 @@ function buildLife(scene, reduceMotion, withStage = true) {
     for (const w of crew) root.remove(w.root);
     rig = r;
     for (const o of r.roots) root.add(o);
-    r.setShadows(castOn); r.setCount(count);
+    r.setShadows(castOn); r.setCount(count, szenen);
     rigged = true;
     if (L) rigLayout();
   }
@@ -5768,6 +5813,7 @@ function buildLife(scene, reduceMotion, withStage = true) {
       ship: L.ship ?? { len: 10, halfW: 4, height: 3 }, shipYaw: SHIP_YAW, hull, visible: root.visible, snap: first,
       blocks: (places?.boxes ?? blocks).map((r) => ({ x: r.x, z: r.z, ex: r.ex + CREW_GAP, ez: r.ez + CREW_GAP })),
       stations: places?.spots ?? [], field: places?.field ?? null, feet: L.ship?.feet ?? [],
+      szenen: places?.szenen ?? [],
     });
   }
   // Die echte Figur als EIN Mesh je Arbeiter: Die Gelenke des Gerüsts sind
@@ -8473,7 +8519,9 @@ export async function initHangar(container, opts = {}) {
   // Prozessorzeit je Bild mit der Gladius), in der niedrigen Stufe gehen
   // vier statt acht
   if (Q0 !== 'hoch' || REAL) life.setShadows(false);
-  if (Q0 === 'niedrig') life.setCount(4);
+  // Figuren je Stufe (CREW_ZAHL), am Telefon die des Telefons
+  const crewZahl = CREW_ZAHL[SMALL ? 'telefon' : Q0] ?? CREW_ZAHL.niedrig;
+  life.setCount(crewZahl.alle, crewZahl.szenen);
   await breathe();
   // die Crew erscheint mit der Halle, nicht vorher im Leeren
   life.root.visible = !REAL;
@@ -8888,8 +8936,9 @@ export async function initHangar(container, opts = {}) {
     const deko = realHall.deko ? dekoBlocks(realHall.deko, hallRoot.scale.x) : [];
     life.setBlocks([...(realHall.dienst?.blocks ?? []), ...deko], realHall.dienst?.hull ?? null, crewPlaces(deko));
   }
-  // Arbeitsplätze, Feld und Grundflächen je Stück für die Crew mit Skelett
-  const crewPlaces = (deko) => ({ spots: realHall?.dienst?.spots ?? [], field: realHall?.dienst?.field ?? null, boxes: [...(realHall?.dienst?.boxes ?? []), ...deko] });
+  // Arbeitsplätze, Feld und Grundflächen je Stück für die Crew mit Skelett,
+  // dazu die Plätze an den Szenen der Halle (szenenWelt)
+  const crewPlaces = (deko) => ({ spots: realHall?.dienst?.spots ?? [], field: realHall?.dienst?.field ?? null, boxes: [...(realHall?.dienst?.boxes ?? []), ...deko], szenen: szenenWelt() });
 
   // Einrichtung und Deko stehen in Originalgröße: gelegt für den Maßstab kk
   // (1/kk im Modell der Halle), im Ruhezustand kk = k. propGlide { a, t0,
@@ -11343,6 +11392,33 @@ mat3 dienstTbn( vec3 q0, vec3 q1, vec2 st0, vec2 st1, vec3 N ) {
     }
     return out;
   }
+  // Plätze der Crew an den Szenen dieser Halle (CREW_SZENEN) in der Welt,
+  // in ihrer Rangfolge, mit der Drehung zum Blickpunkt; gelegt wie die Deko
+  // (dekoBoxes). Ohne die, deren Zone die Stufe nicht gebaut hat oder deren
+  // Zufahrt fehlt: Diese Figuren gehen ans Schiff.
+  const szV = new THREE.Vector3(), szB = new THREE.Vector3();
+  function szenenWelt(k = hallRoot.scale.x, gd = grow.d) {
+    const liste = crewSzenen(realHall?.id), out = [];
+    if (!liste.length) return out;
+    const d = realHall.deko, Z = realHall.werk?.zufahrt?.group;
+    const gebaut = new Set((d?.uses ?? []).filter((u) => u.kind === 'glied').map((u) => u.zone));
+    d?.group.updateWorldMatrix(true, false);
+    Z?.updateWorldMatrix(true, false);
+    for (const s of liste) {
+      if (s.zone) {
+        const zi = d ? d.plan.zonen.findIndex((z) => z.name === s.zone) : -1;
+        if (zi < 0 || !gebaut.has(zi)) continue;
+        const zn = d.plan.zonen[zi], P = szenePunkte(zn, s), [ax, az] = zn.at, q = dekoOff(d, zi, gd);
+        const welt = ([x, z], v) => v.set(ax + q.x + (x - ax) / k, d.floorY + q.y + P.boden / k, az + q.z + (z - az) / k).applyMatrix4(d.group.matrixWorld);
+        welt(P.at, szV); welt(P.blick, szB);
+      } else if (s.werk && Z) {
+        szV.set(s.at[0], 0, s.at[1]).applyMatrix4(Z.matrixWorld);
+        szB.set(s.blick[0], 0, s.blick[1]).applyMatrix4(Z.matrixWorld);
+      } else continue;
+      out.push({ name: s.name, x: szV.x, z: szV.z, yaw: Math.atan2(szB.x - szV.x, szB.z - szV.z), arbeit: s.arbeit });
+    }
+    return out;
+  }
 
   // Plätze, Leitungen und Spuren um das Schiff (info: Maße, info.under:
   // Grundriss von unten), im Feld des Aufzugs. Je Platz die Stellen aus
@@ -12754,7 +12830,7 @@ void main() {
       const mats = new Set();
       model.traverse((n) => { if (n.isMesh) for (const m of [].concat(n.material)) mats.add(m); });
       for (const m of werk?.hallMats ?? []) mats.add(m);
-      realHall = { group: hallRoot, model, room: h.room, spot: o, mats, floorY, furniture, lift: lift?.group ?? null, liftL: lift ? F : null, shaft, dienst, deko, werk, fest,
+      realHall = { id: h.id, group: hallRoot, model, room: h.room, spot: o, mats, floorY, furniture, lift: lift?.group ?? null, liftL: lift ? F : null, shaft, dienst, deko, werk, fest,
         grow: gsL ? { s: gsL, org: new THREE.Vector3(o[0], floorY, o[2]), cut: hallCut.value.clone(), door: hallDoor.value.clone(), werkG: hallWerkG.value.clone(), list: [] } : null };
       if (realHall.grow) { growBoundsInit(); growApply(grow.d); }
       leitBuild();
@@ -14760,7 +14836,9 @@ void main() {
         });
       }
     }
-    if (level === 'niedrig') { life.setCount(4); fpsCap = 30; }
+    // weniger Figuren (CREW_ZAHL); am Telefon bleiben es die des Telefons
+    if (!SMALL) life.setCount(CREW_ZAHL[level].alle, CREW_ZAHL[level].szenen);
+    if (level === 'niedrig') fpsCap = 30;
     shadowSig = '';
     setPixels(Math.min(pixelRatio, PR_CAP[level]));
     qualityFn?.(quality());
@@ -16878,7 +16956,8 @@ void main() {
       await prepare({ traverse: (f) => r.roots.forEach((o) => o.traverse(f)), traverseVisible: (f) => r.roots.forEach((o) => o.traverseVisible(f)) });
       life.useRig(r);
       life.root.visible = revealed;
-      console.info(`[hangar] Crew: ${r.roots.length} Figuren mit Skelett, ${r.info().clips} Spielanimationen, ${r.info().variants} Farbstellungen`);
+      const ri = r.info();
+      console.info(`[hangar] Crew: ${r.roots.length} Figuren mit Skelett (jetzt ${ri.count} am Schiff, ${ri.szenen} an den Szenen der Halle), ${ri.clips} Spielanimationen, ${ri.variants} Farbstellungen`);
     }).catch((e) => console.warn('[hangar] Crew mit Skelett nicht geladen', e)).finally(() => prog.delete('crew'));
   } else if (opts.crew?.url) {
     fetchGltf(opts.crew.url, 'crew', 2e5).then(async (g) => {

@@ -40,7 +40,12 @@
          ABSTAND Meter (Mitte zu Mitte; darunter laufen zwei Figuren
          ineinander, Krisz 30.10.2026: „npcs glitchen ineinander“).
      [7] Verkabelung im ausgelieferten Viewer: Arbeitsplaetze aus dem
-         Wartungsplatz, Aufstandspunkte, Uebergabe an die Crew, Ladezweig.
+         Wartungsplatz, Aufstandspunkte, Uebergabe an die Crew, Ladezweig;
+         seit dem 03.12.2026 (Large-Ausbau) auch die Plaetze an den Szenen
+         der Halle (szenenWelt bis rig.layout) und die Zahl der Figuren je
+         Stufe (CREW_ZAHL beim Laden und beim Abstieg, setCount mit
+         szenen). Ob die Plaetze selbst frei stehen, prueft
+         verify:hangar-hallen [10].
      [8] Klinken fuer Clips und Farbstellungen.
 
    VORGEFUEHRT ROT (30.10.2026): Clip gearLook im Ablauf des Moduls zu
@@ -54,6 +59,13 @@
    ausgelieferten Modul auf 0.3 gesetzt:
        · [6] 68 Wege fuehren naeher als 0.55 m an einer stehenden Figur
          vorbei (naechster 0.05 m): AVOID_R in assets/hangar-crew.js
+   Szenen der Halle (03.12.2026, Large-Ausbau): im ausgelieferten Viewer
+   die Uebergabe der Plaetze an rig.layout geleert (szenen: []) und beim
+   Abstieg der Stufe nur noch die Zahl insgesamt gereicht:
+       · [7] im Viewer fehlt: Plaetze der Szenen an die Crew (crewPlaces
+         mit szenenWelt, rigLayout mit szenen)
+       · [7] im Viewer fehlt: Figuren je Stufe beim Abstieg (stepDown mit
+         CREW_ZAHL)
    ============================================================ */
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -286,6 +298,11 @@ const NAHT = [
   ['Plaetze an die Crew (setBlocks mit crewPlaces)', /life\.setBlocks\([^;]*crewPlaces\(/],
   ['Uebergabe in buildLife (useRig -> rigLayout -> rig.layout)', /function useRig\([\s\S]{0,600}rigLayout\(\)[\s\S]{0,800}function rigLayout\(\)[\s\S]{0,800}rig\.layout\(/],
   ['Ladezweig (opts.crew.module, crewRig, useRig)', /opts\.crew\?\.module[\s\S]{0,400}crewRig\([\s\S]{0,400}life\.useRig\(/],
+  // Szenen der Halle (03.12.2026, Large-Ausbau): Plaetze aus CREW_SZENEN, Zahl je Stufe aus CREW_ZAHL
+  ['Plaetze der Szenen an die Crew (crewPlaces mit szenenWelt, rigLayout mit szenen)', /function rigLayout\(\)[\s\S]{0,900}szenen: places\?\.szenen[\s\S]*const crewPlaces = [^;]*szenen: szenenWelt\(\)/],
+  ['Zahl an die Crew mit Skelett (setCount und useRig mit szenen)', /function setCount\(n, sz = 0\)[\s\S]{0,300}rig\?\.setCount\(count, szenen\)[\s\S]{0,1200}r\.setCount\(count, szenen\)/],
+  ['Figuren je Stufe beim Laden (CREW_ZAHL, am Telefon telefon)', /const crewZahl = CREW_ZAHL\[SMALL \? 'telefon' : Q0\][^;]*;\s*life\.setCount\(crewZahl\.alle, crewZahl\.szenen\)/],
+  ['Figuren je Stufe beim Abstieg (stepDown mit CREW_ZAHL)', /function stepDown\([\s\S]{0,2500}life\.setCount\(CREW_ZAHL\[level\]\.alle, CREW_ZAHL\[level\]\.szenen\)/],
 ];
 const torn = NAHT.filter(([, re]) => !re.test(viewer));
 if (viewer && !/if \(rig\) \{[\s\S]{0,200}rig\.update\(dt, t, hold\)/.test(viewer)) torn.push(['update an die Crew (if (rig) { rig.update(…) })']);
