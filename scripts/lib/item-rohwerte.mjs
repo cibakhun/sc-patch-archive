@@ -27,15 +27,19 @@ const NEBEN_WEG = /Foley|Audio|Sound|Animation|Recoil|Procedural|LookLimits|AimL
 // Aeste, die keinen angezeigten Wert tragen, aber den Auszug aufblaehen.
 const AST_WEG = /^(?:geometry|animation|animations|audio|sound|sounds|foley|particle|particles|effects?Ref|decal|material|materials|mesh|lens|hud|ui|display|interactions?|tint|tintPalette|helper|helpers|attachmentPoints?|localOffset|offset|rotation|position|controllerDef|cameraParams|zoomParams|recoilParams|aimModifier|aimRecoil|visualRecoil|spinParams)$/i;
 
-function stutzen(o, tiefe = 0) {
+// Listen kuerzt der Auszug auf 48 Eintraege; die Ports eines Halters zaehlen
+// aber als Wert (Plaetze fuer Raketen/Bomben): der vordere Bombenhalter der
+// Retaliator hat 64, ein gekuerzter Auszug haette dort 48 belegt.
+const LISTE_LANG = new Set(['Ports']);
+function stutzen(o, tiefe = 0, max = 48) {
   if (o == null || typeof o !== 'object') return o;
   if (tiefe > 18) return null;
-  if (Array.isArray(o)) return o.slice(0, 48).map((x) => stutzen(x, tiefe + 1));
+  if (Array.isArray(o)) return o.slice(0, max).map((x) => stutzen(x, tiefe + 1));
   const aus = {};
   for (const [k, v] of Object.entries(o)) {
     if (AST_WEG.test(k)) continue;
     if (k === 'fileName') continue;
-    aus[k] = stutzen(v, tiefe + 1);
+    aus[k] = stutzen(v, tiefe + 1, LISTE_LANG.has(k) ? 1024 : 48);
   }
   return aus;
 }
