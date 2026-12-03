@@ -56,9 +56,14 @@ const rd = (rel) => JSON.parse(readFileSync(resolve(ROOT, rel), 'utf8'));
 // ein Patch darf ein paar Items aus den Loot-Tabellen nehmen.
 // spielItems 4300 -> 4000 und katalogItems 3000 -> 2750 am 29.11.2026
 // (sc-alpha-4.10.3@13220821; gemessen 4.059 und 2.791): datamine:loot zaehlt
-// von einer Belegung mit Varianten nur noch die spezifischste Variante, die
-// ein Spawnpunkt waehlt, wendet die poolFilter an und schliesst mit negativen
-// Tags auch deren Unter-Tags aus. 404 Spiel-Items verlieren alle Fundorte.
+// von einer Belegung mit Varianten nur noch Varianten, die ein Spawnpunkt
+// waehlt, wendet die poolFilter an und schliesst mit negativen Tags auch deren
+// Unter-Tags aus. 404 Spiel-Items verlieren alle Fundorte.
+// Seit 03.12.2026 gilt eine Variante nur, wo jede offene Lesart des
+// Tag-Vergleichs sie waehlt, und unter einem Behaelter, den ein Slot nur
+// gefiltert oder mit eigener Tabelle nennt, ist jeder Slot fuer diesen Weg
+// gesperrt. Gemessen (gleicher Patch): 4.057 Spiel-Items, 52 Belegungen,
+// 2.790 Katalog-Items, 20 Ortsarten — die Klinken halten.
 const KLINKEN = { spielItems: 4000, belegungen: 50, katalogItems: 2750, ortsarten: 20 };
 
 const fail = [];
