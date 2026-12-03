@@ -248,6 +248,11 @@ const TYPE_CAT = {
   SalvageModifier: () => 'Vehiclegear / Salvage',
   MiningModifier: () => 'Vehiclegear / Mining Module',
   ToolArm: () => 'Vehiclegear / Tool Arm',
+  // Tankduesen (Bendix, Ezra, RN-7s …): im Spiel DockingCollar/Fuel. Bis zum
+  // 03.12.2026 nur als Identitaet gefuehrt — dort fiel die RN-7s weg, weil der
+  // Tankarm der Starfarer (ToolArm) denselben Namen traegt, und ihre Laeden
+  // standen am Arm. Andockkragen (andere SubTypes) bleiben draussen, siehe erlaubt().
+  DockingCollar: () => 'Vehiclegear / Refuelling / Nozzle',
   Food: () => 'Utility / Foods',
   Drink: () => 'Utility / Drinks',
   Bottle: () => 'Utility / Drinks',
@@ -267,6 +272,8 @@ const TYPE_CAT = {
   FlightController: () => 'Vehiclegear / Flight Blade',
 };
 const ALLOW = new Set(Object.keys(TYPE_CAT));
+// Von DockingCollar nur die Tankduesen (SubType Fuel)
+const erlaubt = (att) => ALLOW.has(att?.Type) && (att.Type !== 'DockingCollar' || att.SubType === 'Fuel');
 const FLIGHT_BLADE = /\b(?:PHB|TSB) Flight Blade$/i;
 
 // Junk-/Prop-/Debug-Dateien draußen halten
@@ -644,7 +651,7 @@ for (const r of ECD) {
     const n = locEn(jAtt?.Localization?.Name);
     if (n && !PLACEHOLDER_NAME.test(n)) {
       junkNames.add(n.toLowerCase().trim());
-      if (!ALLOW.has(jAtt.Type)) junkIdentityCandidates.push({ r, f, att: jAtt, nameEn: n, neben: true, tagPaths: TAGS.pathsOf(sh.tags) });
+      if (!erlaubt(jAtt)) junkIdentityCandidates.push({ r, f, att: jAtt, nameEn: n, neben: true, tagPaths: TAGS.pathsOf(sh.tags) });
     }
     continue;
   }
@@ -653,7 +660,7 @@ for (const r of ECD) {
   const att = (first(shallow, /SAttachableComponentParams/) || {}).AttachDef;
   if (!att || !att.Type) { noAttach++; continue; }
   const nameEn = locEn(att.Localization?.Name);
-  if (!ALLOW.has(att.Type)) {
+  if (!erlaubt(att)) {
     notAllowed++;
     if (nameEn && !PLACEHOLDER_NAME.test(nameEn)) identityCandidates.push({ r, f, att, nameEn, tagPaths: TAGS.pathsOf(shallow.tags) });
     continue;
@@ -913,6 +920,9 @@ for (const e of byName.values()) {
         manufacturerCode: v.manufacturerCode ?? null,
         // nur, wo die Ausfuehrung ein anderes Teil ist als der Eintrag (Helm/Beine)
         category: v.category !== best.category ? v.category : null,
+        // ebenso die Art im Spiel (RN-7s: Tankduese und Tankarm der Starfarer);
+        // daran haengt build-universal-db die Laeden an die passende Ausfuehrung
+        gameType: v.gameType !== best.gameType ? v.gameType : null,
         stats: v.stats ?? null,
         // Schiffe, die einen Record dieser Ausfuehrung ab Werk tragen
         schiffe: schiffeVon(a.recs, SCHIFFE),
