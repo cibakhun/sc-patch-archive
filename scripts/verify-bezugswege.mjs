@@ -65,8 +65,10 @@
 //      Abschnitt „Technische Daten" (#technische-daten), und er ist nicht
 //      leer: Werte, Angaben (Hersteller/Beschreibung), der Link aufs
 //      Schiffsblatt oder ein benannter Hinweis — „hier gibt es keine
-//      Werte-Übersicht" (data-specs-ohne-werte) bzw. „kein Item dieses Namens
-//      im Spiel" (data-specs-nicht-im-spiel), im Wortlaut von
+//      Werte-Übersicht" (data-specs-ohne-werte), „die Werte stehen je
+//      Variante weiter unten" (data-specs-je-variante, seit 03.12.2026; nur
+//      ohne andere Angabe im Abschnitt und mit einer Variante mit Werten) bzw.
+//      „kein Item dieses Namens im Spiel" (data-specs-nicht-im-spiel), im Wortlaut von
 //      src/i18n/itemText.ts. Die Hinweise stehen genau dort, wo der Katalog
 //      das Item so markiert (game.ohneWerte / nichtImSpiel). Klinke fuer die
 //      Flugblaetter mit Werten, Decke fuer die Blaetter „nicht im Spiel".
@@ -453,6 +455,7 @@ const itemWortlaut = (schluessel) => {
 const SPECS_ON_SHIP = itemWortlaut('specsOnShip');
 const SPECS_OHNE_WERTE = itemWortlaut('specsOhneWerte');
 const SPECS_NICHT_IM_SPIEL = itemWortlaut('specsNichtImSpiel');
+const SPECS_JE_VARIANTE = itemWortlaut('specsJeVariante');
 // Die sechs Flugwerte eines Flugblatts, beschriftet wie auf der Seite. Die
 // Beschriftungen stehen in itemText.ts zu mehreren in einer Zeile.
 const itemBeschriftung = (schluessel) => {
@@ -462,7 +465,7 @@ const itemBeschriftung = (schluessel) => {
 };
 const FLUGWERTE = ['statScm', 'statMaxSpeed', 'statBoost', 'statPitch', 'statYaw', 'statRoll'].map(itemBeschriftung);
 /* [16] IA C8 Technische Daten auf jedem Item-Blatt */
-const techArten = { werte: 0, angaben: 0, schiff: 0, ohneWerte: 0, nichtImSpiel: 0 };
+const techArten = { werte: 0, angaben: 0, schiff: 0, ohneWerte: 0, jeVariante: 0, nichtImSpiel: 0 };
 const ohneTechDaten = [];
 const techLeer = [];
 const techMarkeFalsch = [];
@@ -521,6 +524,7 @@ function pruefeTechDaten(pfad, html) {
   const notiz = (attr) => falte(sichtbar(sek.match(new RegExp(`<p\\b[^>]*\\b${attr}\\b[^>]*>([\\s\\S]*?)<\\/p>`))?.[1] ?? ''));
   const hatOhneWerte = sek.includes('data-specs-ohne-werte');
   const hatNichtImSpiel = sek.includes('data-specs-nicht-im-spiel');
+  const hatJeVariante = sek.includes('data-specs-je-variante');
   // Bloecke nach Inhalt, nicht nach Klasse: ein leerer <p class="dp-desc">
   // oder eine Liste ohne Eintrag ist keine Angabe (Review #476).
   const block = (cls) => sek.match(new RegExp(`<(ul|p)\\b[^>]*\\bclass="${cls}"[^>]*>([\\s\\S]*?)<\\/\\1>`))?.[2] ?? '';
@@ -532,6 +536,7 @@ function pruefeTechDaten(pfad, html) {
     : hatNichtImSpiel ? 'nichtImSpiel'
     : werte ? 'werte'
     : hatOhneWerte ? 'ohneWerte'
+    : hatJeVariante ? 'jeVariante'
     : chipsDa || descDa ? 'angaben'
     : null;
   if (!art) { techLeer.push(pfad); return; }
@@ -540,6 +545,16 @@ function pruefeTechDaten(pfad, html) {
   const probleme = [];
   if (hatNichtImSpiel && notiz('data-specs-nicht-im-spiel') !== SPECS_NICHT_IM_SPIEL[sprache]) probleme.push('Hinweis „nicht im Spiel" im anderen Wortlaut');
   if (hatOhneWerte && notiz('data-specs-ohne-werte') !== SPECS_OHNE_WERTE[sprache]) probleme.push('Hinweis „keine Werte-Übersicht" im anderen Wortlaut');
+  // „Werte je Variante" nur, wo oben nichts steht und eine Variante darunter Werte zeigt
+  if (hatJeVariante) {
+    if (notiz('data-specs-je-variante') !== SPECS_JE_VARIANTE[sprache]) probleme.push('Hinweis „Werte je Variante" im anderen Wortlaut');
+    if (werte || chipsDa || descDa || hatOhneWerte) probleme.push('Hinweis „Werte je Variante" neben Angaben im Abschnitt');
+    const nachher = html.slice(html.indexOf(sek) + sek.length);
+    // eine Variante, deren Kopf direkt eine Werteliste mit gefuellter Zeile
+    // (Bezeichnung in <b>) folgt; eine leere Liste oder Werte eines anderen
+    // Abschnitts zaehlen nicht
+    if (!/class="dp-variant-h"[^>]*>[^<]*<\/h3>\s*<ul\b[^>]*class="dp-stats"[^>]*>\s*<li\b[^>]*class="dp-stat"[^>]*>\s*<b\b[^>]*>[^<\s]/.test(nachher)) probleme.push('Hinweis „Werte je Variante", aber keine Variante mit Werten');
+  }
   if (hatNichtImSpiel !== (item?.nichtImSpiel === true)) probleme.push(hatNichtImSpiel ? 'Hinweis „nicht im Spiel", der Katalog markiert es nicht' : 'Katalog: nicht im Spiel, die Seite sagt es nicht');
   if (item?.nichtImSpiel && item.game) probleme.push('Katalog: nicht im Spiel, traegt aber Spieldaten');
   if (item?.game?.ohneWerte && !hatOhneWerte) probleme.push('Katalog: ohne Werte, die Seite sagt es nicht');
@@ -666,7 +681,7 @@ console.log(`    Abschnitt „Technische Daten" mit Link aufs eigene Schiffsblat
 need(!fahrzeugOhneDaten.length, `${fahrzeugOhneDaten.length} Fahrzeug-Itemblatt/-blaetter ohne Abschnitt „Technische Daten" mit Link aufs eigene Schiffsblatt — ${liste(fahrzeugOhneDaten)}`);
 
 console.log('\n[16] IA C8 Jedes Item-Blatt hat „Technische Daten" — Werte, Angaben oder einen benannten Hinweis');
-console.log(`    Item-Blaetter: ${blaetter}   mit Werten: ${techArten.werte}   nur Angaben (Hersteller, Beschreibung): ${techArten.angaben}   Fahrzeug -> Schiffsblatt: ${techArten.schiff}   Hinweis „keine Werte-Übersicht": ${techArten.ohneWerte}   Hinweis „nicht im Spiel": ${techArten.nichtImSpiel} (Decke ${DECKEN.nichtImSpiel})`);
+console.log(`    Item-Blaetter: ${blaetter}   mit Werten: ${techArten.werte}   nur Angaben (Hersteller, Beschreibung): ${techArten.angaben}   Fahrzeug -> Schiffsblatt: ${techArten.schiff}   Hinweis „keine Werte-Übersicht": ${techArten.ohneWerte}   Hinweis „Werte je Variante": ${techArten.jeVariante}   Hinweis „nicht im Spiel": ${techArten.nichtImSpiel} (Decke ${DECKEN.nichtImSpiel})`);
 console.log(`    ohne Abschnitt: ${ohneTechDaten.length} (Decke ${DECKEN.ohneTechDaten}, Ziel 0)   Abschnitt leer — Soll: 0   Ist: ${techLeer.length}   Hinweis passt nicht zum Katalog oder Wortlaut — Soll: 0   Ist: ${techMarkeFalsch.length}`);
 console.log(`    Flugblaetter: ${flugblaetter} (Klinke ${KLINKEN.flugblaetter})   ohne Flugwerte — Soll: 0   Ist: ${flugblattOhneWerte.length}`);
 need(ohneTechDaten.length <= DECKEN.ohneTechDaten, `${ohneTechDaten.length} Item-Blatt/-Blaetter ohne Abschnitt „Technische Daten", Decke ${DECKEN.ohneTechDaten} — Spieldaten fehlen und keine Marke ohneWerte/nichtImSpiel? (build-universal-db.mjs, IA C8) Decke nicht heben — ${liste(ohneTechDaten)}`);

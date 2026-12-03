@@ -22,6 +22,8 @@ import { resolveArmorSets, shortNamesByStem } from './lib/armor-sets.mjs';
 import { parseGlobalIni } from './lib/global-ini.mjs';
 import { ausfuehrungen, schadensarten } from './lib/item-ausfuehrung.mjs';
 import { herstellerOrdnen, kopfHersteller, kopierteKoepfe } from './lib/hersteller-ordnung.mjs';
+import { primaerFeuerart, feuerart, abdrueckende, schadenJeSchuss, dpsAus } from './lib/waffen-feuer.mjs';
+import { nichtSpieler } from './lib/record-art.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const OUT = resolve(__dirname, '..', 'assets', 'items-gamefiles.json');
@@ -110,22 +112,60 @@ const ZERO_DROP = new Set(); // Felder, bei denen 0 „nicht gesetzt" bedeutet (
 const cleanDesc = (s) => (s ? s.replace(/\\n/g, '\n').replace(/\r/g, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim() : null);
 // Grade ist im Spiel ein Buchstabe (1→A, 2→B, 3→C, 4→D …); die Beschreibungen bestätigen das.
 const gradeLetter = (n) => (n && n >= 1 && n <= 8 ? String.fromCharCode(64 + n) : null);
-// Klasse (Civilian/Military/Industrial/Competition/Stealth) steht CIG-seitig im Beschreibungskopf.
-const classFrom = (d) => { const m = /(?:^|\n)\s*Class:\s*([A-Za-z][A-Za-z ]*?)\s*(?:\n|$)/.exec(d || ''); return m ? m[1].trim() : null; };
-// Redundanten „Key: Value"-Kopf (Manufacturer/Size/Grade/Class/Temp/Strahlung …) entfernen —
-// die Werte zeigen wir strukturiert als Chips/Stats; übrig bleibt der Prosa-Text.
-const HEADER_KEYS = 'Item Type|Manufacturer|Size|Grade|Class|Type|Damage Reduction|Temp\\.?\\s*Rating|Temperature Rating|Radiation Protection|Radiation Scrub Rate|NDR|Effects?|Hersteller|Gegenstand|Größe|Stufe|Klasse|Schadensreduzierung|Temperaturtoleranz|Temperaturbewertung|Strahlungsschutz|Strahlungsreinigungsrate|Strahlungswert|Nährwert|Effekte?';
-const HEADER_RE = new RegExp('^(?:\\s*(?:' + HEADER_KEYS + ')\\s*:\\s*[^\\n]*\\n?)+', 'i');
-const stripHeader = (s) => (s ? s.replace(HEADER_RE, '').trim() || null : null);
-// Rüstung: Temp-Rating (°C) + Strahlungsschutz (REM) aus dem game-authored EN-Beschreibungskopf.
-function armorEnv(descEn) {
-  const out = {};
-  if (!descEn) return out;
-  const t = /Temp\.?\s*Rating:\s*(-?\d+(?:\.\d+)?)\s*\/\s*(-?\d+(?:\.\d+)?)/i.exec(descEn);
-  if (t) { out.tempMin = round(+t[1]); out.tempMax = round(+t[2]); }
-  const r = /Radiation\s*Protection:\s*([\d,]+(?:\.\d+)?)/i.exec(descEn);
-  if (r) { const v = +r[1].replace(/,/g, ''); if (v) out.radiation = round(v); }
-  return out;
+// Klasse (Civilian/Military/Industrial/Competition/Stealth, bei Handwaffen
+// „Energy (Laser)" o. ae.) steht CIG-seitig im Beschreibungskopf. Bis 29.11.2026
+// liess das Muster keine Klammer zu, und 141 Energiewaffen blieben ohne Klasse.
+// Geschuetztes Leerzeichen im Spieltext („Energy\u00a0(Laser)" bei 11 Custodian-SMG) zaehlt als Leerzeichen
+const classFrom = (d) => { const m = /(?:^|\n)\s*Class:\s*([A-Za-z][A-Za-z ()/-]*?)\s*(?:\n|$)/.exec((d || '').replace(/\u00a0/g, ' ')); return m ? m[1].trim() : null; };
+// Grade, wie ihn das Spiel zeigt: der Kopf der Beschreibung. AttachDef.Grade
+// traegt bei 14 Bauteilen den Vorgabewert 1 ("A"), wo der Spieltext B, C oder
+// „Bespoke" nennt (Draug: Text C; Algid: Bespoke). „Bespoke" ist keine Stufe
+// A–D und bleibt ohne Grade-Chip, statt als "A" zu erscheinen.
+function gradeAus(descRaw, attGrade) {
+  const m = /(?:^|\n)\s*Grade:\s*([A-Za-z]+)\s*(?:\n|$)/.exec(descRaw || '');
+  if (m) { const g = m[1].toUpperCase(); return /^[A-H]$/.test(g) ? g : null; }
+  return gradeLetter(attGrade);
+}
+// Kopf der Beschreibung („Schluessel: Wert"-Zeilen vor dem Prosa-Text). Zeilen,
+// deren Wert die Seite strukturiert zeigt und gegen die Spielwerte prueft,
+// fliegen heraus — wo immer sie im Kopf stehen. Bis 29.11.2026 entfernte ein
+// Muster nur einen ununterbrochenen Block bekannter Schluessel ab Textanfang;
+// stand „Carrying Capacity" davor, blieben „Temp. Rating" und Strahlung als
+// Text stehen (57 englische, 511 deutsche Seiten), und deutsche Schluessel wie
+// „Temperatureignung" oder „Strahlenschutz" kannte es gar nicht. Bei
+// Ruestung widersprachen diese Zeilen dann den Spielwerten daneben.
+// Andere Kopfzeilen (Aufsaetze, Reichweite, Rucksaecke …) bleiben als Spieltext.
+const KOPF_IMMER = 'I?tem Type|Manufacturer|Size|Grade|Class|Type|Damage Reduction|Temp\\.?\\s*Rating|Temperature Rating|Radiation Protection|Radiation Scrub Rate|NDR|Effects?'
+  + '|Gegenstand|Gegenstandstyp|Hersteller|Größe|Stufe|Klasse|Art|Schadensreduktion|Schadensreduzierung|Temperatureignung|Temperaturtoleranz|Temperaturbewertung'
+  + '|Strahlenschutz|Strahlungsschutz|Strahlungsabbaurate|Strahlungsreinigungsrate|Strahlungswert|NDW|Nährwert|Effekte?';
+// Nur dann entfernt, wenn die Seite den Wert selbst zeigt (sonst bleibt der Spieltext die einzige Angabe)
+const KOPF_WENN = { fireRate: 'Rate Of Fire|Fire Rate|Feuerrate', magazine: 'Magazine Size|Magazingröße|Rockets|Raketen', storageScu: 'Carrying Capacity|Tragekapazität' };
+const kopfMuster = (stats) => new RegExp('^\\s*(?:' + [KOPF_IMMER, ...Object.entries(KOPF_WENN).filter(([k]) => stats?.[k] != null).map(([, v]) => v)].join('|') + ')\\s*:', 'i');
+const KOPFZEILE = /^\s*[^:\n]{1,40}?:\s*\S/;
+// Hinweis vor dem Kopf („ATTACHMENTS SOLD SEPARATELY!", 39 Texte): bleibt stehen, der Kopf darunter zaehlt
+const KOPF_NOTIZ = /^[A-ZÄÖÜ0-9][A-ZÄÖÜ0-9 !,.'’&-]{2,60}$/;
+// Kopfzeile ohne Doppelpunkt („Hersteller Lightning Power Ltd.", DuraJet DE), nur vor einer weiteren Kopfzeile
+const KOPF_OHNE_DP = /^\s*(?:Manufacturer|Hersteller)\s+\S[^:]{0,60}$/;
+function stripHeader(s, stats = null) {
+  if (!s) return null;
+  const weg = kopfMuster(stats);
+  const z = s.split('\n');
+  const kopf = [];
+  let i = 0;
+  let imKopf = false;
+  const naechste = (j) => { for (let k = j + 1; k < z.length; k++) if (z[k].trim()) return z[k]; return ''; };
+  for (; i < z.length; i++) {
+    const l = z[i];
+    if (!l.trim()) { kopf.push(''); continue; }
+    // weg: Schluessel, deren Wert die Seite zeigt — auch mit leerem Wert („Hersteller:")
+    if (weg.test(l)) { imKopf = true; continue; }
+    if (KOPF_OHNE_DP.test(l) && KOPFZEILE.test(naechste(i))) { imKopf = true; continue; }
+    if (!imKopf && KOPF_NOTIZ.test(l.trim())) { kopf.push(l); continue; }
+    if (!KOPFZEILE.test(l) || /[.!?]\s*$/.test(l.split(':')[0])) break;
+    kopf.push(l);
+    imKopf = true;
+  }
+  return [...kopf, ...z.slice(i)].join('\n').replace(/\n{3,}/g, '\n\n').trim() || null;
 }
 // Food/Drink: Nährwert (NDR) + Status-Effekte aus dem EN-Beschreibungskopf.
 function foodInfo(descEn) {
@@ -234,10 +274,13 @@ const isJunk = (f) => /_test|template|dummy|_debug|placeholder|tutorial|\/ai\/|_
 
 // ---- Schaden: DamageInfo -> {typ: wert} (nur Nicht-Null) ----
 const DMG_MAP = { physical: 'DamagePhysical', energy: 'DamageEnergy', distortion: 'DamageDistortion', thermal: 'DamageThermal', biochemical: 'DamageBiochemical', stun: 'DamageStun' };
-function damageObj(di) {
+// genau: ungerundet (Schaden je Geschoss, aus dem Schaden je Schuss und DPS
+// gerechnet werden; gerundet wird erst fuer die Anzeige). Was auf zwei Stellen
+// 0 ist (Verzerrungstreffer 0,00009), zaehlt in beiden Faellen nicht.
+function damageObj(di, genau = false) {
   if (!di || typeof di !== 'object') return null;
   const d = {};
-  for (const [k, src] of Object.entries(DMG_MAP)) { const v = round(num(di[src])); if (v) d[k] = v; }
+  for (const [k, src] of Object.entries(DMG_MAP)) { const v = round(num(di[src])); if (v) d[k] = genau ? num(di[src]) : v; }
   return Object.keys(d).length ? d : null;
 }
 
@@ -259,8 +302,15 @@ function ammoFromRef(ref) {
     // fehlten im Advanced Loadout ganz (Hawk, Vanguard Sentinel, Cutlass Blue).
     // Traegt der Treffer Schaden, bleibt er allein der Wert (wie bisher).
     const bp = first(ao, /BulletProjectileParams|SProjectileParams/);
-    const damage = damageObj(bp?.damage) ?? damageObj(bp?.detonationParams?.explosionParams?.damage) ?? (bp?.damage ? null : damageObj(first(ao, /DamageInfo/)));
-    out = { damage, speed: num(ao.speed), lifetime: num(ao.lifetime) };
+    const treffer = damageObj(bp?.damage, true);
+    const exp = bp?.detonationParams?.explosionParams;
+    const damage = treffer ?? damageObj(exp?.damage, true) ?? (bp?.damage ? null : damageObj(first(ao, /DamageInfo/), true));
+    // Traegt der Treffer Schaden UND die Detonation (Granatwerfer GP-33, Boomtube,
+    // Scourge, Nova-Kanone, IKTI …), stehen beide getrennt: der Treffer als
+    // Schaden, die Explosion mit Radius daneben (29.11.2026, vorher fehlte die
+    // Explosion — beim GP-33 waren das 75 von 80 Schaden je Granate).
+    const explosion = treffer ? damageObj(exp?.damage, true) : null;
+    out = { damage, explosion, blast: explosion ? num(exp?.maxRadius) : null, speed: num(ao.speed), lifetime: num(ao.lifetime) };
   }
   ammoCache.set(ref, out);
   return out;
@@ -285,7 +335,11 @@ function resourceStats(s, deep) {
   if (em) s.em = round(em);
   if (ir) s.ir = round(ir);
 }
-const RESOURCE_TYPES = new Set(['WeaponGun', 'Shield', 'Cooler', 'PowerPlant', 'QuantumDrive', 'Radar']);
+// Bis 29.11.2026 nur die sechs Bauteile des Energie-Dreiecks; Flugblaetter,
+// Mininglaser, Traktor/Bergung, EMP, QED und Lebenserhaltung tragen denselben
+// Zustand „Online" und blieben ohne Strombedarf und Signatur (118 Items).
+const RESOURCE_TYPES = new Set(['WeaponGun', 'Shield', 'Cooler', 'PowerPlant', 'QuantumDrive', 'Radar',
+  'FlightController', 'WeaponMining', 'SalvageHead', 'TractorBeam', 'TowingBeam', 'EMP', 'QuantumInterdictionGenerator', 'LifeSupportGenerator']);
 // Reihenfolge der Schadensarten in ShieldResistance/ShieldAbsorption = DamageInfo
 const SHIELD_KINDS = ['physical', 'energy', 'distortion'];
 function shieldRanges(arr) {
@@ -300,10 +354,14 @@ function magazineAmmoRef(deep) {
     if (!x || typeof x !== 'object') return;
     if (Array.isArray(x)) { x.forEach(walk); return; }
     const ecn = x.entityClassName;
-    if (ecn && /_mag(_|azine|$)/i.test(ecn)) refs.push(ecn);
+    if (ecn) refs.push(ecn);
     for (const v of Object.values(x)) if (v && typeof v === 'object') walk(v);
   })(deep);
-  for (const ecn of refs) {
+  // Magazine zuerst (…_mag…); danach jede andere Belegung mit eigener Munition:
+  // die Rakete im Boomtube, die Ampulle im ParaMed (bis 29.11.2026 nur _mag —
+  // der Boomtube stand ohne Schaden und Magazin da)
+  const mags = refs.filter((e) => /_mag(_|azine|$)/i.test(e));
+  for (const ecn of [...mags, ...refs.filter((e) => !mags.includes(e))]) {
     const rec = byBasename.get(String(ecn).toLowerCase());
     if (!rec) continue;
     const mo = db.readRecord(rec, { maxDepth: 12, typed: true });
@@ -335,6 +393,23 @@ function resistanceFromRef(ref) {
     }
   }
   resistCache.set(ref, out);
+  return out;
+}
+
+// ---- Stauraum: InventoryContainer-Record (gecacht) -> µSCU ----
+const containerCache = new Map();
+function containerMicroScu(ref) {
+  if (!ref) return null;
+  if (containerCache.has(ref)) return containerCache.get(ref);
+  const rec = db.recordById.get(ref);
+  let out = null;
+  if (rec) {
+    try {
+      const o = db.readRecord(rec, { maxDepth: 6, typed: true });
+      out = num(o?.inventoryType?.capacity?.microSCU) ?? num(findKey(o?.inventoryType || {}, 'microSCU'));
+    } catch { out = null; }
+  }
+  containerCache.set(ref, out);
   return out;
 }
 
@@ -382,7 +457,7 @@ function extractStats(type, deep) {
     const ct = num(findKey(p || {}, 'chargeTimeSecs'));
     if (jr) s.jammerRange = round(jr);
     if (ct) s.chargeTime = round(ct);
-  } else if (/^Char_Armor_/.test(type) || type === 'Armor' || type === 'Suit') {
+  } else if (/^Char_(Armor|Clothing)_/.test(type) || type === 'Armor' || type === 'Suit') {
     const sa = first(deep, /SCItemSuitArmorParams/);
     if (sa) {
       const res = resistanceFromRef(sa.damageResistance?.__ref);
@@ -393,18 +468,36 @@ function extractStats(type, deep) {
       const h = first(deep, /SCItemSuitHelmetParams/);
       if (h) Object.assign(s, clean({ oxygen: round(num(h.atmosphereCapacity), 4), fovMin: round(num(h.minFOV)), fovMax: round(num(h.maxFOV)) }));
     }
-    // Stauraum (Rücken/Core tragen Inventar)
+    // Temperatur und Strahlung: die Werte, mit denen das Spiel rechnet
+    // (SCItemClothingParams), auch bei Kleidung. Bis 29.11.2026 stammten sie aus
+    // dem Kopf der Beschreibung — der weicht bei 440 Ruestungsteilen ab
+    // (ADP-mk4 Core Justified: Text 52.800 REM, Spielwert 26.800; Stirling
+    // Exploration Suit: Text -75/225 °C, Spielwert -150/175), und Kleidung
+    // (1.789 Teile) blieb ganz ohne Angabe.
+    const cp = first(deep, /^SCItemClothingParams$/);
+    const tr = cp?.TemperatureResistance;
+    const tMin = num(tr?.MinResistance), tMax = num(tr?.MaxResistance);
+    if (tMin != null && tMax != null && (tMin !== 0 || tMax !== 0)) { s.tempMin = round(tMin); s.tempMax = round(tMax); }
+    const rad = num(cp?.RadiationResistance?.MaximumRadiationCapacity);
+    if (rad && rad > 0) s.radiation = round(rad);
+    // Stauraum: das Bauteil zeigt auf einen eigenen InventoryContainer-Record;
+    // bis 29.11.2026 suchte findKey das Feld im Bauteil selbst und fand es nie.
     const inv = first(deep, /SCItemInventoryContainerComponentParams/);
-    const capVol = num(findKey(inv || {}, 'microSCU'));
-    if (capVol) s.storageScu = round(capVol / 1e6, 3);
+    const cap = containerMicroScu(inv?.containerParams?.__ref);
+    if (cap) s.storageScu = round(cap / 1e6, 6);
     // (EVA-Tempo verworfen: MaxLinearVelocity ist konstant 6 über alle Anzüge → nicht differenzierend)
-  } else if (type === 'Missile' || type === 'Bomb') {
+  } else if (type === 'Missile' || type === 'Bomb' || (type === 'WeaponAttachment' && first(deep, /^SCItemMissileParams$/))) {
+    // (Handwaffen-Raketen wie Boomtube-Rakete und Animus-Rakete sind im Spiel
+    // Aufsaetze vom Typ Magazin/Missile mit denselben Raketen-Werten)
     // Bomben tragen dieselben Felder als SCItemBombParams (ohne Lenkung/Aufschaltung)
     const p = first(deep, /SCItem(Missile|Bomb)Params/);
     if (p) Object.assign(s, clean({ lifetime: round(num(p.maxLifetime)), armTime: round(num(p.armTime)), igniteTime: round(num(p.igniteTime)) }));
     // Höchstgeschwindigkeit aus der Lenkung, Aufschaltung aus den Zielparametern
     const tp = p?.targetingParams;
-    if (p) Object.assign(s, clean({ speed: round(num(p.GCSParams?.linearSpeed)), lockRange: round(num(tp?.lockRangeMax)), lockRangeMin: round(num(tp?.lockRangeMin)), lockTime: round(num(tp?.lockTime)), lockAngle: round(num(tp?.lockingAngle)) }));
+    // lockRangeMax -1: ungelenkt (Venom-, Boomtube-, Animus-Rakete) — dann
+    // gibt es keine Aufschaltung, und keiner der Werte gilt
+    const lenkt = num(tp?.lockRangeMax) > 0;
+    if (p) Object.assign(s, clean({ speed: round(num(p.GCSParams?.linearSpeed)), ...(lenkt ? { lockRange: round(num(tp?.lockRangeMax)), lockRangeMin: round(num(tp?.lockRangeMin)), lockTime: round(num(tp?.lockTime)), lockAngle: round(num(tp?.lockingAngle)) } : {}) }));
     // Schaden = Sprengkopf (SCItemMissile/BombParams.explosionParams; Missiles haben keinen
     // Ammo-Container). Das erste typisierte ExplosionParams ist die Todes-Explosion
     // der Health-Komponente (Abschuss der Rakete) — nur Rückfall, wenn kein Sprengkopf steht.
@@ -425,6 +518,14 @@ function extractStats(type, deep) {
     if (p) Object.assign(s, clean({ scmSpeed: round(num(p.scmSpeed)), maxSpeed: round(num(p.maxSpeed)), boostForward: round(num(p.boostSpeedForward)), pitch: round(num(ang?.x)), yaw: round(num(ang?.z)), roll: round(num(ang?.y)) }));
   }
   if (RESOURCE_TYPES.has(type)) resourceStats(s, deep);
+  // Stauraum auch ausserhalb von Ruestung und Kleidung (Kisten, Geschenkbox):
+  // jedes Item mit eigenem Inventar traegt seine Kapazitaet
+  if (s.storageScu == null) {
+    const inv = first(deep, /^SCItemInventoryContainerComponentParams$/);
+    const cap = containerMicroScu(inv?.containerParams?.__ref);
+    if (cap) s.storageScu = round(cap / 1e6, 6);
+  }
+  delete s._geschoss;
   return s;
 }
 
@@ -437,7 +538,9 @@ function gunStats(s, deep) {
   if (ammo?.lifetime) s.lifetime = round(ammo.lifetime, 3);
   if (ammo?.speed && ammo?.lifetime) s.range = round(ammo.speed * ammo.lifetime, 0);
   const actions = (wc?.fireActions || []).filter(Boolean);
-  const fa = actions[0] ? (first(actions[0], /SWeaponActionFire(Single|Rapid|Burst|Charge)Params/) || actions[0]) : null;
+  // Hitze und Streuung der Feuerart, die tatsaechlich abdrueckt (bei einer
+  // bedingten Feuerart die Standard-, nicht die Hitze-Variante)
+  const fa = actions[0] ? abdrueckende(actions[0]) : null;
   const heat = num(fa?.heatPerShot);
   if (heat) s.heatPerShot = round(heat, 3);
   const hp = wc?.connectionParams?.simplifiedHeatParams;
@@ -447,43 +550,57 @@ function gunStats(s, deep) {
   // Energiewaffen: Ladungen aus dem Kapazitor statt Magazin
   const rg = wc?.weaponRegenConsumerParams;
   if (rg) Object.assign(s, clean({ ammoLoad: round(num(rg.maxAmmoLoad)), regenPerSec: round(num(rg.maxRegenPerSec)), regenCooldown: round(num(rg.regenerationCooldown)) }));
-  // Weitere Feuermodi; der erste ist der Standard und steht oben
+  // Weitere Feuermodi; der erste ist der Standard und steht oben. Schaden je
+  // Schuss und DPS mit den Kugeln des jeweiligen Modus (scripts/lib/waffen-feuer.mjs)
   if (actions.length > 1) {
-    const perShot = s.damage ? Object.values(s.damage).reduce((a, b) => a + b, 0) : 0;
     const modes = actions.slice(1).map((a) => {
-      const inner = first(a, /SWeaponActionFire(Single|Rapid|Burst|Charge)Params/) || a;
-      const rate = num(findKey(inner, 'fireRate'));
-      const lp = first(inner, /^SProjectileLauncher$/);
-      const mult = (num(lp?.pelletCount) || 1) * (num(lp?.damageMultiplier) ?? 1);
-      // Laden verändert den Schaden je Schuss — dort keine DPS behaupten
-      const charged = /Charge/.test(a.__type) || /Charge/.test(inner.__type);
-      return clean({ name: a.name || inner.name || null, fireRate: round(rate), dps: !charged && rate && perShot ? round(perShot * mult * rate / 60) : null });
+      const f = feuerart(a);
+      const inner = abdrueckende(a);
+      // DPS je Modus nach derselben Regel wie oben: nicht neben einer Explosion
+      return clean({ name: a.name || inner?.name || null, fireRate: round(f.rate), dps: s._geschoss && !s.explosionDamage ? dpsAus(s._geschoss, f) : null });
     }).filter((m) => m.name || m.fireRate);
     if (modes.length) s.modes = modes;
   }
 }
 
 function weaponStats(s, deep, direct) {
-  const wc = first(deep, /SCItemWeaponComponentParams/);
-  // Feuerrate (rpm) aus der ersten Fire-Action
-  const fa = first(deep, /SWeaponActionFire(Single|Rapid|Burst|Charge)Params/) || first(deep, /SWeaponActionFireParams/);
-  const rof = num(findKey(fa || wc || {}, 'fireRate'));
-  if (rof) s.fireRate = round(rof);
+  const wc = first(deep, /^SCItemWeaponComponentParams$/);
+  // Kadenz, Kugeln und Ladung aus der ERSTEN Feuerart (scripts/lib/waffen-feuer.mjs)
+  const f = primaerFeuerart(wc);
+  if (f.rate) s.fireRate = round(f.rate);
   // Schaden + Magazingröße
   const ac = first(deep, /SAmmoContainerComponentParams/);
+  let ammo = null;
   if (direct) {
-    const dmg = ammoDamageFromRef(ac?.ammoParamsRecord?.__ref);
-    if (dmg) s.damage = dmg;
+    ammo = ammoFromRef(ac?.ammoParamsRecord?.__ref);
     const mag = num(ac?.maxAmmoCount); if (mag) s.magazine = round(mag);
   } else {
     const m = magazineAmmoRef(deep);
-    if (m) { const dmg = ammoDamageFromRef(m.ref); if (dmg) s.damage = dmg; if (m.magSize) s.magazine = round(m.magSize); }
+    if (m) { ammo = ammoFromRef(m.ref); if (m.magSize) s.magazine = round(m.magSize); }
   }
-  // DPS = Gesamtschaden/Schuss × Schuss pro Sekunde (Standard-Vergleichswert, abgeleitet)
-  if (s.damage && s.fireRate) {
-    const perShot = Object.values(s.damage).reduce((a, b) => a + b, 0);
-    if (perShot > 0) s.dps = round(perShot * s.fireRate / 60);
+  const geschoss = ammo?.damage ?? null;
+  // Schaden je Schuss = je Geschoss x Kugeln x Schadensfaktor (x Laeufe bei Parallel)
+  // Parallel mit ungleichen Laeufen (f.uneinheitlich): kein Schaden je Schuss,
+  // das Spiel traegt dafuer keinen eindeutigen Wert
+  if (geschoss && f.wirft && !f.uneinheitlich) {
+    s.damage = schadenJeSchuss(geschoss, f);
+    s._geschoss = geschoss; // nur fuer die Feuermodi in gunStats, wird vor dem Schreiben entfernt
+    const kugeln = (f.kugeln || 1) * (f.laeufe || 1);
+    if (kugeln > 1) s.pellets = kugeln;
+    if (f.art === 'geladen') {
+      if (f.ladezeit) s.chargeTime = round(f.ladezeit, 2);
+      if (f.ladeFaktor && f.ladeFaktor !== 1) s.damageCharged = schadenJeSchuss(geschoss, { ...f, faktor: (f.faktor ?? 1) * f.ladeFaktor });
+    }
   }
+  if (ammo?.explosion && f.wirft) {
+    // der Radius kommt aus dem Geschoss und gilt auch bei ungleichen Laeufen
+    if (!f.uneinheitlich) s.explosionDamage = schadenJeSchuss(ammo.explosion, f);
+    if (ammo.blast) s.blastRadius = round(ammo.blast);
+  }
+  // DPS = Schaden je Schuss x Schuss je Sekunde, nur bei eindeutiger Kadenz —
+  // und nicht neben einer Explosion (ob sie zum Treffer zaehlt, ist offen)
+  const dps = ammo?.explosion || !(geschoss && f.wirft) ? null : dpsAus(geschoss, f);
+  if (dps) s.dps = round(dps);
 }
 
 // =========================================================
@@ -519,7 +636,7 @@ for (const r of ECD) {
     const n = locEn(jAtt?.Localization?.Name);
     if (n && !PLACEHOLDER_NAME.test(n)) {
       junkNames.add(n.toLowerCase().trim());
-      if (!ALLOW.has(jAtt.Type)) junkIdentityCandidates.push({ r, f, att: jAtt, nameEn: n, neben: true });
+      if (!ALLOW.has(jAtt.Type)) junkIdentityCandidates.push({ r, f, att: jAtt, nameEn: n, neben: true, tagPaths: TAGS.pathsOf(sh.tags) });
     }
     continue;
   }
@@ -530,7 +647,7 @@ for (const r of ECD) {
   const nameEn = locEn(att.Localization?.Name);
   if (!ALLOW.has(att.Type)) {
     notAllowed++;
-    if (nameEn && !PLACEHOLDER_NAME.test(nameEn)) identityCandidates.push({ r, f, att, nameEn });
+    if (nameEn && !PLACEHOLDER_NAME.test(nameEn)) identityCandidates.push({ r, f, att, nameEn, tagPaths: TAGS.pathsOf(shallow.tags) });
     continue;
   }
   if (!nameEn) { noName++; continue; }
@@ -557,21 +674,19 @@ for (const c of candidates) {
   const stats = deep ? extractStats(att.Type, deep) : {};
   const descRaw = cleanDesc(locEn(att.Localization?.Description));
   const itemClass = classFrom(descRaw);
-  // Rüstung: Temp/Strahlung stehen nur im Beschreibungskopf (kein Struct-Feld)
-  if (/^Char_Armor_/.test(att.Type) || att.Type === 'Armor' || att.Type === 'Suit') Object.assign(stats, armorEnv(descRaw));
   // Food/Drink: Nährwert + Effekte ebenfalls nur im Beschreibungskopf
   if (att.Type === 'Food' || att.Type === 'Drink' || att.Type === 'Bottle' || att.Type === 'FPS_Consumable') Object.assign(stats, foodInfo(descRaw));
   built.push({
     id: r.id,
     name: nameEn,
     nameDe: locDe(att.Localization?.Name) || null,
-    desc: stripHeader(descRaw),
-    descDe: stripHeader(cleanDesc(locDe(att.Localization?.Description))),
+    desc: stripHeader(descRaw, stats),
+    descDe: stripHeader(cleanDesc(locDe(att.Localization?.Description)), stats),
     category,
     gameType: att.Type,
     subType: att.SubType && att.SubType !== 'UNDEFINED' ? att.SubType : null,
     size: num(att.Size),
-    grade: gradeLetter(num(att.Grade)),
+    grade: gradeAus(descRaw, num(att.Grade)),
     class: itemClass,
     // gesetzt nach Pass 2 (herstellerOrdnen), siehe unten
     manufacturer: null,
@@ -678,13 +793,17 @@ const JUNK_FILE = /_pob_|_hologram|_generic/i;
 // Die Werte-Erweiterung (Flugbahn, Hitze, Strom, Signaturen …) zählt hier nicht mit:
 // sie würde sonst bei Gleichstand einen anderen Repräsentanten wählen (GVSR Repeater
 // sprang so auf einen Record mit 120 SCU Volumen).
-const DETAIL_KEYS = new Set(['speed', 'lifetime', 'range', 'heatPerShot', 'overheatTemperature', 'coolingPerSecond', 'overheatFixTime', 'spreadMin', 'spreadMax', 'ammoLoad', 'regenPerSec', 'regenCooldown', 'modes', 'powerDraw', 'em', 'ir', 'lockRange', 'lockRangeMin', 'lockTime', 'lockAngle', 'absorb', 'spoolTime']);
+// Ebenso die Werte der Nachrechnung vom 29.11.2026 (Kugeln, geladener Schuss,
+// Explosion, Stauraum): ohne sie sprang „BR-2 Shotgun" auf einen Referenz-Record.
+const DETAIL_KEYS = new Set(['speed', 'lifetime', 'range', 'heatPerShot', 'overheatTemperature', 'coolingPerSecond', 'overheatFixTime', 'spreadMin', 'spreadMax', 'ammoLoad', 'regenPerSec', 'regenCooldown', 'modes', 'powerDraw', 'em', 'ir', 'lockRange', 'lockRangeMin', 'lockTime', 'lockAngle', 'absorb', 'spoolTime', 'pellets', 'chargeTime', 'damageCharged', 'explosionDamage', 'blastRadius', 'storageScu']);
 // `lifetime` führten Raketen schon vorher, `resist` die Rüstungen — dort zählen sie weiter.
 const isDetail = (k, it) => (k === 'lifetime' ? it.gameType === 'WeaponGun' : k === 'resist' ? it.gameType === 'Shield' : DETAIL_KEYS.has(k));
 const scoreKeys = (it) => (it.stats ? Object.keys(it.stats).filter((k) => !isDetail(k, it)).length : 0);
 // Hersteller zaehlt als „Record vorhanden“, nicht als Name: so waehlt der
 // Dedupe denselben Repraesentanten wie vor der Hersteller-Regel (29.11.2026).
-const score = (it) => scoreKeys(it) * 10 + (it._manRec ? 2 : 0) + (it.desc ? 1 : 0) - (JUNK_FILE.test(it.file) ? 5 : 0);
+// Referenz-, Test-, KI- und Schadensmodell-Records (scripts/lib/record-art.mjs)
+// vertreten einen Namen nie, solange ein Spieler-Record ihn traegt.
+const score = (it) => scoreKeys(it) * 10 + (it._manRec ? 2 : 0) + (it.desc ? 1 : 0) - (JUNK_FILE.test(it.file) ? 5 : 0) - (nichtSpieler(it.file) ? 1000 : 0);
 const istRequisite = (it) => JUNK_FILE.test(it.file);
 const byName = new Map();
 for (const it of built) {
@@ -859,6 +978,9 @@ for (const c of [...identityCandidates, ...junkIdentityCandidates]) {
     volumeScu: volMicro ? round(volMicro / 1e6, 4) : null,
     file: basename(c.f),
     nebenDatei: c.neben || null,
+    // Seltenheit, Loot-Faehigkeit und Farbe stehen als Tags am Record wie bei
+    // jedem Item (bis 29.11.2026 fehlten sie hier: 24 Seiten ohne Seltenheit)
+    ...facetsFrom(c.tagPaths || []),
   });
   // Record vorhanden zaehlt, nicht der Name (wie beim Dedupe oben)
   it._rangRec = manRec ? 2 : 0;

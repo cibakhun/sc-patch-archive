@@ -41,6 +41,12 @@
         nie eine Meldeaktion, und das Meldeformular kennt keinen Set-Schluessel
         (SEITE_OK in FeedbackForm.astro); jedes Teil meldet sich im eigenen
         Blatt.
+   [14] Karte und Datenblatt: die Karte verlinkt ihren Namen genau dann,
+        wenn es dist/[de/]items/<id>.html gibt. hasPage() in der Werkbank
+        ist ein Zwilling von isIndexable() (src/lib/items.ts); laeuft er
+        davon, fuehrt der Name auf eine 404 oder verliert seinen Link
+        (cubic zu PR #516: 215 Kleidungsstuecke nur mit Temperatur und
+        Stauraum hatten keine Seite mehr, die Karte verlinkte sie weiter).
 
    Eingeklappt zaehlt wie offen (Krisz 28.11.2026: Detailansicht mit
    Knoepfen je Weg und eingeklappten Abschnitten): verglichen wird das
@@ -91,6 +97,7 @@ const KLINKE = {
   werte: 3650, // Blaetter mit technischen Daten (3.773)
   werteZeilen: 11000, // verglichene Wertezeilen (11.285)
   sets: 135, // Sets der Werkbank, auf Blatt-Links geprueft (143)
+  verlinkt: 5950, // [14] Karten, deren Name aufs vorhandene Datenblatt zeigt (6.036)
 };
 
 /* ---------- Pruefnaht wie in verify:clienttext ---------- */
@@ -270,7 +277,7 @@ for (const [lang, seite] of Object.entries(SEITEN)) {
   await p.settle(500);
   if (!n.wege()) fehler.push(`${lang}: /items-wege.json ist nicht geladen — wegeUrl in window.__WZI, Datei in dist/ und Laenge gegen den Katalog pruefen`);
   n.leere();
-  const z = (zahl[lang] = { items: 0, blaetter: 0, wege: 0, missionen: 0, serie: 0, aehnlich: 0, zwilling: 0, setPreis: 0, werkzeuge: 0, fahrzeug: 0, spanne: 0, systemZeilen: 0, werte: 0, werteZeilen: 0, doppelOrt: 0, sets: 0 });
+  const z = (zahl[lang] = { items: 0, blaetter: 0, wege: 0, missionen: 0, serie: 0, aehnlich: 0, zwilling: 0, setPreis: 0, werkzeuge: 0, fahrzeug: 0, spanne: 0, systemZeilen: 0, werte: 0, werteZeilen: 0, doppelOrt: 0, sets: 0, verlinkt: 0 });
   const blattOrdner = join(DIST, lang === 'de' ? 'de/items' : 'items');
   const melde = (it, was) => fehler.push(`${lang}: ${it.id} — ${was}`);
   for (const it of n.items()) {
@@ -282,7 +289,12 @@ for (const [lang, seite] of Object.entries(SEITEN)) {
     const w = werkbankAntworten(html);
     if (!w.melden) melde(it, '[12] kein „Falschen Wert melden“ im Blatt der Werkbank');
     const datei = join(blattOrdner, `${it.id}.html`);
-    if (!existsSync(datei)) continue;
+    const hatBlatt = existsSync(datei);
+    if (!!it._page !== hatBlatt) melde(it, hatBlatt
+      ? '[14] Karte ohne Link, obwohl es das Datenblatt gibt — hasPage() in der Werkbank laeuft isIndexable() davon'
+      : '[14] Karte verlinkt aufs Datenblatt, das es nicht gibt (404) — hasPage() in der Werkbank laeuft isIndexable() davon');
+    else if (hatBlatt) z.verlinkt++;
+    if (!hatBlatt) continue;
     z.blaetter++;
     const b = blattAntworten(readFileSync(datei, 'utf8'));
     if (b.wege) z.wege++;
@@ -339,7 +351,7 @@ for (const [lang, seite] of Object.entries(SEITEN)) {
 /* ---------- Selbstauskunft ---------- */
 console.log(`verify:werkbank-items — Bau ${DIST}, Skript ${JS === join(DIST, 'assets', 'items-werkbank.js') ? 'ausgeliefert' : JS} (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
 for (const [lang, z] of Object.entries(zahl)) {
-  console.log(`${lang}: ${de(z.items)} Items, ${de(z.blaetter)} mit Datenblatt verglichen · Wege ${de(z.wege)} · Missionen ${de(z.missionen)} · ab Werk ${de(z.serie)} · aehnlich ${de(z.aehnlich)} · gleichnamig ${de(z.zwilling)} · Set-Preis ${de(z.setPreis)} · Werkzeuge ${de(z.werkzeuge)} · Fahrzeug ${de(z.fahrzeug)} · Spanne ${de(z.spanne)} · Systemzeilen ${de(z.systemZeilen)} (Orte doppelt ${de(z.doppelOrt)}) · Werte ${de(z.werte)} (${de(z.werteZeilen)} Zeilen) · ${z.sets} Sets`);
+  console.log(`${lang}: ${de(z.items)} Items, ${de(z.blaetter)} mit Datenblatt verglichen · Wege ${de(z.wege)} · Missionen ${de(z.missionen)} · ab Werk ${de(z.serie)} · aehnlich ${de(z.aehnlich)} · gleichnamig ${de(z.zwilling)} · Set-Preis ${de(z.setPreis)} · Werkzeuge ${de(z.werkzeuge)} · Fahrzeug ${de(z.fahrzeug)} · Spanne ${de(z.spanne)} · Systemzeilen ${de(z.systemZeilen)} (Orte doppelt ${de(z.doppelOrt)}) · Werte ${de(z.werte)} (${de(z.werteZeilen)} Zeilen) · ${z.sets} Sets · Karte=Blatt ${de(z.verlinkt)}`);
   for (const [k, min] of Object.entries(KLINKE)) {
     if ((z[k] ?? 0) < min) fehler.push(`${lang}: nur ${de(z[k] ?? 0)} bei „${k}“ (Klinke ${de(min)}) — vergleicht das Tor noch, oder fehlt der Werkbank ein Abschnitt?`);
   }

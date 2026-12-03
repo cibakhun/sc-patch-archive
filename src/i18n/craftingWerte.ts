@@ -121,6 +121,13 @@ export const KLASSEN_DE: Readonly<Record<string, string>> = {
   Industrial: 'Industrie',
   Competition: 'Wettkampf',
   Stealth: 'Tarnung',
+  // Handwaffen mit Energie (Spieltext „Class: Energy (Laser)"). Der deutsche
+  // Client fuehrt die Zeile meist gar nicht und sonst uneinheitlich
+  // („Art: Laserenergie", „Art: Elektron"); die Seite bleibt beim Aufbau
+  // des englischen Werts.
+  'Energy (Laser)': 'Energie (Laser)',
+  'Energy (Electron)': 'Energie (Elektron)',
+  'Energy (Plasma)': 'Energie (Plasma)',
 };
 
 /** Wertname in der Sprache der Seite; Unbekanntes bleibt, wie es kommt. */
