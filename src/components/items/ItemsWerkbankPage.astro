@@ -90,19 +90,40 @@ body{background:var(--bg)}
 .wz-info:popover-open .wz-about{margin-top:0;border-top:0;padding-top:.2rem}
 /* Die Seite steht erst, wenn das Skript der Werkbank laeuft (es setzt
    .wz-seite--fest) und der Browser das Feld kann: ohne beides rollt sie
-   wie bisher, und Fuss und Hinweise stehen darunter. */
+   wie bisher, und Fuss und Hinweise stehen darunter. Gestalt und Hoehe
+   der Fusszeile gelten immer, zu sehen ist sie nur, wo die Seite steht. */
+.wz-fuss{align-items:center;justify-content:flex-end;gap:.3rem 1.1rem;height:var(--wz-fuss-h);padding:0 clamp(.75rem,1.6vw,1.5rem);border:0;background:none;font-size:var(--fs-4);color:var(--muted)}
+.wz-fuss button{margin-right:auto;padding:0;border:0;background:none;color:var(--muted);font:inherit;cursor:pointer}
+.wz-fuss__hinweis{flex:1;min-width:0;overflow:hidden;text-align:center;white-space:nowrap;text-overflow:ellipsis}
+.wz-fuss a{color:var(--muted);text-decoration:none}
+.wz-fuss button:hover,.wz-fuss a:hover{color:var(--text);text-decoration:underline;text-underline-offset:2px}
+.wz-fuss button:focus-visible,.wz-fuss a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+:root{--wz-fuss-h:2.2rem}
+.wz-seite--fest .wz.wz--items{--wz-h:calc(100dvh - var(--wz-y,11rem) - .9rem - var(--wz-fuss-h))}
 @supports selector(:popover-open){
   @media (min-width:821px) and (min-height:720px){
     html:has(.wz-seite--fest){overflow:hidden}
-    html:has(.wz-seite--fest){--wz-fuss-h:2.2rem}
-    .wz-seite--fest .wz.wz--items{--wz-h:calc(100dvh - var(--wz-y,11rem) - .9rem - var(--wz-fuss-h))}
-    .wz-seite--fest ~ .wz-fuss{display:flex;align-items:center;justify-content:flex-end;gap:.3rem 1.1rem;height:var(--wz-fuss-h);padding:0 clamp(.75rem,1.6vw,1.5rem);border:0;background:none;font-size:var(--fs-4);color:var(--muted)}
-    .wz-fuss button{margin-right:auto;padding:0;border:0;background:none;color:var(--muted);font:inherit;cursor:pointer}
-    .wz-fuss__hinweis{flex:1;min-width:0;overflow:hidden;text-align:center;white-space:nowrap;text-overflow:ellipsis}
-    .wz-fuss a{color:var(--muted);text-decoration:none}
-    .wz-fuss button:hover,.wz-fuss a:hover{color:var(--text);text-decoration:underline;text-underline-offset:2px}
-    .wz-fuss button:focus-visible,.wz-fuss a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+    .wz-seite--fest ~ .wz-fuss{display:flex}
     .wz-seite--fest ~ .wz-info:not(:popover-open){display:none}
+  }
+  /* Im Leitstand der Halle (Krisz 03.12.2026: „in der halle im control
+     room, auf der items seite die seite an sich nicht scrollen kann nur die
+     einzelne listen“) steht die Seite im Fenster des Terminals
+     (assets/hangar-terminal.js setzt html[data-vb-terminal]). Dieses
+     Fenster ist fast nie 720 px hoch: 1426 x 667 px bei 1920 x 911, 1184 x
+     546 bei 1600 x 789, 840 bis 1157 x 490 bis 533 in den kleinsten
+     Fenstern (leitFit und termFrame, alle fuenf Hallen gleich). Dort steht
+     sie deshalb in jeder Hoehe, und die Spalten bekommen die Regeln hoher
+     Fenster aus WZ_CSS (src/lib/werkzeugStandard.ts) und .vb-scrollbox
+     (assets/mobile-ux.css) hier noch einmal: Liste, Leiste und Blatt
+     reichen bis an die Fusszeile und rollen jede fuer sich. */
+  @media (min-width:821px){
+    html[data-vb-terminal]:has(.wz-seite--fest){overflow:hidden}
+    html[data-vb-terminal] .wz-seite--fest ~ .wz-fuss{display:flex}
+    html[data-vb-terminal] .wz-seite--fest ~ .wz-info:not(:popover-open){display:none}
+    html[data-vb-terminal] .wz-seite--fest :is(.wz-blatt,.wz-rail){position:relative;top:auto}
+    html[data-vb-terminal] .wz-seite--fest :is(.wz-blatt__box,.wz-rail){height:var(--wz-h);max-height:none}
+    html[data-vb-terminal] .wz-seite--fest .wz-gitter.vb-scrollbox{max-height:calc(var(--wz-h) - var(--wz-zahl,2.6rem));overflow-y:auto;scrollbar-gutter:stable}
   }
 }
 @media (max-width:640px){
