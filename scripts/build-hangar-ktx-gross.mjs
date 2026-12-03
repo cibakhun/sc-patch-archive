@@ -70,9 +70,12 @@
    schreibt die Liste public/hangar/ktx-gross.json und räumt Fassungen weg,
    deren Karte kein Schiff mehr trägt oder deren neuer Befund sie verwirft.
    Kennt der Arbeitsordner eine Karte nicht (kein Befund, nicht kodiert,
-   etwa nach einem Teilbau mit --nur in einem neuen Ordner), bleibt ihre
-   Fassung in public/, solange sie zur Karte passt (Review von #510: vorher
-   räumte ein Teilbau die Fassungen aller übrigen Schiffe weg). Nach jedem Neubau eines Schiffs
+   etwa nach einem Teilbau mit --nur in einem neuen Ordner, oder ein
+   verwerfender Befund nur von einem Teil der Schiffe, die sie tragen),
+   bleibt ihre Fassung in public/, solange sie zur Karte passt (Review von
+   #510: vorher räumte ein Teilbau die Fassungen aller übrigen Schiffe
+   weg). Verworfen ist eine Karte erst, wenn jedes Schiff, das sie trägt,
+   sie endgültig verwirft. Nach jedem Neubau eines Schiffs
    gehören --zuordnen (setzt fort: neue Karten), --kodieren und
    --uebernehmen dazu, sonst meldet verify:hangar-ktx [10] Zombies oder
    reißt die Klinke der Abdeckung.
@@ -342,9 +345,10 @@ if (SCHRITT[0] === '--zuordnen') {
   const passt = (k, m, ab) => !!k && BAUTEN.includes(k.kv.HGbau) && k.kv.HGart === 'c' && Math.max(k.breite, k.hoehe) === KANTE && k.breite * m.height === k.hoehe * m.width
     && !(k.super === 2 && !uastcBegruendet(k.kv)) && Number.isFinite(ab) && ab >= GROSS_MIN_DB;
   // Weiß der Arbeitsordner zu einer Karte nichts (kein Befund, nicht kodiert:
-  // etwa ein Teilbau mit --nur in einem neuen Ordner), bleibt ihre Fassung
-  // in public/, wenn sie noch passt. Weggeräumt wird nur, was kein Schiff mehr
-  // trägt oder ein neuer Befund verwirft (Review von #510).
+  // etwa ein Teilbau mit --nur in einem neuen Ordner; ein verwerfender Befund
+  // fehlt für eines der Schiffe, die sie tragen), bleibt ihre Fassung in
+  // public/, wenn sie noch passt. Weggeräumt wird nur, was kein Schiff mehr
+  // trägt oder jedes tragende Schiff endgültig verwirft (Review von #510).
   let behalten = 0;
   const alte = (id, m) => {
     const f = join(ZIEL, `${id}.ktx2`);
@@ -357,10 +361,14 @@ if (SCHRITT[0] === '--zuordnen') {
     const r = erg.get(id), f = join(AUS, 'ktx', `${id}.ktx2`);
     const m = await sharp(b.lies()).metadata(), e = Math.max(m.width, m.height);
     if (e !== 1024 && e !== 512) { nicht(`Karte mit ${e < 512 ? 'unter 512' : e} px`); continue; }
-    if (!r || (r.status === 'ok' && !existsSync(f))) {
+    // ein anderer Befund als ok gilt nur dem Schiff, das ihn fand (wie in
+    // --zuordnen): trägt ein Schiff die Karte, das hier nicht oder nur
+    // vorübergehend gescheitert geprüft ist, ist sie unbekannt (cubic zu #510)
+    const ungeprueft = () => [...b.in].some((g) => { const s = /^ships\/([^/]+)\.glb$/.exec(g)?.[1]; const h = s && geprueft.get(je({ id, slug: s })); return s && (!h || VORUEBERGEHEND.has(h)); });
+    if (!r || (r.status === 'ok' ? !existsSync(f) : ungeprueft())) {
       const alt = alte(id, m);
       if (alt) { nehmen.push([id, alt]); behalten++; continue; }
-      nicht(!r ? 'ohne Befund (erst --zuordnen)' : 'nicht kodiert (erst --kodieren)'); continue;
+      nicht(!r ? 'ohne Befund (erst --zuordnen)' : r.status === 'ok' ? 'nicht kodiert (erst --kodieren)' : r.status); continue;
     }
     if (r.status !== 'ok') { nicht(r.status); continue; }
     const buf = readFileSync(f), k = ktxKopf(buf);

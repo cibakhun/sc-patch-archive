@@ -9239,12 +9239,14 @@ export async function initHangar(container, opts = {}) {
   const SCHARF_AN = !!ktxTwin && !SMALL && !opts.cap && typeof opts.gross === 'string';
   const KTX_GROSS_ORT = '/hangar/ktx-gross/';
   const scharfStat = { schiffe: 0, n: 0, bytes: 0, vorher: 0, miss: 0 };
+  // Gemerkt wird nur eine geladene Liste. Ein Fehlschlag gilt nur dem
+  // Auftrag, der fragte: Auch ein Schiff, das gewählt wird, während die
+  // Anfrage noch hängt, fragt selbst (Review von #510).
   let scharfListe = null;
-  const scharfIds = () => (scharfListe ??= lebt(fetch(opts.gross, { credentials: 'same-origin' }))
+  const scharfIds = () => (scharfListe ? Promise.resolve(scharfListe) : lebt(fetch(opts.gross, { credentials: 'same-origin' }))
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`Antwort ${r.status}`))))
-    .then((l) => new Set(Array.isArray(l?.ids) ? l.ids.filter((x) => /^[0-9a-f]{16}$/.test(x)) : []))
-    // ein Fehlschlag gilt nur diesem Auftrag: das nächste Schiff fragt neu (Review von #510)
-    .catch((e) => { console.info(`[hangar] Schärfere Karten aus: die Liste lädt nicht (${e?.message ?? e})`); scharfListe = null; return new Set(); }));
+    .then((l) => (scharfListe = new Set(Array.isArray(l?.ids) ? l.ids.filter((x) => /^[0-9a-f]{16}$/.test(x)) : [])))
+    .catch((e) => { console.info(`[hangar] Schärfere Karten aus: die Liste lädt nicht (${e?.message ?? e})`); return new Set(); }));
   // Der laufende Auftrag (scharf unten) hat ein eigenes Abbruchsignal: Ein
   // neues Schiff (showShip) oder der Fall aus der hohen Stufe (stepDown)
   // bricht seine Abrufe sofort ab, nicht erst, wenn scharfLaden zurückkommt;

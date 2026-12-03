@@ -246,6 +246,9 @@
      g27 im Viewer in dist/ scharfNach in adopt
          gestrichen                                     -> [10]
      g28 im Viewer in dist/ gilt() ohne die Stufe       -> [10]
+     g29 (cubic zu #510) im Viewer in dist/ scharfNach
+         aus adopt an das Ende einer anderen Funktion
+         verlegt (zählte vorher als zweiter Treffer)    -> [10]
    NICHT ERFASST [9]: die WebP-Qualitaet in den Bildern selbst. Die
    Quellen von Idris-M, Idris-P, Perseus und Constellation Mk5 Centaurus
    tragen hoechstens 512 px; einen Rueckfall auf die Stufe mit 512 px und
@@ -819,6 +822,9 @@ say('[10] Schärfere Schiffskarten (2.048 px, nach dem Stehen)');
   // Viewer und Seite
   const src = existsSync(VIEWER) ? aufLf(readFileSync(VIEWER, 'utf8')) : '';
   const V = 'dist/assets/hangar-viewer.js';
+  // Rumpf einer Funktion der zweiten Ebene bis zu ihrer schließenden Klammer
+  // ('' wenn der Kopf fehlt oder doppelt steht)
+  const rumpf = (kopf) => { const i = src.indexOf(kopf); if (i < 0 || src.indexOf(kopf, i + 1) >= 0) return ''; const j = src.indexOf('\n  }\n', i); return j < 0 ? '' : src.slice(i, j + 5); };
   const NAHT_G = [
     ['Ort und Rezept an der URL', /const KTX_GROSS_ORT = '([^']+)';/.exec(src)?.[1] === `/hangar/${KTX_GROSS_ORDNER}/` && /fetch\(`\$\{KTX_GROSS_ORT\}\$\{id\}\.ktx2\?v=\$\{KTX_BAU\}`, \{ credentials: 'same-origin', signal \}\)/.test(src),
       `${V}: die schärferen Karten kommen nicht mehr von /hangar/${KTX_GROSS_ORDNER}/ oder ohne das Rezept an der URL (nach einem Rezeptwechsel lüde der Browser ein Jahr lang die alten), oder ohne das Abbruchsignal ihres Auftrags`],
@@ -828,9 +834,10 @@ say('[10] Schärfere Schiffskarten (2.048 px, nach dem Stehen)');
       `${V}: ein neues Schiff, der Fall aus der hohen Stufe, das Aus des Wächters oder das Ende der Bühne bricht die laufenden Abrufe der schärferen Karten nicht mehr ab: bis zu drei alte Karten lüden und wandelten neben dem nächsten Schiff weiter (Review von cubic zu #510)`],
     ['nur am PC, ohne Deckel, mit Zwillingen und Liste', /const SCHARF_AN = !!ktxTwin && !SMALL && !opts\.cap && typeof opts\.gross === 'string';/.test(src),
       `${V}: die schärferen Karten laden auch am Telefon, unter einem Deckel des Wächters oder ohne Zwillinge (Krisz' Ja galt dem PC; ein Telefon trüge den Grafikspeicher nicht)`],
-    // beide Wege, auf denen ein Schiff steht: showShip (textured) und adopt (s.textured), Review von #510
-    ['erst nach dem Stehen, nur in der hohen Stufe', (src.match(/if \((?:s\.)?textured\) scharfNach\(current\);\n  \}/g) || []).length === 2 && /function scharfNach\(c\) \{\n    if \(!SCHARF_AN \|\| level !== 'hoch' \|\| !c\?\.hull\) return;/.test(src) && /const weiter = \(\) => current === c && token === my && level === 'hoch' && !tot && !ktxWach\.aus;/.test(src),
-      `${V}: die schärferen Karten laden nicht mehr erst nach dem Stehen (in showShip und adopt je einmal scharfNach), auch außerhalb der hohen Stufe, oder laden weiter, wenn ein anderes Schiff gewählt ist (Review von #510: sie liefen sonst neben dessen Laden)`],
+    // beide Wege, auf denen ein Schiff steht, je in ihrer eigenen Funktion als letzter Schritt:
+    // showShip (textured) und adopt (s.textured), Review von #510
+    ['erst nach dem Stehen, nur in der hohen Stufe', rumpf('\n  function adopt(').endsWith('\n    if (s.textured) scharfNach(current);\n  }\n') && rumpf('\n  async function showShip(').endsWith('\n    if (textured) scharfNach(current);\n  }\n') && /function scharfNach\(c\) \{\n    if \(!SCHARF_AN \|\| level !== 'hoch' \|\| !c\?\.hull\) return;/.test(src) && /const weiter = \(\) => current === c && token === my && level === 'hoch' && !tot && !ktxWach\.aus;/.test(src),
+      `${V}: die schärferen Karten laden nicht mehr erst nach dem Stehen (showShip und adopt rufen scharfNach je selbst als letzten Schritt), auch außerhalb der hohen Stufe, oder laden weiter, wenn ein anderes Schiff gewählt ist (Review von #510: sie liefen sonst neben dessen Laden)`],
     ['Ruhezeit ab dem Stillstand', /const my = token, gilt = \(\) => current === c && token === my && level === 'hoch' && !tot;/.test(src) && /if \(!scharfSteht\(c\)\) \{ setTimeout\(takt, 250\); return; \}\s*setTimeout\(\(\) => \{ if \(!gilt\(\)\) return; if \(!scharfSteht\(c\)\) \{ takt\(\); return; \} scharf\(c, my\)/.test(src) && /if \(c\.lift\) return !lift\.dur && Math\.abs\(lift\.y\) < 1e-4;/.test(src),
       `${V}: die Ruhezeit der schärferen Karten beginnt nicht mehr erst, wenn das Schiff still steht (die Auffahrt dauert 2,8 s, die Ruhe 1,5 s: Abruf und Hochladen fielen in die Fahrt, Review von #510), oder sie fragt die Stufe nicht (nach einem Abstieg holte sie noch die Liste)`],
     ['Schlüssel vor dem Umwandeln gelesen', /const kv = ktxKv\(buf\);\s*if \(!KTX_BAUTEN\.includes\(kv\.HGbau\) \|\| kv\.HGart !== 'c'\) throw[^\n]*\n\s*stage = 'Umwandeln';\s*const t = await ktxWandle\(L, buf\);/.test(src),
