@@ -562,6 +562,13 @@ Entpacker.AB = 'der Entpacker der Geometrie ist abgebaut';
 export const KTX_BAU = 'd3';
 export const KTX_BAUTEN = ['d1', 'd2', 'd3'];
 export const KTX_KLEIN = 256;
+// Handy-Halle (Bildtafel Large-Ausbau, Punkt 4, Krisz 28.11.2026 „passt“:
+// „Leichtere Halle: weniger Dreiecke, nichts, was hinter Wänden liegt,
+// kleinere Bilder“): Am Telefon trägt die Halle selbst Bilder bis zu dieser
+// Kante, eine Mip-Stufe unter KTX_KLEIN: Von dem Grafikspeicher ihrer
+// Bilder bleibt ein Viertel. Schiff, Werkhalle und alles andere, was mit der
+// Halle lädt, behalten KTX_KLEIN.
+export const HALL_TEL_KANTE = 128;
 const KTX_ABLAGE = /(?:^|\/)([0-9a-f]{16})\.webp$/;
 const hex16 = (hash) => Array.from(new Uint8Array(hash, 0, 8), (v) => v.toString(16).padStart(2, '0')).join('');
 // Schlüssel-Wert-Daten einer KTX2-Datei: Offset und Länge stehen im Kopf
@@ -684,8 +691,10 @@ function embeddedImages(ms, tally = () => null, max = 0, twin = null) {
   const gate = max ? limiter(FIT_AT_ONCE) : null;
   let turn = Promise.resolve();
   // zaehl: wem die Bytes der Ablage-Bilder dieses Loaders zufallen (Schiff
-  // oder Halle); ohne Angabe tally
-  const fabrik = (mean, zaehl = tally) => (parser) => {
+  // oder Halle); ohne Angabe tally. kante: Bilder dieses Loaders höchstens so
+  // groß (nur zusammen mit max, also am Telefon; die Handy-Halle, HALL_TEL_KANTE)
+  const fabrik = (mean, zaehl = tally, kante = 0) => (parser) => {
+    const cap = max && kante ? Math.min(max, kante) : max;
     const load = parser.loadImageSource.bind(parser);
     const count = zaehl(parser);
     const colour = colourImages(parser.json);
@@ -721,7 +730,7 @@ function embeddedImages(ms, tally = () => null, max = 0, twin = null) {
             const decode = () => (ende() ? nie() : createImageBitmap(blob, { ...loader.options, colorSpaceConversion: 'none' }).then((b) => { if (!ende()) return b; b.close(); return nie(); }));
             if (!gate) return decode();
             return gate(async () => {
-              const big = await decode(), small = await fitImage(big, max);
+              const big = await decode(), small = await fitImage(big, cap);
               if (!small) return big;
               big.close();
               return small;
@@ -742,7 +751,7 @@ function embeddedImages(ms, tally = () => null, max = 0, twin = null) {
       // nur sie), das Farbmittel steht in der Datei.
       const id = !twin ? null : pooled ? KTX_ABLAGE.exec(def.uri)?.[1] ?? null
         : def.mimeType === 'image/webp' ? parser.getDependency('bufferView', def.bufferView).then(twin.id).catch(() => null) : null;
-      const p = id === null ? bild() : Promise.resolve(id).then((k) => (k ? twin.load(k) : null)).then((z) => {
+      const p = id === null ? bild() : Promise.resolve(id).then((k) => (k ? twin.load(k, cap) : null)).then((z) => {
         if (ende()) { z?.t.dispose(); return nie(); }
         if (!z) return bild();
         const t = dress(z.t);
@@ -7427,7 +7436,12 @@ const WERK_PAD_DOWN = -(WERK.feld.tief - 0.5);
 // Fahrt der Kamera zwischen Halle und Werkhalle: Dauer aus der Weglänge in
 // Hallenmetern (s = a + Weg / v, gedeckelt). Das Tor ist so viel früher
 // offen, als die Kamera es erreicht (ms).
+// Am Telefon kürzer (Bildtafel Large-Ausbau, Punkt 4: „Werkhalle per
+// Leiste, Fahrt kürzer“): schneller und knapper gedeckelt. Nie unter der
+// Bühne (WERK_UP_MS + 600 in werkIn) und nie, bevor das Tor offen ist
+// (werkIn und werkOut strecken die Fahrt dafür selbst).
 const WERK_TRIP = { a: 1.6, v: 22, min: 4.2, max: 6.4 };
+const WERK_TRIP_TEL = { a: 1.0, v: 32, min: 3.4, max: 4.6 };
 // So lange wartet das erste Bild auf die Halle, wenn der Aufruf im Leitstand
 // beginnt (showShip, o.sitz), statt 6 s: Dort gibt es ohne Halle nichts zu
 // zeigen. Danach kommt das Schiff allein, und die Kamera fährt hinauf, sobald
@@ -8408,6 +8422,20 @@ export async function initHangar(container, opts = {}) {
   const gearOf = (u) => (u && opts.gear?.[u.split('?')[0]]) || null;
   // Telefon: schmal oder Touch
   const SMALL = matchMedia('(max-width: 760px), (pointer: coarse)').matches;
+  // Handy-Halle (Bildtafel Large-Ausbau, Punkt 4, Krisz 28.11.2026 „passt“:
+  // „nichts, was hinter Wänden liegt“): Die Garage der Werkhalle steht hinter
+  // dem Tor am Ende des Tunnels, von der Halle aus sieht man sie nie. Am
+  // Telefon lädt sie darum erst, wenn ein Fahrzeug hineinwill (werkLaden);
+  // bis dahin steht nur die Zufahrt. Gemessen 03.12.2026 in der Cloud
+  // (Telefonformat, Carrack in der Large-Halle, je zwei Läufe): Die Garage
+  // trägt 557.300 Dreiecke und 107 Materialien; ohne sie lädt die Seite
+  // 10,5 MB weniger (47,7 statt 37,3 MB), übersetzt 66 statt 111 bis 140
+  // Shaderprogramme, und Seite und Grafikprozess belegen zusammen rund
+  // 300 MB weniger Arbeitsspeicher (Software-WebGL, streut um ±80 MB).
+  // Die Sichtprobe der Halle selbst fand dagegen kaum etwas hinter
+  // ihren Wänden (rund 8 % der Dreiecke, meist abgewandte Seiten sichtbarer
+  // Teile, mit Lücken im Bild an den Wänden) und blieb ungebaut.
+  const WERK_ABRUF = SMALL;
   // Leistungsstufe beim Start (pickQuality). Q0 legt fest, was beim Laden
   // entsteht (Lampen, Schattenkarten, Möbel, Texturgröße, Kantenglättung);
   // level kann danach nur sinken (adapt in frame()).
@@ -9288,7 +9316,8 @@ export async function initHangar(container, opts = {}) {
   });
   const ktxTwin = !KTX_AN ? null : {
     id: (view) => crypto.subtle.digest('SHA-256', view).then(hex16),
-    async load(id) {
+    // kante: höchstens so groß (embeddedImages, cap); ohne Angabe TEX_MAX
+    async load(id, kante = 0) {
       const L = await ktxStart();
       if (!L) return null;
       let stage = 'Datei';
@@ -9310,7 +9339,8 @@ export async function initHangar(container, opts = {}) {
         // Deckel der Stufe (TEX_MAX, shrinkTextures): die größeren Stufen
         // gehen gar nicht erst zur Grafikkarte. Die kleine Fassung am
         // Telefon trägt sie schon nicht mehr (TEX_MAX ist dort KTX_KLEIN).
-        if (TEX_MAX) while (t.mipmaps.length > 1 && Math.max(t.mipmaps[0].width, t.mipmaps[0].height) > TEX_MAX) t.mipmaps.shift();
+        const deckel = kante || TEX_MAX;
+        if (deckel) while (t.mipmaps.length > 1 && Math.max(t.mipmaps[0].width, t.mipmaps[0].height) > deckel) t.mipmaps.shift();
         t.image.width = t.mipmaps[0].width; t.image.height = t.mipmaps[0].height;
         const mean = (kv.HGmittel ?? '').split(',').map(Number);
         ktxStat.n++;
@@ -9401,6 +9431,9 @@ export async function initHangar(container, opts = {}) {
   // Ihre Bilder aus der Ablage (die Hallen fester Größe) zählen zum Teil
   // Halle des Ladebalkens (hallTex), nicht zu dem des Schiffs.
   const hallLoader = new GLTFLoader().setDRACOLoader(draco).register(images(false, (parser) => hallTex.count(parser)));
+  // Die Halle selbst (Schlüssel hall) am Telefon mit kleineren Bildern
+  // (HALL_TEL_KANTE, Handy-Halle); alles andere der Halle wie bisher
+  const hallBildLoader = SMALL ? new GLTFLoader().setDRACOLoader(draco).register(images(false, (parser) => hallTex.count(parser), HALL_TEL_KANTE)) : hallLoader;
   const HALL_FILES = new Set(['hall', 'furniture', 'lift', 'gate', 'rand', 'workshop', 'workshop-floor', 'dienst', 'werk', 'buehne', 'werkdecke', 'deko', 'crew']);
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
@@ -9514,7 +9547,7 @@ export async function initHangar(container, opts = {}) {
   // my: Marke des show(), das lädt. Ein überholtes show() lädt zu Ende,
   // meldet aber keinen Fortschritt mehr: der Balken gehört dem gewählten Schiff.
   const fetchGltf = (url, key = 'ship', guess = 8e6, my = null) => (tot ? nieMehr() : new Promise((resolve, reject) => {
-    (HALL_FILES.has(key) ? hallLoader : loader).load(url, (g) => { if (!tot) resolve(g); }, (e) => {
+    (key === 'hall' ? hallBildLoader : HALL_FILES.has(key) ? hallLoader : loader).load(url, (g) => { if (!tot) resolve(g); }, (e) => {
       if (tot || (my !== null && my !== token)) return;
       prog.set(key, [e.loaded, e.total || Math.max(guess, e.loaded)]);
       report();
@@ -10143,6 +10176,9 @@ export async function initHangar(container, opts = {}) {
     if (realHall.shaft?.gate?.group.visible) hide.push(realHall.shaft.gate.group);
     // die Werkhalle liegt hinter der Wand, ihre Torblätter fahren
     if (realHall.werk?.group.visible) hide.push(realHall.werk.group);
+    // am Telefon bis zum Abruf die Zufahrt allein (werkNach.vorab), wie am
+    // Rechner, wo sie in der Gruppe der Werkhalle hängt (Review Runde 1)
+    if (realHall.werkNach?.vorab.visible) hide.push(realHall.werkNach.vorab);
     const deko = realHall.grow && realHall.deko?.group.visible && !hide.includes(realHall.deko.group) ? realHall.deko.group : null;
     if (deko) {
       hide.push(deko);
@@ -11547,10 +11583,13 @@ mat3 dienstTbn( vec3 q0, vec3 q1, vec2 st0, vec2 st1, vec3 N ) {
     hallRoot.worldToLocal(pmV);
     return Math.hypot(pmV.x - soll[0], pmV.y - soll[1], pmV.z - soll[2]) * hallRoot.scale.x;
   });
+  // Die Zufahrt zur Werkhalle, die gerade steht: mit der Werkhalle, am
+  // Telefon bis zu deren Abruf die vorab gestellte (werkNach)
+  const zufahrtJetzt = () => realHall?.werk?.zufahrt ?? realHall?.werkNach?.zufahrt ?? null;
   function szenenWelt(k = hallRoot.scale.x, gd = grow.d) {
     const liste = crewSzenen(realHall?.id), out = [];
     if (!liste.length) return out;
-    const d = realHall.deko, Z = realHall.werk?.zufahrt?.group;
+    const d = realHall.deko, Z = zufahrtJetzt()?.group;
     const gebaut = new Set((d?.uses ?? []).filter((u) => u.kind === 'glied').map((u) => u.zone));
     d?.group.updateWorldMatrix(true, false);
     Z?.updateWorldMatrix(true, false);
@@ -11782,7 +11821,114 @@ mat3 dienstTbn( vec3 q0, vec3 q1, vec2 st0, vec2 st1, vec3 N ) {
   // Kamera in der Werkhalle ist. Verborgen wird nur das Innere (innen);
   // Rahmen und Torwand der Garage (vorn) und die Torblätter bleiben, sie
   // füllen den Durchgang von der Halle aus.
-  function werkBauen(seen, garage, bodenAn) {
+  // Übersetzen und hochladen, beide Lichter von Tor und Stirn (sonst hakt
+  // der erste Wechsel)
+  async function werkUebersetzen(werk) {
+    await prepare(werk.group);
+    for (const o of werk.vorn) if (o.userData.werkSets) o.material = o.userData.werkSets[1];
+    await prepare(werk.group);
+    for (const o of werk.vorn) if (o.userData.werkSets) o.material = o.userData.werkSets[0];
+  }
+  // Zeile des Viewers zur gebauten Werkhalle (beim Laden der Halle und am
+  // Telefon nach werkLaden)
+  function werkMeldung(werk) {
+    console.info(`[hangar] Werkhalle: Garage ${WERK.garage.id}, ${werk.tris} Dreiecke, ${werk.mats.length} Materialien, ${werk.split} Netze am Tor geteilt (${werk.vorn.length} bleiben stehen), ${werk.leaves.length} Torblätter, Vertexfarben ${werk.vcGrau} als Abdunklung, ${werk.vcWeiss} weiß, Bühne ${werk.padS ? `${WERK.feld.buehne} ×${werk.padS.toFixed(3)}` : 'fehlt'}; ${werk.lamps} Leuchten im Shader (${werk.rowLamps.join('/')} in ${WERK.reihen.length} Bändern, hinten zuerst), Spot, Hallenlicht; Decke ${werk.decke ? `${werk.decke.stuecke} Stücke in ${werk.decke.netze} Netzen, ${Math.round(werk.decke.tris)} Dreiecke${werk.decke.fehlt.length ? `, fehlen: ${werk.decke.fehlt.join(', ')}` : ''}` : 'leer'}; Boden ${werk.boden ? `${werk.boden.stuecke} Stücke in ${werkBodenHuellen.length} Zonen, ${werk.boden.netze} Netzen, ${Math.round(werk.boden.tris)} Dreiecke, ${werk.boden.schatten ?? 0} Schatten${werk.boden.fehlt.length ? `, fehlen: ${werk.boden.fehlt.join(', ')}` : ''}` : 'leer'}`);
+  }
+  // Werkhalle auf Abruf (am Telefon, WERK_ABRUF): Garage holen und bauen
+  // wie beim Laden der Halle, übersetzen, dann einhängen. Die Zufahrt steht
+  // schon (werkNach.vorab) und zieht in die Werkhalle um. Den Schnitt in der
+  // Stirnwand setzt werkBauen; er gilt erst mit der Garage, sonst klaffte das
+  // Tor, solange sie übersetzt. Einmal je Halle (laeuft); true, wenn sie
+  // steht. Wechselt derweil die Halle oder endet die Bühne, bleibt sie weg.
+  function werkLaden() {
+    const R = realHall, N = R?.werkNach;
+    if (!N) return Promise.resolve(!!R?.werk);
+    N.laeuft ??= (async () => {
+      const t0 = performance.now();
+      const garage = await N.holen();
+      if (realHall !== R || tot) return false;
+      // nicht geladen (Netz): das nächste Fahrzeug versucht es noch einmal
+      if (!garage) { N.laeuft = null; return false; }
+      let werk;
+      try {
+        werk = werkBauen(N.seen, garage, N.bodenAn, N.zufahrt, N.stahlVor);
+      } catch (e) {
+        console.warn('[hangar] Werkhalle nicht gebaut', e);
+        hallDoor.value.set(0, 0, 0, 0);
+        hallWerkG.value.set(0, 0, 0, 0);
+        return false;
+      }
+      const tuer = hallDoor.value.clone(), wg = hallWerkG.value.clone();
+      hallDoor.value.set(0, 0, 0, 0);
+      hallWerkG.value.set(0, 0, 0, 0);
+      freeGeometry(werk.group);
+      // Umgebung der Halle wie am Rechner: Dort liegen die Materialien im
+      // Licht der Halle (hallMats) schon in R.mats, wenn captureHallEnv oder
+      // useHallProbe die Kugel verteilt. Hier kommen sie später, behielten
+      // sonst die Ersatzkugel (envRT) mit voller Stärke und stünden heller
+      // und farbstichig im Tor (Review Runde 1). Vor dem Übersetzen und noch
+      // einmal beim Einhängen: Eine Aufnahme dazwischen sähe sie nicht.
+      const umgebung = () => {
+        for (const m of werk.hallMats) {
+          if (hallEnv && m.isMeshStandardMaterial) m.envMap = hallEnv.texture;
+          if (R.envOn) m.envMapIntensity = HALL_ENV * (m.userData.envGain ?? 1);
+        }
+      };
+      umgebung();
+      try {
+        await werkUebersetzen(werk);
+      } catch (e) {
+        // Übersetzen oder Hochladen gescheitert: Die Garage geht ganz, mit
+        // ihren eigenen Karten (nicht denen, die sie von der Halle leiht),
+        // die Stirnwand bleibt zu. Ein neuer Versuch scheiterte ebenso.
+        console.warn('[hangar] Werkhalle nicht gebaut', e);
+        const leihe = new Set();
+        for (const m of N.seen) for (const k of TEX_SLOTS) if (m[k]) leihe.add(m[k]);
+        const eigene = new Set();
+        for (const m of werk.mats) for (const k of TEX_SLOTS) if (m[k] && !leihe.has(m[k]) && !isNeutral(m[k])) eigene.add(m[k]);
+        disposeObject(werk.group);
+        // auch die Fassung, die gerade nicht hängt (werkSets; Review Runde 2)
+        for (const m of werk.mats) m.dispose();
+        for (const t of eigene) t.dispose();
+        return false;
+      }
+      if (realHall !== R || tot) { disposeObject(werk.group); return false; }
+      hallDoor.value.copy(tuer);
+      hallWerkG.value.copy(wg);
+      umgebung();
+      if (N.zufahrt) werk.group.add(N.zufahrt.group);
+      N.vorab.removeFromParent();
+      R.group.add(werk.group);
+      for (const m of werk.hallMats) R.mats.add(m);
+      R.werk = werk;
+      R.werkNach = null;
+      if (R.grow) { R.grow.door.copy(tuer); R.grow.werkG.copy(wg); growApply(grow.d); }
+      // Die festen Schattenkarten der Halle entstanden mit geschlossener
+      // Stirnwand; am Rechner schneidet der Durchgang sie schon beim Laden
+      // aus (hgDoor im Tiefenmaterial). Neu zeichnen, sonst läge die Stirn
+      // der Garage im Schatten einer Wand, die es nicht mehr gibt (Review
+      // Runde 2).
+      statK = '';
+      renderHallShadows();
+      werkMeldung(werk);
+      // Zustand nach dem Einhängen (check:hangar-telefon): Schnitt in der
+      // Stirnwand, Umgebung der Garage im Licht der Halle, Zahl der Zufahrten
+      let zufahrten = 0;
+      R.group.traverse((o) => { if (o.name === 'werk:zufahrt') zufahrten++; });
+      const env = !hallEnv ? 'Ersatz (noch keine Aufnahme)' : werk.hallMats.every((m) => !m.isMeshStandardMaterial || m.envMap === hallEnv.texture) ? 'Halle' : 'Ersatz';
+      console.info(`[hangar] Werkhalle auf Abruf geladen: Garage ${WERK.garage.id} geholt, gebaut und übersetzt in ${Math.round(performance.now() - t0)} ms; Schnitt ${hallDoor.value.w > 0 ? 'offen' : 'zu'}, Umgebung ${env}, ${zufahrten} Zufahrt${zufahrten === 1 ? '' : 'en'}`);
+      wake(300);
+      return true;
+    })();
+    return N.laeuft;
+  }
+  // Stahl der Halle, aus dem der Rahmen des Durchgangs entsteht (werkBauen)
+  const werkStahl = (seen) => [...seen].find((m) => m.isMeshStandardMaterial && /mtl_metal_grey_04$/.test(m.name)) ?? null;
+  // stahlVor (am Telefon, werkLaden): Umgebung des Stahls, wie sie beim
+  // Laden der Halle war. Am Rechner entsteht der Rahmen dann und behält sie;
+  // später geklont, trüge er die Kugel der Aufnahme, ohne in R.mats zu
+  // liegen, und zeigte nach einer neuen Aufnahme auf eine freigegebene.
+  function werkBauen(seen, garage, bodenAn, zufahrtDa = null, stahlVor = null) {
     const T = wkOrt.tuer, F = WERK.feld, GC = WERK.garage, D = garage.dims, gs = GC.s ?? 1;
     // Lage in dieser Halle (WERK_ORTE): die ganze Gruppe rückt, Licht und Maße bleiben in WERK
     wkBase.fromArray(wkOrt.versatz);
@@ -11790,7 +11936,7 @@ mat3 dienstTbn( vec3 q0, vec3 q1, vec2 st0, vec2 st1, vec3 N ) {
     werkU.zug.value.set(0, 0, 0);
     // Seitenwand für den Abfall des Lichts: Innenraum der Garage (ihr x ist hier z)
     if (D.interior?.x) werkU.vigB.value.x = Math.min(...D.interior.x.map(Math.abs)) * gs;
-    const steelSrc = [...seen].find((m) => m.isMeshStandardMaterial && /mtl_metal_grey_04$/.test(m.name)) ?? null;
+    const steelSrc = werkStahl(seen);
     const used = [];
     const werkMat = (m, flags) => {
       Object.assign(m.userData, { werk: true }, flags);
@@ -11957,6 +12103,7 @@ mat3 dienstTbn( vec3 q0, vec3 q1, vec2 st0, vec2 st1, vec3 N ) {
     rahmen.name = `werk-rahmen:${steelSrc?.name ?? 'grau'}`;
     rahmen.userData = { ...steelSrc?.userData, cut: false, hgShade: false, lift: false, boxUv: null, noTile: false };
     rahmen.vertexColors = false;
+    if (stahlVor) Object.assign(rahmen, stahlVor);
     rahmen.onBeforeCompile = hallShader(rahmen);
     rahmen.customProgramCacheKey = hallKey;
     unifyMaps(rahmen);
@@ -12178,7 +12325,8 @@ void main() {
       const gz = D.interior?.x, top = D.ceiling?.max;
       if (wkOrt.zufahrt && Array.isArray(gz) && gz.length === 2 && Number.isFinite(top)) hallWerkG.value.set(GC.x + wkBase.x - 0.02, wkBase.z + ((gz[0] + gz[1]) / 2) * gs, ((gz[1] - gz[0]) / 2) * gs + 0.3, wkBase.y + (top - (D.floorY ?? 0)) * gs + 0.5);
     }
-    const zufahrt = wkOrt.zufahrt ? werkZufahrt(wkOrt.zufahrt, group, garage.schild) : null;
+    // am Telefon steht die Zufahrt schon (werkLaden hängt sie danach um)
+    const zufahrt = zufahrtDa ?? (wkOrt.zufahrt ? werkZufahrt(wkOrt.zufahrt, group, garage.schild) : null);
     return {
       group, raum, innen, vorn, pad, padS, leaves, spotMat, beam, beamU, mats: used, hallMats, vornLit: 0, zufahrt, vcGrau, vcWeiss, tris: Math.round(tris), split, lamps, rowLamps, decke, boden, bodenLicht,
       gateSec: D.gate?.motion?.open?.seconds ?? 6.667, gateT: D.gate?.motion?.open?.t ?? [],
@@ -12358,24 +12506,24 @@ void main() {
     // Satz der Hallendeko (WORK_DEKO), nur für die Halle, deren Koordinaten er trägt
     // Werkhalle (WERK): Garage aus dem Spiel, ihre Maße und die Bühnendatei,
     // nur für eine Halle mit eigener Lage (WERK_ORTE) und Aufzug
+    // Am Telefon holt erst werkLaden() sie, wenn ein Fahrzeug hineinwill (WERK_ABRUF)
     wkOrt = (HALL_LIFT[h.id] || HALL_FEST[h.id]) && h.werk?.url && h.werk.json && h.werk.id === WERK.garage.id ? werkOrt(h.id) : null;
-    const werkReady = wkOrt
-      ? Promise.all([
-        fetchGltf(h.werk.url, 'werk', h.werk.bytes || 3.2e6),
-        lebt(fetch(h.werk.json).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${h.werk.json}: ${r.status}`))))),
-        h.werk.buehne?.url ? fetchGltf(h.werk.buehne.url, 'buehne', h.werk.buehne.bytes || 5e5) : null,
-        // Leitungen unter der Decke (WERK_DECKE); ohne sie bleibt die Decke leer
-        h.werk.decke?.url ? fetchGltf(h.werk.decke.url, 'werkdecke', h.werk.decke.bytes || 1e6).catch((e) => {
-          console.warn('[hangar] Decke der Werkhalle nicht geladen', e);
-          prog.delete('werkdecke');
-          return null;
-        }) : null,
-      ]).then(([g, dims, b, d]) => ({ scene: g.scene, dims, buehne: b?.scene ?? null, decke: d?.scene ?? null, schild: h.werk.schild ?? null }), (e) => {
-        console.warn('[hangar] Werkhalle nicht geladen', e);
-        prog.delete('werk'); prog.delete('buehne'); prog.delete('werkdecke');
+    const werkHolen = () => Promise.all([
+      fetchGltf(h.werk.url, 'werk', h.werk.bytes || 3.2e6),
+      lebt(fetch(h.werk.json).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${h.werk.json}: ${r.status}`))))),
+      h.werk.buehne?.url ? fetchGltf(h.werk.buehne.url, 'buehne', h.werk.buehne.bytes || 5e5) : null,
+      // Leitungen unter der Decke (WERK_DECKE); ohne sie bleibt die Decke leer
+      h.werk.decke?.url ? fetchGltf(h.werk.decke.url, 'werkdecke', h.werk.decke.bytes || 1e6).catch((e) => {
+        console.warn('[hangar] Decke der Werkhalle nicht geladen', e);
+        prog.delete('werkdecke');
         return null;
-      })
-      : Promise.resolve(null);
+      }) : null,
+    ]).then(([g, dims, b, d]) => ({ scene: g.scene, dims, buehne: b?.scene ?? null, decke: d?.scene ?? null, schild: h.werk.schild ?? null }), (e) => {
+      console.warn('[hangar] Werkhalle nicht geladen', e);
+      prog.delete('werk'); prog.delete('buehne'); prog.delete('werkdecke');
+      return null;
+    });
+    const werkReady = wkOrt && !WERK_ABRUF ? werkHolen() : Promise.resolve(null);
     // (WORK_DEKO), in einer Halle fester Größe der ihre (WORK_DEKO_FEST, Satz aus h.deko)
     const DK = HALL_LIFT[h.id] ? W?.deko : HALL_FEST[h.id] ? h.deko : null, dekoP = dekoPlan(h.id);
     const dekoReady = DK?.url && WB.props > 0 && dekoP
@@ -12432,8 +12580,10 @@ void main() {
       }
       // Werkhalle (WERK, Lage wkOrt): das Logo rückt über den Durchgang,
       // wo die Lage eins nennt (hinter der Westnische)
+      // Am Telefon kommt die Garage erst mit dem ersten Fahrzeug (WERK_ABRUF):
+      // Logo und Weg zum Durchgang richten sich trotzdem schon jetzt danach
       const garage = await werkReady;
-      const werkHier = !!garage;
+      const werkHier = !!garage || (WERK_ABRUF && !!wkOrt);
       if (werkHier && wkOrt.logo) {
         const lg = werkLogo(model, o, floorY, wkOrt.logo);
         if (lg) console.info(`[hangar] Werkhalle: Logo der Westnische über den Durchgang (${lg} Ecken, Unterkante ${wkOrt.logo.unten} m, ×${wkOrt.logo.s})`);
@@ -12938,21 +13088,36 @@ void main() {
       // Schnitt und Garage gelten je Halle: Die Uniformen teilen sich alle
       // Hallen, eine ohne Werkhalle bliebe sonst an der Stelle der vorigen
       // ausgeschnitten
-      let werk = null;
+      let werk = null, werkNach = null;
       hallDoor.value.set(0, 0, 0, 0);
       hallWerkG.value.set(0, 0, 0, 0);
-      if (werkHier) {
+      if (garage) {
         try {
           // rückt mit der Westwand der Halle, wenn sie wächst (growApply, werkU.off)
           // Arbeitsplätze am Boden nur, wo die Stufe Requisiten trägt (nicht am Telefon)
           werk = werkBauen(seen, garage, WB.props > 0);
-          console.info(`[hangar] Werkhalle: Garage ${WERK.garage.id}, ${werk.tris} Dreiecke, ${werk.mats.length} Materialien, ${werk.split} Netze am Tor geteilt (${werk.vorn.length} bleiben stehen), ${werk.leaves.length} Torblätter, Vertexfarben ${werk.vcGrau} als Abdunklung, ${werk.vcWeiss} weiß, Bühne ${werk.padS ? `${WERK.feld.buehne} ×${werk.padS.toFixed(3)}` : 'fehlt'}; ${werk.lamps} Leuchten im Shader (${werk.rowLamps.join('/')} in ${WERK.reihen.length} Bändern, hinten zuerst), Spot, Hallenlicht; Decke ${werk.decke ? `${werk.decke.stuecke} Stücke in ${werk.decke.netze} Netzen, ${Math.round(werk.decke.tris)} Dreiecke${werk.decke.fehlt.length ? `, fehlen: ${werk.decke.fehlt.join(', ')}` : ''}` : 'leer'}; Boden ${werk.boden ? `${werk.boden.stuecke} Stücke in ${werkBodenHuellen.length} Zonen, ${werk.boden.netze} Netzen, ${Math.round(werk.boden.tris)} Dreiecke, ${werk.boden.schatten ?? 0} Schatten${werk.boden.fehlt.length ? `, fehlen: ${werk.boden.fehlt.join(', ')}` : ''}` : 'leer'}`);
+          werkMeldung(werk);
         } catch (e) {
           console.warn('[hangar] Werkhalle nicht gebaut', e);
           werk = null;
           hallDoor.value.set(0, 0, 0, 0);
           hallWerkG.value.set(0, 0, 0, 0);
         }
+      } else if (werkHier) {
+        // Am Telefon (WERK_ABRUF) steht jetzt nur die Zufahrt: Schild, Pfeile
+        // und Torlicht, wie sie werkBauen stellt, in einer eigenen Gruppe an
+        // derselben Stelle. Die Stirnwand bleibt zu (kein Schnitt), am Ende
+        // des Tunnels steht das Tor der Halle. Die Garage baut werkLaden().
+        wkBase.fromArray(wkOrt.versatz);
+        const vorab = new THREE.Group();
+        vorab.name = 'werk:vorab';
+        vorab.position.copy(wkBase);
+        const zufahrt = wkOrt.zufahrt ? werkZufahrt(wkOrt.zufahrt, vorab, h.werk.schild ?? null) : null;
+        // Torlicht gedämpft wie bei geschlossenem Tor (werkTick)
+        if (zufahrt?.licht) zufahrt.licht.color.setRGB(1, 0.7, 0.28).multiplyScalar(0.45);
+        const stahl = werkStahl(seen);
+        werkNach = { holen: werkHolen, seen, bodenAn: WB.props > 0, vorab, zufahrt, stahlVor: stahl ? { envMap: stahl.envMap, envMapIntensity: stahl.envMapIntensity } : null, laeuft: null };
+        console.info(`[hangar] Werkhalle auf Abruf (Telefon): Zufahrt steht (${zufahrt ? `Schild ${zufahrt.schild ? 'ja' : 'nein'}, ${zufahrt.pfeile} Pfeile, Torlicht ${zufahrt.licht ? 'ja' : 'nein'}` : 'ohne Zufahrt'}), die Garage ${WERK.garage.id} lädt erst mit dem ersten Fahrzeug`);
       }
       // Die Lampen stehen schon (oder kommen nie): erst übersetzen und
       // hochladen, dann einhängen, in denselben Modellraum wie die Lampen.
@@ -12963,24 +13128,20 @@ void main() {
       freeGeometry(model, new Set(furniture.map((f) => f.mesh.geometry.attributes.position)));
       if (werk) freeGeometry(werk.group);
       await prepare(model);
-      if (werk) {
-        // beide Lichter von Tor und Stirn übersetzen, sonst hakt der erste Wechsel
-        await prepare(werk.group);
-        for (const o of werk.vorn) if (o.userData.werkSets) o.material = o.userData.werkSets[1];
-        await prepare(werk.group);
-        for (const o of werk.vorn) if (o.userData.werkSets) o.material = o.userData.werkSets[0];
-      }
+      if (werk) await werkUebersetzen(werk);
+      if (werkNach) await prepare(werkNach.vorab);
       if (hallLamps) {
         hallLamps.position.copy(model.position);
         hallVol.min.value.fromArray(hallVol.at).add(model.position);
       }
       hallRoot.add(model);
       if (werk) hallRoot.add(werk.group);
+      if (werkNach) hallRoot.add(werkNach.vorab);
       if (!hallRoot.parent) scene.add(hallRoot);
       const mats = new Set();
       model.traverse((n) => { if (n.isMesh) for (const m of [].concat(n.material)) mats.add(m); });
       for (const m of werk?.hallMats ?? []) mats.add(m);
-      realHall = { id: h.id, group: hallRoot, model, room: h.room, spot: o, origin: O, mats, floorY, furniture, lift: lift?.group ?? null, liftL: lift ? F : null, shaft, dienst, deko, werk, fest,
+      realHall = { id: h.id, group: hallRoot, model, room: h.room, spot: o, origin: O, mats, floorY, furniture, lift: lift?.group ?? null, liftL: lift ? F : null, shaft, dienst, deko, werk, werkNach, fest,
         grow: gsL ? { s: gsL, org: new THREE.Vector3(o[0], floorY, o[2]), cut: hallCut.value.clone(), door: hallDoor.value.clone(), werkG: hallWerkG.value.clone(), list: [] } : null };
       if (realHall.grow) { growBoundsInit(); growApply(grow.d); }
       leitBuild();
@@ -13907,14 +14068,16 @@ void main() {
   };
 
   // Fahrt der Kamera, in Hallenmetern: durch pts, mit dem Blick von look0
-  // über den Weg voraus zu look1; Dauer aus der Weglänge (WERK_TRIP),
+  // über den Weg voraus zu look1; Dauer aus der Weglänge (WERK_TRIP, am
+  // Telefon WERK_TRIP_TEL),
   // mindestens minMs. at(x): Zeit ab Beginn (ms), zu der die Kamera die
   // Ebene x kreuzt. Unterwegs ruht die Steuerung; ev: [ms, fn] auf der Uhr
   // der Fahrt.
+  const TRIP = SMALL ? WERK_TRIP_TEL : WERK_TRIP;
   function tripPlan(pts, minMs = 0) {
     const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
     const len = curve.getLength();
-    const ms = Math.max(minMs, 1000 * THREE.MathUtils.clamp(WERK_TRIP.a + len / WERK_TRIP.v, WERK_TRIP.min, WERK_TRIP.max));
+    const ms = Math.max(minMs, 1000 * THREE.MathUtils.clamp(TRIP.a + len / TRIP.v, TRIP.min, TRIP.max));
     const at = (x) => {
       let d0 = curve.getPointAt(0).x - x;
       for (let i = 1; i <= 240; i++) {
@@ -14375,6 +14538,8 @@ void main() {
     if (my !== token) return;
     // Bodenfahrzeug (ort 'werk'): in die Werkhalle, wenn es sie gibt
     const fromWerk = !!current?.werk, wantWerk = o.ort === 'werk';
+    // am Telefon kommt sie jetzt (WERK_ABRUF), neben dem Fahrzeug
+    if (wantWerk && realHall?.werkNach) werkLaden().catch(() => {});
     // Mit Aufzug fährt das alte Schiff gleich ab, das neue lädt derweil.
     // Das Tor schließt darüber, sobald es unten frei ist (gateClose). In der
     // Werkhalle fährt die Bühne ab, wenn wieder ein Fahrzeug kommt, und der
@@ -14470,6 +14635,12 @@ void main() {
     // bliebe dort (hallSettled endet auch, wenn die Halle scheitert).
     if (wantWerk && REAL && !realHall) {
       await hallSettled;
+      if (my !== token) { drop(); return; }
+    }
+    // und am Telefon auf die Werkhalle selbst (werkLaden; scheitert sie,
+    // bleibt das Fahrzeug auf dem Feld wie ohne Werkhalle)
+    if (wantWerk && realHall?.werkNach) {
+      await werkLaden().catch((e) => console.warn('[hangar] Werkhalle nicht gebaut', e));
       if (my !== token) { drop(); return; }
     }
     const toWerk = wantWerk && !!realHall?.werk;
@@ -16131,7 +16302,7 @@ void main() {
   let zufahrtFn = null, zufahrtAn = false, zufahrtDown = null, zfSperre = 0;
   const zfRay = new THREE.Ray(), zfV = new THREE.Vector3(), zfW = new THREE.Vector3(), zfBox = new THREE.Box3();
   function zufahrtTrifft(cx, cy) {
-    const Z = realHall?.werk?.zufahrt?.Z;
+    const Z = zufahrtJetzt()?.Z;
     if (!Z || !zufahrtFn || ort !== 'halle' || trip || walk || post || !revealed || performance.now() < zfSperre) return false;
     const r = cvs.getBoundingClientRect();
     if (!r.width || !r.height) return false;
@@ -16257,7 +16428,7 @@ void main() {
     }
     // nur in der Halle mit Mündung: anderswo gibt zufahrtTrifft ohnehin
     // false, und ohne echte Halle wiegt das Schiff fortwährend (shipBob)
-    if ((!gleich || tafeln) && zfZeiger && zufahrtFn && realHall?.werk?.zufahrt && ort === 'halle') zfNachpruefen(ZF_TAKT);
+    if ((!gleich || tafeln) && zfZeiger && zufahrtFn && zufahrtJetzt() && ort === 'halle') zfNachpruefen(ZF_TAKT);
   }
   function schiffDavor(c, px, py, w, h, dist) {
     const jetzt = performance.now(), k = zfSchluessel(c, px, py, w, h);

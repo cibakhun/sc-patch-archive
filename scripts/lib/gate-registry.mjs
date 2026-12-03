@@ -1822,6 +1822,18 @@ export const CHECKS = [
   },
 
   {
+    // Handy-Halle (03.12.2026, Bildtafel Large-Ausbau Punkt 4, Krisz 28.11.2026 „passt“)
+    id: 'check:hangar-telefon',
+    npm: 'check:hangar-telefon',
+    script: 'scripts/check-hangar-telefon.mjs',
+    rail: 'C',
+    checks:
+      'die Large-Halle am Telefon (390 x 844, Beruehrung): die Garage der Werkhalle hinter dem Tor laedt erst, wenn jemand „Werkhalle“ tippt (der Viewer meldet die Werkhalle auf Abruf mit ganzer Zufahrt, bis zum Tippen holt die Seite keine Datei unter /hangar/werkhalle/), dann einmal (Garage geholt, gebaut, Fahrt hinein, Licht an; zurueck aufs Schiffsfeld und noch einmal hinein ohne neuen Abruf und ohne neue Anfrage); die Fahrt hinein dauert hoechstens WERK_TRIP_TEL.max und die Crew zaehlt hoechstens CREW_ZAHL.telefon.alle, beides aus dem ausgelieferten Viewer gelesen; die Ortsleiste steht vor den Reitern, Schiffsfeld und Werkhalle als Zeichen (hoechstens 48 px, das Wort nur fuer Vorleser, mit Titel); auf dem ganzen Weg kein Fehler der Seite, kein Shaderfehler, kein freigegebenes Bild oder freigegebener Puffer noch einmal verlangt; Selbstauskunft mit Klinke der Pruefpunkte',
+    env:
+      'Netz: fetch() gegen <base>/build.txt fuer den Stand in der Kopfzeile (ohne ihn nennt sie keinen). Browser und laufender Server: laedt <base>/de/hangar.html?ship=anvl-carrack in einem installierten Chromium im Telefonformat mit Software-WebGL und vorgetaeuschter Grafikkarte (sonst zeigt die Seite ihren Rueckfall) und tippt die Ortsleiste an; rund fuenf Minuten in der Cloud. Braucht einen Vorschau-Bau mit Hangar (STAGING=1) hinter einem Server; staging selbst laesst nur Tester ein. Beides gibt es im Build-Container nicht, deshalb Schiene C.',
+  },
+
+  {
     id: 'check:staging',
     npm: 'check:staging',
     script: 'scripts/check-deployed.mjs',

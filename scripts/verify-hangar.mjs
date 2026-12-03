@@ -1485,8 +1485,14 @@ const LEVELS = ['niedrig', 'mittel', 'hoch'];
   const FIT_MAX = 4;
   const ladeDeckel = /embeddedImages\(\d+, [^\n]*, SMALL \? TEX_MAX : 0(?:, ktxTwin)?\);/.test(viewer);   // seit 13.11.2026 folgt der Weg zu den komprimierten Zwillingen (verify:hangar-ktx)
   const fitZugleich = Number(/const FIT_AT_ONCE = (\d+);/.exec(viewer)?.[1] ?? NaN);
+  // Seit 03.12.2026 (Handy-Halle) packt jeder Loader auf seinen eigenen
+  // Deckel cap aus: max, für die Halle am Telefon höchstens HALL_TEL_KANTE,
+  // nie größer als max und nur dort, wo max gilt. Vorgeführt rot am
+  // 03.12.2026 mit cap = kante || max im ausgelieferten Viewer: „am Telefon
+  // packt der Loader die Bilder nicht mehr klein aus …“
+  const packZeile = /const big = await decode\(\), small = await fitImage\(big, (max|cap)\);[^}]{0,160}big\.close\(\);/.exec(viewer);
   const kleinPacken = /const gate = max \? limiter\(FIT_AT_ONCE\) : null;/.test(viewer)
-    && /const big = await decode\(\), small = await fitImage\(big, max\);[^}]{0,160}big\.close\(\);/.test(viewer);
+    && !!packZeile && (packZeile[1] === 'max' || /const cap = max && kante \? Math\.min\(max, kante\) : max;/.test(viewer));
   // Browser ohne createImageBitmap: fitImage gibt als letzten Ausweg eine
   // eigene Leinwand je Bild zurueck, nie die gemeinsame (fitCv), die das
   // naechste Bild ueberschreibt. Ohne den Ausweg blieb dort jedes Bild gross
@@ -1520,7 +1526,7 @@ const LEVELS = ['niedrig', 'mittel', 'hoch'];
   const packOk = ladeDeckel && kleinPacken && fitZugleich >= 1 && fitZugleich <= FIT_MAX && fitOk && limOk;
   sollIst(`Telefon: Bilder kommen verkleinert aus dem Loader, hoechstens ${FIT_MAX} zugleich in voller Groesse`,
     !ladeDeckel ? 'der Loader bekommt den Deckel nicht' : !kleinPacken ? 'das Auspacken verkleinert nicht mehr oder gibt das grosse Bild nicht frei' : `${Number.isFinite(fitZugleich) ? fitZugleich : 'ohne Zahl'} zugleich; ${fitIst}; ${limIst}`);
-  if (!packOk) fail(`[12] dist/assets/hangar-viewer.js: am Telefon packt der Loader die Bilder nicht mehr klein aus (erwartet: embeddedImages(…, SMALL ? TEX_MAX : 0), darin limiter(FIT_AT_ONCE) mit hoechstens ${FIT_MAX}, fitImage(big, max) und big.close(); fitSize und limiter rechnen wie beschrieben): jede Datei laege wieder mit allen Bildern in voller Groesse im Speicher, 818 MB zugleich statt 129 MB, in jeder Stufe gleich`);
+  if (!packOk) fail(`[12] dist/assets/hangar-viewer.js: am Telefon packt der Loader die Bilder nicht mehr klein aus (erwartet: embeddedImages(…, SMALL ? TEX_MAX : 0), darin limiter(FIT_AT_ONCE) mit hoechstens ${FIT_MAX}, fitImage(big, max) oder fitImage(big, cap) mit cap = max && kante ? Math.min(max, kante) : max, und big.close(); fitSize und limiter rechnen wie beschrieben): jede Datei laege wieder mit allen Bildern in voller Groesse im Speicher, 818 MB zugleich statt 129 MB, in jeder Stufe gleich`);
   sollIst('fitImage ohne createImageBitmap: eigene Leinwand je Bild als letzter Ausweg, nie die gemeinsame', !fitKoerper ? 'fitImage nicht gefunden' : eigeneLeinwand ? 'eigene Leinwand, fitCv bleibt intern' : 'kein Ausweg, oder die gemeinsame Leinwand wird selbst zurueckgegeben');
   if (!eigeneLeinwand) fail('[12] dist/assets/hangar-viewer.js: fitImage() hat keinen Ausweg mehr fuer Browser ohne createImageBitmap (erwartet: eine eigene Leinwand je Bild, gezeichnet von fitCv, und fitCv selbst wird nie zurueckgegeben): shrinkTextures() liesse dort jedes Bild in voller Groesse, im Telefonformat 903 statt 198 MB Texturen');
   // Drei Leerlaeufe des Zeichners (Krisz, 13.11.2026: „es braucht viel zu
@@ -1625,7 +1631,10 @@ const LEVELS = ['niedrig', 'mittel', 'hoch'];
     ['Farbmittel nur fuer Dateien des Schiffs', /if \(mean && colour\.has\(i\)\) t\.userData\.mean = await imageMean\(bitmap\);/.test(viewer)
       // seit 27.11.2026 mit eigenem Zaehler fuer den Ladebalken (hallTex)
       && /const hallLoader = new GLTFLoader\(\)\.setDRACOLoader\(draco\)\.register\(images\(false, \(parser\) => hallTex\.count\(parser\)\)\);/.test(viewer)
-      && /\(HALL_FILES\.has\(key\) \? hallLoader : loader\)\.load\(url, /.test(viewer)
+      && /\((?:key === 'hall' \? hallBildLoader : )?HALL_FILES\.has\(key\) \? hallLoader : loader\)\.load\(url, /.test(viewer)
+      // seit 03.12.2026 die Halle selbst am Telefon mit kleineren Bildern (Handy-Halle), ebenso ohne Mittel;
+      // vorgeführt rot mit images(true, …) für hallBildLoader: „misst das Mittel der Farbkarten wieder …“
+      && (!/hallBildLoader : HALL_FILES/.test(viewer) || /const hallBildLoader = SMALL \? new GLTFLoader\(\)\.setDRACOLoader\(draco\)\.register\(images\(false, \(parser\) => hallTex\.count\(parser\), HALL_TEL_KANTE\)\) : hallLoader;/.test(viewer))
       && ['hall', 'furniture', 'workshop', 'workshop-floor', 'dienst', 'werk', 'werkdecke', 'deko'].every((k) => new RegExp(`const HALL_FILES = new Set\\(\\[[^\\]]*'${k}'`).test(viewer)),
       'dist/assets/hangar-viewer.js misst das Mittel der Farbkarten wieder fuer die Dateien der Halle (hallLoader mit images(false), HALL_FILES in fetchGltf): 324 Messungen im Hauptfaden, die niemand liest, 0,35 s Rechenzeit bei jedem Laden'],
   ];
@@ -3814,7 +3823,7 @@ const GROESSE_AUSNAHMEN = {
     { knoten: "import('three/addons/loaders/KTX2Loader.js')", umfeld: "ktxLoader ??= import('three/addons/loaders/KTX2Loader.js')", anlass: 'ktxTot ersetzt den Loader beim Abbau durch null' },
     // das Wort des Abrufs steht für sich: Mit der Klammer dahinter läse verify:wiring es in diesem Skript als Griff ins Netz
     { knoten: 'fetch' + "(`${KTX_ORT}${id}.ktx2?v=${KTX_V}`, { credentials: 'same-origin', signal: ktxWach.ab.signal })", anlass: 'ktxTot bricht die Anfrage beim Abbau ab' },
-    { knoten: '(HALL_FILES.has(key) ? hallLoader : loader).load(url, (g) => { if (!tot) resolve(g); }', anlass: 'fetchGltf fragt tot selbst, davor und bei der Ankunft' },
+    { knoten: "(key === 'hall' ? hallBildLoader : HALL_FILES.has(key) ? hallLoader : loader).load(url, (g) => { if (!tot) resolve(g); }", anlass: 'fetchGltf fragt tot selbst, davor und bei der Ankunft' },
     { knoten: 'createImageBitmap(renderer.domElement)', umfeld: 'try { bild = await createImageBitmap(renderer.domElement); } catch { return null; }', anlass: 'still() antwortet der Seite und fragt tot gleich danach' },
   ];
   // Gezählt wird am Syntaxbaum (scripts/lib/buehnen-quellen.mjs): Eine Quelle ist geschützt, wenn sie in einem
