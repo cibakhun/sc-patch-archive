@@ -287,7 +287,6 @@ const kante = (a, b, bed = null) => {
 };
 const varianten = new Map(); // MultiConfig id -> [{ name, tags:[tag] }]
 const mitGrund = new Map(); // MultiConfig id mit Varianten -> hat defaultConfig
-let variantenUnklar = 0;
 function variantenVon(owner, o) {
   if (varianten.has(owner)) throw new Error(`${kurz(byId.get(owner))}: zwei Variantenlisten unter einer Belegung — die Spawnpunkte waeren nicht eindeutig zuzuordnen`);
   varianten.set(owner, o.taggedConfigs.map((tc) => {
@@ -299,7 +298,6 @@ function variantenVon(owner, o) {
     // (tagGuid), eine solche Kennung passte sonst still nie.
     const roh = Array.isArray(tl?.tags) ? tl.tags : [];
     const tags = roh.map(refId).filter((id) => id && byId.get(id) && sName(byId.get(id)) === 'Tag');
-    if (tags.length < roh.length) variantenUnklar++;
     return { name: tc?.name || null, tags, unklar: tags.length < roh.length, laenge: roh.length };
   }));
   mitGrund.set(owner, Boolean(o.defaultConfig));
@@ -633,7 +631,7 @@ const kanteGilt = (a, b) => { const bed = bedingung.get(`${a}>${b}`); return bed
 // Eine Platzierung, an der nichts gewaehlt wird, ist kein Ort ihrer Belegung.
 const fuelltEtwas = (p) => !p.fuellt || p.fuellt.varianten.size > 0 || p.fuellt.grund;
 for (const p of plaetze) if (fuelltEtwas(p)) treffer(p.ziel, p.soc);
-let variantenN = 0, variantenGewaehlt = 0, enger = 0;
+let variantenN = 0, variantenGewaehlt = 0, variantenUnklar = 0, enger = 0;
 const engerBel = new Set();
 console.log('MultiConfigs mit Varianten im Level (Platzierungen fuellend/gesamt, Varianten gewaehlt/gesamt, Grundbelegung):');
 for (const [m, vs] of [...varianten].sort((a, b) => kurz(byId.get(a[0])).localeCompare(kurz(byId.get(b[0]))))) {
@@ -641,6 +639,7 @@ for (const [m, vs] of [...varianten].sort((a, b) => kurz(byId.get(a[0])).localeC
   if (!pl.length) continue;
   const w = wahl.get(m);
   variantenN += vs.length;
+  variantenUnklar += vs.filter((v) => v.unklar).length;
   variantenGewaehlt += w.varianten.size;
   // Varianten, die nur an einem Teil der Orte ihrer Belegung gewaehlt werden
   // (ihre Items bekommen in Abschnitt 10 einen eigenen Schluessel).
@@ -692,15 +691,15 @@ function platzierteVorfahren(id, sperre = false, gesehen = new Set()) {
 }
 // Ohne platzierten Vorfahren: die obersten Vorfahren, ebenfalls nur ueber
 // Kanten, die gelten. Sonst landete ein Slot einer nie gewaehlten Variante
-// wieder bei ihrer platzierten MultiConfig. Ueber einen gesperrten
-// Behaelter-Weg geht es nicht weiter, und der Knoten davor ist kein
-// oberster: der Weg endet dort ohne Ort.
-function oberste(id, gesehen = new Set()) {
+// wieder bei ihrer platzierten MultiConfig. Mit sperre (Vorgabe) geht es
+// ueber einen gesperrten Behaelter-Weg nicht weiter, und der Knoten davor ist
+// kein oberster: der Weg endet dort ohne Ort. Ohne sperre nur zum Vergleich.
+function oberste(id, sperre = true, gesehen = new Set()) {
   if (gesehen.has(id)) return [];
   gesehen.add(id);
   const ps = [...(eltern.get(id) || [])].filter((p) => kanteGilt(p, id));
   if (!ps.length) return [id];
-  return [...new Set(ps.filter((p) => geht(p, id, true)).flatMap((p) => oberste(p, gesehen)))];
+  return [...new Set(ps.filter((p) => geht(p, id, sperre)).flatMap((p) => oberste(p, sperre, gesehen)))];
 }
 // Stufe einer Quelle: die gewaehlten Varianten auf der Kante vom Ort zum
 // Slot-Eigentuemer; ist die Kante ein Behaelter-Weg, nur die offenen.
@@ -809,19 +808,21 @@ const zuOrt = (it, o, m) => {
   else om.set(o, new Set([m]));
 };
 const loseItems = new Set(), tabellenGenutzt = new Set();
-let ohneOrt = 0, slotsNichtGewaehlt = 0, entitaetGesperrt = 0, entitaetOhneOrt = 0, slotsGesperrt = 0;
+let ohneOrt = 0, slotsNichtGewaehlt = 0, entitaetGesperrt = 0, entitaetOhneOrt = 0, slotsGesperrt = 0, slotsImKreis = 0;
 for (const s of slots) {
   if (!giltBed(s.owner, s.bed)) { slotsNichtGewaehlt++; continue; }
   let orte = platzierteVorfahren(s.owner, true);
   // Ein Slot ohne offenen Weg zu einem Ort fuehrt nichts, auch nicht unter dem
   // Knoten vor der Sperre (entitaetGesperrt/slotsGesperrt: wem erst die
-  // Sperre den Ort nimmt). Der Slot einer Behaelter-Entity auch nicht als
+  // Sperre den Ort oder den obersten Vorfahren nimmt). Der Slot einer Behaelter-Entity auch nicht als
   // Missions-/Arena-Inhalt: der Preset-Slot traegt die Tabelle dort selbst.
   if (!orte.length) {
     if (platzierteVorfahren(s.owner).length) { if (s.entitaet) entitaetGesperrt++; else slotsGesperrt++; continue; }
     if (s.entitaet) { entitaetOhneOrt++; continue; }
     orte = oberste(s.owner);
-    if (!orte.length) { slotsGesperrt++; continue; }
+    // Leer: erst die Sperre schneidet den Weg nach oben ab, oder die
+    // Vorfahren bilden nur einen Kreis ohne obersten Knoten.
+    if (!orte.length) { if (oberste(s.owner, false).length) slotsGesperrt++; else slotsImKreis++; continue; }
     ohneOrt++;
   }
   const ausTabellen = s.tabs.size ? slotItems(s) : null;
@@ -839,7 +840,7 @@ for (const s of slots) {
   }
 }
 const itemIds = [...itemQuellen.keys()].sort();
-console.log(`Slots nicht gewaehlt (Variante ohne Spawnpunkt): ${slotsNichtGewaehlt}; erst durch die Behaelter-Sperre ohne Ort: Entity-Slots ${entitaetGesperrt}, andere ${slotsGesperrt}; Entity-Slots ganz ohne Ort ${entitaetOhneOrt}; vom poolFilter ausgeschlossen (Slot x Tabelle x Item): ${poolAus} (${sek()})`);
+console.log(`Slots nicht gewaehlt (Variante ohne Spawnpunkt): ${slotsNichtGewaehlt}; erst durch die Behaelter-Sperre ohne Ort: Entity-Slots ${entitaetGesperrt}, andere ${slotsGesperrt}; Entity-Slots ganz ohne Ort ${entitaetOhneOrt}; Slots, deren Vorfahren nur einen Kreis bilden, ${slotsImKreis}; vom poolFilter ausgeschlossen (Slot x Tabelle x Item): ${poolAus} (${sek()})`);
 
 // Orte: nur die, die an einer Quelle haengen. Name = Record-Name ohne Struktur.
 // Platziert, aber von keiner Welt-Wurzel erreicht: die obersten socpaks nennen,
@@ -965,6 +966,7 @@ const fd = {
       entitaetSlotsGesperrt: entitaetGesperrt,
       entitaetSlotsOhneOrt: entitaetOhneOrt,
       slotsGesperrt,
+      slotsImKreis,
       slotTabellenUnbekannt,
       behaelterWegeGesperrt: wegeGesperrt,
       behaelterWegeTeil: wegeTeil,
