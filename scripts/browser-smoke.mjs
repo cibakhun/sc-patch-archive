@@ -238,7 +238,7 @@ const erklaert = [];
 const ZAEHLER_HOST = /stats\.verse-base\.com/;
 
 const fehler = [];
-let refineryGast = 0, refineryVergleich = 0, miningFundorte = 0, miningHandy = 0, aufrufe = 0, geprueftePunkte = 0, erwarteteCsp = 0, hiddenGeprueft = 0, syncAnzeigen = 0, schubladen = 0, fussBreiten = 0, fussEng = 0, itemsFenster = 0, fussNeben = 0, probenLaeufe = 0, probenAntworten = 0, probenRahmen = 0, probenEingespielt = 0, leitKnoepfe = 0, stilblaetter = 0, stilDokumente = 0, stilGehoert = 0, stilRahmen = 0, cspGehoertGesamt = 0, cspSpaetGesamt = 0;
+let refineryGast = 0, refineryVergleich = 0, nebenPfeile = 0, miningFundorte = 0, miningHandy = 0, aufrufe = 0, geprueftePunkte = 0, erwarteteCsp = 0, hiddenGeprueft = 0, syncAnzeigen = 0, schubladen = 0, fussBreiten = 0, fussEng = 0, itemsFenster = 0, fussNeben = 0, probenLaeufe = 0, probenAntworten = 0, probenRahmen = 0, probenEingespielt = 0, leitKnoepfe = 0, stilblaetter = 0, stilDokumente = 0, stilGehoert = 0, stilRahmen = 0, cspGehoertGesamt = 0, cspSpaetGesamt = 0;
 
 /* ---------- Was „sichtbar“ heisst ----------
    EINE Bestimmung fuer die Frage „sieht man das?“, damit keine Probe ihre
@@ -375,6 +375,51 @@ async function probeItems(page) {
   const treffer = await page.locator('#wz-gitter .wz-k').count();
   if (nachher === vorher) return `Suche "arrow" aenderte den Ergebniszaehler nicht (${vorher})`;
   if (!treffer) return 'Suche "arrow" ergab 0 gerenderte Treffer';
+  return probeNebenPfeile(page);
+}
+
+/* ---------- Pfeile der Nebenknoepfe im Blatt der Items-Werkbank ----------
+   Krisz 03.12.2026 zu „View in 3D“, „View set“ und „Open in crafting“: „die
+   pfeile sind iwi einfach an inem random ort, nicht an der seite, nicht in
+   der mitte“. Die Regel fuer die Textzeile (.wzb-neben > span) traf auch die
+   Zeichen davor und dahinter (span.wi); der freie Platz verteilte sich auf
+   bis zu vier automatische Raender, und der Pfeil stand je nach Textlaenge
+   irgendwo. Gemessen wird am Ergebnis, nicht an der Regel: ueber den Reiter
+   Sets in das erste Set, von dort in sein erstes Teil, dessen Blatt immer
+   „Set ansehen“ (Zeichen, Text, Pfeil) traegt. Jeder sichtbare Nebenknopf
+   im Blatt, der mit einem Zeichen endet, muss es buendig am Innenrand
+   tragen. Selbstauskunft: nebenPfeile zaehlt die gemessenen Knoepfe. */
+async function probeNebenPfeile(page) {
+  await page.fill('#wz-q', '');
+  await page.click('#wz-tab-sets');
+  const satz = page.locator('#wz-gitter .wz-k[data-satz]').first();
+  try { await satz.waitFor({ state: 'visible', timeout: 10000 }); } catch { return 'Reiter Sets: keine Set-Kachel im Gitter, die Pfeile der Nebenknoepfe blieben ungemessen'; }
+  await satz.click();
+  const teil = page.locator('#wz-blatt .wzb-zeile[data-oeffne]').first();
+  try { await teil.waitFor({ state: 'visible', timeout: 10000 }); } catch { return 'Blatt eines Sets: kein Teil zum Oeffnen, die Pfeile der Nebenknoepfe blieben ungemessen'; }
+  await teil.click();
+  try { await page.locator('#wzb-akt [data-satz]').waitFor({ state: 'visible', timeout: 10000 }); } catch { return 'Blatt eines Set-Teils: kein Knopf „Set ansehen“, die Pfeile der Nebenknoepfe blieben ungemessen'; }
+  // Was spaeter kommt (Herstellen, 3D), steht nach kurzer Zeit im Blatt.
+  // Der Zeiger geht aus dem Blatt: ueber einem Knopf ruckt sein Pfeil
+  // gewollt 3 px nach rechts.
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(800);
+  const m = await mitSichtbar(page, (_, da) => {
+    const schief = [];
+    let n = 0;
+    for (const k of document.querySelectorAll('#wz-blatt .wzb-neben')) {
+      const z = k.lastElementChild;
+      if (!da(k) || !z || !z.classList.contains('wi')) continue;
+      const r = k.getBoundingClientRect(), s = getComputedStyle(k);
+      const luecke = r.right - parseFloat(s.borderRightWidth) - parseFloat(s.paddingRight) - z.getBoundingClientRect().right;
+      n++;
+      if (Math.abs(luecke) > 1.5) schief.push(`„${k.textContent.trim()}“ ${Math.round(luecke)} px vor dem Rand`);
+    }
+    return { n, schief };
+  });
+  nebenPfeile += m.n;
+  if (!m.n) return 'Blatt eines Set-Teils: kein sichtbarer Nebenknopf mit Zeichen am Ende gemessen';
+  if (m.schief.length) return `Nebenknoepfe im Blatt: das Zeichen am Ende steht nicht buendig rechts (${m.schief.join(', ')})`;
   return null;
 }
 
@@ -4141,6 +4186,16 @@ if (seiten.some((x) => x.id === 'refinery')) {
   console.log(`  Refinery-Vergleich Netto pro Stunde: ${refineryVergleich}-mal durchgerechnet   Untergrenze: ${REFINERY_GAST_SOLL}`);
   if (refineryVergleich < REFINERY_GAST_SOLL && !fehler.some((f) => f.includes('Refinery-Vergleich') || f.includes('Refinery: der Vergleich') || f.includes('Refinery als Gast')))
     fehler.push(`Refinery-Vergleich: nur ${refineryVergleich} von ${REFINERY_GAST_SOLL} Vergleichen durchgerechnet — leerlaufende Probe? Ursache klaeren, nicht die Untergrenze senken`);
+}
+// Pfeile der Nebenknoepfe im Blatt der Items-Werkbank: je Sprache
+// mindestens „Set ansehen“. Weniger heisst, die Probe kam nicht ins Blatt.
+const NEBEN_PFEILE_SOLL = 2;
+if (seiten.some((x) => x.id === 'items')) {
+  console.log(`  Items-Werkbank: ${nebenPfeile} Nebenknoepfe auf ihren Pfeil am rechten Rand gemessen   Untergrenze: ${NEBEN_PFEILE_SOLL}`);
+  // Bricht die Probe vorher ab (eigener Befund unter items/…), kam sie nie
+  // ins Blatt; das steht dann schon dort und nicht noch einmal hier.
+  if (nebenPfeile < NEBEN_PFEILE_SOLL && !fehler.some((f) => f.startsWith('items/')))
+    fehler.push(`Items-Werkbank: nur ${nebenPfeile} Nebenknoepfe gemessen, Untergrenze ${NEBEN_PFEILE_SOLL} — leerlaufende Probe? Ursache klaeren, nicht die Untergrenze senken`);
 }
 // Fundorte-Umschalter und Gast-Vorlagen (F01, 9.3): je Sprache ein Weg.
 const MINING_FUNDORTE_SOLL = 2;

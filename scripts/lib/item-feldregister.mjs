@@ -85,7 +85,7 @@ export const VARIANT_FELDER = {
   // nur, wo die Ausfuehrung ein anderes Teil ist als der Eintrag (Helm/Beine)
   category: { quelle: 'regel', modul: 'scripts/datamine-items.mjs', anzeige: true },
   stats: S(),
-  // Schiffe, die einen Record der Ausfuehrung ab Werk tragen (src/data/ship-loadouts.json);
+  // Schiffe, die einen Record der Ausfuehrung ab Werk tragen (src/data/ship-loadouts.json, ship-klassen.json);
   // verify:geschwister [2] rechnet sie aus dem Nachweis nach
   schiffe: { quelle: 'tor', pruefung: ['verify:geschwister'], anzeige: true },
 };
