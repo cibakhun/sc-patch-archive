@@ -1392,7 +1392,12 @@
       h += '<a class="wzb-haupt" href="' + esc(erzA.url) + '"><span class="wi wi--mining" aria-hidden="true"></span>' + esc(tr('oreLink', 'Fundorte auf der Mining-Seite')) + '</a>';
     }
     var st = setOf(it);
-    if (st) h += '<button type="button" class="wzb-neben" data-satz="' + esc(st.id) + '"><span class="wi wi--layers" aria-hidden="true"></span><span>' + esc(w('setAnsehen')) + '</span><span class="wi wi--arrow" aria-hidden="true"></span></button>';
+    // Das Rüstungsset, zu dem das Item gehoert: Name und Teilezahl stehen
+    // im Knopf, damit klar ist, wohin er fuehrt (Krisz 03.12.2026: „view
+    // set was ich nicht ganz raffe wofür“).
+    // Teilezahl wie auf der Kachel des Sets (setKachel).
+    if (st) h += '<button type="button" class="wzb-neben" data-satz="' + esc(st.id) + '"><span class="wi wi--layers" aria-hidden="true"></span><span>' + esc(w('setGanz')) +
+      '<small>' + esc(st.name + ' · ' + fmt(st.parts) + ' ' + (st.parts === 1 ? tr('setPiece', 'Teil') : tr('setPieces', 'Teile'))) + '</small></span><span class="wi wi--arrow" aria-hidden="true"></span></button>';
     h += '</div>';
     // „So bekommst du es“: je Weg ein Knopf. Was der Katalog weiss (Kaufen,
     // Finden, Sonderweg), steht sofort; Herstellen, Wikelo, ab Werk und
@@ -1664,7 +1669,19 @@
   function craftEinsetzen(it, ziel) {
     if (!ziel || !ziel.isConnected) return;
     var bp = CRAFT && CRAFT[it.id];
-    if (!bp) { ziel.remove(); return; }
+    if (!bp) {
+      ziel.remove();
+      // Ohne Bauplan steht der Knopf trotzdem da, ausgegraut und mit dem
+      // Grund (Krisz 03.12.2026: „soll trotzdem der crafting button da sein
+      // nur halt ausgegraut“). Nur mit geladener Rezeptdatei: scheiterte der
+      // Abruf, ist CRAFT leer, und dann wissen wir nicht, ob es einen gibt.
+      var aktAus = CRAFT && document.getElementById('wzb-akt');
+      if (aktAus) {
+        aktAus.insertAdjacentHTML('beforeend',
+          '<button type="button" class="wzb-neben is-aus" aria-disabled="true" data-craft-aus title="' + esc(w('craftKeinerLang')) + '"><span class="wi wi--fab" aria-hidden="true"></span><span>' + esc(w('craftOeffnen')) + '<small>' + esc(w('craftKeiner')) + '</small></span></button>');
+      }
+      return;
+    }
     // Mit einem Herstellen-Weg steht das Rezept dort (herstellenNachtragen),
     // sonst als eigener Abschnitt.
     if (el.inh.querySelector('[data-wegpanel="herstellen"]')) ziel.remove();
@@ -2919,6 +2936,47 @@
       }
     }, 60);
   }
+  // Rollstand fuer das Zurueck: wer aus dem Blatt weitergeht (Crafting,
+  // Mining, Wikelo …) und zurueckkommt, findet die Liste, wie er sie
+  // verlassen hat (Krisz 03.12.2026: „komme ich zwar auf die items seite
+  // aber nicht zum item“). Auswahl und Filter traegt die Adresse; wie weit
+  // die Liste gerollt war, merkt sich die Seite hier, zur Adresse dazu. Nur
+  // Zurueck, Vorwaerts und Neuladen lesen es wieder: ein frischer Aufruf
+  // derselben Adresse beginnt oben.
+  var ROLL_SCHLUESSEL = 'wz-items-roll';
+  window.addEventListener('pagehide', function () {
+    // Gesperrt (Blatt offen am Telefon) steht die Seite fest, und ihr
+    // Rollstand steckt in body.style.top (scroll-lock.js).
+    var gesperrt = document.documentElement.classList.contains('is-locked');
+    var y = gesperrt ? -parseFloat(document.body.style.top || '0') || 0 : window.scrollY;
+    try {
+      sessionStorage.setItem(ROLL_SCHLUESSEL, JSON.stringify({ u: location.pathname + location.search, g: Math.round(el.gitter.scrollTop), y: Math.round(y) }));
+    } catch (e) {}
+  });
+  function rollAusVerlauf() {
+    var art = '';
+    try { art = performance.getEntriesByType('navigation')[0].type; } catch (e) {}
+    if (art !== 'back_forward' && art !== 'reload') return null;
+    try {
+      var r = JSON.parse(sessionStorage.getItem(ROLL_SCHLUESSEL) || 'null');
+      if (r && r.u === location.pathname + location.search && (r.g > 0 || r.y > 0)) return r;
+    } catch (e) {}
+    return null;
+  }
+  // Zeichnet so weit nach, dass der alte Rollstand wieder erreichbar ist,
+  // und rollt dorthin: die Liste (Schreibtisch, eigenes Rollfeld) oder das
+  // Fenster (Telefon). Vor dem Blatt, denn dessen Sperre merkt sich den
+  // Rollstand des Fensters beim Oeffnen.
+  function rollZurueck(r) {
+    var g = el.gitter, n = 0;
+    var fehlt = function () {
+      return (r.g > 0 && g.scrollHeight - g.clientHeight < r.g) ||
+        (r.y > 0 && document.documentElement.scrollHeight - window.innerHeight < r.y);
+    };
+    while (fehlt() && GEZEIGT < TREFFER.length && n++ < 200) mehr();
+    if (r.g > 0) g.scrollTop = r.g;
+    if (r.y > 0) window.scrollTo(0, r.y);
+  }
   function leseUrl() {
     var p = new URLSearchParams(location.search);
     if (p.get('tab') === 'sets') setzeTab('sets', true);
@@ -2998,10 +3056,13 @@
       if (it) S.item = it.id;
       if (wunsch.satz && SETS[wunsch.satz]) { st = SETS[wunsch.satz]; S.satz = st.id; }
       anwenden({ bisAuswahl: true });
+      // Zurueck aus einer anderen Seite: Liste wie verlassen (rollZurueck).
+      var roll = rollAusVerlauf();
+      if (roll) rollZurueck(roll);
       if (it) oeffneItem(it, { still: !TELEFON.matches });
       else if (st) oeffneSatz(st, { still: !TELEFON.matches });
       var k = markiere();
-      if (k && !TELEFON.matches) k.scrollIntoView({ block: 'nearest' });
+      if (k && !TELEFON.matches && !roll) k.scrollIntoView({ block: 'nearest' });
     }).catch(function (err) {
       console.warn('Items-Werkbank: Katalog nicht geladen.', err);
       ladeFehler = true;
