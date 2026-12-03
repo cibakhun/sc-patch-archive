@@ -66,6 +66,8 @@ export const STAT_FELDER = {
   ordnance: S(),
   // Raketen, Bomben
   armTime: S(false), igniteTime: S(false), lockRange: S(false), lockRangeMin: S(false), lockTime: S(false), lockAngle: S(false),
+  // Verfolgungssignal gelenkter Raketen und Torpedos (targetingParams.trackingSignalType)
+  tracking: S(),
   // Bauteile
   health: S(), powerDraw: S(false), em: S(false), ir: S(false), shieldHp: S(), regen: S(), decayRatio: S(false),
   downedRegenDelay: S(false), damagedRegenDelay: S(false), absorb: S(false), sensitivity: S(), coolingRate: S(),
@@ -86,6 +88,10 @@ export const VARIANT_FELDER = {
   manufacturer: { quelle: 'tor', pruefung: ['verify:hersteller'], anzeige: true }, manufacturerCode: { quelle: 'tor', pruefung: ['verify:hersteller'], anzeige: false },
   // nur, wo die Ausfuehrung ein anderes Teil ist als der Eintrag (Helm/Beine)
   category: { quelle: 'regel', modul: 'scripts/datamine-items.mjs', anzeige: true },
+  // Art im Spiel (AttachDef.Type), nur wo sie sich vom Eintrag unterscheidet (RN-7s: Duese und Tankarm)
+  gameType: S(false),
+  // Die Laeden der Preisquelle gehoeren zu dieser Ausfuehrung (Kategorie passt zur Art)
+  laden: { quelle: 'regel', modul: 'scripts/lib/laden-art.mjs', anzeige: true },
   stats: S(),
   // Schiffe, die einen Record der Ausfuehrung ab Werk tragen (src/data/ship-loadouts.json, ship-klassen.json);
   // verify:geschwister [2] rechnet sie aus dem Nachweis nach

@@ -13,6 +13,7 @@
 // Krisz 29.11.2026: „bei jedem item MUSS jede datenpunkt IMMER stimmen!"
 
 import { katalogName } from './item-namen-aliase.mjs';
+import { namensHerkunft, ausnahmeFuer, AUSNAHMEN as NAMENS_AUSNAHMEN } from './namens-schluessel.mjs';
 import { nichtSpieler } from './record-art.mjs';
 import { herstellerSchluessel } from './hersteller-ordnung.mjs';
 import { WERTE_STELLEN, WERTE_OHNE } from './item-ausfuehrung.mjs';
@@ -53,12 +54,12 @@ const KOPFFORM = /^\s*[A-Za-zÄÖÜäöüß][A-Za-zÄÖÜäöüß .()/-]{0,40}?\
 const KOPF_WEGLASSBAR = new Set([
   'item type', 'tem type', 'type', 'manufacturer', 'size', 'class', 'grade', 'temp. rating', 'damage reduction',
   'radiation protection', 'radiation scrub rate', 'carrying capacity', 'rate of fire', 'magazine size', 'battery size',
-  'rockets', 'effects', 'effect', 'ndr',
+  'rockets', 'effects', 'effect', 'ndr', 'tracking signal',
   // Halter: Plaetze stehen strukturiert daneben (stats.ordnance)
   'missiles', 'missile', 'torpedoes', 'torpedo', 'bombs', 'bomb',
   'gegenstand', 'art', 'hersteller', 'größe', 'klasse', 'stufe', 'temperatureignung', 'schadensreduktion',
   'strahlenschutz', 'strahlungsabbaurate', 'tragekapazität', 'feuerrate', 'magazingröße', 'batteriegröße',
-  'raketen', 'effekte', 'ndw', 'torpedos', 'bomben',
+  'raketen', 'effekte', 'ndw', 'torpedos', 'bomben', 'verfolgungssignal',
 ]);
 const kopfSchluessel = (z) => { const m = /^\s*([^:\n]{1,40}?)\s*:/.exec(z); return m ? m[1].trim().toLowerCase() : null; };
 // Herstellerzeile ohne Doppelpunkt („Hersteller Lightning Power Ltd.") und
@@ -294,7 +295,11 @@ function erwartung(c, gameType) {
     const tp = mis.targetingParams;
     s.speed = zahl(mis.GCSParams?.linearSpeed);
     // Aufschaltung nur bei gelenkten Raketen (lockRangeMax -1 = ungelenkt)
-    if (zahl(tp?.lockRangeMax) > 0) { s.lockRange = tp.lockRangeMax; s.lockRangeMin = zahl(tp.lockRangeMin); s.lockTime = zahl(tp.lockTime); s.lockAngle = zahl(tp.lockingAngle); }
+    if (zahl(tp?.lockRangeMax) > 0) {
+      s.lockRange = tp.lockRangeMax; s.lockRangeMin = zahl(tp.lockRangeMin); s.lockTime = zahl(tp.lockTime); s.lockAngle = zahl(tp.lockingAngle);
+      // Verfolgungssignal wie im Record, ohne Uebersetzung oder Rueckfall auf den Text
+      if (typeof tp.trackingSignalType === 'string') s.tracking = tp.trackingSignalType;
+    }
     const ex = mis.explosionParams;
     const d = schadenAus(ex?.damage);
     if (d) { s.damage = d; if (zahl(ex.maxRadius)) s.blastRadius = ex.maxRadius; }
@@ -452,7 +457,7 @@ const vergleiche = (a, b, stellen = 2) => {
 // Kopfzeilen, deren Wert die Seite selbst zeigt: sie duerfen nicht zusaetzlich
 // als Text in der Beschreibung stehen (dort widersprachen sie den Spielwerten).
 export const KOPF_DOPPELT = /^\s*(?:I?tem Type|Manufacturer|Size|Grade|Class|Type|Damage Reduction|Temp\.?\s*Rating|Temperature Rating|Radiation Protection|Radiation Scrub Rate|NDR|Effects?|Gegenstand|Gegenstandstyp|Hersteller|Größe|Stufe|Klasse|Art|Schadensreduktion|Schadensreduzierung|Temperatureignung|Temperaturtoleranz|Temperaturbewertung|Strahlenschutz|Strahlungsschutz|Strahlungsabbaurate|Strahlungsreinigungsrate|Strahlungswert|NDW|Nährwert|Effekte?)\s*:/i;
-export const KOPF_WENN_WERT = [['fireRate', /^\s*(?:Rate Of Fire|Fire Rate|Feuerrate)\s*:/i], ['magazine', /^\s*(?:Magazine Size|Magazingröße|Rockets|Raketen)\s*:/i], ['storageScu', /^\s*(?:Carrying Capacity|Tragekapazität)\s*:/i], ['ordnance', /^\s*(?:Missiles?|Torpedo(?:es|s)?|Bombs?|Raketen|Bomben)\s*:/i]];
+export const KOPF_WENN_WERT = [['fireRate', /^\s*(?:Rate Of Fire|Fire Rate|Feuerrate)\s*:/i], ['magazine', /^\s*(?:Magazine Size|Magazingröße|Rockets|Raketen)\s*:/i], ['storageScu', /^\s*(?:Carrying Capacity|Tragekapazität)\s*:/i], ['ordnance', /^\s*(?:Missiles?|Torpedo(?:es|s)?|Bombs?|Raketen|Bomben)\s*:/i], ['tracking', /^\s*(?:Tracking Signal|Verfolgungssignal)\s*:/i]];
 
 /**
  * @returns {{ felder: Record<string, {geprueft:number, gleich:number, abweichend:any[], unbelegt:any[], luecke:any[]}>, records:number, ohneRecord:any[] }}
@@ -529,7 +534,17 @@ export function pruefeFelder(katalog, roh, { nurFelder = null } = {}) {
       const erste = sollZeilen.findIndex((z) => istZeilen.has(z));
       const kopfEnde = sollZeilen.findIndex((z) => !KOPFFORM.test(z) && !KOPF_OHNE_DP.test(z) && !KOPF_HINWEIS.test(z));
       const imKopf = (i) => kopfEnde < 0 || i < kopfEnde;
-      const fehlt = sollZeilen.filter((z, i) => !istZeilen.has(z) && !(imKopf(i) && (KOPF_WEGLASSBAR.has(kopfSchluessel(z)) || KOPF_OHNE_DP.test(z))));
+      // Kopfzeilen aus KOPF_WENN_WERT nimmt der Datenlauf nur heraus, wenn das
+      // Item den Wert selbst fuehrt (kopfMuster in datamine-items.mjs); ohne
+      // ihn ist die Zeile die einzige Angabe und darf nicht fehlen (cubic zu PR #531).
+      // Passt eine Zeile auf mehrere Bedingungen („Raketen:" = Magazin oder
+      // Plaetze eines Halters), reicht eine erfuellte, wie im Datenlauf.
+      const weglassbar = (z) => {
+        if (!KOPF_WEGLASSBAR.has(kopfSchluessel(z))) return false;
+        const bed = KOPF_WENN_WERT.filter(([, rx]) => rx.test(z));
+        return !bed.length || bed.some(([k]) => kopfStats.some((st) => st[k] != null));
+      };
+      const fehlt = sollZeilen.filter((z, i) => !istZeilen.has(z) && !(imKopf(i) && (weglassbar(z) || KOPF_OHNE_DP.test(z))));
       if (fremd.length) melde(feld, it, fremd[0].slice(0, 80), '(nicht im Spieltext)', 'abweichend');
       else if (erste < 0 || fehlt.length) melde(feld, it, '(Zeile fehlt)', (fehlt[0] ?? sollZeilen[0]).slice(0, 80), 'abweichend');
       else f.gleich++;
@@ -560,7 +575,7 @@ export function pruefeFelder(katalog, roh, { nurFelder = null } = {}) {
     if (kopf.has('grade') && !g.variants) pruefe('kopf:grade', it, g.grade ?? null, String(kopf.get('grade')).trim().toUpperCase());
     // Ausfuehrungen: Groesse/Grade/Werte je Record
     const saetze = g.variants?.length
-      ? g.variants.map((v) => ({ ausf: true, guid: v.guid, size: v.size, grade: v.grade, stats: v.stats, man: v.manufacturer, cls: v.cls, klasse: v.class }))
+      ? g.variants.map((v) => ({ ausf: true, guid: v.guid, size: v.size, grade: v.grade, stats: v.stats, man: v.manufacturer, cls: v.cls, klasse: v.class, art: v.gameType ?? g.gameType }))
       : [{ guid: g.guid, size: g.size, grade: g.grade, stats: g.stats, man: g.manufacturer }];
     for (const v of saetze) {
       const cv = v.guid === g.guid ? c : kontext(roh, v.guid);
@@ -574,6 +589,8 @@ export function pruefeFelder(katalog, roh, { nurFelder = null } = {}) {
         // Ausfuehrung: Record-Klasse (Dateiname), Klasse aus dem Kopf
         pruefe('cls', it, v.cls ?? null, cv.x.datei ? String(cv.x.datei).replace(/^.*[\\/]/, '').replace(/\.xml$/i, '') : null);
         if (v.klasse) pruefe('class', it, v.klasse, kopfKlasse(ev.kopf));
+        // Art im Spiel je Ausfuehrung (gameType am Eintrag, abweichend an der Ausfuehrung)
+        pruefe('gameType', it, v.art ?? null, ev.gameType);
       }
       // Seiten „ohne Werte" (Moebel, Pflanzen …) tragen bewusst nur die Identitaet
       if (g.ohneWerte) continue;
@@ -682,5 +699,38 @@ export function pruefeSammelseiten(katalog, roh) {
       if (records.length) out.abweichend.push({ item: v.name, vorne: datei(v.guid), records, felder: [...felder].sort() });
     }
   }
+  return out;
+}
+
+/**
+ * Woher kommt der Name jedes Records hinter dem Katalog (scripts/lib/namens-schluessel.mjs)?
+ * Ein Item unter einer geliehenen Aufschrift (Bedienhandlung, Steckplatz,
+ * Missionsziel) ist kein Item-Name; ein Schluessel ohne bekannte Familie wird
+ * gemeldet, damit jemand hinsieht.
+ * @returns {{ geprueft: number, eigen: number, ausnahme: number, geliehen: string[], unklar: string[], zombies: object[] }}
+ */
+export function pruefeNamen(katalog, roh) {
+  const out = { geprueft: 0, eigen: 0, ausnahme: 0, geliehen: [], unklar: [], zombies: [] };
+  const genutzt = new Set();
+  for (const it of katalog.items) {
+    const g = it.game;
+    if (!g?.guid) continue;
+    const ids = new Set([g.guid, ...(g.guidAliases || []), ...(g.variants || []).flatMap((v) => [v?.guid, ...(v?.guidAliases || [])])].filter(Boolean));
+    for (const id of ids) {
+      const c = kontext(roh, id);
+      if (!c) continue;
+      const schluessel = c.att?.Localization?.Name;
+      const name = c.x.nameEn ? c.x.nameEn.trim() : null;
+      const h = namensHerkunft(schluessel, name);
+      if (!h) continue;
+      out.geprueft++;
+      const zeile = `${it.name} (${schluessel}, ${c.x.datei})`;
+      if (h === 'eigen') out.eigen++;
+      else if (h === 'ausnahme') { out.ausnahme++; genutzt.add(ausnahmeFuer(schluessel, name)); }
+      else if (h === 'geliehen') out.geliehen.push(zeile);
+      else out.unklar.push(zeile);
+    }
+  }
+  out.zombies = NAMENS_AUSNAHMEN.filter((a) => !genutzt.has(a));
   return out;
 }

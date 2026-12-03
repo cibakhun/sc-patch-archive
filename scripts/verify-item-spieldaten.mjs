@@ -29,6 +29,13 @@
 //      (scripts/lib/record-art.mjs), solange ein Spieler-Record dahinter steht
 //      (FEHLER). Weichen Spieler-Records in einem gezeigten Wert ab, haelt eine
 //      Decke den Reststand (SAMMEL_DECKE); --sammel listet alle.
+//   7  Namen (scripts/lib/namens-schluessel.mjs): Kein Record hinter dem
+//      Katalog traegt einen geliehenen Namen — die Aufschrift einer
+//      Bedienhandlung, eines Steckplatzes oder Missionsziels (FEHLER; bis zum
+//      03.12.2026 stand die MedPen der Arena-Commander-Modi als „Treat
+//      Injuries" im Katalog, Schluessel @medbed_heal der Medizinliege).
+//      Benannte Ausnahmen ohne Treffer sind FEHLER (Zombie), Schluessel ohne
+//      bekannte Familie WARNUNG; Klinke NAMEN_MIN fuer die gepruefen Records.
 //   Gruen schreibt der Lauf scripts/lib/item-gegenprobe.json: je Item die
 //   Pruefsumme der gepruefen Werte (schnittSumme in scripts/lib/
 //   item-feldregister.mjs) und je Feld die Zahl der Pruefungen. Daran haelt
@@ -45,7 +52,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { pruefeFelder, pruefeSammelseiten, halterErwartung } from './lib/item-feldpruefung.mjs';
+import { pruefeFelder, pruefeSammelseiten, pruefeNamen, halterErwartung } from './lib/item-feldpruefung.mjs';
 import { schnittSumme } from './lib/item-feldregister.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -156,6 +163,8 @@ const SAMMEL_HERSTELLER_MIN = 160;
 // pruefungen 110000 -> 108000 (03.12.2026): das Herstellerkuerzel prueft seit #509
 // verify:hersteller (Hersteller-Ordnung), hier entfielen dadurch rund 7.000 Pruefungen.
 const KLINKEN = { records: 7000, felder: 85, pruefungen: 108000 };
+// [7] Records mit gepruefter Namensherkunft (03.12.2026: 8349, davon 362 benannte Ausnahmen)
+const NAMEN_MIN = 8300;
 // Klinken je Feld: Pruefungen eines Felds, das sonst still verschwinden koennte
 // (liest weder Datenlauf noch Gegenprobe die Ports eines Halters, stehen beide
 // Seiten leer und keine Zeile reisst). Plaetze der Halter, 03.12.2026
@@ -261,6 +270,15 @@ if (sammel.vorneFalsch.length) fail.push(`[6] ${sammel.vorneFalsch.length} Seite
 if (sammel.abweichend.length > SAMMEL_DECKE) fail.push(`[6] ${sammel.abweichend.length} Saetze stehen fuer Spieler-Records mit verschiedenen Werten, Decke ${SAMMEL_DECKE} — die Seite stimmt nur fuer einen davon; in ausfuehrungen() trennen — ${sammel.abweichend.slice(0, 6).map(sammelZeile).join('; ')}`);
 else if (sammel.abweichend.length < SAMMEL_DECKE) warn.push(`[6] ${sammel.abweichend.length} Sammelsaetze mit abweichenden Records, Decke ${SAMMEL_DECKE} — Decke auf ${sammel.abweichend.length} senken`);
 if (argv.includes('--sammel')) for (const x of sammel.abweichend) console.log(`    ${sammelZeile(x)}`);
+
+// [7] Namen
+const namen = pruefeNamen(katalog, roh);
+console.log(`\n[7] Namen: ${namen.geprueft} Records (Klinke ${NAMEN_MIN}): eigener Namensschluessel ${namen.eigen}, benannte Ausnahme ${namen.ausnahme}`);
+console.log(`    geliehene Aufschrift — Soll: 0   Ist: ${namen.geliehen.length}`);
+if (namen.geprueft < NAMEN_MIN) fail.push(`[7] nur ${namen.geprueft} Namen geprueft, Klinke ${NAMEN_MIN} — liest pruefeNamen() den Schluessel noch (AttachDef.Localization.Name)?`);
+if (namen.geliehen.length) fail.push(`[7] ${namen.geliehen.length} Record(s) stehen unter einer geliehenen Aufschrift statt eines Namens — in datamine-items draussen lassen (scripts/lib/namens-schluessel.mjs) — ${liste(namen.geliehen, 8)}`);
+for (const z of namen.zombies) fail.push(`[7] Namens-Ausnahme ohne Treffer: „${z.name}" (${z.schluessel}, ${z.anlass}) — streichen`);
+if (namen.unklar.length) warn.push(`[7] ${namen.unklar.length} Name(n) aus einem Schluessel ohne bekannte Familie — ansehen und in scripts/lib/namens-schluessel.mjs einordnen — ${liste(namen.unklar, 8)}`);
 
 // [5] Klinken
 const zahlFelder = Object.values(felder).filter((f) => f.geprueft > 0).length;

@@ -175,6 +175,14 @@ export const CHECKS = [
       'Spaltenrezepte koennen unter ihre eigene Mindestbreite schrumpfen (minmax(min(x,100%),…)) und jede eigenstaendige Seite unter public/ traegt eigene Mobilregeln — beides gemessene Ursachen abgeschnittener Seiten auf 320px',
   },
   {
+    id: 'verify:skala',
+    npm: 'verify:skala',
+    script: 'scripts/verify-skala.mjs',
+    rail: 'A',
+    checks:
+      'Grossbild: Platz-, Abstands- und Schriftmasse stehen als calc(Nrem / 18) und wachsen ab 1921 px mit der Wurzelschrift; kein px-Rest ab 3 px, benannte Ausnahmen ohne Leichen, Skripte lesen mitwachsende Stilvariablen ueber cssPx statt parseFloat (Krisz 03.12.2026: auf 2560 px war alles zu klein)',
+  },
+  {
     id: 'verify:sprachpaar-css',
     npm: 'verify:sprachpaar-css',
     script: 'scripts/verify-sprachpaar-css.mjs',
@@ -875,6 +883,27 @@ export const CHECKS = [
     // Blade)“, [3] „nur 0 alte Namen“, [5] „Weg Ab Werk ohne Schiffe im
     // Katalog“, [6] „/items-wege.json arrow-i-missile: [Blade, Vanduul
     // Scythe] statt []“.
+  },
+  {
+    // Laeden am falschen Teil (03.12.2026, Krisz: „kann man diesen Toolarm
+    // wirklich kaufen?“): die Kaufpreise kommen je Name, und „RN-7s“ heissen
+    // im Spiel die Tankduese und der Tankarm der Starfarer. Die 48 Laeden der
+    // Duese standen am Arm. scripts/lib/laden-art.mjs ordnet jeder Kategorie
+    // der Preisquelle die Arten im Spiel zu; build-universal-db bindet danach.
+    // Kein git, kein Netz: committete JSON, dist/assets und dist/items.
+    id: 'verify:laden-art',
+    npm: 'verify:laden-art',
+    script: 'scripts/verify-laden-art.mjs',
+    rail: 'A',
+    checks:
+      'jede Kategorie der Preisquelle (src/data/item-prices.json) passt zur Art im Spiel des Eintrags, an dem ihre Laeden stehen (assets/ und dist/assets/universal-items.json): passt keine Art, steht keiner ihrer Laeden dort; passt ein Teil der Ausfuehrungen, tragen genau diese die Marke laden; Laeden ohne passendes Item und unbekannte Kategorien als WARNUNG; jede Seite mit Ausfuehrungen (EN und DE) nennt die Ausfuehrung der Laeden genau dann, wenn eine die Marke traegt; Zeuge RN-7s (Duese mit Laeden, Tankarm ohne); jede Ausnahme in laden-art.mjs wird gebraucht (Zombie-Waechter); Klinke fuer gepruefte Namen',
+    // VORGEFUEHRT ROT am 03.12.2026: gegen den Katalog davor „[1] assets/:
+    // ... RN-7s [ToolArm] zeigt 48 Laeden der Kategorie „Vehiclegear / Docking
+    // Collars““ und „[3] Zeuge RN-7s“ rot; Marke data-laden-ausf aus
+    // dist/de/items/rn-7s.html genommen -> „[2] 1 Seite(n) —
+    // /de/items/rn-7s.html nennt die Ausfuehrung der Laeden nicht“; erfundene
+    // Ausnahme -> „[4] Ausnahme ohne Anlass: „Gibt Es Nicht“ ...“; Exit 1.
+    // Beides zurueckgespielt: gruen, 2825 Namen, 5 an Ausfuehrungen gebunden.
   },
   {
     // Falsche Hersteller (29.11.2026): 23 Items zeigten „Aegis Dynamics“,
@@ -1770,12 +1799,16 @@ export const CHECKS = [
     // [6] gegen den Katalog vor der Repraesentanten-Regel: „4 Seite(n) zeigen
     // die Werte eines Records, der kein Spieler-Item ist ... BR-2 Shotgun
     // (vlk_spewgun_ballistic_reference.xml: Referenz-Record ...)"; Exit 1.
+    // [7] (03.12.2026, „Treat Injuries“ = MedPen unter der Aufschrift der
+    // Medizinliege) gegen den Katalog davor: „14 Record(s) stehen unter einer
+    // geliehenen Aufschrift statt eines Namens — Body
+    // (@itemport_body_itemport, med_skeleton_armr.xml) ..."; Exit 1.
     id: 'verify:item-spieldaten',
     npm: 'verify:item-spieldaten',
     script: 'scripts/verify-item-spieldaten.mjs',
     rail: 'B',
     checks:
-      'jeder Spielwert des Item-Katalogs gegen seinen Record, unabhaengig vom Datenlauf nachgerechnet (scripts/lib/item-feldpruefung.mjs aus dem Rohauszug scripts/lib/item-rohwerte.mjs): Name, Texte (jede gezeigte Zeile steht im Spieltext, keine Kopfzeile neben strukturiertem Wert), Identitaet, Tag-Facetten, Grade und Klasse aus dem Kopf des Spieltexts, Naehrwert und Effekte, jeder Wert je Ausfuehrung (Schaden je Schuss mit Kugeln und Schadensfaktor, Kadenz aus der abdrueckenden Feuerart, Explosion getrennt, DPS nur bei eindeutiger Kadenz, Ruestung, Temperatur, Strahlung, Stauraum, Bauteile, Raketen, Plaetze der Halter aus ihren Ports); Plaetze laut Kopf des Spieltexts gegen die Seite nur als Bericht (benannte Widersprueche); FEHLER fuer abweichende und unbelegte Werte und fuer Datenluecken ueber der Decke je Feld (Decken nur nach unten), benannte Ausnahmen mit Zombie-Waechter, Klinken fuer Records, Felder und Pruefungen, je Feld fuer die Plaetze der Halter; Sammelseiten: kein Nicht-Spieler-Record (scripts/lib/record-art.mjs) vertritt eine Seite vor einem Spieler-Record, Spieler-Records unter einer Seite mit anderen Werten unter einer Decke; Katalog und Spieldaten verschiedener Changelist: Exit 2 „nicht geprueft“. Gruen schreibt es den Stempel scripts/lib/item-gegenprobe.json, an dem verify:item-felder jede Auslieferung haelt',
+      'jeder Spielwert des Item-Katalogs gegen seinen Record, unabhaengig vom Datenlauf nachgerechnet (scripts/lib/item-feldpruefung.mjs aus dem Rohauszug scripts/lib/item-rohwerte.mjs): Name, Texte (jede gezeigte Zeile steht im Spieltext, keine Kopfzeile neben strukturiertem Wert), Identitaet, Tag-Facetten, Grade und Klasse aus dem Kopf des Spieltexts, Naehrwert und Effekte, jeder Wert je Ausfuehrung (Schaden je Schuss mit Kugeln und Schadensfaktor, Kadenz aus der abdrueckenden Feuerart, Explosion getrennt, DPS nur bei eindeutiger Kadenz, Ruestung, Temperatur, Strahlung, Stauraum, Bauteile, Raketen, Plaetze der Halter aus ihren Ports) samt der Art im Spiel je Ausfuehrung; jeder Record hinter dem Katalog heisst nach einem eigenen Namensschluessel, nicht nach einer geliehenen Aufschrift (Bedienhandlung, Steckplatz, HUD, Missionsziel; scripts/lib/namens-schluessel.mjs, benannte Ausnahmen mit Zombie-Waechter, unklare Schluessel als WARNUNG, Klinke); Plaetze laut Kopf des Spieltexts gegen die Seite nur als Bericht (benannte Widersprueche); FEHLER fuer abweichende und unbelegte Werte und fuer Datenluecken ueber der Decke je Feld (Decken nur nach unten), benannte Ausnahmen mit Zombie-Waechter, Klinken fuer Records, Felder und Pruefungen, je Feld fuer die Plaetze der Halter; Sammelseiten: kein Nicht-Spieler-Record (scripts/lib/record-art.mjs) vertritt eine Seite vor einem Spieler-Record, Spieler-Records unter einer Seite mit anderen Werten unter einer Decke; Katalog und Spieldaten verschiedener Changelist: Exit 2 „nicht geprueft“. Gruen schreibt es den Stempel scripts/lib/item-gegenprobe.json, an dem verify:item-felder jede Auslieferung haelt',
     env:
       'Data.p4k: oeffnet das Archiv selbst (DataCore, englische und deutsche Lokalisierung) — gibt es nur auf dem Betreiber-Rechner, deshalb Schiene B. Offline: --roh <datei.json.gz> mit einem Rohauszug derselben Changelist (geschrieben mit --roh-schreiben)',
   },
@@ -1845,7 +1878,7 @@ export const CHECKS = [
     script: 'scripts/browser-smoke.mjs',
     rail: 'C',
     checks:
-      'die Leitseiten in einem echten Browser: keine JS-Ausnahme, keine eigene Ressource >= 400, kein CSP-Verstoss (alle drei auch nach dem Aufbau der Seite, waehrend der Proben und in Seiten in einem Rahmen), jedes eigene Stilblatt geladen (auch in Seiten, die eine Probe im Rahmen wieder verlaesst), Leitelement wirklich sichtbar, kein waagerechter Ueberlauf, und die Werkzeuge filtern wirklich',
+      'die Leitseiten in einem echten Browser: keine JS-Ausnahme, keine eigene Ressource >= 400, kein CSP-Verstoss (alle drei auch nach dem Aufbau der Seite, waehrend der Proben und in Seiten in einem Rahmen), jedes eigene Stilblatt geladen (auch in Seiten, die eine Probe im Rahmen wieder verlaesst), Leitelement wirklich sichtbar, kein waagerechter Ueberlauf, und die Werkzeuge filtern wirklich; dazu Grossbild: ab 1921 px waechst die Wurzelschrift, Kopfleiste und Logo-Zeichen wachsen im selben Verhaeltnis mit, kein Ueberlauf bis 3840 x 2160',
     env:
       'Netz: laedt die Seiten ueber http gegen das Ziel aus --base/SMOKE_BASE und holt vorab dessen robots.txt per fetch(), um Vorschau- von Live-Build zu unterscheiden. Braucht ausserdem einen laufenden Server UND einen installierten Browser — beides gibt es im Build-Container (node:22-alpine) nicht, deshalb Schiene C statt A. Laeuft im Workflow gegen den frisch gebauten Container (vor dem Push), lokal gegen astro preview oder eine URL. FREMDE Hosts werden abgebrochen und nicht gewertet: CI hat keinen verlaesslichen Weg ins Netz, und der Ausfall eines Dritten ist kein Fehler dieser Seite.',
   },

@@ -7,6 +7,14 @@ import { cssUrl } from '../lib/cssUrl';
 import { refineryValue, refinerySpark, jobTimers, fmtCountdown, stationShort, latestJobEvent } from '../lib/refineryJobs';
 import { mergeFeed, type FeedItem } from '../lib/activityFeed';
 import { layoutList, shipLabel } from './account-layouts';
+
+// Eine Stilvariable in px. Maße stehen als calc(Nrem / 18) da: N px bei
+// 18-px-Wurzel, auf großen Schirmen wachsen sie mit (verify:skala).
+// parseInt las daraus NaN.
+function cssPx(v: string): number {
+  const m = /^\s*calc\(\s*(-?[\d.]+)rem\s*\/\s*18\s*\)\s*$/.exec(v);
+  return m ? Number(m[1]) * parseFloat(getComputedStyle(document.documentElement).fontSize) / 18 : parseFloat(v);
+}
   import { CITIZEN_ROLES, STATUS_STATES } from '../lib/profilePresets';
   import { AUTH_URL } from '../lib/supabase';
   import { resolveStatusKey } from '../lib/presence';
@@ -106,7 +114,7 @@ import { layoutList, shipLabel } from './account-layouts';
       const main = document.querySelector('.acc-main') as HTMLElement | null;
       if (!main) return;
       main.scrollTop = 0;
-      const navH = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--nav')) || 64;
+      const navH = cssPx(getComputedStyle(document.documentElement).getPropertyValue('--nav')) || 64;
       const y = Math.max(0, main.getBoundingClientRect().top + window.pageYOffset - navH - 8);
       if (window.pageYOffset > y + 4) { try { window.scrollTo({ top: y, behavior: 'smooth' }); } catch { window.scrollTo(0, y); } }
     };

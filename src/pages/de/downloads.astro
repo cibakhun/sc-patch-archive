@@ -113,7 +113,7 @@ const desc = `Download-Bereich von VerseBase: alle ${totalImgs} Bild-Medien der 
       --line-soft: rgba(232, 241, 246, 0.1);
       --glow: 0 0 44px rgba(45, 212, 255, 0.22);
       --ink: #05090c;
-      --maxw: 1240px;
+      --maxw: calc(1240rem / 18);
     }
 
 
@@ -137,7 +137,7 @@ const desc = `Download-Bereich von VerseBase: alle ${totalImgs} Bild-Medien der 
     .sec-intro b { color: var(--text); }
 
     /* ---- Onepager-Karten ---- */
-    .ops { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px,100%), 1fr)); gap: 1.1rem; }
+    .ops { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320rem / 18,100%), 1fr)); gap: 1.1rem; }
     .op {
       display: flex; flex-direction: column; border: 1px solid var(--line);
       background: linear-gradient(180deg, var(--surface), var(--bg-2));
@@ -182,7 +182,7 @@ const desc = `Download-Bereich von VerseBase: alle ${totalImgs} Bild-Medien der 
       padding: 0.9rem 0; background: linear-gradient(180deg, var(--bg) 72%, transparent);
     }
     .tsearch {
-      display: flex; align-items: center; gap: 0.5rem; flex: 1 1 220px; min-width: 0;
+      display: flex; align-items: center; gap: 0.5rem; flex: 1 1 calc(220rem / 18); min-width: 0;
       border: 1px solid var(--line); background: var(--surface); padding: 0.6rem 0.85rem;
     }
     .tsearch input {
@@ -213,7 +213,7 @@ const desc = `Download-Bereich von VerseBase: alle ${totalImgs} Bild-Medien der 
     .catblock__head .rule { flex: 1; height: 1px; background: var(--line-soft); }
 
     /* ---- Bild-Raster ---- */
-    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(190px,100%), 1fr)); gap: 0.9rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(190rem / 18,100%), 1fr)); gap: 0.9rem; }
     .dl {
       display: flex; flex-direction: column; border: 1px solid var(--line-soft);
       background: var(--surface); position: relative; overflow: hidden;
@@ -237,7 +237,7 @@ const desc = `Download-Bereich von VerseBase: alle ${totalImgs} Bild-Medien der 
     }
     .dl__ic {
       position: absolute; top: 0.5rem; right: 0.5rem; display: grid; place-items: center;
-      width: 30px; height: 30px; font-size: var(--fs-10); color: var(--ink); background: var(--accent);
+      width: calc(30rem / 18); height: calc(30rem / 18); font-size: var(--fs-10); color: var(--ink); background: var(--accent);
       opacity: 0; transform: translateY(-4px); transition: opacity var(--dur-fast) var(--ease-ui), transform var(--dur-fast) var(--ease-ui);
     }
     .dl:hover .dl__ic, .dl:focus-visible .dl__ic { opacity: 1; transform: none; }
@@ -256,7 +256,7 @@ const desc = `Download-Bereich von VerseBase: alle ${totalImgs} Bild-Medien der 
     }
 
     @media (max-width: 560px) {
-      .grid { grid-template-columns: repeat(auto-fill, minmax(min(150px,100%), 1fr)); }
+      .grid { grid-template-columns: repeat(auto-fill, minmax(min(150rem / 18,100%), 1fr)); }
     }</style>
 
   <a class="skip" href="#main">Zum Inhalt springen</a>

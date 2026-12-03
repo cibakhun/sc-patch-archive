@@ -86,7 +86,7 @@ const dispVersion = dataVersion ?? parent?.data.version;
     padding: 0.45rem clamp(1.25rem, 5vw, 4.5rem);
   }
   .reg-divider__in {
-    max-width: var(--maxw, 1180px);
+    max-width: var(--maxw, calc(1180rem / 18));
     margin: 0 auto;
     display: flex;
     align-items: baseline;
@@ -117,7 +117,7 @@ const dispVersion = dataVersion ?? parent?.data.version;
     padding: clamp(1.5rem, 3vw, 2.5rem) clamp(1.25rem, 5vw, 4.5rem);
   }
   .tf__in {
-    max-width: var(--maxw, 1180px);
+    max-width: var(--maxw, calc(1180rem / 18));
     margin: 0 auto;background:var(--surface, var(--veil-2));border:1px solid var(--line, var(--line-soft));
     border-top: 2px solid var(--accent, #2dd4ff);
     padding: 1.25rem 1.5rem 1.4rem;
@@ -152,7 +152,7 @@ const dispVersion = dataVersion ?? parent?.data.version;
   }
   .tf__grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(230px,100%), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(230rem / 18,100%), 1fr));
     gap: 0.7rem 1.4rem;
     margin: 0;
   }

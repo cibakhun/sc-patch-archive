@@ -195,9 +195,13 @@ function grundKoepfe(i: Item, lang: Locale): string[] {
   return vs.map((v) => {
     const grade = v.grade && hasMeaningfulGrade(i) ? v.grade : null;
     const teile = [`S${v.size}`, mfrName(v.manufacturer), grade ? `${t('specGrade')} ${grade}` : null];
+    // Das Teil steht dabei, sobald eine andere Ausfuehrung ein anderes ist,
+    // auch bei anderer Groesse: „S1 · MISC · Tankduesen“ / „S2 · MISC ·
+    // Tankarme“ (RN-7s, 03.12.2026) — die Groesse allein sagt nicht, welches
+    // Teil die Laeden fuehren.
+    if (vs.some((x) => x !== v && kat(x) !== kat(v))) teile.push(blattName(kat(v), lang));
     const gleich = vs.filter((x) => x !== v && x.size === v.size);
     if (gleich.length) {
-      if (gleich.some((x) => kat(x) !== kat(v))) teile.push(blattName(kat(v), lang));
       const sch = schadensSchluessel(v.stats);
       if (sch && gleich.some((x) => schadensSchluessel(x.stats) !== sch))
         teile.push(sch.split('+').map((d) => (DMG_KEY[d] ? t(DMG_KEY[d]) : d)).join(' / '));
@@ -294,6 +298,9 @@ export function statRows(s: ItemStats | null | undefined, lang: Locale): Row[] {
   const n = (v: number) => num(v, lang);
   const out: Row[] = [];
 
+  // Verfolgungssignal zuerst: bei Raketen die Angabe, nach der man waehlt
+  // (Krisz 03.12.2026), mit dem Wort des Spiels
+  if (s.tracking) out.push([t('statTracking'), t(`trk${s.tracking}` as ItemUIKey)]);
   if (s.damage) {
     const d = formatDamage(s.damage, lang);
     if (d) out.push([t('statDamage'), d]);

@@ -45,6 +45,7 @@ import { katalogName } from './lib/item-namen-aliase.mjs';
 import { kategorieFuer } from './lib/kategorie-ordnung.mjs';
 import { lackHersteller } from './lib/hersteller-ordnung.mjs';
 import { abWerkIndex, werkNachName, klasseAusSchluessel, werkAlsAlterName } from './lib/ab-werk.mjs';
+import { ladenZuordnung } from './lib/laden-art.mjs';
 import { istNamensrest } from './lib/katalog-namensreste.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -250,7 +251,8 @@ for (const info of Object.values(uexDb.items)) {
   const e = entry(info.name);
   setCategory(e, info.category, 1);
   for (const r of info.rows) {
-    e.shopUex.push({ kind: 'shop', loc: r.loc, price: r.price });
+    // _kat: Kategorie der Preisquelle, fuer die Zuordnung unten (laden-art.mjs); wird vor dem Schreiben entfernt
+    e.shopUex.push({ kind: 'shop', loc: r.loc, price: r.price, _kat: info.category });
     uexRows++;
   }
 }
@@ -469,6 +471,35 @@ if (gameIdentity) {
   console.warn('⚠ items-gamefiles.json ohne identity/junkOnlyNames (aelterer Datenlauf) — Seiten ohne Spieldaten bleiben ohne Abschnitt „Technische Daten". npm run datamine:items neu laufen lassen.');
 }
 
+// --- Laeden nur am passenden Item (scripts/lib/laden-art.mjs, 03.12.2026) ---
+// Kaufpreise kommen je Name. Traegt ein Name im Spiel verschiedene Teile
+// (RN-7s: Tankduese und Tankarm der Starfarer), gehoeren die Laeden nur zu dem,
+// dessen Art zur Kategorie der Preisquelle passt: bei Ausfuehrungen bekommt
+// die passende die Marke `laden`, passt keine Art, bleiben die Zeilen weg
+// (verify:laden-art nennt sie). Ohne Art im Spiel oder bei unbekannter
+// Kategorie bleibt alles, wie es ist — pruefen laesst sich dort nichts.
+const ladenZurueck = [], ladenAusf = [];
+let ladenGeprueft = 0, ladenUngeprueft = 0;
+for (const e of items) {
+  const kats = [...new Set(e.obtain.map((o) => o._kat).filter(Boolean))];
+  for (const kat of kats) {
+    const z = ladenZuordnung(e.name, kat, e.game);
+    if (!z.pruefbar) { ladenUngeprueft++; continue; }
+    ladenGeprueft++;
+    if (!z.passt) {
+      const n = e.obtain.filter((o) => o._kat === kat).length;
+      e.obtain = e.obtain.filter((o) => o._kat !== kat);
+      ladenZurueck.push(`${e.name} (${kat}, ${n} Laeden)`);
+    } else if (z.ausf) {
+      for (const i of z.ausf) e.game.variants[i].laden = true;
+      ladenAusf.push(e.name);
+    }
+  }
+  for (const o of e.obtain) delete o._kat;
+}
+console.log(`Laeden: ${ladenGeprueft} Namen mit Kategorie gegen die Art im Spiel geprueft, ${ladenUngeprueft} ohne Art/Kategorie, an Ausfuehrungen gebunden: ${ladenAusf.length}${ladenAusf.length ? ` (${ladenAusf.join(', ')})` : ''}`);
+if (ladenZurueck.length) console.log(`  ⚠ Laeden ohne passendes Item zurueckgehalten: ${ladenZurueck.join(' | ')}`);
+
 // --- Hersteller der Lackierungen (scripts/lib/hersteller-ordnung.mjs, 29.11.2026) ---
 // Eine Lackierung verweist im Spiel auf einen eigenen Logo-Record, dessen
 // Name zufaellig kopiert ist (Avenger-Lacke als „Ace Astrogation“). Es gilt
@@ -566,6 +597,8 @@ const counts = {
   lackRows, lackQuellen,
   // Ab Werk auf Schiffen (Schritt 6), davon unter altem Namen
   abWerk: abWerkRows, abWerkAls: abWerkAls.length,
+  // Laeden gegen die Art im Spiel (laden-art.mjs)
+  ladenGeprueft, ladenUngeprueft, ladenAusf: ladenAusf.length, ladenZurueck: ladenZurueck.length,
 };
 
 const db = {

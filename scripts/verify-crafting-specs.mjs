@@ -386,7 +386,10 @@ console.log(`   Chip-Reihen (mind. 1 Angabe): ${totalWithSpec} | Groesse: ${tota
 // (Bendix, Ezra, Harkin, Lindstrom, Marlin, Norfield) tragen jetzt die Angaben
 // aus dem Spiel ohne Leistungswerte (game.ohneWerte), darunter Groesse 1. Die
 // Karte zeigt „S1" wie das Item-Blatt.
-need(totalWithSpec === 1599, `Chip-Reihen: erwartet 1599, gemessen ${totalWithSpec}`);
+// 1599 -> 1600 am 03.12.2026: die Tankduese RN-7s ist ein Item (vorher stand
+// unter dem Namen nur der Tankarm der Starfarer); ihr Bauplan findet sie und
+// traegt Groesse 1.
+need(totalWithSpec === 1600, `Chip-Reihen: erwartet 1600, gemessen ${totalWithSpec}`);
 // 1513 statt 1510 seit dem 07.08.2026: die Crafting-Schicht leitet die Groesse
 // nicht mehr selbst aus `g.size` ab, sondern nimmt `itemSizes()` aus items.ts.
 // Damit tragen auch die mehrdeutigen Anzeigenamen ihre Groessen — GVSR
@@ -394,7 +397,8 @@ need(totalWithSpec === 1599, `Chip-Reihen: erwartet 1599, gemessen ${totalWithSp
 // "S3 / S7 / S8". Die beiden BroadSpec-Karten bleiben gesperrt (Kollision),
 // deshalb +3 und nicht +5.
 // 1593 -> 1599 am 26.11.2026: dieselben sechs Tankduesen wie bei den Chip-Reihen.
-need(totalSize === 1599, `Groesse: erwartet 1599, gemessen ${totalSize}`);
+// 1599 -> 1600 am 03.12.2026: die Tankduese RN-7s wie bei den Chip-Reihen.
+need(totalSize === 1600, `Groesse: erwartet 1600, gemessen ${totalSize}`);
 // 315 statt 1509 seit dem 07.08.2026: der Grade erscheint nur noch bei den
 // fuenf Bauteilarten, bei denen er im Spiel etwas unterscheidet (Kraftwerk 71,
 // Kuehler 70, Schild 62, Radar 55, Quantenantrieb 57 = 315). Zuvor trugen 1194
@@ -425,7 +429,8 @@ need(toneFromPath === 99, `Ton aus dem Pfad: erwartet 99, gemessen ${toneFromPat
 // 65 -> 67 im 4.10.2-Datenlauf 11.10.2026: die zwei neuen Monolith-Helme tragen keine Chip-Angabe.
 // 77 -> 41 am 19.11.2026: dieselben 36 Bauplaene wie bei den Chip-Reihen.
 // 41 -> 35 am 26.11.2026: dieselben sechs Tankduesen wie bei den Chip-Reihen.
-need(totalNone === 35, `ohne jede Angabe: erwartet 35, gemessen ${totalNone}`);
+// 35 -> 34 am 03.12.2026: die Tankduese RN-7s wie bei den Chip-Reihen.
+need(totalNone === 34, `ohne jede Angabe: erwartet 34, gemessen ${totalNone}`);
 need(totalWithSpec + totalNone === craftDb.blueprints.length, `Selbstkonsistenz: ${totalWithSpec} + ${totalNone} != ${craftDb.blueprints.length}`);
 
 /* ---------- 10) Zwei gleiche Chips nebeneinander ---------- */

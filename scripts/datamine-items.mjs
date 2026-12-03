@@ -24,6 +24,7 @@ import { ausfuehrungen, schadensarten, werteKennung, schiffeJeKlasse, schiffeVon
 import { herstellerOrdnen, kopfHersteller, kopierteKoepfe } from './lib/hersteller-ordnung.mjs';
 import { primaerFeuerart, feuerart, abdrueckende, schadenJeSchuss, dpsAus } from './lib/waffen-feuer.mjs';
 import { nichtSpieler } from './lib/record-art.mjs';
+import { namensHerkunft } from './lib/namens-schluessel.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const OUT = resolve(__dirname, '..', 'assets', 'items-gamefiles.json');
@@ -108,6 +109,8 @@ const num = (v) => (typeof v === 'number' && isFinite(v) ? v : (typeof v === 'ob
 const round = (v, p = 2) => (v == null ? null : Math.round(v * 10 ** p) / 10 ** p);
 const clean = (obj) => { const o = {}; for (const [k, v] of Object.entries(obj)) if (v != null && v !== '' && !(typeof v === 'number' && v === 0 && ZERO_DROP.has(k))) o[k] = v; return o; };
 const ZERO_DROP = new Set(); // Felder, bei denen 0 „nicht gesetzt" bedeutet (aktuell keine)
+// Verfolgungssignale gelenkter Raketen, wie sie targetingParams.trackingSignalType fuehrt
+const TRACKING = new Set(['Infrared', 'Electromagnetic', 'CrossSection']);
 // Beschreibungen in global.ini tragen literale „\n"; für die Anzeige echte Zeilenumbrüche.
 const cleanDesc = (s) => (s ? s.replace(/\\n/g, '\n').replace(/\r/g, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim() : null);
 // Grade ist im Spiel ein Buchstabe (1→A, 2→B, 3→C, 4→D …); die Beschreibungen bestätigen das.
@@ -142,7 +145,7 @@ const KOPF_IMMER = 'I?tem Type|Manufacturer|Size|Grade|Class|Type|Damage Reducti
 // Halter: „Missiles: 4xS5“, „Torpedoes: 12xS3“, „Torpedo: 7xS10“ (DE „Raketen: 4xS5“,
 // „Torpedos: 12 (Gr. 3)“) stehen als Plaetze daneben; der Kopf widerspricht dem
 // Record teils (Sabre Firebird: Kopf 12xS3, Record 24 Plaetze), s. ordnance unten.
-const KOPF_WENN = { fireRate: 'Rate Of Fire|Fire Rate|Feuerrate', magazine: 'Magazine Size|Magazingröße|Rockets|Raketen', storageScu: 'Carrying Capacity|Tragekapazität', ordnance: 'Missiles?|Torpedo(?:es|s)?|Bombs?|Raketen|Bomben' };
+const KOPF_WENN = { fireRate: 'Rate Of Fire|Fire Rate|Feuerrate', magazine: 'Magazine Size|Magazingröße|Rockets|Raketen', storageScu: 'Carrying Capacity|Tragekapazität', ordnance: 'Missiles?|Torpedo(?:es|s)?|Bombs?|Raketen|Bomben', tracking: 'Tracking Signal|Verfolgungssignal' };
 const kopfMuster = (stats) => new RegExp('^\\s*(?:' + [KOPF_IMMER, ...Object.entries(KOPF_WENN).filter(([k]) => stats?.[k] != null).map(([, v]) => v)].join('|') + ')\\s*:', 'i');
 const KOPFZEILE = /^\s*[^:\n]{1,40}?:\s*\S/;
 // Hinweis vor dem Kopf („ATTACHMENTS SOLD SEPARATELY!", 39 Texte): bleibt stehen, der Kopf darunter zaehlt
@@ -252,6 +255,11 @@ const TYPE_CAT = {
   SalvageModifier: () => 'Vehiclegear / Salvage',
   MiningModifier: () => 'Vehiclegear / Mining Module',
   ToolArm: () => 'Vehiclegear / Tool Arm',
+  // Tankduesen (Bendix, Ezra, RN-7s …): im Spiel DockingCollar/Fuel. Bis zum
+  // 03.12.2026 nur als Identitaet gefuehrt — dort fiel die RN-7s weg, weil der
+  // Tankarm der Starfarer (ToolArm) denselben Namen traegt, und ihre Laeden
+  // standen am Arm. Andockkragen (andere SubTypes) bleiben draussen, siehe erlaubt().
+  DockingCollar: () => 'Vehiclegear / Refuelling / Nozzle',
   Food: () => 'Utility / Foods',
   Drink: () => 'Utility / Drinks',
   Bottle: () => 'Utility / Drinks',
@@ -271,6 +279,8 @@ const TYPE_CAT = {
   FlightController: () => 'Vehiclegear / Flight Blade',
 };
 const ALLOW = new Set(Object.keys(TYPE_CAT));
+// Von DockingCollar nur die Tankduesen (SubType Fuel)
+const erlaubt = (att) => ALLOW.has(att?.Type) && (att.Type !== 'DockingCollar' || att.SubType === 'Fuel');
 const FLIGHT_BLADE = /\b(?:PHB|TSB) Flight Blade$/i;
 
 // Junk-/Prop-/Debug-Dateien draußen halten
@@ -543,6 +553,14 @@ function extractStats(type, deep) {
     // gibt es keine Aufschaltung, und keiner der Werte gilt
     const lenkt = num(tp?.lockRangeMax) > 0;
     if (p) Object.assign(s, clean({ speed: round(num(p.GCSParams?.linearSpeed)), ...(lenkt ? { lockRange: round(num(tp?.lockRangeMax)), lockRangeMin: round(num(tp?.lockRangeMin)), lockTime: round(num(tp?.lockTime)), lockAngle: round(num(tp?.lockingAngle)) } : {}) }));
+    // Verfolgungssignal (Krisz 03.12.2026: „ob die nach crosssection,
+    // electromagnetic emission oder heat gehen"): targetingParams.trackingSignalType,
+    // nur bei gelenkten Raketen. Ungelenkte (Venom-Rakete, Boomtube, Animus)
+    // tragen dort auch einen Wert, das Spiel nutzt ihn aber nicht. Bomben
+    // haben keine targetingParams. Der Record gewinnt gegen den Text: bei
+    // Thunderbolt III-G nennt der Text Electromagnetic, der Record CrossSection.
+    const signal = lenkt ? tp?.trackingSignalType : null;
+    if (typeof signal === 'string' && TRACKING.has(signal)) s.tracking = signal;
     // Schaden = Sprengkopf (SCItemMissile/BombParams.explosionParams; Missiles haben keinen
     // Ammo-Container). Das erste typisierte ExplosionParams ist die Todes-Explosion
     // der Health-Komponente (Abschuss der Rakete) — nur Rückfall, wenn kein Sprengkopf steht.
@@ -679,6 +697,17 @@ const identityCandidates = [];
 const junkIdentityCandidates = [];
 const junkNames = new Set();
 const PLACEHOLDER_NAME = /PLACEHOLDER|<=|=>/;
+// Items, die sich ihren Namen nur leihen (Aufschrift einer Bedienhandlung,
+// eines Steckplatzes, eines Missionsziels), bleiben draussen. Regel und
+// benannte Ausnahmen in scripts/lib/namens-schluessel.mjs. Gezaehlt je Name
+// und Schluessel. Die Identitaeten (ohne Werte, unten) beruehrt die Regel nicht.
+const geliehen = new Map();
+const nameGeliehen = (att, n) => {
+  if (!n || namensHerkunft(att?.Localization?.Name, n) !== 'geliehen') return false;
+  const k = `${n} (${att.Localization.Name})`;
+  geliehen.set(k, (geliehen.get(k) || 0) + 1);
+  return true;
+};
 for (const r of ECD) {
   const f = norm(r.fileName);
   if (isJunk(f)) {
@@ -690,7 +719,7 @@ for (const r of ECD) {
     const n = locEn(jAtt?.Localization?.Name);
     if (n && !PLACEHOLDER_NAME.test(n)) {
       junkNames.add(n.toLowerCase().trim());
-      if (!ALLOW.has(jAtt.Type)) junkIdentityCandidates.push({ r, f, att: jAtt, nameEn: n, neben: true, tagPaths: TAGS.pathsOf(sh.tags) });
+      if (!erlaubt(jAtt)) junkIdentityCandidates.push({ r, f, att: jAtt, nameEn: n, neben: true, tagPaths: TAGS.pathsOf(sh.tags) });
     }
     continue;
   }
@@ -699,17 +728,19 @@ for (const r of ECD) {
   const att = (first(shallow, /SAttachableComponentParams/) || {}).AttachDef;
   if (!att || !att.Type) { noAttach++; continue; }
   const nameEn = locEn(att.Localization?.Name);
-  if (!ALLOW.has(att.Type)) {
+  if (!erlaubt(att)) {
     notAllowed++;
     if (nameEn && !PLACEHOLDER_NAME.test(nameEn)) identityCandidates.push({ r, f, att, nameEn, tagPaths: TAGS.pathsOf(shallow.tags) });
     continue;
   }
   if (!nameEn) { noName++; continue; }
+  if (nameGeliehen(att, nameEn)) continue;
   // Serien-Flugcontroller der Schiffe: kein Item, siehe TYPE_CAT.FlightController
   if (att.Type === 'FlightController' && !FLIGHT_BLADE.test(nameEn)) { stockController++; continue; }
   // Tags hängen am Record-Wurzelknoten, sind also schon im flachen Read dabei.
   candidates.push({ r, f, att, nameEn, tagPaths: TAGS.pathsOf(shallow.tags) });
 }
+console.log(`Namen geliehen, kein Item: ${[...geliehen].map(([k, n]) => (n > 1 ? `${k} ×${n}` : k)).join(', ') || 'keiner'}`);
 if (DEBUG) console.log(`Pass1: ${candidates.length} Kandidaten (scanned ${scanned}, noAttach ${noAttach}, notAllowed ${notAllowed} davon benannt ${identityCandidates.length}, noName ${noName}, Serien-Flugcontroller ${stockController}, junk ${junk} davon Ersatz-Identitaet ${junkIdentityCandidates.length}) · ${Date.now() - t0}ms`);
 
 // =========================================================
@@ -875,7 +906,7 @@ const SCHIFFE = schiffeJeKlasse(
 // Und die Plaetze der Halter (03.12.2026): Halter und Abdeckkappe gleichen
 // Namens (MSD-683 an der Talon) trennt die Werte-Regel in zwei Ausfuehrungen,
 // der Vertreter des Namens bleibt derselbe wie vorher.
-const DETAIL_KEYS = new Set(['speed', 'lifetime', 'range', 'heatPerShot', 'overheatTemperature', 'coolingPerSecond', 'overheatFixTime', 'spreadMin', 'spreadMax', 'ammoLoad', 'regenPerSec', 'regenCooldown', 'modes', 'powerDraw', 'em', 'ir', 'lockRange', 'lockRangeMin', 'lockTime', 'lockAngle', 'absorb', 'spoolTime', 'pellets', 'chargeTime', 'damageCharged', 'explosionDamage', 'blastRadius', 'storageScu', 'ordnance']);
+const DETAIL_KEYS = new Set(['tracking', 'speed', 'lifetime', 'range', 'heatPerShot', 'overheatTemperature', 'coolingPerSecond', 'overheatFixTime', 'spreadMin', 'spreadMax', 'ammoLoad', 'regenPerSec', 'regenCooldown', 'modes', 'powerDraw', 'em', 'ir', 'lockRange', 'lockRangeMin', 'lockTime', 'lockAngle', 'absorb', 'spoolTime', 'pellets', 'chargeTime', 'damageCharged', 'explosionDamage', 'blastRadius', 'storageScu', 'ordnance']);
 // `lifetime` führten Raketen schon vorher, `resist` die Rüstungen — dort zählen sie weiter.
 const isDetail = (k, it) => (k === 'lifetime' ? it.gameType === 'WeaponGun' : k === 'resist' ? it.gameType === 'Shield' : DETAIL_KEYS.has(k));
 const scoreKeys = (it) => (it.stats ? Object.keys(it.stats).filter((k) => !isDetail(k, it)).length : 0);
@@ -973,6 +1004,9 @@ for (const e of byName.values()) {
         manufacturerCode: v.manufacturerCode ?? null,
         // nur, wo die Ausfuehrung ein anderes Teil ist als der Eintrag (Helm/Beine)
         category: v.category !== best.category ? v.category : null,
+        // ebenso die Art im Spiel (RN-7s: Tankduese und Tankarm der Starfarer);
+        // daran haengt build-universal-db die Laeden an die passende Ausfuehrung
+        gameType: v.gameType !== best.gameType ? v.gameType : null,
         stats: v.stats ?? null,
         // Schiffe, die einen Record dieser Ausfuehrung ab Werk tragen
         schiffe: schiffeVon(a.recs, SCHIFFE),
@@ -1142,6 +1176,8 @@ const payload = {
     identityFromSideFiles: identity.filter((i) => i.nebenDatei).length,
     identityByType,
     junkOnlyNames: junkOnlyNames.length,
+    // Records mit geliehenem Namen, draussen (scripts/lib/namens-schluessel.mjs)
+    nameGeliehen: [...geliehen.values()].reduce((a, b) => a + b, 0),
   },
   // Namen mit mehreren Records EINES Gegenstands (Protokoll, liest niemand)
   collapsed,
