@@ -324,9 +324,10 @@ const dice = 'M7.5 3.5h9a4 4 0 014 4v9a4 4 0 01-4 4h-9a4 4 0 01-4-4v-9a4 4 0 014
 /* Orte der Halle (13.11.2026): Schiffsfeld, Werkhalle und Leitstand stehen
    vorn in der Leiste der Stationen. Der Ort, an dem man steht, ist hell wie
    eine gewaehlte Station (aria-current); folgen ihm Reiter, trennt sie ein
-   Haarstrich. Die Orte gibt es nur, wo die Buehne einen Leitstand hat
-   (hangar-viewer.js canPlace): am Telefon und ohne 3D bleibt die Leiste, wie
-   sie war. */
+   Haarstrich. Die Orte gibt es, wo die Buehne einen Leitstand hat
+   (hangar-viewer.js canPlace), und am Telefon (Handy-Halle 03.12.2026):
+   dort ohne Leitstand nur Schiffsfeld und Werkhalle, als Zeichen vor den
+   Reitern (hangar-overview.js telOrte, Regel unten bei max-width 760px). */
 .hgx-st__orte{display:flex;gap:.25rem}
 .hgx-st__orte[hidden],.hgx-st__tabs[hidden]{display:none}
 .hgx-st__orte:not([hidden])+.hgx-st__tabs{margin-left:.15rem;padding-left:.4rem;border-left:1px solid var(--hg-hair)}
@@ -336,7 +337,8 @@ const dice = 'M7.5 3.5h9a4 4 0 014 4v9a4 4 0 01-4 4h-9a4 4 0 01-4-4v-9a4 4 0 014
    36 px je Knopf: sechs Zeichen stehen dann bei 1280 px neben vier Zeichen
    der Buehne zwischen offener Schiffsauswahl und flacher Tafel). Der Name
    bleibt im Dokument (Vorleser) und steht als title am Knopf. Am Telefon
-   steht die Leiste in voller Breite unter der Buehne und behaelt ihre Namen. */
+   steht die Leiste in voller Breite unter der Buehne; die Reiter behalten
+   ihre Namen, die Orte zeigen dort immer nur ihr Zeichen. */
 @media (min-width:761px){
   .hgx-st[data-eng] .hgx-st__orte button span,.hgx-st[data-eng="2"] .hgx-st__tabs button span,.hgx-st[data-eng="2"] .hgx-st__flat span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   .hgx-st[data-eng="1"] .hgx-st__orte button{gap:0;min-width:calc(40rem / 18);padding-inline:.7rem}
@@ -963,6 +965,10 @@ const dice = 'M7.5 3.5h9a4 4 0 014 4v9a4 4 0 01-4 4h-9a4 4 0 01-4-4v-9a4 4 0 014
   .hgx-st{margin:0;padding:0;border:0;background:none;box-shadow:none}
   .hgx-st__tabs{flex:1 1 auto}
   .hgx-st__tabs button{flex:1 1 0}
+  /* Orte als Zeichen vor den Reitern (Bildtafel Large-Ausbau, Punkt 4):
+     Name nur fuer Vorleser und als title, Tippflaeche 44 px */
+  .hgx-st__orte button{gap:0;min-width:calc(44rem / 18);padding-inline:.7rem}
+  .hgx-st__orte button span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   .hgx-tray{margin-left:0}
   .hg-tools{left:calc(16rem / 18);bottom:calc(12rem / 18)}
   .hgx-cmp{width:100%;height:100dvh;max-height:none;margin:0;border:0;border-radius:0}
@@ -1222,7 +1228,8 @@ const dice = 'M7.5 3.5h9a4 4 0 014 4v9a4 4 0 01-4 4h-9a4 4 0 01-4-4v-9a4 4 0 014
     <div class="hgx-stagebar" id="hgx-stagebar">
       <div class="hgx-st" id="hgx-st" data-help={h('hangar.ctl.stations')}>
         {/* Orte der Halle (hangar-overview.js placeOf, goPlace): sichtbar, sobald
-            die Buehne einen Leitstand hat. Schiffsfeld und Werkhalle fuehren
+            die Buehne einen Leitstand hat, am Telefon ohne Leitstand (telOrte).
+            Schiffsfeld und Werkhalle fuehren
             zum zuletzt dort gezeigten Fahrzeug, der Leitstand faehrt die
             Kamera vor das Terminal (?ort=leit). */}
         <div class="hgx-st__orte" id="hgx-orte" role="group" aria-label={t('ort.label')} data-help={h('hangar.ctl.orte')} data-an-leit={t('ort.an.leit')} data-an-halle={t('ort.an.halle')} hidden>

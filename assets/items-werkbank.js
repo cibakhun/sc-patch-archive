@@ -210,6 +210,19 @@
     }
     return ps;
   }
+  // Plaetze eines Halters: Spiegel von ordnanceRow (src/lib/itemStats.ts).
+  var ORD_ART = { bomb: 'statOrdBomb', missile: 'statOrdMissile', torpedo: 'statOrdTorpedo', groundMissile: 'statOrdGround', 'missile+torpedo': 'statOrdMissileTorpedo' };
+  function ordnanceZeile(o) {
+    if (!o || !o.length) return null;
+    var arten = {}, n = 0;
+    var wert = o.map(function (g) {
+      for (var i = 0; i < g.kinds.length; i++) arten[g.kinds[i]] = true;
+      n += g.count;
+      return g.count + ' × ' + (g.sizeMin != null ? 'S' + g.sizeMin + '–S' + g.size : 'S' + g.size);
+    }).join(' + ');
+    var k = ORD_ART[Object.keys(arten).sort().join('+')] || 'statOrdnance';
+    return { l: tr(k, 'Plätze'), v: wert, n: n };
+  }
   function primaryStatOhneArt(s) {
     if (s.dps) return { l: tr('statDps', 'DPS'), v: fmt(s.dps) + ' DPS', n: s.dps };
     if (s.shieldHp) return { l: tr('statShieldHp', 'Schild-HP'), v: fmt(s.shieldHp) + ' HP', n: s.shieldHp };
@@ -219,6 +232,7 @@
     if (s.jammerRange) return { l: tr('statJammer', 'Jammer'), v: fmt(s.jammerRange) + ' m', n: s.jammerRange };
     if (s.empRadius) return { l: tr('statEmpRadius', 'EMP'), v: fmt(s.empRadius) + ' m', n: s.empRadius };
     if (s.fuelCapacity) return { l: tr('statFuel', 'Treibstoff'), v: fmt(s.fuelCapacity), n: s.fuelCapacity };
+    var ord = ordnanceZeile(s.ordnance); if (ord) return ord;
     if (s.damage) { var tot = dmgSumme(s.damage); return { l: tr('statDamage', 'Schaden'), v: fmt(tot), n: tot, schaden: true }; }
     if (s.resist && typeof s.resist.physical === 'number') { var red = Math.round((1 - s.resist.physical) * 100); return { l: tr('statResist', 'Reduktion'), v: red + '%', n: red }; }
     if (s.ndr) return { l: tr('statNdr', 'NDR'), v: fmt(s.ndr) + ' NDR', n: s.ndr };
@@ -302,6 +316,7 @@
     if (s.fireRate) out.push([tr('statFireRate', 'Feuerrate'), fmt(s.fireRate) + ' ' + tr('unitRpm', 'Schuss/min')]);
     if (s.dps) out.push([tr('statDps', 'DPS'), fmt(s.dps)]);
     if (s.magazine) out.push([tr('statMagazine', 'Magazin'), fmt(s.magazine)]);
+    var ord = ordnanceZeile(s.ordnance); if (ord) out.push([ord.l, ord.v]);
     if (s.shieldHp) out.push([tr('statShieldHp', 'Schild-HP'), fmt(s.shieldHp)]);
     if (s.regen) out.push([tr('statRegen', 'Schild-Regen'), fmt(s.regen) + '/s']);
     if (s.driveSpeed) out.push([tr('statQtSpeed', 'QT-Geschwindigkeit'), fmt(Math.round(s.driveSpeed / 1e6)) + ' Mm/s']);
@@ -340,6 +355,7 @@
     if (s.damage) { var t = dmgSumme(s.damage); if (t > 0) k.push({ l: tr('statDamage', 'Schaden'), v: fmt(t), u: '', dmg: s.damage }); }
     if (s.fireRate) add(tr('statFireRate', 'Feuerrate'), fmt(s.fireRate), tr('unitRpm', 'Schuss/min'));
     if (s.magazine) add(tr('statMagazine', 'Magazin'), fmt(s.magazine));
+    var ord = ordnanceZeile(s.ordnance); if (ord) add(ord.l, ord.v);
     if (s.shieldHp) add(tr('statShieldHp', 'Schild-HP'), fmt(s.shieldHp));
     if (s.regen) add(tr('statRegen', 'Schild-Regen'), fmt(s.regen), '/s');
     if (s.driveSpeed) add(tr('statQtSpeed', 'QT'), fmt(Math.round(s.driveSpeed / 1e6)), 'Mm/s');
