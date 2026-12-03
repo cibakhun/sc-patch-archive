@@ -371,10 +371,22 @@ export const setsByManufacturer = (() => {
  * Diese Items verschwinden NICHT: sie stehen weiter im Finder UND namentlich
  * auf der Kategorie-Liste (nur ohne eigenen Link), sind also indexierbar.
  */
+// Werte, die fast jedes Kleidungsstueck traegt: Temperaturbereich und
+// Stauraum. Seit dem Datenlauf vom 03.12.2026 stehen sie bei rund 2.000
+// Kleidungsstuecken; allein tragen sie keine eigene Seite, solange das Teil
+// weder zu kaufen noch laut Spiel zu finden ist (sonst 218 neue Blaetter ganz
+// ohne Weg je Sprache, verify:bezugswege [10]). Im Finder stehen sie mit Werten.
+const ALLTAGSWERTE = new Set(['tempMin', 'tempMax', 'storageScu']);
+function nurAlltagswerte(g: ItemGame): boolean {
+  const keys = [g.stats, ...(g.variants ?? []).map((v) => v.stats)].flatMap((st) => Object.keys(st ?? {}));
+  return keys.length > 0 && keys.every((k) => ALLTAGSWERTE.has(k));
+}
+
 export function isIndexable(i: Item): boolean {
   if (i.obtain.length > 0) return true;
   if (i.guide) return true;
   const g = i.game;
+  const werteZaehlen = !g || g.lootable === true || !nurAlltagswerte(g);
   // Flugblaetter (PHB/TSB) tragen ihre Seite nur mit Bezugsweg oder Fundort.
   // Ohne Weg nennte die Seite sechs Flugwerte fuer ein Teil, das niemand
   // bekommt — Thin Content, und verify:bezugswege [10] (Decke ohneWeg) riss
@@ -389,9 +401,9 @@ export function isIndexable(i: Item): boolean {
   // einzigen Wert („Torreto Shirt“: Hemd und Jacke). Die beantworten keine der
   // drei Fragen; eine Seite bekommen nur Ausfuehrungen mit Werten oder in
   // mehreren Groessen (die Groessen selbst sind die Antwort, wie bisher).
-  if (g?.variants?.some((v) => v.stats && Object.keys(v.stats).length > 0)) return true;
+  if (werteZaehlen && g?.variants?.some((v) => v.stats && Object.keys(v.stats).length > 0)) return true;
   if (g?.variants?.length && new Set(g.variants.map((v) => v.size)).size > 1) return true;
-  return !!(g && g.stats && Object.keys(g.stats).length > 0);
+  return werteZaehlen && !!(g && g.stats && Object.keys(g.stats).length > 0);
 }
 
 /** Items mit eigener Detailseite, stabil alphabetisch sortiert. */
