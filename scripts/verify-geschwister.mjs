@@ -97,7 +97,11 @@ const NACHWEIS = resolve(ROOT, 'src', 'data', 'item-geschwister.json');
 // Klinken (nur nach oben; nach unten nur per Commit, der die Ursache nennt).
 // 29.11.2026, CL 13220821: 316 Namensgruppen, 56 Namen mit mehreren
 // Ausfuehrungen, 27 davon mit gleich grossen, 51 Item-Seiten je Sprache.
-const MIN_GRUPPEN = 316;
+// 03.12.2026 (Namensregel, scripts/lib/namens-schluessel.mjs): 316 -> 315,
+// 65 -> 64 gleich grosse und 315 -> 314 im Katalog. „Body“ war keine Gruppe
+// gleichnamiger Items, sondern zehn Koerperteile der Medizin-Ansicht unter der
+// Aufschrift eines Steckplatzes (@itemport_body_itemport); sie sind keine Items.
+const MIN_GRUPPEN = 315;
 // 29.11.2026 (Hersteller-Regel, scripts/lib/hersteller-ordnung.mjs): 56 -> 54
 // und 27 -> 25. „MSD-442 Missile Rack“ und „MSD-582 Missile Rack“ standen als
 // gleich grosse Ausfuehrungen verschiedener Schiffshersteller (CNOU, GAMA,
@@ -108,9 +112,9 @@ const MIN_GRUPPEN = 316;
 // mehr — „Radar“ (radr_s02_fake) und „EE16 (16x Telescopic)“ (die Optik des
 // Fernglases, behr_binoculars_01_fakeoptic) haben nur noch eine.
 const MIN_MEHRERE = 87;
-const MIN_GLEICH_GROSS = 65;
+const MIN_GLEICH_GROSS = 64;
 const MIN_SEITEN = 40;
-const MIN_VERGLICHEN = 315; // Namen der Gruppen, die im Katalog stehen (29.11.2026: 315 von 316, „TEST STRING NAME“ ist Platzhalter)
+const MIN_VERGLICHEN = 314; // Namen der Gruppen, die im Katalog stehen (29.11.2026: 315 von 316, „TEST STRING NAME“ ist Platzhalter; 03.12.2026: 314 von 315, ohne „Body“)
 // Ausfuehrungen, die nur ihre Werte von einer anderen trennen (03.12.2026: 221)
 const MIN_NACH_WERTEN = 221;
 // Seiten mit Varianten-Tabelle, EN + DE (03.12.2026: Interner Tank, Fernturm,
