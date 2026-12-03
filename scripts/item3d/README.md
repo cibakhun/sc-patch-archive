@@ -150,6 +150,8 @@ steigt `BILD_FASSUNG` und mit ihr der Ordner. Ein neuer Backlauf ohne neue
 Bilder bricht nichts: die neuen Modelle stehen in der Liste der Werkbank
 unter `bilder.ohne` und zeigen ihr Kategorie-Zeichen, und `verify:item3d`
 [7] meldet sie als WARNUNG, bis die drei Schritte oben gelaufen sind.
+Fallen dabei die Items mit Bild unter die Klinke (`MIN_BILDER`, 6100), ist
+es ein FEHLER: dann erst die drei Schritte, dann liefern.
 Zeigt ein Modell gerendert kein einziges Pixel (etwa nur Glas), schreibt
 `--schreibe` seinen Stamm unter `leer`: die Karte behält ihr Zeichen, und
 das Tor zählt es nicht als fehlendes Bild.

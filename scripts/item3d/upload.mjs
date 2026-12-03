@@ -105,11 +105,15 @@ if (existsSync(manifestDatei)) for (const l of readFileSync(manifestDatei, 'utf8
 // Vorschaubilder (scripts/item3d/bilder.mjs): je Modell die jüngste Zeile,
 // nur gelungene. Sie verweisen auf nichts und gehen nach den Modellen hoch.
 const bildVon = new Map();
+// Eine kaputte Zeile bricht ab: sonst meldete der Lauf Erfolg, und ihr Bild
+// bliebe unten (eine halbe letzte Zeile heilt bilder.mjs beim naechsten Lauf).
 if (existsSync(bilderDatei)) {
-  for (const l of readFileSync(bilderDatei, 'utf8').split(/\r?\n/)) {
-    if (!l.trim()) continue;
-    try { const z = JSON.parse(l); if (typeof z?.datei === 'string') bildVon.set(z.datei, z.fehler ? null : z.bild); } catch {}
-  }
+  readFileSync(bilderDatei, 'utf8').split(/\r?\n/).forEach((l, i) => {
+    if (!l.trim()) return;
+    let z;
+    try { z = JSON.parse(l); } catch { console.error(`${bilderDatei}:${i + 1}: keine JSON-Zeile — erst scripts/item3d/bilder.mjs erneut laufen lassen`); process.exit(2); }
+    if (typeof z?.datei === 'string') bildVon.set(z.datei, z.fehler ? null : z.bild);
+  });
 }
 const bil = [...new Set([...bildVon.values()].filter((f) => typeof f === 'string' && /^b\d+\/[a-z0-9][a-z0-9.-]*\.webp$/.test(f)))].filter((f) => !done.has(f));
 const bilderVon = new Map();

@@ -316,8 +316,8 @@ if (!vorschau) {
   // zeigen (z. B. nur Glas). Ihre Karte behaelt das Zeichen; sie zaehlen
   // nicht als fehlendes Bild, und wer kein Modell der Liste mehr ist,
   // meldet sich wie ein veralteter Stamm.
-  const leerRoh = bildRoh.leer ?? [];
-  if (!Array.isArray(leerRoh)) fail('[7] src/data/item-bild.json: leer ist keine Liste');
+  const leerRoh = bildRoh.leer;
+  if (!Array.isArray(leerRoh)) fail('[7] src/data/item-bild.json: leer ist keine Liste (scripts/item3d/bilder.mjs --schreibe schreibt sie immer)');
   const leer = new Set();
   for (const st of Array.isArray(leerRoh) ? leerRoh : []) {
     if (typeof st !== 'string' || !STAMM_FORM.test(st)) { fail(`[7] src/data/item-bild.json: leer ${JSON.stringify(st)} hat nicht die Form <name>.<8 hex>`); continue; }
@@ -355,7 +355,7 @@ if (!vorschau) {
   if (mitZahl < MIN_BILDER) fail(`[7] ${mitZahl} Items mit Vorschaubild, Klinke ${MIN_BILDER} — Bilder verloren oder Liste nicht geschrieben (scripts/item3d/bilder.mjs --schreibe)?`);
   if (fehlend.length) warnung(`[7] ${fehlend.length} Items haben ein Modell, aber kein Vorschaubild (z. B. ${fehlend.slice(0, 3).join(', ')}); ihre Karte zeigt das Kategorie-Zeichen. Nach einem Backlauf: scripts/item3d/bilder.mjs, upload.mjs, bilder.mjs --schreibe`);
   if (veraltet.length) warnung(`[7] ${veraltet.length} Staemme in src/data/item-bild.json gehoeren zu keinem Modell der Liste mehr (z. B. ${veraltet.slice(0, 3).join(', ')}); beim naechsten --schreibe fallen sie weg`);
-  console.log(`  [7] Vorschaubilder: ${mitZahl} von ${eintraege.length} Items mit Bild (Klinke ${MIN_BILDER}), ${ohneSoll.length} ohne (${ohneSoll.length - fehlend.length} davon benannt leer: ${leer.size} Modelle), ${veraltet.length} veraltete Staemme, Ordner ${bildRoh.ordner}`);
+  console.log(`  [7] Vorschaubilder: ${mitZahl} von ${eintraege.length} Items mit Bild (Klinke ${MIN_BILDER}), ${ohneSoll.length} ohne (${ohneSoll.length - fehlend.length} davon benannt leer), ${veraltet.length} veraltete Staemme, Ordner ${bildRoh.ordner}`);
 
   if (eintraege.length < MIN_MODELLE) fail(`Liste: ${eintraege.length} Modelle, Klinke ${MIN_MODELLE}`);
 }

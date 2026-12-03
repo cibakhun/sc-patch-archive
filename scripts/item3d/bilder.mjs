@@ -221,7 +221,9 @@ function starteServer({ lokal, basis }) {
       }
       sende(404, 'fehlt');
     } catch (e) {
-      sende(500, String(e?.message ?? e));
+      // Die Meldung gehoert ins Protokoll des Laufs, nicht in die Antwort.
+      console.log(`! Server ${pfad}: ${String(e?.message ?? e).slice(0, 160)}`);
+      sende(500, 'Fehler');
     }
   });
   return new Promise((ok) => srv.listen(0, '127.0.0.1', () => ok(srv)));

@@ -65,7 +65,8 @@ describe('Vorschaubilder: die Liste der Seite schreiben', () => {
     const d = aufbau({ host: 'fremd.r2.cloudflarestorage.com' });
     const r = schreibe(d);
     assert.strictEqual(r.status, 2);
-    assert.match(r.stderr, /gehört zu versebase-items/);
+    // Wie manifest.mjs: die Upload-Liste gehoert zu dem Ziel, das ihr Vermerk nennt.
+    assert.match(r.stderr, /hochgeladen\.txt gehört zu versebase-items \([0-9a-f]{12}\), die Seite liest versebase-items \([0-9a-f]{12}\)/);
     assert.ok(!fs.existsSync(path.join(d, 'item-bild.json')));
   });
 
