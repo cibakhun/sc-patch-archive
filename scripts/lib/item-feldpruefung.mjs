@@ -472,7 +472,12 @@ export function pruefeFelder(katalog, roh, { nurFelder = null } = {}) {
       const erste = sollZeilen.findIndex((z) => istZeilen.has(z));
       const kopfEnde = sollZeilen.findIndex((z) => !KOPFFORM.test(z) && !KOPF_OHNE_DP.test(z) && !KOPF_HINWEIS.test(z));
       const imKopf = (i) => kopfEnde < 0 || i < kopfEnde;
-      const fehlt = sollZeilen.filter((z, i) => !istZeilen.has(z) && !(imKopf(i) && (KOPF_WEGLASSBAR.has(kopfSchluessel(z)) || KOPF_OHNE_DP.test(z))));
+      // Kopfzeilen aus KOPF_WENN_WERT nimmt der Datenlauf nur heraus, wenn das
+      // Item den Wert selbst fuehrt (kopfMuster in datamine-items.mjs); ohne
+      // ihn ist die Zeile die einzige Angabe und darf nicht fehlen (cubic zu PR #531)
+      const weglassbar = (z) => KOPF_WEGLASSBAR.has(kopfSchluessel(z))
+        && KOPF_WENN_WERT.every(([k, rx]) => !rx.test(z) || kopfStats.some((st) => st[k] != null));
+      const fehlt = sollZeilen.filter((z, i) => !istZeilen.has(z) && !(imKopf(i) && (weglassbar(z) || KOPF_OHNE_DP.test(z))));
       if (fremd.length) melde(feld, it, fremd[0].slice(0, 80), '(nicht im Spieltext)', 'abweichend');
       else if (erste < 0 || fehlt.length) melde(feld, it, '(Zeile fehlt)', (fehlt[0] ?? sollZeilen[0]).slice(0, 80), 'abweichend');
       else f.gleich++;

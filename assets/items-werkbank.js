@@ -260,6 +260,10 @@
   var TRK_KURZ = { Infrared: 'ir', Electromagnetic: 'em', CrossSection: 'cs' };
   var TRK_AUS_URL = { ir: 'Infrared', em: 'Electromagnetic', cs: 'CrossSection' };
   function trkLabel(v) { return tr('trk' + v, v); }
+  // Suche in beiden Sprachen wie bei den Namen (nameDe steht auch auf der
+  // englischen Seite im Index): das Wort der Seite allein faende auf der
+  // deutschen Seite „cross section" nicht.
+  var TRK_WORTE = { Infrared: 'Infrarot Infrared', Electromagnetic: 'Elektromagnetisch Electromagnetic', CrossSection: 'Radarquerschnitt Cross Section' };
   // Signale eines Items: das eigene und die seiner Ausfuehrungen (Argos IX-G
   // fuehrt zwei Records unter einem Namen), in fester Reihenfolge.
   function signaleVon(it) {
@@ -438,7 +442,7 @@
       it._trk = signaleVon(it);
       var st = setOf(it);
       var heu = [it.name, nde, it.category, it._gr ? it._gr.n : '', it._b ? it._b.n : '',
-        g && g.manufacturer, g && g.class, g && g.subType, st && st.name].concat(it._trk.map(trkLabel));
+        g && g.manufacturer, g && g.class, g && g.subType, st && st.name].concat(it._trk.map(function (v) { return TRK_WORTE[v]; }));
       for (var i = 0; i < it.obtain.length; i++) {
         var ob = it.obtain[i];
         heu.push(ob.loc, ob.locDe);
@@ -2980,7 +2984,8 @@
     if (p.get('gr') != null && /^\d+$/.test(p.get('gr'))) S.gr = Number(p.get('gr'));
     if (p.get('pk')) S.pk = p.get('pk');
     if (p.get('sel')) S.sel = p.get('sel');
-    if (TRK_AUS_URL[(p.get('ziel') || '').toLowerCase()]) S.ziel = TRK_AUS_URL[p.get('ziel').toLowerCase()];
+    var zielUrl = (p.get('ziel') || '').toLowerCase();
+    if (Object.prototype.hasOwnProperty.call(TRK_AUS_URL, zielUrl)) S.ziel = TRK_AUS_URL[zielUrl];
     if (p.get('set')) S.set = p.get('set');
     if (/^(relevanz|name|name-z|wert|preis|preis-z)$/.test(p.get('sort') || '')) S.sort = p.get('sort');
     sortWahl();

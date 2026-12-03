@@ -1510,6 +1510,11 @@ describe('Verfolgungssignal (Raketen und Torpedos)', () => {
     assert.strictEqual(s.kacheln().length, ALLE + 5);
     const s2 = await seite({ db: mitRaketen(), query: '?ziel=<b>' });
     assert.strictEqual(s2.kacheln().length, ALLE + 5);
+    // Geerbte Schluessel sind kein Signal (cubic zu PR #531)
+    for (const q of ['?ziel=constructor', '?ziel=__proto__', '?ziel=toString']) {
+      const s3 = await seite({ db: mitRaketen(), query: q });
+      assert.strictEqual(s3.kacheln().length, ALLE + 5, q);
+    }
   });
 
   test('105. Blatt: Kennwert und Technische Daten nennen das Signal zuerst; die Suche findet es', async () => {
@@ -1529,5 +1534,12 @@ describe('Verfolgungssignal (Raketen und Torpedos)', () => {
     const t = await seite({ db: mitRaketen() });
     await t.tippe('radarquerschnitt');
     assert.deepStrictEqual(t.namen().sort(), ['Gravis Torpedo', 'Umbra Missile']);
+    // Beide Sprachen auf beiden Seiten, wie bei den Namen (cubic zu PR #531)
+    const t2 = await seite({ db: mitRaketen() });
+    await t2.tippe('cross section');
+    assert.deepStrictEqual(t2.namen().sort(), ['Gravis Torpedo', 'Umbra Missile']);
+    const t3 = await seite({ db: mitRaketen(), sprache: 'en' });
+    await t3.tippe('infrarot');
+    assert.deepStrictEqual(t3.namen(), ['Ignis Missile']);
   });
 });
