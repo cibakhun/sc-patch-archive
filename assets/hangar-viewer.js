@@ -11821,15 +11821,6 @@ mat3 dienstTbn( vec3 q0, vec3 q1, vec2 st0, vec2 st1, vec3 N ) {
   let hallSettled = Promise.resolve(false);
   // Die Halle ist gebaut und wird nur noch übersetzt und hochgeladen (showShip)
   let hallClosing = false;
-  // Werkhalle (WERK) hinter der Westnische: die Garage aus dem Spiel
-  // (garage: scene, dims aus ihrer json, buehne: Bühnendatei), gedreht und
-  // gerückt in die Hallenmeter, ihre Materialien im eigenen Licht
-  // (werkShader); dazu Grube, Hebebühne, Spot und der Rahmen um den Schnitt
-  // in der Nischenwand (im Licht der Halle). Liegt in hallRoot (wächst mit
-  // k), nicht im Modell: Die Halle kann unsichtbar werden, während die
-  // Kamera in der Werkhalle ist. Verborgen wird nur das Innere (innen);
-  // Rahmen und Torwand der Garage (vorn) und die Torblätter bleiben, sie
-  // füllen den Durchgang von der Halle aus.
   // Übersetzen und hochladen, beide Lichter von Tor und Stirn (sonst hakt
   // der erste Wechsel)
   async function werkUebersetzen(werk) {
@@ -11867,6 +11858,8 @@ mat3 dienstTbn( vec3 q0, vec3 q1, vec2 st0, vec2 st1, vec3 N ) {
       try {
         werk = werkBauen(N.seen, garage, N.bodenAn, N.zufahrt, N.stahlVor);
       } catch (e) {
+        // Anders als ein Netzfehler bleibt laeuft hier stehen: Derselbe Bau
+        // mit denselben Dateien scheiterte ebenso, nur nach einem neuen Abruf
         console.warn('[hangar] Werkhalle nicht gebaut', e);
         hallDoor.value.set(0, 0, 0, 0);
         hallWerkG.value.set(0, 0, 0, 0);
@@ -11939,6 +11932,15 @@ mat3 dienstTbn( vec3 q0, vec3 q1, vec2 st0, vec2 st1, vec3 N ) {
   }
   // Stahl der Halle, aus dem der Rahmen des Durchgangs entsteht (werkBauen)
   const werkStahl = (seen) => [...seen].find((m) => m.isMeshStandardMaterial && /mtl_metal_grey_04$/.test(m.name)) ?? null;
+  // Werkhalle (WERK) hinter der Westnische: die Garage aus dem Spiel
+  // (garage: scene, dims aus ihrer json, buehne: Bühnendatei), gedreht und
+  // gerückt in die Hallenmeter, ihre Materialien im eigenen Licht
+  // (werkShader); dazu Grube, Hebebühne, Spot und der Rahmen um den Schnitt
+  // in der Nischenwand (im Licht der Halle). Liegt in hallRoot (wächst mit
+  // k), nicht im Modell: Die Halle kann unsichtbar werden, während die
+  // Kamera in der Werkhalle ist. Verborgen wird nur das Innere (innen);
+  // Rahmen und Torwand der Garage (vorn) und die Torblätter bleiben, sie
+  // füllen den Durchgang von der Halle aus.
   // stahlVor (am Telefon, werkLaden): Umgebung des Stahls, wie sie beim
   // Laden der Halle war. Am Rechner entsteht der Rahmen dann und behält sie;
   // später geklont, trüge er die Kugel der Aufnahme, ohne in R.mats zu
