@@ -354,8 +354,9 @@ function itemOwnLoadoutEntries(rec) {
 // Jede Record-Klasse unter einem Eintrag der Serienbelegung, fuer
 // ship-klassen.json: derselbe Baum wie subtreeItems() (die Kinder des
 // Eintrags, unter einem Traeger ohne eigene Belegung dessen
-// Standardbelegung), aber ohne Turm-Zaehlung, damit ihn auch Eintraege ohne
-// Portnamen durchlaufen koennen (cubic auf #519).
+// Standardbelegung, je Port nur das erste Item wie dort), aber ohne
+// Turm-Zaehlung, damit ihn auch Eintraege ohne Portnamen durchlaufen koennen
+// (cubic auf #519).
 //
 // Bewusst NICHT tiefer (gemessen 03.12.2026, CL 13220821, cubic auf #519):
 // die Standardbelegung JEDES Teils mitzunehmen erreicht mitgefuehrte
@@ -373,7 +374,12 @@ function klassenImBaum(entry, acc, depth = 0) {
   if (info?.cls) acc.add(info.cls.toLowerCase());
   const kids = entriesOf(entry);
   const list = kids.length || !info || info.cat !== 'mount' ? kids : ownLoadoutEntries(r);
-  for (const n of list) klassenImBaum(n, acc, depth + 1);
+  const seenPorts = new Set();
+  for (const n of list) {
+    const p = n?.itemPortName;
+    if (p) { if (seenPorts.has(p)) continue; seenPorts.add(p); }
+    klassenImBaum(n, acc, depth + 1);
+  }
   return acc;
 }
 function gridScu(entry, acc = { scu: 0 }, depth = 0, seen = new Set()) {
