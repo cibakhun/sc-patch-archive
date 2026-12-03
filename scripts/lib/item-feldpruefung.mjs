@@ -53,10 +53,10 @@ const KOPFFORM = /^\s*[A-Za-zÄÖÜäöüß][A-Za-zÄÖÜäöüß .()/-]{0,40}?\
 const KOPF_WEGLASSBAR = new Set([
   'item type', 'tem type', 'type', 'manufacturer', 'size', 'class', 'grade', 'temp. rating', 'damage reduction',
   'radiation protection', 'radiation scrub rate', 'carrying capacity', 'rate of fire', 'magazine size', 'battery size',
-  'rockets', 'effects', 'effect', 'ndr',
+  'rockets', 'effects', 'effect', 'ndr', 'tracking signal',
   'gegenstand', 'art', 'hersteller', 'größe', 'klasse', 'stufe', 'temperatureignung', 'schadensreduktion',
   'strahlenschutz', 'strahlungsabbaurate', 'tragekapazität', 'feuerrate', 'magazingröße', 'batteriegröße',
-  'raketen', 'effekte', 'ndw',
+  'raketen', 'effekte', 'ndw', 'verfolgungssignal',
 ]);
 const kopfSchluessel = (z) => { const m = /^\s*([^:\n]{1,40}?)\s*:/.exec(z); return m ? m[1].trim().toLowerCase() : null; };
 // Herstellerzeile ohne Doppelpunkt („Hersteller Lightning Power Ltd.") und
@@ -291,7 +291,11 @@ function erwartung(c, gameType) {
     const tp = mis.targetingParams;
     s.speed = zahl(mis.GCSParams?.linearSpeed);
     // Aufschaltung nur bei gelenkten Raketen (lockRangeMax -1 = ungelenkt)
-    if (zahl(tp?.lockRangeMax) > 0) { s.lockRange = tp.lockRangeMax; s.lockRangeMin = zahl(tp.lockRangeMin); s.lockTime = zahl(tp.lockTime); s.lockAngle = zahl(tp.lockingAngle); }
+    if (zahl(tp?.lockRangeMax) > 0) {
+      s.lockRange = tp.lockRangeMax; s.lockRangeMin = zahl(tp.lockRangeMin); s.lockTime = zahl(tp.lockTime); s.lockAngle = zahl(tp.lockingAngle);
+      // Verfolgungssignal wie im Record, ohne Uebersetzung oder Rueckfall auf den Text
+      if (typeof tp.trackingSignalType === 'string') s.tracking = tp.trackingSignalType;
+    }
     const ex = mis.explosionParams;
     const d = schadenAus(ex?.damage);
     if (d) { s.damage = d; if (zahl(ex.maxRadius)) s.blastRadius = ex.maxRadius; }
@@ -391,7 +395,7 @@ const vergleiche = (a, b, stellen = 2) => {
 // Kopfzeilen, deren Wert die Seite selbst zeigt: sie duerfen nicht zusaetzlich
 // als Text in der Beschreibung stehen (dort widersprachen sie den Spielwerten).
 export const KOPF_DOPPELT = /^\s*(?:I?tem Type|Manufacturer|Size|Grade|Class|Type|Damage Reduction|Temp\.?\s*Rating|Temperature Rating|Radiation Protection|Radiation Scrub Rate|NDR|Effects?|Gegenstand|Gegenstandstyp|Hersteller|Größe|Stufe|Klasse|Art|Schadensreduktion|Schadensreduzierung|Temperatureignung|Temperaturtoleranz|Temperaturbewertung|Strahlenschutz|Strahlungsschutz|Strahlungsabbaurate|Strahlungsreinigungsrate|Strahlungswert|NDW|Nährwert|Effekte?)\s*:/i;
-export const KOPF_WENN_WERT = [['fireRate', /^\s*(?:Rate Of Fire|Fire Rate|Feuerrate)\s*:/i], ['magazine', /^\s*(?:Magazine Size|Magazingröße|Rockets|Raketen)\s*:/i], ['storageScu', /^\s*(?:Carrying Capacity|Tragekapazität)\s*:/i]];
+export const KOPF_WENN_WERT = [['fireRate', /^\s*(?:Rate Of Fire|Fire Rate|Feuerrate)\s*:/i], ['magazine', /^\s*(?:Magazine Size|Magazingröße|Rockets|Raketen)\s*:/i], ['storageScu', /^\s*(?:Carrying Capacity|Tragekapazität)\s*:/i], ['tracking', /^\s*(?:Tracking Signal|Verfolgungssignal)\s*:/i]];
 
 /**
  * @returns {{ felder: Record<string, {geprueft:number, gleich:number, abweichend:any[], unbelegt:any[], luecke:any[]}>, records:number, ohneRecord:any[] }}

@@ -64,6 +64,8 @@ export const STAT_FELDER = {
   modes: S(false),
   // Raketen, Bomben
   armTime: S(false), igniteTime: S(false), lockRange: S(false), lockRangeMin: S(false), lockTime: S(false), lockAngle: S(false),
+  // Verfolgungssignal gelenkter Raketen und Torpedos (targetingParams.trackingSignalType)
+  tracking: S(),
   // Bauteile
   health: S(), powerDraw: S(false), em: S(false), ir: S(false), shieldHp: S(), regen: S(), decayRatio: S(false),
   downedRegenDelay: S(false), damagedRegenDelay: S(false), absorb: S(false), sensitivity: S(), coolingRate: S(),
