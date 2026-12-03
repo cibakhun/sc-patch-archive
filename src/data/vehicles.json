@@ -20913,7 +20913,7 @@
       "insClaimMin": 4,
       "insExpediteMin": 1.3,
       "insExpediteCost": 1920,
-      "pilotDps": 1612.4,
+      "pilotDps": 1312.4,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -28850,7 +28850,7 @@
       "insExpediteMin": 5.5,
       "insExpediteCost": 8383,
       "pilotDps": 3203.3,
-      "turretDps": 450,
+      "turretDps": null,
       "fixedWeapons": [
         {
           "name": "Deadbolt V Cannon",
@@ -28915,7 +28915,7 @@
             }
           ],
           "payloadTypes": [],
-          "dps": 450
+          "dps": null
         }
       ],
       "missileCount": 15,

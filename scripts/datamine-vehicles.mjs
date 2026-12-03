@@ -254,12 +254,20 @@ const dpsCache = new Map();
 // Waffen, die Geschosse mit Schaden werfen, deren DPS das Spiel aber nicht
 // eindeutig traegt (Ladewaffen, offene Feuerfolgen, Treffer plus Explosion)
 const dpsOffen = new Set();
+// Raketenwerfer (WeaponGun/Rocket): ihre DPS steht an der Waffe wie im
+// Item-Blatt, die Feuerkraft des Schiffs (pilotDps, turretDps) kennt sie
+// nicht: ein Werfer leert sich nach wenigen Raketen, und die Kacheln der
+// Halle zaehlen ihn ebenso wenig (holoTiles). Bis zum Datenlauf vom
+// 29.11.2026 fehlte ihre DPS ganz (Raketen tragen den Schaden in der
+// Explosion), seither muss die Summe sie ausdruecklich auslassen.
+const raketenwerfer = new Set();
 function weaponDps(cls) {
   if (!cls) return null;
   if (dpsCache.has(cls)) return dpsCache.get(cls);
   const io = readItem(cls);
   let dps = null;
   if (io) {
+    if (findType(io, 'SAttachableComponentParams')?.AttachDef?.SubType === 'Rocket') raketenwerfer.add(cls);
     // Kadenz, Kugeln und Ladung aus der ersten Feuerart, wie bei den Items
     // (scripts/lib/waffen-feuer.mjs): Schrotkanonen mit allen Kugeln, keine DPS
     // fuer Ladewaffen und uneindeutige Feuerfolgen.
@@ -710,10 +718,11 @@ function buildVehicle(id) {
   // keine eindeutige DPS (Ladewaffe wie Singe oder Sledge, offene Feuerfolge
   // wie WRATH, Treffer plus Explosion wie Nova), ist die Summe unbekannt und
   // bleibt null. Als Teilsumme stand sie sonst still zu niedrig da (Idris-M
-  // ohne ihren Destroyer Mass Driver). Nicht-Waffen zaehlen weiter 0.
+  // ohne ihren Destroyer Mass Driver). Nicht-Waffen zaehlen weiter 0,
+  // Raketenwerfer gar nicht (s. raketenwerfer).
   const sumDps = (ws) => {
-    if (ws.some((w) => dpsOffen.has(w.cls))) return null;
-    const known = ws.filter((w) => w.dps != null);
+    if (ws.some((w) => dpsOffen.has(w.cls) && !raketenwerfer.has(w.cls))) return null;
+    const known = ws.filter((w) => w.dps != null && !raketenwerfer.has(w.cls));
     return known.length ? round(known.reduce((s, w) => s + w.dps * w.count, 0), 1) : null;
   };
   const pilotDps = sumDps(pilotWithDps);
