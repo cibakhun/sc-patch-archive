@@ -45,6 +45,7 @@ import { katalogName } from './lib/item-namen-aliase.mjs';
 import { kategorieFuer } from './lib/kategorie-ordnung.mjs';
 import { lackHersteller } from './lib/hersteller-ordnung.mjs';
 import { abWerkIndex, werkNachName, klasseAusSchluessel, werkAlsAlterName } from './lib/ab-werk.mjs';
+import { istNamensrest } from './lib/katalog-namensreste.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
@@ -498,6 +499,20 @@ const lackQuellen = {};
   console.log(`Lackierungen: ${lackRows}, Hersteller je Quelle ${JSON.stringify(lackQuellen)}`);
 }
 
+// --- Namensreste (scripts/lib/katalog-namensreste.mjs, Krisz 03.12.2026) ---
+// Namen der Sprachdatei, hinter denen im Spiel kein Gegenstand steht (Sitze).
+// Geprueft am fertigen Eintrag, mit derselben Regel wie
+// scripts/namensreste-nachziehen.mjs und verify:katalog-namensreste: ein
+// Eintrag faellt nur, wenn sein Name passt UND er weder Spieldaten noch
+// Bezugsweg, Guide oder Fundort traegt. Ein Name, den das Spiel nur als
+// Identitaet fuehrt, haengt an keinem Eintrag ohne Bezugsweg (siehe IA C8
+// oben) und zaehlt deshalb nicht als Beleg.
+const namensresteAusgelassen = [];
+for (let i = items.length - 1; i >= 0; i--) {
+  if (istNamensrest(items[i])) namensresteAusgelassen.push(items.splice(i, 1)[0].name);
+}
+console.log(`Namensreste ausgelassen (kein Gegenstand im Spiel, scripts/lib/katalog-namensreste.mjs): ${namensresteAusgelassen.length}`);
+
 // --- 6) Ab Werk (Krisz 03.12.2026, scripts/lib/ab-werk.mjs) -------------
 // Jedes Item, dessen Name ein Teil der Serienbelegung traegt, sitzt ab Werk
 // auf diesen Schiffen — jede Art, auch ohne ausgewertete Werte. Katalog-
@@ -535,6 +550,8 @@ const counts = {
   uexRows, snapFallbackRows, lootRows, vehicleRows,
   catalogOnly: items.filter((i) => !i.obtain.length).length,
   catalogSkippedPlaceholders: catalogSkipped,
+  // Namen ohne Gegenstand im Spiel, ausgelassen (verify:katalog-namensreste [3])
+  catalogNamensreste: namensresteAusgelassen.length,
   // Bereinigung: widerlegte Loot-Angaben (siehe EXCLUSIVE_LABEL oben)
   purgedLootRows, purgedGuides, exclusiveRows,
   armorSets: gameSets.length,

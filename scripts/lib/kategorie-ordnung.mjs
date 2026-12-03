@@ -40,7 +40,7 @@ export const SONSTIGES_REGELN = [
   { re: /\bEMP Device\b/, kategorie: 'Vehiclegear / EMP', anlass: 'EMP' },
   { re: /\bTractor$|\bTowing Beam\b/, kategorie: 'Vehiclegear / Tractor Beam', anlass: 'Traktorstrahl' },
   { re: /^(?!.*\bSoloshield\b).+\bShield( (Small|Medium|Large))?( \(\w+\))?$/, kategorie: 'Vehiclegear / Shield', anlass: 'Schildgenerator' },
-  { re: /\bSeat( (Blue|Red))?$/, kategorie: 'Vehiclegear / Seats', anlass: 'Schiffssitz' },
+  // Sitze stehen nicht mehr im Katalog: Namen ohne Gegenstand im Spiel (scripts/lib/katalog-namensreste.mjs).
   { re: /\b\d+ SCU Container$/, kategorie: 'Vehiclegear / Container', anlass: 'Frachtbehaelter' },
   {
     re: /\b(ADS( Computer)?|CPU|Motherboard|Targeting Computer|Weapons? Control|Avionics System|Cockpit Audio|Landing System|External Lights|Exterior Lights|Engine Light|Self Destruct( Long)?|Target Selection Device|Signature Reduction Device|Engineering Control Station|Gravity Plate|Intakes)$/,
