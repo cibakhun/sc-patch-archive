@@ -288,14 +288,27 @@ zeuge('350r Ship Armor: drei Panzerungen, jede mit ihrem Schiff ab Werk (600i, 8
 // Traeger, ihre Kanone kommt aus der eigenen Standardbelegung und steht als
 // bemannter Turm in der Belegung (itemCat, turretKind in
 // scripts/datamine-ship-loadouts.mjs). Vorher fehlten 11 Kanonen auf 4 Schiffen.
+// Alle 11 Ports, nicht Stichproben: [6] vergleicht je Schiff nur, OB die
+// Klasse in der Belegung steht, und faende vier verlorene Kanonen der Cutlass
+// Steel nicht (cubic auf #525).
 const belegungAnfang = JSON.parse(readFileSync(resolve(ROOT, 'src', 'data', 'ship-loadouts.json'), 'utf8')).ships ?? {};
-const tuerkanone = (id, port) => (belegungAnfang[id]?.[port] ?? [])
-  .some((x) => x.cat === 'weapon' && x.carrier === 'turret' && x.turretKind === 'manned' && /_mounted_/i.test(x.cls ?? ''));
+const TUERKANONE = 'gats_ballisticgatling_mounted_s1_drak_cutlass_steel';
+const TUERPORTS = [
+  'anvl-asgard hardpoint_turret_door_left', 'anvl-asgard hardpoint_turret_door_right',
+  'anvl-valkyrie hardpoint_turret_door_left', 'anvl-valkyrie hardpoint_turret_door_right',
+  'drak-cutlass-steel hardpoint_mountedgun_left_01', 'drak-cutlass-steel hardpoint_mountedgun_left_02',
+  'drak-cutlass-steel hardpoint_mountedgun_rear', 'drak-cutlass-steel hardpoint_mountedgun_right_01',
+  'drak-cutlass-steel hardpoint_mountedgun_right_02',
+  'misc-starlancer-tac hardpoint_mountedgun_left', 'misc-starlancer-tac hardpoint_mountedgun_right',
+];
+const tuerIst = Object.entries(belegungAnfang).flatMap(([id, ports]) => Object.entries(ports)
+  .filter(([, teile]) => teile.some((x) => String(x.cls ?? '').toLowerCase() === TUERKANONE
+    && x.cat === 'weapon' && x.carrier === 'turret' && x.turretKind === 'manned' && x.count === 1))
+  .map(([port]) => `${id} ${port}`));
 const gt210 = ausfMit('YellowJacket GT-210 Gatling', 'gats_ballisticgatling_mounted_s1');
-zeuge('YellowJacket GT-210 Gatling: die Tuerkanone („Mounted“) ab Werk an Asgard, Cutlass Steel, Starlancer TAC und Valkyrie, dort als bemannter Turm in der Belegung (itemCat in scripts/datamine-ship-loadouts.mjs)',
+zeuge(`YellowJacket GT-210 Gatling: die Tuerkanone („Mounted“) ab Werk an Asgard, Cutlass Steel, Starlancer TAC und Valkyrie, an genau ${TUERPORTS.length} Ports als bemannter Turm in der Belegung (itemCat in scripts/datamine-ship-loadouts.mjs)`,
   gleicheMenge(new Set(gt210?.schiffe ?? []), new Set(['Asgard', 'Cutlass Steel', 'MISC Starlancer TAC', 'Valkyrie']))
-  && tuerkanone('anvl-asgard', 'hardpoint_turret_door_left') && tuerkanone('anvl-valkyrie', 'hardpoint_turret_door_right')
-  && tuerkanone('drak-cutlass-steel', 'hardpoint_mountedgun_rear') && tuerkanone('misc-starlancer-tac', 'hardpoint_mountedgun_left'));
+  && tuerIst.length === TUERPORTS.length && gleicheMenge(new Set(tuerIst), new Set(TUERPORTS)));
 // Hangar (nur wo das Artefakt ihn traegt, hangarImArtefakt): ein Serienteil
 // zeigt die Werte SEINER Ausfuehrung (ueber die Record-Klasse, bay.ts), und
 // zwei gleichnamige Teile verschiedener Ausfuehrung stehen in zwei Zeilen
