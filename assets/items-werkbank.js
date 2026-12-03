@@ -76,8 +76,14 @@
     // Flugblaetter: Seite nur mit Bezugsweg oder Fundort (wie isIndexable).
     if (g && g.gameType === 'FlightController') return false;
     // Mehrdeutige Namen tragen ihre Werte je Ausfuehrung in variants (wie
-    // isIndexable): auch sie haben ein Datenblatt.
-    if (g && g.variants && g.variants.length) return true;
+    // isIndexable): auch sie haben ein Datenblatt, wenn eine davon Werte hat
+    // oder es sie in mehreren Groessen gibt.
+    if (g && g.variants && g.variants.some(function (v) {
+      if (!v.stats) return false;
+      for (var k in v.stats) if (Object.prototype.hasOwnProperty.call(v.stats, k)) return true;
+      return false;
+    })) return true;
+    if (g && g.variants && g.variants.some(function (v) { return v.size !== g.variants[0].size; })) return true;
     if (!g || !g.stats) return false;
     for (var k in g.stats) if (Object.prototype.hasOwnProperty.call(g.stats, k)) return true;
     return false;
@@ -1386,10 +1392,10 @@
     }
     var vars = g && g.variants;
     if (vars && vars.length) {
+      var koepfe = variantKoepfe(it, vars);
       h += abschnitt('var', w('hVar'), vars.length, '<p class="wzb-note" style="margin:0 0 .6rem">' + esc(tr('variantsNote', '')) + '</p><div class="wzb-var">' +
-        vars.map(function (v) {
-          var vg = v.grade && hasMeaningfulGrade(it) ? v.grade : null;
-          var kopf = ['S' + v.size, mfrName(v.manufacturer), vg ? 'Grade ' + vg : null].filter(Boolean).join(' · ');
+        vars.map(function (v, vi) {
+          var kopf = koepfe[vi];
           var rows = statEntries({ game: { stats: v.stats } });
           return '<div><h4>' + esc(kopf) + '</h4>' + (rows.length ? '<div class="wzb-werte">' + rows.map(function (s) {
             return '<div class="wzb-wert"><span>' + esc(s[0]) + '</span><b>' + (s[2] || esc(s[1])) + '</b></div>';
@@ -1408,6 +1414,42 @@
     h += '<div id="wzb-mehr"></div>';
     h += '</div></div></article>';
     return h;
+  }
+
+  // Kopfzeilen der Ausfuehrungen — Zwilling von variantHeads() in
+  // src/lib/itemStats.ts: gleich grosse Ausfuehrungen tragen dazu, worin sie
+  // sich unterscheiden (Teil, Schadensart, Klasse), sonst eine Nummer.
+  function schadensSchluessel(st) {
+    var d = (st && st.damage) || {};
+    return Object.keys(d).filter(function (k) { return d[k] > 0; }).sort().join('+');
+  }
+  function variantKoepfe(it, vars) {
+    var kat = function (v) { return v.category || it.category; };
+    var koepfe = vars.map(function (v) {
+      var vg = v.grade && hasMeaningfulGrade(it) ? v.grade : null;
+      var teile = ['S' + v.size, mfrName(v.manufacturer), vg ? 'Grade ' + vg : null];
+      var gleich = vars.filter(function (x) { return x !== v && x.size === v.size; });
+      if (gleich.length) {
+        if (gleich.some(function (x) { return kat(x) !== kat(v); })) {
+          var b = B_CAT[kat(v)];
+          teile.push(b ? b.n : String(kat(v)).split('/').slice(1).map(function (x) { return x.trim(); }).join(' · '));
+        }
+        var sch = schadensSchluessel(v.stats);
+        if (sch && gleich.some(function (x) { return schadensSchluessel(x.stats) !== sch; })) {
+          var L = dmgLabels();
+          teile.push(sch.split('+').map(function (d) { return L[d] || d; }).join(' / '));
+        }
+        if (v.class && gleich.some(function (x) { return (x.class || null) !== v.class; })) teile.push(v.class);
+      }
+      return teile.filter(Boolean).join(' · ');
+    });
+    var zahl = karte(), lauf = karte();
+    koepfe.forEach(function (k) { zahl[k] = (zahl[k] || 0) + 1; });
+    return koepfe.map(function (k) {
+      if (zahl[k] < 2) return k;
+      lauf[k] = (lauf[k] || 0) + 1;
+      return k + ' · ' + lauf[k];
+    });
   }
 
   function setTeile(st) {
@@ -1481,7 +1523,10 @@
             (g.guidAliases || []).forEach(function (a) { if (!perGuid[a]) perGuid[a] = i; });
           });
           ITEMS.forEach(function (i) {
-            ((i.game && i.game.variants) || []).forEach(function (v) { if (v.guid) perGuid[v.guid] = i; });
+            ((i.game && i.game.variants) || []).forEach(function (v) {
+              if (v.guid) perGuid[v.guid] = i;
+              (v.guidAliases || []).forEach(function (a) { perGuid[a] = i; });
+            });
           });
           // Die Stelle in der Rezeptdatei: die Crafting-Werkbank oeffnet das
           // Rezept damit (?bpi=) auch bei gleichnamigen Bauplaenen.

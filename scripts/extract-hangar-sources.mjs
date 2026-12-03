@@ -16,6 +16,7 @@ import { spawnSync } from 'node:child_process';
 import { inflateRawSync } from 'node:zlib';
 import { dirname } from 'node:path';
 import { clientManifest } from './lib/p4k.mjs';
+import { ausfuehrungsSchluessel } from './lib/item-ausfuehrung.mjs';
 import { fileURLToPath } from 'node:url';
 import { NodeIO, Document } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
@@ -96,14 +97,18 @@ const HALLS = [
   // (Warnleuchten, Notlicht, die Strahler in der Grube unter der Plattform).
   // Der Export schreibt sie mit ihrem nächsten Zustand, der Stärke hat; die
   // Liste <halle>.ruhe.json nennt sie dem Build (scripts/lib/hall-ruhe.mjs).
-  { key: 'util-smltop', socpak: 'util_a\\hangar_smltop_001.socpak', lod: 1, info: true, layers: true, palette: 'hangar_default', decals: true, aufzug: { tor: 'utl_hangar_ship_elev_door_sml_a', plattform: 'utl_hangar_ship_elev_sml_a' }, ruhe: true,
+  // lod: Small und Medium in der vollen Stufe 0 (Paket Q5 der zweiten
+  // Hangar-Runde, 29.11.2026): Fasen, Schrauben und Kantenprofile, die LOD 1
+  // fehlen. Large und XL bleiben bei 1, bis die Messung mit S und M zeigt,
+  // was die volle Stufe kostet (XL hat im 95-%-Wert rund 2 ms Luft).
+  { key: 'util-smltop', socpak: 'util_a\\hangar_smltop_001.socpak', lod: 0, info: true, layers: true, palette: 'hangar_default', decals: true, aufzug: { tor: 'utl_hangar_ship_elev_door_sml_a', plattform: 'utl_hangar_ship_elev_sml_a' }, ruhe: true,
     kinder: {
       folge: [/[\\/]hangar_component_module_cargo_elevator_\w+\.socpak$/i, /[\\/]elev_util_cargo_hangar_\w+\.socpak$/i, /[\\/]spawncloset_static_elev\.socpak$/i, /[\\/]elev_util_dropoff\.socpak$/i],
       lage: [{ cga: 'roomsm_door_10x01x07_a', spur: 'door_open', knochen: 'anim_door' }],
       nur: [{ kind: 'spawncloset_static_elev', netz: ['truck_shaft_door_double_a'] }, { kind: 'elev_util_dropoff', netz: ['hangar_dropoff_elevator_door_double_a'] }],
       anhang: [{ kind: 'elev_util_cargo_hangar_sml_a', gruppe: 'lg_elev_util_cargo_hangar_sml_a', knochen: 'hardpoint_cargo_grid007', anLeuchte: 7 }, { gruppe: 'lg_smltop_lp', knochen: 'pad_helper_01', anLeuchte: 8 }],
     } },
-  { key: 'util-medtop', socpak: 'util_a\\hangar_medtop_001.socpak', lod: 1, info: true, layers: true, palette: 'hangar_default', decals: true, aufzug: { tor: 'utl_hangar_ship_elev_door_med_a', plattform: 'utl_hangar_ship_elev_med_a' }, ruhe: true,
+  { key: 'util-medtop', socpak: 'util_a\\hangar_medtop_001.socpak', lod: 0, info: true, layers: true, palette: 'hangar_default', decals: true, aufzug: { tor: 'utl_hangar_ship_elev_door_med_a', plattform: 'utl_hangar_ship_elev_med_a' }, ruhe: true,
     kinder: {
       folge: [/[\\/]hangar_component_module_cargo_elevator_\w+\.socpak$/i, /[\\/]elev_util_cargo_hangar_\w+\.socpak$/i, /[\\/]spawncloset_static_elev\.socpak$/i, /[\\/]elev_util_dropoff\.socpak$/i],
       lage: [{ cga: 'roomsm_door_15x01x07_a', spur: 'door_open', knochen: 'anim_door' }],
@@ -393,7 +398,8 @@ if (want('weapons')) {
   for (const it of Array.isArray(all) ? all : all.items ?? Object.values(all)) {
     if (it.category !== 'Vehiclegear / Weapons / Guns' || /placeholder|<=|=>|\bTBD\b/i.test(it.name)) continue;
     const g = it.game ?? {};
-    const vs = g.variants?.length ? g.variants.map((v) => ({ size: v.size, guid: v.guid, key: `${it.id}~${v.size}` })) : [{ size: g.size, guid: g.guid, key: it.id }];
+    const vk = g.variants?.length ? ausfuehrungsSchluessel(it.id, g.variants) : [];
+    const vs = g.variants?.length ? g.variants.map((v, vi) => ({ size: v.size, guid: v.guid, key: vk[vi] })) : [{ size: g.size, guid: g.guid, key: it.id }];
     for (const v of vs) if (sizes.has(v.size) && v.guid) want2.push(v);
   }
   console.log(`  ${want2.length} Waffen in den Größen ${[...sizes].sort((a, b) => a - b).join(', ')} (aus ${raw.length} Schiffen)`);
@@ -404,7 +410,7 @@ if (want('weapons')) {
   for (const v of want2) {
     const stem = db.recordById.get(v.guid)?.name?.replace(/^EntityClassDefinition\./, '');
     if (!stem) { console.error(`  ! ${v.key}: kein Record`); fail++; continue; }
-    const file = `${SRC}weapons/${v.key.replace('~', '-s')}.glb`;
+    const file = `${SRC}weapons/${v.key.replace(/~(\d+)/, '-s$1').replace(/~/g, '-')}.glb`;
     try {
       exportTo(file, ['entity', 'export', stem]);
       writeFileSync(file.replace(/\.glb$/, '.json'), JSON.stringify({ key: v.key, stem }) + '\n');
@@ -442,7 +448,8 @@ if (want('components')) {
     const cat = COMPONENT_CATS[it.category];
     if (!cat || /placeholder|<=|=>|\bTBD\b/i.test(it.name)) continue;
     const g = it.game ?? {};
-    const vs = g.variants?.length ? g.variants.map((v) => ({ size: v.size, guid: v.guid, key: `${it.id}~${v.size}` })) : [{ size: g.size, guid: g.guid, key: it.id }];
+    const vk = g.variants?.length ? ausfuehrungsSchluessel(it.id, g.variants) : [];
+    const vs = g.variants?.length ? g.variants.map((v, vi) => ({ size: v.size, guid: v.guid, key: vk[vi] })) : [{ size: g.size, guid: g.guid, key: it.id }];
     for (const v of vs) {
       const stem = v.guid && db.recordById.get(v.guid)?.name?.replace(/^EntityClassDefinition\./, '');
       if (stem && (sizes.get(cat)?.has(v.size) || stockCls.has(stem.toLowerCase()))) want2.push({ ...v, cat, stem });
@@ -454,7 +461,7 @@ if (want('components')) {
   console.log(`  ${want2.length} Komponenten (${want2.filter((v) => v.stock).length} Serienklassen ohne Werkstatt-Teil) aus ${raw.length} Schiffen`);
   let fail = 0;
   for (const v of want2) {
-    const file = `${SRC}components/${v.key.replace('~', '-s')}.glb`;
+    const file = `${SRC}components/${v.key.replace(/~(\d+)/, '-s$1').replace(/~/g, '-')}.glb`;
     try {
       exportTo(file, ['entity', 'export', v.stem]);
       writeFileSync(file.replace(/\.glb$/, '.json'), JSON.stringify({ key: v.key, stem: v.stem, cat: v.cat }) + '\n');
