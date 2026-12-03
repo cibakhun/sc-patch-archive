@@ -9241,12 +9241,14 @@ export async function initHangar(container, opts = {}) {
   const scharfStat = { schiffe: 0, n: 0, bytes: 0, vorher: 0, miss: 0 };
   // Gemerkt wird nur eine geladene Liste. Ein Fehlschlag gilt nur dem
   // Auftrag, der fragte: Auch ein Schiff, das gewählt wird, während die
-  // Anfrage noch hängt, fragt selbst (Review von #510).
+  // Anfrage noch hängt, fragt selbst (Review von #510). Gemeldet wird er nur,
+  // solange der Auftrag gilt (gilt): sonst stünde nach dem Erfolg des
+  // nächsten Schiffs noch "aus" in der Konsole.
   let scharfListe = null;
-  const scharfIds = () => (scharfListe ? Promise.resolve(scharfListe) : lebt(fetch(opts.gross, { credentials: 'same-origin' }))
+  const scharfIds = (gilt) => (scharfListe ? Promise.resolve(scharfListe) : lebt(fetch(opts.gross, { credentials: 'same-origin' }))
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`Antwort ${r.status}`))))
     .then((l) => (scharfListe = new Set(Array.isArray(l?.ids) ? l.ids.filter((x) => /^[0-9a-f]{16}$/.test(x)) : [])))
-    .catch((e) => { console.info(`[hangar] Schärfere Karten aus: die Liste lädt nicht (${e?.message ?? e})`); return new Set(); }));
+    .catch((e) => { if (gilt()) console.info(`[hangar] Schärfere Karten aus: die Liste lädt nicht (${e?.message ?? e})`); return new Set(); }));
   // Der laufende Auftrag (scharf unten) hat ein eigenes Abbruchsignal: Ein
   // neues Schiff (showShip) oder der Fall aus der hohen Stufe (stepDown)
   // bricht seine Abrufe sofort ab, nicht erst, wenn scharfLaden zurückkommt;
@@ -14465,8 +14467,8 @@ void main() {
     takt();
   }
   async function scharf(c, my) {
-    const liste = await scharfIds();
     const weiter = () => current === c && token === my && level === 'hoch' && !tot && !ktxWach.aus;
+    const liste = await scharfIds(weiter);
     if (!weiter()) return;
     const mats = new Set();
     c.group.traverse((n) => { if (n.material) for (const m of [].concat(n.material)) mats.add(m); });
