@@ -238,7 +238,7 @@ const erklaert = [];
 const ZAEHLER_HOST = /stats\.verse-base\.com/;
 
 const fehler = [];
-let refineryGast = 0, refineryVergleich = 0, nebenPfeile = 0, miningFundorte = 0, miningHandy = 0, aufrufe = 0, geprueftePunkte = 0, erwarteteCsp = 0, hiddenGeprueft = 0, syncAnzeigen = 0, schubladen = 0, fussBreiten = 0, fussEng = 0, itemsFenster = 0, fussNeben = 0, probenLaeufe = 0, probenAntworten = 0, probenRahmen = 0, probenEingespielt = 0, leitKnoepfe = 0, stilblaetter = 0, stilDokumente = 0, stilGehoert = 0, stilRahmen = 0, cspGehoertGesamt = 0, cspSpaetGesamt = 0;
+let refineryGast = 0, refineryVergleich = 0, nebenPfeile = 0, miningFundorte = 0, miningHandy = 0, aufrufe = 0, geprueftePunkte = 0, erwarteteCsp = 0, hiddenGeprueft = 0, syncAnzeigen = 0, schubladen = 0, fussBreiten = 0, fussEng = 0, itemsFenster = 0, itemsRollen = 0, fussNeben = 0, probenLaeufe = 0, probenAntworten = 0, probenRahmen = 0, probenEingespielt = 0, leitKnoepfe = 0, stilblaetter = 0, stilDokumente = 0, stilGehoert = 0, stilRahmen = 0, cspGehoertGesamt = 0, cspSpaetGesamt = 0;
 
 /* ---------- Was „sichtbar“ heisst ----------
    EINE Bestimmung fuer die Frage „sieht man das?“, damit keine Probe ihre
@@ -1097,7 +1097,9 @@ const TERM_ITEMS_KAESTEN = [TERM_PROBE_KASTEN, { l: 96, t: 110, r: 772, b: 512 }
    ab der die Seite am Schreibtisch steht; vorher rollte sie dort als Ganzes
    (7.581 px bei 1454 x 681), und Leiste und Blatt endeten unter dem Rand.
    Je Kasten: die Seite ragt nicht unter das Fenster, Liste, Leiste und
-   Blatt enden darin, die Liste rollt fuer sich, Impressum und Datenschutz
+   Blatt enden darin, die Liste rollt fuer sich, und Leiste und Blatt
+   rollen fuer sich bis ganz unten, wo ihr Inhalt hoeher ist als sie (cubic,
+   PR #522), Impressum und Datenschutz
    stehen sichtbar in der Fusszeile. Danach steht der Kasten der Probe
    wieder. */
 async function probeItemsImFenster(page, warte, wo) {
@@ -1113,11 +1115,23 @@ async function probeItemsImFenster(page, warte, wo) {
       const f = document.getElementById('hgx-term-frame'), w = f.contentWindow, d = f.contentDocument, H = w.innerHeight;
       const unten = (s) => { const e = d.querySelector(s); const r = e?.getBoundingClientRect(); return r && r.height > 0 ? Math.round(r.bottom) : null; };
       const imBild = (s) => { const e = d.querySelector(s); const r = e?.getBoundingClientRect(); return !!r && r.height > 0 && r.top >= 0 && r.bottom <= H + 0.5 && w.getComputedStyle(e).visibility !== 'hidden'; };
-      const g = d.getElementById('wz-gitter');
+      // Jeder sichtbare Kasten, dessen Inhalt hoeher ist als er selbst, muss fuer sich rollen
+      // und bis ganz unten reichen (cubic, PR #522: Leiste und Blatt nicht nur die Liste);
+      // passt der Inhalt hinein, verlangt die Probe keinen Ueberlauf
+      const kaesten = { Liste: '#wz-gitter', Leiste: '.wz-rail', Blatt: '.wz-blatt__box' };
+      const rollen = Object.entries(kaesten).map(([n, s]) => {
+        const e = d.querySelector(s);
+        if (!e || e.getBoundingClientRect().height <= 0) return null;
+        const mehr = e.scrollHeight - e.clientHeight, oy = w.getComputedStyle(e).overflowY, vorher = e.scrollTop;
+        e.scrollTop = e.scrollHeight;
+        const reicht = e.scrollTop;
+        e.scrollTop = vorher;
+        return { n, mehr, oy, reicht, rollt: /^(auto|scroll)$/.test(oy) && mehr > 1 && reicht >= mehr - 1 };
+      }).filter(Boolean);
       return {
         fenster: `${w.innerWidth} x ${H}`, H, ueber: d.documentElement.scrollHeight - H,
-        unten: Object.entries({ Liste: unten('#wz-gitter'), Leiste: unten('.wz-rail'), Blatt: unten('.wz-blatt__box') }).filter(([, b]) => b !== null),
-        rollt: /^(auto|scroll)$/.test(w.getComputedStyle(g).overflowY) && g.scrollHeight > g.clientHeight + 1,
+        unten: Object.entries(kaesten).map(([n, s]) => [n, unten(s)]).filter(([, b]) => b !== null),
+        rollen,
         fehlt: [['Impressum', '/impressum.html'], ['Datenschutz', '/datenschutz.html']].filter(([, p]) => !imBild(`.wz-fuss a[href$="${p}"]`)).map(([n]) => n),
       };
     });
@@ -1126,9 +1140,13 @@ async function probeItemsImFenster(page, warte, wo) {
     const raus = m.unten.filter(([, b]) => b > m.H + 1);
     if (raus.length) return `${hier}: ${raus.map(([n, b]) => `${n} endet bei ${b} px`).join(', ')}, unter dem Rand des Fensters — abgeschnitten`;
     if (!m.unten.some(([n]) => n === 'Liste')) return `${hier}: die Liste (#wz-gitter) ist nicht zu sehen`;
-    if (!m.rollt) return `${hier}: die Liste rollt nicht fuer sich (overflow-y oder kein Ueberlauf) — die Karten unter dem Rand waeren unerreichbar`;
+    const liste = m.rollen.find((r) => r.n === 'Liste');
+    if (!liste?.rollt) return `${hier}: die Liste rollt nicht fuer sich (overflow-y ${liste?.oy ?? '?'}, ${liste?.mehr ?? '?'} px Ueberlauf, gerollt bis ${liste?.reicht ?? '?'} px) — die Karten unter dem Rand waeren unerreichbar`;
+    const fest = m.rollen.filter((r) => r.mehr > 1 && !r.rollt);
+    if (fest.length) return `${hier}: ${fest.map((r) => `${r.n}: ${r.mehr} px Inhalt unter dem Rand, aber ${/^(auto|scroll)$/.test(r.oy) ? `rollt nur bis ${r.reicht} px` : `rollt nicht fuer sich (overflow-y ${r.oy})`}`).join('; ')} — der Rest waere unerreichbar`;
     if (m.fehlt.length) return `${hier}: ${m.fehlt.join(' und ')} steht nicht sichtbar in der Fusszeile (.wz-fuss)`;
     itemsFenster++;
+    itemsRollen += m.rollen.filter((r) => r.n !== 'Liste' && r.rollt).length;
   }
   await page.evaluate((k) => window.__term.place(k), TERM_PROBE_KASTEN);
   return null;
@@ -4208,9 +4226,11 @@ if (mitMining && miningHandy < MINING_HANDY_SOLL && !fehler.some((f) => f.includ
   fehler.push(`Mining-Werkbank am Telefon: nur ${miningHandy} von ${MINING_HANDY_SOLL} Messungen der Signaturen-Spalte — leerlaufende Probe? Ursache klaeren, nicht die Untergrenze senken`);
 if (seiten.some((x) => x.id === 'hangar-layout')) console.log(`  Fussleiste des Hangars: ${fussBreiten} Breiten gemessen, an ${fussEng} wichen Namen den Zeichen (Untergrenze ${FUSS_MIN_ENG} je Sprache), an ${fussNeben} rueckte sie neben die Zeichen der Buehne (Untergrenze 1 je Sprache)`);
 if (seiten.some((x) => x.id === 'hangar-layout')) {
-  console.log(`  Items-Werkbank im Fenster des Terminals: ${itemsFenster} Kaesten gemessen, ohne Seitenrollen und Anschnitt   Untergrenze: ${TERM_ITEMS_KAESTEN.length}`);
+  console.log(`  Items-Werkbank im Fenster des Terminals: ${itemsFenster} Kaesten gemessen, ohne Seitenrollen und Anschnitt   Untergrenze: ${TERM_ITEMS_KAESTEN.length}; Leiste oder Blatt mit Ueberlauf bis unten gerollt: ${itemsRollen}   Untergrenze: ${TERM_ITEMS_KAESTEN.length}`);
   if (itemsFenster < TERM_ITEMS_KAESTEN.length && !fehler.some((f) => f.includes('Terminal')))
     fehler.push(`Terminal: die Items-Werkbank im Fenster wurde nur in ${itemsFenster} Kaesten gemessen, Untergrenze ${TERM_ITEMS_KAESTEN.length} — leerlaufende Probe? Ursache klaeren, nicht die Untergrenze senken`);
+  if (itemsFenster >= TERM_ITEMS_KAESTEN.length && itemsRollen < TERM_ITEMS_KAESTEN.length && !fehler.some((f) => f.includes('Terminal')))
+    fehler.push(`Terminal: in der Items-Werkbank im Fenster rollten nur ${itemsRollen} Mal Leiste oder Blatt mit Ueberlauf bis unten, Untergrenze ${TERM_ITEMS_KAESTEN.length} (das Blatt ist in jedem Kasten hoeher als das Fenster) — misst die Probe noch? Ursache klaeren, nicht die Untergrenze senken`);
 }
 if (seiten.some((x) => x.id === 'hangar-layout')) console.log(`  Leitstand: ${leitKnoepfe} Bedienelemente in der Tab-Reihenfolge auf ihren Platz im Bild geprueft (Untergrenze ${LEIT_MIN_KNOEPFE} je Sprache)`);
 if (probenLaeufe) console.log(`  Proben: ${probenLaeufe} gefahren, dabei ${probenAntworten} Antworten eigener Ressourcen mitgelesen, ${probenRahmen} davon aus Seiten in einem Rahmen; ${probenEingespielt} Fehlantwort(en) hat eine Probe selbst eingespielt, wie am Szenario erklaert (nicht gewertet)`);
