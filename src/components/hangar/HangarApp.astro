@@ -18,16 +18,19 @@
 import holoMeshes from '../../data/holo-meshes.json';
 import hangarAssets from '../../data/hangar-assets.json';
 import { localeFromPath } from '../../i18n/ui';
+import { hangarT } from '../../i18n/hangarText';
 import { versioned } from '../../lib/assetVersion';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { HANGAR_IDS, shipData, shipFacts } from '../../lib/hangar/catalog';
-import { hangarOfClass, HALL_OF_SIZE, HANGAR_SIZES, type HallConfig, type HangarSize, type StageConfig, type StageOrt } from '../../lib/hangar/stage';
+import { hangarOfClass, HALL_OF_SIZE, HANGAR_SIZES, WERK_SIZE, type HallConfig, type HangarSize, type StageConfig, type StageOrt } from '../../lib/hangar/stage';
 import makerLogos from '../../data/manufacturer-logos.json';
 import { jsonForScript } from '../../lib/safeJson';
 
 const lang = localeFromPath(Astro.url.pathname);
 const de = lang === 'de';
+// Worte der Halle aus dem Woerterbuch des Hangars (Schild ueber der Zufahrt)
+const ht = hangarT(lang);
 
 const meshes = (holoMeshes as { meshes: Record<string, { url: string; v?: string }> }).meshes;
 // Echte Modelle (scripts/build-hangar-assets.mjs): Schiffe mit Werkslack, die
@@ -159,8 +162,9 @@ const buehneAsset = werkAsset?.buehne ? Object.values(real.werkhalle ?? {}).find
 // im Manifest, wie der Gerätesatz)
 const werkDeckeFile = 'public/hangar/props/werkdecke.glb';
 const werkDecke = existsSync(werkDeckeFile) ? { url: `/hangar/props/werkdecke.glb?v=${contentV([werkDeckeFile])}`, bytes: statSync(werkDeckeFile).size } : null;
+// schild: Worte fuer das Schild ueber der Zufahrt in der Large-Halle (WERK_ORTE im Viewer), dieselben wie in der Ortsleiste
 const werk = werkEntry && werkAsset && werkJson && existsSync(werkJson)
-  ? { id: werkEntry[0], url: withV(werkAsset), json: `${werkAsset.json}?v=${contentV([werkJson])}`, bytes: werkAsset.bytes, buehne: buehneAsset ? { url: withV(buehneAsset), bytes: buehneAsset.bytes } : null, decke: werkDecke }
+  ? { id: werkEntry[0], url: withV(werkAsset), json: `${werkAsset.json}?v=${contentV([werkJson])}`, bytes: werkAsset.bytes, buehne: buehneAsset ? { url: withV(buehneAsset), bytes: buehneAsset.bytes } : null, decke: werkDecke, schild: { wort: ht('ort.werk').toLocaleUpperCase(lang), unter: ht('term.start.werkhalle').toLocaleUpperCase(lang) } }
   : null;
 // floor: Bodenhöhe im Modell (vom Build gemessen), bytes: für die Ladeleiste
 const hall = !hallKey || !hallAsset?.room ? null : furniture && lite
@@ -178,8 +182,10 @@ const halls: Partial<Record<HangarSize, HallConfig>> = {};
 for (const size of HANGAR_SIZES) {
   const key = HALL_OF_SIZE[size], a = real.hall?.[key];
   if (!a?.room || !existsSync(`public${a.url}`)) continue;
-  halls[size] = { id: key, url: withV(a), room: a.room, floor: a.floor, bytes: a.bytes, lights: lightsOf(key), probes: null, aufzug: aufzugOf(key, a.aufzug?.json === `/hangar/hall/${key}.aufzug.json`), dienst, deko };
+  halls[size] = { id: key, url: withV(a), room: a.room, floor: a.floor, bytes: a.bytes, lights: lightsOf(key), probes: null, aufzug: aufzugOf(key, a.aufzug?.json === `/hangar/hall/${key}.aufzug.json`), dienst, deko, ...(size === WERK_SIZE && werk ? { werk } : {}) };
 }
+// Bodenfahrzeuge in die Halle mit der Werkhalle (stage.ts WERK_SIZE), sobald sie gebaut ist
+const werkHalle: HangarSize | null = halls[WERK_SIZE]?.werk ? WERK_SIZE : null;
 // Crew: mit Skelett und Spielanimationen (scripts/build-hangar-crew.mjs,
 // Modul assets/hangar-crew.js), sonst die starre Figur aus hangar-assets
 const crewRig = existsSync('src/data/hangar-crew.json') ? JSON.parse(readFileSync('src/data/hangar-crew.json', 'utf8')) : null;
@@ -276,6 +282,7 @@ const holo = { module: versioned('assets/hangar-holo3d.js', '/assets/hangar-holo
 const stage = {
   viewer: viewerSrc,
   halls,
+  werkHalle,
   ankunft,
   opts: { hall, crew, gear, texBytes, logos, interior, holo, gross },
   models: Object.fromEntries(HANGAR_IDS.map((id) => {

@@ -280,12 +280,20 @@ const dice = 'M7.5 3.5h9a4 4 0 014 4v9a4 4 0 01-4 4h-9a4 4 0 01-4-4v-9a4 4 0 014
 .hg[data-tipp] .hg-hint:not(.hgx-walkhint){visibility:hidden}
 @media (prefers-reduced-motion:no-preference){.hgx-tipp:not([hidden]){animation:hgx-tipp-ein var(--dur-slow,.35s) var(--ease-ui,ease-out)}@keyframes hgx-tipp-ein{from{opacity:0}to{opacity:1}}}
 .hg[data-walk="on"] #hg-hint{display:none}
+/* Name der Zufahrt zur Werkhalle am Zeiger (hangar-overview.js onZufahrt) */
+.hg-zufahrt{position:absolute;left:0;top:0;z-index:6;display:flex;flex-direction:column;gap:.1rem;max-width:min(20rem,70%);padding:.45rem .7rem;border:1px solid color-mix(in srgb,var(--hg-amber,var(--accent)) 55%,transparent);border-radius:8px;background:var(--hg-panel);color:var(--hg-on);font-size:var(--fs-6);line-height:1.3;pointer-events:none;transform:translate(14px,14px)}
+.hg-zufahrt[hidden]{display:none}
+.hg-zufahrt b{font-family:var(--font-ui);font-weight:700;letter-spacing:var(--ls-7);text-transform:uppercase;color:var(--hg-amber,var(--accent))}
+.hg-zufahrt span{color:color-mix(in srgb,var(--hg-on) 85%,transparent);font-size:var(--fs-5)}
 /* Zeichenkontext verloren (data-lost, assets/hangar-overview.js): die Meldung
    steht allein, Ladebalken, Knoepfe, Bedienhinweis und die Marker am Schiff
-   gehen (die Marker stuenden sonst an ihrer letzten Stelle ueber ihr). Die
-   Zeichenflaeche wird unsichtbar: Stand das Schiff schon, blieb sie weiss
-   zurueck, mit dem Namens-Hologramm darin. Sie behaelt ihren Platz. */
-.hg[data-lost="on"] #hg-load,.hg[data-lost="on"] #hg-ankunft,.hg[data-lost="on"] #hg-tools,.hg[data-lost="on"] .hg-hint,.hg[data-lost="on"] .hgx-marks{display:none}
+   gehen (die Marker stuenden sonst an ihrer letzten Stelle ueber ihr),
+   ebenso die Hinweiskarte der ersten Schritte (#hgx-tipp) und das Schild
+   an der Muendung des Tunnels (#hg-zufahrt): Sie zeigten auf eine Buehne,
+   die nicht mehr steht. Die Zeichenflaeche wird
+   unsichtbar: Stand das Schiff schon, blieb sie weiss zurueck, mit dem
+   Namens-Hologramm darin. Sie behaelt ihren Platz. */
+.hg[data-lost="on"] #hg-load,.hg[data-lost="on"] #hg-ankunft,.hg[data-lost="on"] #hg-tools,.hg[data-lost="on"] .hg-hint,.hg[data-lost="on"] .hgx-marks,.hg[data-lost="on"] #hgx-tipp,.hg[data-lost="on"] #hg-zufahrt{display:none}
 .hg[data-lost="on"] #hg-canvas{visibility:hidden}
 #hgx-walk[aria-pressed="true"]{color:var(--hg-amber,var(--accent))}
 /* Steht der Korb des Vergleichs unten, macht der Hinweis ihm Platz. */
@@ -1108,6 +1116,10 @@ const dice = 'M7.5 3.5h9a4 4 0 014 4v9a4 4 0 01-4 4h-9a4 4 0 01-4-4v-9a4 4 0 014
           <span class="hgx-tip">{t('snd.label')}: <span id="hgx-snd-now">{t('snd.off')}</span></span>
         </button>
       </div>
+      {/* Zufahrt zur Werkhalle: Name am Zeiger, solange er über der Mündung
+          des Tunnels in der Large-Halle steht (viewer.onZufahrt); ein Klick
+          dort fährt hinein wie „Werkhalle“ in der Ortsleiste */}
+      <div class="hg-zufahrt" id="hg-zufahrt" aria-hidden="true" hidden><b>{t('ort.werk')}</b><span>{t('ort.zufahrt')}</span></div>
       <p class="hg-hint" id="hg-hint">{t('act.hint')}</p>
       <p class="hg-hint hgx-walkhint" id="hgx-walkhint" data-gehen={t('walk.hint')} data-sitzen={t('walk.sitHint')}>{t('walk.hint')}</p>
       {/* Das Terminal im Leitstand: Leiste und Fenster der Seite, vom Controller
