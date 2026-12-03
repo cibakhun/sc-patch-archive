@@ -25,14 +25,19 @@
 //      (und steht genau dann, wenn beides steht und keine Explosion), Reichweite
 //      = Geschwindigkeit x Flugzeit, sizes = Groessen der Ausfuehrungen (size nur, wenn alle gleich gross);
 //      Kugeln ganzzahlig ab 2, voll geladen nur mit Ladezeit.
+//      Plaetze der Halter (ordnance): Form je Gruppe (ganze Zahlen ab 1,
+//      Spanne nur sizeMin < size, bekannte Art) und nur an Haltern.
 //   4  Keine Kopfzeile der Spielbeschreibung, deren Wert die Seite daneben
 //      strukturiert zeigt (Hersteller, Groesse, Grade, Temperatur …).
 //   5  Gegenprobe: Jedes Item mit Spieldaten traegt die Pruefsumme, die der
 //      letzte gruene Lauf von verify:item-spieldaten in
 //      scripts/lib/item-gegenprobe.json geschrieben hat (assets/ und dist/),
 //      und jedes Spielfeld mit Katalogwerten wurde dort geprueft.
-//   Klinken fuer Items, Felder, gelesene Anzeigefelder, Rechnungen und
-//   Stempel-Items.
+//   6  Halter-Seiten: jede gebaute Item-Seite (EN und DE) eines Halters mit
+//      Plaetzen zeigt jede Gruppe als „8 × S1" (Krisz 03.12.2026: „es sollte
+//      grundsätzlich dabei stehen"); gelesen wird dist/, nicht die Quelle.
+//   Klinken fuer Items, Felder, gelesene Anzeigefelder, Rechnungen,
+//   Stempel-Items und Halter-Seiten.
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -46,8 +51,8 @@ const warn = [];
 const need = (ok, msg) => { if (!ok) fail.push(msg); };
 const liste = (xs, n = 5) => xs.slice(0, n).join('; ') + (xs.length > n ? ` … (+${xs.length - n})` : '');
 
-// Klinken (Stand 29.11.2026, CL 13220821)
-const KLINKEN = { items: 7000, felder: 100, anzeigeFelder: 40, rechnungen: 600, stempel: 7000 };
+// Klinken (Stand 29.11.2026, CL 13220821; halterSeiten 03.12.2026: 76 Halter x EN/DE)
+const KLINKEN = { items: 7000, felder: 100, anzeigeFelder: 40, rechnungen: 600, stempel: 7000, halterSeiten: 152 };
 
 const REGISTER = { item: ITEM_FELDER, game: GAME_FELDER, stats: STAT_FELDER, variant: VARIANT_FELDER };
 const pkg = JSON.parse(lies('package.json'));
@@ -180,7 +185,15 @@ need(anzeigeFelder >= KLINKEN.anzeigeFelder, `[2] nur ${anzeigeFelder} gelesene 
 /* ---------------- [3] Abgeleitete Werte ---------------- */
 const summe = (d) => (d && typeof d === 'object' ? Object.values(d).reduce((a, b) => a + (typeof b === 'number' ? b : 0), 0) : 0);
 let rechnungen = 0;
-const r3 = { dps: [], range: [], sizes: [], pellets: [], geladen: [] };
+const r3 = { dps: [], range: [], sizes: [], pellets: [], geladen: [], ordnance: [] };
+// Plaetze der Halter: Form je Gruppe (scripts/datamine-items.mjs, halterPlaetze)
+const HALTER = new Set(['MissileLauncher', 'BombLauncher', 'GroundVehicleMissileLauncher']);
+const ORD_ARTEN = new Set(['bomb', 'missile', 'torpedo', 'groundMissile']);
+const ganz = (x) => Number.isInteger(x) && x >= 1;
+const ordFormOk = (o) => Array.isArray(o) && o.length > 0 && o.every((g) => g && typeof g === 'object'
+  && Object.keys(g).every((k) => ['count', 'sizeMin', 'size', 'kinds'].includes(k))
+  && ganz(g.count) && ganz(g.size) && (g.sizeMin === undefined || (ganz(g.sizeMin) && g.sizeMin < g.size))
+  && Array.isArray(g.kinds) && g.kinds.length > 0 && g.kinds.every((k) => ORD_ARTEN.has(k)) && g.kinds.join() === [...new Set(g.kinds)].sort().join());
 for (const it of katalog.items) {
   const g = it.game;
   if (!g) continue;
@@ -207,6 +220,11 @@ for (const it of katalog.items) {
     }
     if (s.pellets != null) { rechnungen++; if (!(Number.isInteger(s.pellets) && s.pellets >= 2)) r3.pellets.push(`${it.id} (${s.pellets})`); }
     if (s.damageCharged != null) { rechnungen++; if (!s.chargeTime || !s.damage) r3.geladen.push(`${it.id} (ohne Ladezeit oder Schaden)`); }
+    if (s.ordnance != null) {
+      rechnungen++;
+      if (!ordFormOk(s.ordnance)) r3.ordnance.push(`${it.id} (Form ${JSON.stringify(s.ordnance).slice(0, 60)})`);
+      else if (!HALTER.has(g.gameType)) r3.ordnance.push(`${it.id} (Plaetze an ${g.gameType}, kein Halter)`);
+    }
   }
   if (g.sizes || g.variants) {
     rechnungen++;
@@ -218,7 +236,7 @@ for (const it of katalog.items) {
   }
 }
 for (const [k, xs] of Object.entries(r3)) need(!xs.length, `[3] ${k}: ${xs.length} Wert(e) rechnen nicht auf — ${liste(xs)}`);
-console.log(`[3] Abgeleitete Werte: ${rechnungen} Rechnungen (Klinke ${KLINKEN.rechnungen}) — DPS ${r3.dps.length}, Reichweite ${r3.range.length}, Groessen ${r3.sizes.length}, Kugeln ${r3.pellets.length}, voll geladen ${r3.geladen.length} abweichend`);
+console.log(`[3] Abgeleitete Werte: ${rechnungen} Rechnungen (Klinke ${KLINKEN.rechnungen}) — DPS ${r3.dps.length}, Reichweite ${r3.range.length}, Groessen ${r3.sizes.length}, Kugeln ${r3.pellets.length}, voll geladen ${r3.geladen.length}, Halter-Plaetze ${r3.ordnance.length} abweichend`);
 need(rechnungen >= KLINKEN.rechnungen, `[3] nur ${rechnungen} Rechnungen, Klinke ${KLINKEN.rechnungen}`);
 
 /* ---------------- [4] Kopfzeilen ---------------- */
@@ -290,6 +308,32 @@ else {
   }
   console.log(`[5] Spielfelder mit Katalogwerten ohne Pruefung in der Gegenprobe — Soll: 0   Ist: ${ohne.length}`);
   need(!ohne.length, `[5] ${ohne.length} Spielfeld(er) stehen im Katalog, die die Gegenprobe nicht prueft — Erwartung in scripts/lib/item-feldpruefung.mjs ergaenzen, dann verify:item-spieldaten — ${liste(ohne, 10)}`);
+}
+
+/* ---------------- [6] Halter-Seiten ---------------- */
+// Gegen das Artefakt: die gebaute Seite, nicht itemStats.ts. Eine Seite fehlt
+// nur, wo das Item keine eigene hat (hasPage); das zaehlt der Lauf mit.
+{
+  const ordText = (g) => `${g.count} × ${g.sizeMin !== undefined ? `S${g.sizeMin}–S${g.size}` : `S${g.size}`}`;
+  let seiten = 0, ohneSeite = 0;
+  const fehlt = [];
+  for (const it of katalog.items) {
+    const g = it.game;
+    if (!g) continue;
+    const saetze = [g.stats, ...(g.variants || []).map((v) => v?.stats)].filter((x) => x?.ordnance && ordFormOk(x.ordnance));
+    if (!saetze.length) continue;
+    const soll = [...new Set(saetze.flatMap((x) => x.ordnance.map(ordText)))];
+    for (const rel of [`dist/items/${it.id}.html`, `dist/de/items/${it.id}.html`]) {
+      if (!existsSync(resolve(ROOT, rel))) { ohneSeite++; continue; }
+      seiten++;
+      const html = lies(rel);
+      const nicht = soll.filter((t) => !html.includes(t));
+      if (nicht.length) fehlt.push(`${rel} (${nicht.join(', ')})`);
+    }
+  }
+  console.log(`[6] Halter-Seiten: ${seiten} Seiten mit Plaetzen gelesen (Klinke ${KLINKEN.halterSeiten}), ${ohneSeite} ohne eigene Seite — ohne die Plaetze Soll: 0   Ist: ${fehlt.length}`);
+  need(!fehlt.length, `[6] ${fehlt.length} Halter-Seite(n) zeigen nicht alle Plaetze („8 × S1") — itemStats.ts ordnanceRow/statRows und ItemDetail.astro pruefen — ${liste(fehlt)}`);
+  need(seiten >= KLINKEN.halterSeiten, `[6] nur ${seiten} Halter-Seiten gelesen, Klinke ${KLINKEN.halterSeiten} — fehlt dist/ oder der Katalog ohne Plaetze?`);
 }
 
 for (const w of warn) console.log(`  WARNUNG ${w}`);

@@ -54,14 +54,17 @@ const KOPF_WEGLASSBAR = new Set([
   'item type', 'tem type', 'type', 'manufacturer', 'size', 'class', 'grade', 'temp. rating', 'damage reduction',
   'radiation protection', 'radiation scrub rate', 'carrying capacity', 'rate of fire', 'magazine size', 'battery size',
   'rockets', 'effects', 'effect', 'ndr',
+  // Halter: Plaetze stehen strukturiert daneben (stats.ordnance)
+  'missiles', 'missile', 'torpedoes', 'torpedo', 'bombs', 'bomb',
   'gegenstand', 'art', 'hersteller', 'größe', 'klasse', 'stufe', 'temperatureignung', 'schadensreduktion',
   'strahlenschutz', 'strahlungsabbaurate', 'tragekapazität', 'feuerrate', 'magazingröße', 'batteriegröße',
-  'raketen', 'effekte', 'ndw',
+  'raketen', 'effekte', 'ndw', 'torpedos', 'bomben',
 ]);
 const kopfSchluessel = (z) => { const m = /^\s*([^:\n]{1,40}?)\s*:/.exec(z); return m ? m[1].trim().toLowerCase() : null; };
 // Herstellerzeile ohne Doppelpunkt („Hersteller Lightning Power Ltd.") und
 // Hinweis in Grossbuchstaben („ATTACHMENTS SOLD SEPARATELY!") gehoeren zum Kopf
-const KOPF_OHNE_DP = /^(?:Manufacturer|Hersteller)\s+\S[^:]{0,60}$/;
+// „Größe 3" ohne Doppelpunkt vor „Raketen: 4 (Gr. 1)" (MSD-341, MSD-423 DE): ebenso Kopf
+const KOPF_OHNE_DP = /^(?:(?:Manufacturer|Hersteller)\s+\S[^:]{0,60}|(?:Size|Größe)\s+S?\d+\s*)$/;
 const KOPF_HINWEIS = /^[A-ZÄÖÜ0-9][A-ZÄÖÜ0-9 !,.'’&-]{2,60}$/;
 /** Kopfzeilen „Schluessel: Wert" der Spielbeschreibung (das, was das Spiel im Inventar zeigt). */
 export function kopfzeilen(text) {
@@ -296,6 +299,16 @@ function erwartung(c, gameType) {
     const d = schadenAus(ex?.damage);
     if (d) { s.damage = d; if (zahl(ex.maxRadius)) s.blastRadius = ex.maxRadius; }
   }
+  // Halter (Raketen, Torpedos, Bomben): Plaetze aus den Ports, unabhaengig
+  // von halterPlaetze() in datamine-items.mjs gerechnet. Art je Port aus
+  // Types: Bomb.* -> bomb, Missile.<Untertyp> -> missile/torpedo/groundMissile.
+  // Ein Port, der hier keine eindeutige Erwartung hat (andere Art, keine
+  // Groesse), laesst den Halter ohne Erwartung — der Katalog darf dann auch
+  // nichts zeigen (sonst „unbelegt", FEHLER).
+  if (/^(MissileLauncher|BombLauncher|GroundVehicleMissileLauncher)$/.test(att?.Type || '')) {
+    const plaetze = halterErwartung(c.komp(/^SItemPortContainerComponentParams$/));
+    if (plaetze) s.ordnance = plaetze;
+  }
   // Ruestung und Kleidung
   const sa = c.komp(/^SCItemSuitArmorParams$/);
   if (sa) {
@@ -371,6 +384,47 @@ function erwartung(c, gameType) {
   e.stats = s;
   return e;
 }
+const ART_VON = (typ, unter) => (typ === 'Bomb' ? 'bomb' : typ !== 'Missile' ? null : unter === 'Missile' ? 'missile' : unter === 'Torpedo' ? 'torpedo' : unter === 'GroundVehicleMissile' ? 'groundMissile' : null);
+/** Plaetze eines Halters: Gruppen gleicher Groesse und Art, kleinste Groesse zuerst. */
+export function halterErwartung(pc) {
+  const liste = Array.isArray(pc?.Ports) ? pc.Ports : [];
+  const zaehler = {};
+  for (const port of liste) {
+    if (!port) continue;
+    const arten = [];
+    let munition = false;
+    for (const t of port.Types || []) {
+      if (t?.Type !== 'Missile' && t?.Type !== 'Bomb') continue;
+      munition = true;
+      const unter = (t.SubTypes || []).filter((u) => u && u !== 'UNDEFINED');
+      for (const u of t.Type === 'Bomb' ? ['*'] : unter.length ? unter : [null]) arten.push(ART_VON(t.Type, u));
+    }
+    if (!munition) continue;
+    if (arten.includes(null)) return null;
+    const bis = zahl(port.MaxSize), von = zahl(port.MinSize);
+    if (bis == null || bis < 1 || (von != null && (von < 1 || von > bis))) return null;
+    const art = [...new Set(arten)].sort();
+    const schluessel = `${von != null && von < bis ? von : ''}|${bis}|${art.join('+')}`;
+    zaehler[schluessel] ??= { count: 0, ...(von != null && von < bis ? { sizeMin: von } : {}), size: bis, kinds: art };
+    zaehler[schluessel].count += 1;
+  }
+  const gruppen = Object.values(zaehler);
+  if (!gruppen.length) return null;
+  return gruppen.sort((a, b) => (a.size - b.size) || ((a.sizeMin ?? a.size) - (b.sizeMin ?? b.size)) || a.kinds.join('+').localeCompare(b.kinds.join('+')));
+}
+/**
+ * „Missiles: 8xS1" / „Torpedoes: 12xS3" / „Torpedo: 7xS10" im Kopf des Spieltexts
+ * als { count, size } (nur Bericht: der Kopf widerspricht dem Record teils).
+ */
+export function kopfPlaetze(kopf) {
+  for (const k of ['missiles', 'missile', 'torpedoes', 'torpedo', 'bombs', 'bomb']) {
+    const m = /^\s*(\d+)\s*x\s*S?(\d+)\s*$/i.exec(kopf?.get(k) ?? '');
+    if (m) return `${Number(m[1])}xS${Number(m[2])}`;
+  }
+  return null;
+}
+/** Plaetze als „8xS1" (Summe je Groesse), fuer den Vergleich mit dem Kopf. */
+export const plaetzeKurz = (o) => (Array.isArray(o) && o.length ? o.map((g) => `${g.count}xS${g.sizeMin != null ? `${g.sizeMin}-${g.size}` : g.size}`).join('+') : null);
 function findeWert(o, key) {
   let r;
   (function w(x) { if (r !== undefined || !x || typeof x !== 'object') return; if (key in x && x[key] != null && typeof x[key] !== 'object') { r = x[key]; return; } for (const v of Object.values(x)) w(v); })(o);
@@ -391,7 +445,7 @@ const vergleiche = (a, b, stellen = 2) => {
 // Kopfzeilen, deren Wert die Seite selbst zeigt: sie duerfen nicht zusaetzlich
 // als Text in der Beschreibung stehen (dort widersprachen sie den Spielwerten).
 export const KOPF_DOPPELT = /^\s*(?:I?tem Type|Manufacturer|Size|Grade|Class|Type|Damage Reduction|Temp\.?\s*Rating|Temperature Rating|Radiation Protection|Radiation Scrub Rate|NDR|Effects?|Gegenstand|Gegenstandstyp|Hersteller|Größe|Stufe|Klasse|Art|Schadensreduktion|Schadensreduzierung|Temperatureignung|Temperaturtoleranz|Temperaturbewertung|Strahlenschutz|Strahlungsschutz|Strahlungsabbaurate|Strahlungsreinigungsrate|Strahlungswert|NDW|Nährwert|Effekte?)\s*:/i;
-export const KOPF_WENN_WERT = [['fireRate', /^\s*(?:Rate Of Fire|Fire Rate|Feuerrate)\s*:/i], ['magazine', /^\s*(?:Magazine Size|Magazingröße|Rockets|Raketen)\s*:/i], ['storageScu', /^\s*(?:Carrying Capacity|Tragekapazität)\s*:/i]];
+export const KOPF_WENN_WERT = [['fireRate', /^\s*(?:Rate Of Fire|Fire Rate|Feuerrate)\s*:/i], ['magazine', /^\s*(?:Magazine Size|Magazingröße|Rockets|Raketen)\s*:/i], ['storageScu', /^\s*(?:Carrying Capacity|Tragekapazität)\s*:/i], ['ordnance', /^\s*(?:Missiles?|Torpedo(?:es|s)?|Bombs?|Raketen|Bomben)\s*:/i]];
 
 /**
  * @returns {{ felder: Record<string, {geprueft:number, gleich:number, abweichend:any[], unbelegt:any[], luecke:any[]}>, records:number, ohneRecord:any[] }}
@@ -505,6 +559,9 @@ export function pruefeFelder(katalog, roh, { nurFelder = null } = {}) {
       if (!cv) { ohneRecord.push(`${it.name} (S${v.size})`); continue; }
       const ev = v.guid === g.guid ? e : erwartung(cv, g.gameType);
       pruefe('size', it, v.size ?? null, ev.size);
+      // Plaetze laut Kopf des Spieltexts gegen die Seite (nur Bericht, s. NUR_BERICHT)
+      const kp = kopfPlaetze(ev.kopf);
+      if (kp && !g.ohneWerte) pruefe('kopf:ordnance', it, plaetzeKurz(v.stats?.ordnance), kp);
       if (v.ausf) {
         // Ausfuehrung: Record-Klasse (Dateiname), Klasse aus dem Kopf
         pruefe('cls', it, v.cls ?? null, cv.x.datei ? String(cv.x.datei).replace(/^.*[\\/]/, '').replace(/\.xml$/i, '') : null);
