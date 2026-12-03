@@ -163,7 +163,8 @@ test('Lackierungen: Hersteller des Schiffs, sonst Schiffsname vorn, sonst echter
     ['banu-defender', { id: 'banu-defender', name: 'Defender', manufacturer: 'Banu Souli', makerCode: 'BANU' }],
     ['tmbl-nova', { id: 'tmbl-nova', name: 'Nova', manufacturer: 'Tumbril Land Systems', makerCode: 'TMBL' }],
   ]);
-  const schiffeNachLack = new Map([['g-av', ['aegs-avenger-titan']], ['g-fl', ['misc-freelancer']], ['g-def', ['banu-defender']]]);
+  const schiffeNachLack = new Map([['g-av', ['aegs-avenger-titan']], ['g-fl', ['misc-freelancer']], ['g-def', ['banu-defender']],
+    ['g-zwei', ['aegs-avenger-titan', 'anvl-centurion']]]);
   const ctx = { schiffeNachLack, fahrzeuge, verzeichnis };
   const lack = (name, guid, manufacturer, manufacturerCode) => lackHersteller({ name, game: { guid, manufacturer, manufacturerCode } }, ctx);
   assert.deepEqual(lack('Avenger Copernicus Livery', 'g-av', 'Ace Astrogation', 'Paint_Avenger_Copernicus_LightBlue_Logo'), { name: 'Aegis Dynamics', code: 'AEGS', quelle: 'schiff', schiff: 'aegs-avenger-titan' });
@@ -173,6 +174,11 @@ test('Lackierungen: Hersteller des Schiffs, sonst Schiffsname vorn, sonst echter
   assert.equal(lack('Nova Badlands Livery', 'g-y', 'Ace Astrogation', 'Paint_Nova_Badlands_Tan_Logo').name, 'Tumbril Land Systems');
   assert.deepEqual(lack('300 Series Granite Paint', 'g-z', 'Origin Jumpworks', 'ORIG'), { name: 'Origin Jumpworks', code: 'ORIG', quelle: 'record' });
   assert.equal(lack('Hyun Suii Livery', 'g-h', 'Hyun Suii Livery', 'Paint_Hyun_Pink_Purple_Black_Logo'), null, 'ohne Schiff lieber keiner');
+  // Lack fuer Schiffe zweier Hersteller (Review #509): Rueckfaelle nur auf einen davon, nie einen dritten
+  assert.equal(lack('300 Series Granite Paint', 'g-zwei', 'Origin Jumpworks', 'ORIG'), null, 'dritter Hersteller aus dem Record');
+  assert.deepEqual(lack('Granite Paint', 'g-zwei', 'Anvil Aerospace', 'ANVL'), { name: 'Anvil Aerospace', code: 'ANVL', quelle: 'record' });
+  assert.equal(lack('Avenger Granite Livery', 'g-zwei', null, null).name, 'Aegis Dynamics', 'Schiffsname vorn trifft einen der beiden');
+  assert.equal(lack('Nova Granite Livery', 'g-zwei', null, null), null, 'Schiffsname vorn eines dritten Herstellers');
 });
 
 test('Helfer: Schluessel, Lack-Logo, brauchbare Namen', () => {
@@ -221,4 +227,18 @@ test('Kuerzel: der meistgenutzte Record eines Namens, nicht ein leeres Geschwist
   assert.equal(o.fuerItem('TRAS', null).code, 'AEGS');
   assert.equal(o.fuerItem('ROO', 'Sakura Sun').code, 'SASU');
   assert.equal(o.verzeichnis.find((x) => x.rec === 'TRAS').kuerzel, 'AEGS');
+});
+
+test('Kuerzel: namenlose Records mit demselben freien Mehrheitsnamen teilen das Kuerzel des meistgenutzten', () => {
+  // Review #509: ohne Vereinheitlichung bekam NMA mit Kopfzeile NMA, ohne NMB
+  const records = [
+    { rec: 'NMA', code: 'NMA', nameKey: '@LOC_PLACEHOLDER', logo: L('NMA') },
+    { rec: 'NMB', code: 'NMB', nameKey: '@LOC_PLACEHOLDER', logo: L('NMB') },
+  ];
+  const items = [{ rec: 'NMA', kopf: 'Neue Marke' }, { rec: 'NMB', kopf: 'Neue Marke' }, { rec: 'NMB', kopf: 'Neue Marke' }];
+  const o = herstellerOrdnen({ records, text: () => null, items });
+  for (const [rec, kopf] of [['NMA', 'Neue Marke'], ['NMA', null], ['NMB', 'Neue Marke'], ['NMB', null]]) {
+    assert.deepEqual([o.fuerItem(rec, kopf).name, o.fuerItem(rec, kopf).code], ['Neue Marke', 'NMB'], `${rec} ${kopf}`);
+  }
+  assert.deepEqual(o.verzeichnis.map((x) => x.kuerzel), ['NMB', 'NMB']);
 });

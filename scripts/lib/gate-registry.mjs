@@ -883,6 +883,11 @@ export const CHECKS = [
     // von Aegis Dynamics / Anvil Aerospace“; exit 1. Gegenprobe: Avenger
     // Ironweave Livery ebenso Aegis und Anvil zugeordnet, Hersteller Anvil
     // -> gruen.
+    // Nachtrag CodeRabbit-Review #509 (Folge-PR): [1] zaehlt Ausfuehrungen
+    // ohne Kuerzel als „(ohne)“ mit. VORGEFUEHRT ROT in einer Kopie von
+    // dist/assets: Kuerzel der Ausfuehrung S1 von ADP-mk4 Core Justified
+    // entfernt -> [1] „Clark Defense Systems“ unter 2 Kuerzeln: CDS (557) /
+    // (ohne) (1); vorher blieb das gruen. exit 1, Kopie geloescht.
   },
   {
     // UX-Audit 24.11.2026, Paket D (Item- und Bauplan-Blaetter): Item ->

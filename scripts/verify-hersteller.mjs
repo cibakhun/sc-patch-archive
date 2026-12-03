@@ -138,8 +138,9 @@ for (const [rel, pfad] of kataloge) {
     const g = it.game;
     if (!g) continue;
     if (g.manufacturer) { mitHersteller++; paar(g.manufacturer, g.manufacturerCode); }
-    // Ausfuehrungen tragen seit dem 29.11.2026 ihr Kuerzel mit (verify:geschwister)
-    for (const v of g.variants || []) if (v.manufacturer && v.manufacturerCode) paar(v.manufacturer, v.manufacturerCode);
+    // Ausfuehrungen tragen seit dem 29.11.2026 ihr Kuerzel mit (verify:geschwister);
+    // eine ohne Kuerzel zaehlt als „(ohne)“ und faellt neben einer mit Kuerzel auf
+    for (const v of g.variants || []) if (v.manufacturer) paar(v.manufacturer, v.manufacturerCode);
   }
   const haeufigste = (m) => { const xs = [...m].sort((a, b) => b[1] - a[1]); return xs.slice(0, 3).map(([x, z]) => `${x} (${z})`).join(' / ') + (xs.length > 3 ? ` / … ${xs.length - 3} weitere` : ''); };
   const mehrKuerzel = [...kuerzelJeName].filter(([, m]) => m.size > 1).map(([n, m]) => `„${n}“ unter ${m.size} Kuerzeln: ${haeufigste(m)}`);
