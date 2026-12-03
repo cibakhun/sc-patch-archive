@@ -141,7 +141,7 @@ async function rendere({ OUT, liste, QUELLE, NUR, PAR, NEU }) {
   let fertig = 0, kaputt = 0, bytes = 0;
   // Browser und Server schließen auch, wenn der Start oder ein Arbeiter
   // scheitert; sonst hält der offene Server den Lauf am Leben.
-  let browser = null, ergebnisse = [];
+  let browser = null, ergebnisse = [], schliessFehler = null;
   try {
     // Software-WebGL: auf jedem Rechner dasselbe Bild, und bis 32 Texturen je
     // Shader (die Grafikkarte unter Windows kann nur 16, CLAUDE.md).
@@ -185,13 +185,15 @@ async function rendere({ OUT, liste, QUELLE, NUR, PAR, NEU }) {
     // kein Bild mitten im Rendern ab (das stünde sonst als Fehler im Protokoll).
     ergebnisse = await Promise.allSettled(Array.from({ length: Math.min(PAR, offen.length) }, arbeiter));
   } finally {
-    await browser?.close().catch(() => {});
+    // Ein Fehler beim Schließen wird gemeldet und färbt den Lauf rot, statt zu verschwinden.
+    try { await browser?.close(); } catch (e) { schliessFehler = e; }
     server.close();
   }
   const abgebrochen = ergebnisse.filter((r) => r.status === 'rejected');
   for (const r of abgebrochen) console.log(`! Arbeiter: ${String(r.reason?.message ?? r.reason).slice(0, 160)}`);
+  if (schliessFehler) console.log(`! Browser schließen: ${String(schliessFehler?.message ?? schliessFehler).slice(0, 160)}`);
   console.log(`fertig: ${fertig} Bilder (${(bytes / 1048576).toFixed(1)} MB, ${(bytes / 1024 / Math.max(1, fertig)).toFixed(1)} KB je Bild), ${kaputt} Fehler, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
-  process.exitCode = kaputt || abgebrochen.length ? 1 : 0;
+  process.exitCode = kaputt || abgebrochen.length || schliessFehler ? 1 : 0;
 }
 
 const TYPEN = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.glb': 'model/gltf-binary', '.webp': 'image/webp', '.png': 'image/png', '.html': 'text/html; charset=utf-8', '.json': 'application/json' };
