@@ -60,7 +60,10 @@
    src/data/ship-loadouts.json und src/data/ship-klassen.json), [3] nennt die
    PyroBurst und die Bulldog der ATLS als Zeugen. ship-klassen.json fuehrt
    auch Panzerung, Tuerme und Halter, die ship-loadouts.json auslaesst; Zeuge
-   dafuer ist „350r Ship Armor“ (drei Panzerungen, je ein Schiff).
+   dafuer ist „350r Ship Armor“ (drei Panzerungen, je ein Schiff). Die
+   Tuerkanonen (Lafetten unter scitem/weaponmounts/) bezeugt die GT-210 in
+   ihrer Fassung „Mounted“: ab Werk an vier Schiffen und dort in der Belegung
+   als bemannter Turm.
 
    Selbstauskunft: Namensgruppen, Namen mit mehreren Ausfuehrungen, davon
    gleich grosse, Record-Ids, Seiten; Klinken. Kein git, kein Netz, kein
@@ -104,10 +107,11 @@ const MIN_NACH_WERTEN = 221;
 const MIN_TABELLEN = 8;
 // Ausfuehrungen mit Schiffen ab Werk (03.12.2026: 193 nur aus
 // ship-loadouts.json, 333 mit ship-klassen.json: Panzerung, Tuerme, Halter,
-// Lebenserhaltung, Werkzeugarme)
-const MIN_MIT_SCHIFF = 333;
-// [6] Bauteile ab Werk, deren Klasse der Nachweis kennt (03.12.2026: 1034)
-const MIN_BAUTEILE = 1034;
+// Lebenserhaltung, Werkzeugarme; 334 mit den Tuerkanonen)
+const MIN_MIT_SCHIFF = 334;
+// [6] Bauteile ab Werk, deren Klasse der Nachweis kennt (03.12.2026: 1034,
+// mit den Tuerkanonen von Asgard, Valkyrie, Cutlass Steel und Starlancer TAC 1038)
+const MIN_BAUTEILE = 1038;
 // Kategorien des Nachweises, die ship-loadouts.json als Bauteil fuehrt
 // (REAL in scripts/datamine-ship-loadouts.mjs). Traeger und Einbauten
 // (Tuerme, Halter, Panzerung, Lebenserhaltung, Werkzeugarme, Module) stehen
@@ -280,6 +284,18 @@ const panzerung = (cls) => ausfMit('350r Ship Armor', cls)?.schiffe ?? [];
 zeuge('350r Ship Armor: drei Panzerungen, jede mit ihrem Schiff ab Werk (600i, 890 Jump, 350r; src/data/ship-klassen.json)',
   (v('350r Ship Armor')?.variants?.length ?? 0) === 3 && panzerung('armr_orig_600i').includes('600i')
   && panzerung('armr_orig_890j').join() === '890 Jump' && panzerung('armr_orig_350r').join() === '350r');
+// Tuerkanonen (03.12.2026): die Lafette unter scitem/weaponmounts/ ist ein
+// Traeger, ihre Kanone kommt aus der eigenen Standardbelegung und steht als
+// bemannter Turm in der Belegung (itemCat, turretKind in
+// scripts/datamine-ship-loadouts.mjs). Vorher fehlten 11 Kanonen auf 4 Schiffen.
+const belegungAnfang = JSON.parse(readFileSync(resolve(ROOT, 'src', 'data', 'ship-loadouts.json'), 'utf8')).ships ?? {};
+const tuerkanone = (id, port) => (belegungAnfang[id]?.[port] ?? [])
+  .some((x) => x.cat === 'weapon' && x.carrier === 'turret' && x.turretKind === 'manned' && /_mounted_/i.test(x.cls ?? ''));
+const gt210 = ausfMit('YellowJacket GT-210 Gatling', 'gats_ballisticgatling_mounted_s1');
+zeuge('YellowJacket GT-210 Gatling: die Tuerkanone („Mounted“) ab Werk an Asgard, Cutlass Steel, Starlancer TAC und Valkyrie, dort als bemannter Turm in der Belegung (itemCat in scripts/datamine-ship-loadouts.mjs)',
+  gleicheMenge(new Set(gt210?.schiffe ?? []), new Set(['Asgard', 'Cutlass Steel', 'MISC Starlancer TAC', 'Valkyrie']))
+  && tuerkanone('anvl-asgard', 'hardpoint_turret_door_left') && tuerkanone('anvl-valkyrie', 'hardpoint_turret_door_right')
+  && tuerkanone('drak-cutlass-steel', 'hardpoint_mountedgun_rear') && tuerkanone('misc-starlancer-tac', 'hardpoint_mountedgun_left'));
 // Hangar (nur wo das Artefakt ihn traegt, hangarImArtefakt): ein Serienteil
 // zeigt die Werte SEINER Ausfuehrung (ueber die Record-Klasse, bay.ts), und
 // zwei gleichnamige Teile verschiedener Ausfuehrung stehen in zwei Zeilen

@@ -81,12 +81,23 @@ function itemCat(file, cls) {
   // fing ihn an `_flair` — dem Schiff fehlte ab Werk ein Werfer (gemessen
   // 03.12.2026, CL 13220821: die einzige Klasse ab Werk mit „flair“ im Namen).
   if (/_cml_/.test(c) && !/screen|display|annunciator|_mfd/.test(f + ' ' + c)) return 'countermeasure';
+  // Lafetten der Tuer- und Bordkanonen (`scitem/weaponmounts/`, Typ
+  // WeaponMount) tragen ihre Kanone in der eigenen Standardbelegung. Vor den
+  // Nicht-Komponenten, weil Asgard und Valkyrie sie „…_Door_Left/Right“
+  // nennen und `_door` sonst als Einrichtung faengt. Gemessen 03.12.2026,
+  // CL 13220821: 12 Records, ab Werk an Cutlass Steel (5), Asgard (2),
+  // Valkyrie (2) und Starlancer TAC (2); ohne diese Regel fehlten sie
+  // samt Kanone in Waffen, DPS und Schiffen ab Werk.
+  if (/\/weaponmounts\//.test(f)) return 'mount';
   // Nicht-Komponenten ZUERST (Screens/Displays/Sitze) — sonst faengt z.B.
   // "Radar_Display_Screen_Template" faelschlich die radar-Regel.
   if (/screen|display|annunciator|dashboard|hologram|_mfd|\bseat\b|_door|elevator|cargogrid|personalstorage|_locker|armou?r|\bpaint\b|selfdestruct|lifesupport|_flair/.test(f + ' ' + c)) return 'fixture';
   if (/\/weapon_mounts?\/|\/turrets?\/|\/missile_?racks?\/|\/missilelaunchers?\/|\/gimbal/.test(f)) return 'mount';
   if (/\/missiles?\/|\/bombs?\/|\/ordnance\//.test(f) || /^misl_|^bomb_|^torp_/.test(c)) return 'missile';
   if (/\/ships\/weapons?\//.test(f)) return 'weapon';
+  // Die Kanone dieser Lafetten liegt unter `scitem/weapons/weapon_mounted/`
+  // (YellowJacket GT-210, Typ WeaponGun), nicht unter `ships/weapons/`.
+  if (/\/weapons\/weapon_mounted\//.test(f)) return 'weapon';
   if (/\/power_?plants?\//.test(f)) return 'power';
   if (/\/shield_?generators?\/|\/shields?\//.test(f)) return 'shield';
   if (/\/coolers?\//.test(f)) return 'cooler';
@@ -162,6 +173,12 @@ function turretKind(r) {
   const o = db.readRecord(r, { maxDepth: 12, typed: true });
   let kind;
   if (findType(o, /SCItemSeatParams/i)) kind = 'manned';
+  // Tuer- und Bordkanonen: kein Sitz, die Crew steht an der Lafette
+  // (SActorUsableParams, „von einer Person benutzbar“). Das Spiel nennt die
+  // Lafette der Asgard selbst „Turret“, ihr Port heisst
+  // hardpoint_turret_door_*. Die Attrappe WeaponMount_FakeHolographic_…
+  // traegt den Typ nicht und bliebe hier aussen vor.
+  else if (/\/weaponmounts\//i.test(norm(r.fileName)) && findType(o, /SActorUsableParams/i)) kind = 'manned';
   else if (findType(o, /SCItemTurretRemoteParams/i)) kind = 'remote';
   else kind = 'pdc';
   turretKindCache.set(r.id, kind);
@@ -192,7 +209,7 @@ function ownLoadoutEntries(r) {
 }
 const entriesOf = (x) => Array.isArray(x?.loadout?.entries) ? x.loadout.entries : [];
 const carrierKind = (info, r) =>
-  info && info.cat === 'mount' && /\/turrets?\//.test(info.file)
+  info && info.cat === 'mount' && /\/turrets?\/|\/weaponmounts\//.test(info.file)
     ? { kind: 'turret', turretKind: turretKind(r) }
     : null;
 function subtreeItems(entry, acc = [], depth = 0, carrier = null) {
@@ -363,10 +380,8 @@ function itemOwnLoadoutEntries(rec) {
 // Fahrzeuge — P-52/P-72 in den Constellations, die Skylark der Centaurus,
 // das Kommandomodul von Caterpillar und Ironclad sind eigene Schiffe
 // (entities/spaceships/…), ihre Teile gehoeren nicht dem Traegerschiff. Die
-// Tuerkanonen von Asgard, Valkyrie, Starlancer TAC und Cutlass Steel sitzen
-// unter `scitem/weaponmounts/`, das itemCat() nicht als Traeger kennt; die
-// fehlen damit auch in ship-loadouts.json und kommen mit eigener Regel fuer
-// Piloten- und Crewwaffen.
+// Tuerkanonen (`scitem/weaponmounts/`) sind Traeger wie Tuerme, ihre Kanone
+// kommt also aus der Standardbelegung der Lafette (s. itemCat).
 function klassenImBaum(entry, acc, depth = 0) {
   if (!entry || typeof entry !== 'object' || depth > 12) return acc;
   const r = resolveEntryRecord(entry);
