@@ -609,22 +609,29 @@ async function probeMenueKnopf(page) {
       if (!(await knopf.click({ timeout: 5000 }).then(() => true, () => false))) { befund = `${wo}: laesst sich nicht anklicken`; break; }
       if (!(await offen('true'))) { befund = `${wo}: oeffnet das Menue nicht (aria-expanded bleibt false)`; break; }
       await ruhig();
-      const m = await page.evaluate(() => {
+      // Sichtbar nach der einen Regel (SICHTBAR): ein Kasten mit Flaeche, dazu
+      // visibility und Opazitaet ueber alle Vorfahren. Ein auf scale(0)
+      // geschrumpftes X zaehlt damit als nicht da (Review CodeRabbit #528).
+      // Dazu hier eine Deckkraft von mindestens 5 %, multipliziert ueber alle
+      // Vorfahren: SICHTBAR laesst jede Deckkraft ueber null gelten, ein X auf
+      // opacity 0.01 gaelte sonst als zu sehen (Review cubic #536). Nur hier
+      // und nicht in SICHTBAR, weil 17 andere Proben die Regel teilen und ein
+      // neuer Schwellwert dort jede von ihnen neu beurteilen wuerde. Diese
+      // Probe wartet die Uebergaenge ab (ruhig), ein Wert zwischen null und
+      // 5 % ist hier also ein Endstand und kein Einblenden.
+      const m = await mitSichtbar(page, (_, da) => {
         const b = document.getElementById('snavMenuBtn');
-        const sichtbar = (e) => {
-          if (!e.getClientRects().length) return false;
-          for (let x = e; x && x !== b.parentElement; x = x.parentElement) {
-            const s = getComputedStyle(x);
-            if (s.visibility === 'hidden' || Number(s.opacity) < 0.05) return false;
-          }
-          return true;
+        const deckt = (e) => {
+          let o = 1;
+          for (let x = e; x; x = x.parentElement) o *= Number(getComputedStyle(x).opacity);
+          return o >= 0.05;
         };
         const teile = [
           ['das Zeichen (Burger)', b.querySelector('.snav__menu-svg--burger')],
           ['das X', b.querySelector('.snav__menu-svg--close')],
           ['der Menuetext', b.querySelector('.snav__menu-txt--open')],
           ['die Kappe „Esc“', b.querySelector('.snav__menu-txt--close kbd')],
-        ].filter(([, e]) => e && sichtbar(e)).map(([name, e]) => {
+        ].filter(([, e]) => da(e) && deckt(e)).map(([name, e]) => {
           const r = e.getBoundingClientRect();
           return { name, l: r.left, r: r.right, o: r.top, u: r.bottom };
         });
