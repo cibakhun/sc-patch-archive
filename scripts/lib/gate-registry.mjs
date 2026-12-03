@@ -1570,7 +1570,11 @@ export const CHECKS = [
     // Angebote“ und „Q900–949“ statt „Q950–1000“: 2 FEHLER [4] „unter der
     // Ueberschrift … Soll beginnt mit …“ und „andere Stufen …“; (g) zaehler
     // gefiltert 745 statt 746: 1 FEHLER [1] „zaehler … geht nicht auf“; je
-    // Exit 1, Dateien per Sicherung zurueck. Am echten Bau: 988 Items mit
+    // Exit 1, Dateien per Sicherung zurueck. Zweite Runde cubic: (h) Stand
+    // „2. Dezember 2026“ in einem Blatt und „December 2, 2026“ in der
+    // Konfiguration von dist/items.html: 2 FEHLER, [4] „unter der
+    // Ueberschrift … Soll …“ und [5] „Werkbank nennt Stand …“; Exit 1,
+    // Dateien per Sicherung zurueck. Am echten Bau: 988 Items mit
     // Spielerpreis.
     id: 'verify:uex-markt',
     npm: 'verify:uex-markt',

@@ -25,10 +25,11 @@
        „Spielermarkt“ (data-weg="spielermarkt"); sie nennt die UEX-Item-
        Nummer, die Ueberschrift ist Ø der Hauptstufe im Zahlenformat der
        Sprache, die Zahl der Angebote stimmt (Attribut und sichtbarer Text
-       samt Stufenname), die anderen Stufen stehen mit Name, Ø und Angeboten
+       samt Stufenname und Stand der Datendatei), die anderen Stufen stehen mit Name, Ø und Angeboten
        darunter, der Link fuehrt auf die Angebote bei UEX.
    [5] Items-Werkbank: /items-wege.json traegt mk genau fuer diese Items, in
-       Katalog-Reihenfolge, mit UEX-Nummer und jeder Stufe [Stufe, Angebote, Ø].
+       Katalog-Reihenfolge, mit UEX-Nummer und jeder Stufe [Stufe, Angebote, Ø];
+       die Seite nennt den Stand der Datendatei.
 
    Selbstauskunft und Klinken: druckt Zeilen, Treffer je Weg (Kennung, Name),
    verworfene Zeilen je Grund, Items mit Spielerpreis, gepruefte Blaetter und
@@ -127,6 +128,18 @@ const ANGEBOTE = {
   en: { 0: 'no current offer, average of the last 30 days', 1: '1 current offer', n: '{n} current offers' },
 };
 const angebote = (n, lang) => ANGEBOTE[lang][n] ?? ANGEBOTE[lang].n.replace('{n}', n.toLocaleString(NF[lang]));
+// Stand der Datendatei, wie ihn die Karte und die Werkbank nennen (Form wie
+// datumLang in src/lib/datenstand.ts, hier unabhaengig festgehalten; cubic #530).
+const MONATE = {
+  de: ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'],
+  en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+};
+const standTag = (lang) => {
+  const [, j, mo, t] = /^(\d{4})-(\d{2})-(\d{2})/.exec(markt.stand ?? '') ?? [];
+  const mon = MONATE[lang][Number(mo) - 1];
+  return !mon ? '?' : lang === 'de' ? `${Number(t)}. ${mon} ${j}` : `${mon} ${Number(t)}, ${j}`;
+};
+const STAND_WORT = { de: 'Stand', en: 'as of' };
 // Ein Durchgang fuer beide Formen: nacheinander ersetzt, wuerde aus &amp;#38; ein & (CodeQL, doppelt entschluesselt).
 const text = (s) => s.replace(/<[^>]+>/g, ' ').replace(/&(?:amp|#38);/g, '&').replace(/\s+/g, ' ').trim();
 // Ganzes <li> samt verschachtelter Listen (die anderen Stufen stehen in einem
@@ -165,9 +178,9 @@ for (const lang of ['en', 'de']) {
     if (!kopf || Number(kopf[1]) !== h.stufe || text(kopf[2]) !== preis(h.schnitt, lang)) fail.push(`[4] ${rel}: Ueberschrift ${kopf ? `Stufe ${kopf[1]} „${text(kopf[2])}“` : 'fehlt'}, Soll Stufe ${h.stufe} „${preis(h.schnitt, lang)}“`);
     const neben = /<span class="bw-neben" data-markt-angebote="(\d+)"[^>]*>([\s\S]*?)<\/span>/.exec(k);
     if (Number(neben?.[1]) !== h.angebote) fail.push(`[4] ${rel}: ${neben?.[1]} Angebote in der Ueberschrift, Soll ${h.angebote}`);
-    // Sichtbar: Stufe (nur bei mehreren), Angebote, dann der Stand.
-    const nebenSoll = `${e.stufen.length > 1 ? `${UEX_STUFEN[h.stufe]} · ` : ''}${angebote(h.angebote, lang)} · `;
-    if (!neben || !text(neben[2]).startsWith(nebenSoll)) fail.push(`[4] ${rel}: unter der Ueberschrift „${neben ? text(neben[2]) : '—'}“, Soll beginnt mit „${nebenSoll}“`);
+    // Sichtbar: Stufe (nur bei mehreren), Angebote, dann der Stand der Datendatei.
+    const nebenSoll = `${e.stufen.length > 1 ? `${UEX_STUFEN[h.stufe]} · ` : ''}${angebote(h.angebote, lang)} · ${STAND_WORT[lang]} ${standTag(lang)}`;
+    if (!neben || text(neben[2]) !== nebenSoll) fail.push(`[4] ${rel}: unter der Ueberschrift „${neben ? text(neben[2]) : '—'}“, Soll „${nebenSoll}“`);
     const andere = [...k.matchAll(/<li data-markt-stufe="(\d+)" data-markt-angebote="(\d+)"[^>]*>([\s\S]*?)<\/li>/g)].map((m) => `${m[1]}/${m[2]}/${text(m[3])}`).join('|');
     const andereSoll = e.stufen.filter((s) => s.stufe !== h.stufe).map((s) => `${s.stufe}/${s.angebote}/${UEX_STUFEN[s.stufe]} · ${preis(s.schnitt, lang)} · ${angebote(s.angebote, lang)}`).join('|');
     if (andere !== andereSoll) fail.push(`[4] ${rel}: andere Stufen [${andere}], Soll [${andereSoll}]`);
@@ -193,7 +206,11 @@ for (const lang of ['en', 'de']) {
     if (JSON.stringify(ist) !== JSON.stringify(soll)) fail.push(`[5] ${lang}: ${it.id} mk ${JSON.stringify(ist)}, Soll ${JSON.stringify(soll)}`);
     if (ist) mk++;
   });
-  console.log(`[5] Werkbank ${lang}: ${mk} Eintraege mit Spielerpreis (Soll ${je.size})`);
+  // Stand, den das Item-Blatt der Werkbank nennt (Konfiguration der Seite).
+  const seite = join(DIST, lang === 'de' ? 'de' : '', 'items.html');
+  const stand = existsSync(seite) ? /"marktStand":"([^"]*)"/.exec(readFileSync(seite, 'utf8'))?.[1] : undefined;
+  if (stand !== standTag(lang)) fail.push(`[5] ${lang}: Werkbank nennt Stand „${stand}“, Soll „${standTag(lang)}“ (src/data/uex-markt.json)`);
+  console.log(`[5] Werkbank ${lang}: ${mk} Eintraege mit Spielerpreis (Soll ${je.size}), Stand „${stand}“`);
 }
 
 if (fail.length) {
