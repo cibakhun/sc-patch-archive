@@ -837,6 +837,27 @@ export const CHECKS = [
     // Hersteller“. Zurueckgespielt: gruen, 316 Gruppen, 104 Seiten.
   },
   {
+    // Laeden am falschen Teil (03.12.2026, Krisz: „kann man diesen Toolarm
+    // wirklich kaufen?“): die Kaufpreise kommen je Name, und „RN-7s“ heissen
+    // im Spiel die Tankduese und der Tankarm der Starfarer. Die 48 Laeden der
+    // Duese standen am Arm. scripts/lib/laden-art.mjs ordnet jeder Kategorie
+    // der Preisquelle die Arten im Spiel zu; build-universal-db bindet danach.
+    // Kein git, kein Netz: committete JSON, dist/assets und dist/items.
+    id: 'verify:laden-art',
+    npm: 'verify:laden-art',
+    script: 'scripts/verify-laden-art.mjs',
+    rail: 'A',
+    checks:
+      'jede Kategorie der Preisquelle (src/data/item-prices.json) passt zur Art im Spiel des Eintrags, an dem ihre Laeden stehen (assets/ und dist/assets/universal-items.json): passt keine Art, steht keiner ihrer Laeden dort; passt ein Teil der Ausfuehrungen, tragen genau diese die Marke laden; Laeden ohne passendes Item und unbekannte Kategorien als WARNUNG; jede Seite mit Ausfuehrungen (EN und DE) nennt die Ausfuehrung der Laeden genau dann, wenn eine die Marke traegt; Zeuge RN-7s (Duese mit Laeden, Tankarm ohne); jede Ausnahme in laden-art.mjs wird gebraucht (Zombie-Waechter); Klinke fuer gepruefte Namen',
+    // VORGEFUEHRT ROT am 03.12.2026: gegen den Katalog davor „[1] assets/:
+    // ... RN-7s [ToolArm] zeigt 48 Laeden der Kategorie „Vehiclegear / Docking
+    // Collars““ und „[3] Zeuge RN-7s“ rot; Marke data-laden-ausf aus
+    // dist/de/items/rn-7s.html genommen -> „[2] 1 Seite(n) —
+    // /de/items/rn-7s.html nennt die Ausfuehrung der Laeden nicht“; erfundene
+    // Ausnahme -> „[4] Ausnahme ohne Anlass: „Gibt Es Nicht“ ...“; Exit 1.
+    // Beides zurueckgespielt: gruen, 2825 Namen, 5 an Ausfuehrungen gebunden.
+  },
+  {
     // Falsche Hersteller (29.11.2026): 23 Items zeigten „Aegis Dynamics“,
     // obwohl ihr Code FSKI, MXOX oder PRAR war — im Spiel tragen diese drei
     // Hersteller-Eintraege den Namensschluessel von Aegis, aber ihr eigenes
@@ -1730,12 +1751,16 @@ export const CHECKS = [
     // [6] gegen den Katalog vor der Repraesentanten-Regel: „4 Seite(n) zeigen
     // die Werte eines Records, der kein Spieler-Item ist ... BR-2 Shotgun
     // (vlk_spewgun_ballistic_reference.xml: Referenz-Record ...)"; Exit 1.
+    // [7] (03.12.2026, „Treat Injuries“ = MedPen unter der Aufschrift der
+    // Medizinliege) gegen den Katalog davor: „14 Record(s) stehen unter einer
+    // geliehenen Aufschrift statt eines Namens — Body
+    // (@itemport_body_itemport, med_skeleton_armr.xml) ..."; Exit 1.
     id: 'verify:item-spieldaten',
     npm: 'verify:item-spieldaten',
     script: 'scripts/verify-item-spieldaten.mjs',
     rail: 'B',
     checks:
-      'jeder Spielwert des Item-Katalogs gegen seinen Record, unabhaengig vom Datenlauf nachgerechnet (scripts/lib/item-feldpruefung.mjs aus dem Rohauszug scripts/lib/item-rohwerte.mjs): Name, Texte (jede gezeigte Zeile steht im Spieltext, keine Kopfzeile neben strukturiertem Wert), Identitaet, Tag-Facetten, Grade und Klasse aus dem Kopf des Spieltexts, Naehrwert und Effekte, jeder Wert je Ausfuehrung (Schaden je Schuss mit Kugeln und Schadensfaktor, Kadenz aus der abdrueckenden Feuerart, Explosion getrennt, DPS nur bei eindeutiger Kadenz, Ruestung, Temperatur, Strahlung, Stauraum, Bauteile, Raketen); FEHLER fuer abweichende und unbelegte Werte und fuer Datenluecken ueber der Decke je Feld (Decken nur nach unten), benannte Ausnahmen mit Zombie-Waechter, Klinken fuer Records, Felder und Pruefungen; Sammelseiten: kein Nicht-Spieler-Record (scripts/lib/record-art.mjs) vertritt eine Seite vor einem Spieler-Record, Spieler-Records unter einer Seite mit anderen Werten unter einer Decke; Katalog und Spieldaten verschiedener Changelist: Exit 2 „nicht geprueft“. Gruen schreibt es den Stempel scripts/lib/item-gegenprobe.json, an dem verify:item-felder jede Auslieferung haelt',
+      'jeder Spielwert des Item-Katalogs gegen seinen Record, unabhaengig vom Datenlauf nachgerechnet (scripts/lib/item-feldpruefung.mjs aus dem Rohauszug scripts/lib/item-rohwerte.mjs): Name, Texte (jede gezeigte Zeile steht im Spieltext, keine Kopfzeile neben strukturiertem Wert), Identitaet, Tag-Facetten, Grade und Klasse aus dem Kopf des Spieltexts, Naehrwert und Effekte, jeder Wert je Ausfuehrung (Schaden je Schuss mit Kugeln und Schadensfaktor, Kadenz aus der abdrueckenden Feuerart, Explosion getrennt, DPS nur bei eindeutiger Kadenz, Ruestung, Temperatur, Strahlung, Stauraum, Bauteile, Raketen) samt der Art im Spiel je Ausfuehrung; jeder Record hinter dem Katalog heisst nach einem eigenen Namensschluessel, nicht nach einer geliehenen Aufschrift (Bedienhandlung, Steckplatz, HUD, Missionsziel; scripts/lib/namens-schluessel.mjs, benannte Ausnahmen mit Zombie-Waechter, unklare Schluessel als WARNUNG, Klinke); FEHLER fuer abweichende und unbelegte Werte und fuer Datenluecken ueber der Decke je Feld (Decken nur nach unten), benannte Ausnahmen mit Zombie-Waechter, Klinken fuer Records, Felder und Pruefungen; Sammelseiten: kein Nicht-Spieler-Record (scripts/lib/record-art.mjs) vertritt eine Seite vor einem Spieler-Record, Spieler-Records unter einer Seite mit anderen Werten unter einer Decke; Katalog und Spieldaten verschiedener Changelist: Exit 2 „nicht geprueft“. Gruen schreibt es den Stempel scripts/lib/item-gegenprobe.json, an dem verify:item-felder jede Auslieferung haelt',
     env:
       'Data.p4k: oeffnet das Archiv selbst (DataCore, englische und deutsche Lokalisierung) — gibt es nur auf dem Betreiber-Rechner, deshalb Schiene B. Offline: --roh <datei.json.gz> mit einem Rohauszug derselben Changelist (geschrieben mit --roh-schreiben)',
   },

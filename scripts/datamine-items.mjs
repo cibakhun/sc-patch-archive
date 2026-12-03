@@ -24,6 +24,7 @@ import { ausfuehrungen, schadensarten, werteKennung, schiffeJeKlasse, schiffeVon
 import { herstellerOrdnen, kopfHersteller, kopierteKoepfe } from './lib/hersteller-ordnung.mjs';
 import { primaerFeuerart, feuerart, abdrueckende, schadenJeSchuss, dpsAus } from './lib/waffen-feuer.mjs';
 import { nichtSpieler } from './lib/record-art.mjs';
+import { namensHerkunft } from './lib/namens-schluessel.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const OUT = resolve(__dirname, '..', 'assets', 'items-gamefiles.json');
@@ -640,6 +641,17 @@ const identityCandidates = [];
 const junkIdentityCandidates = [];
 const junkNames = new Set();
 const PLACEHOLDER_NAME = /PLACEHOLDER|<=|=>/;
+// Items, die sich ihren Namen nur leihen (Aufschrift einer Bedienhandlung,
+// eines Steckplatzes, eines Missionsziels), bleiben draussen. Regel und
+// benannte Ausnahmen in scripts/lib/namens-schluessel.mjs. Gezaehlt je Name
+// und Schluessel. Die Identitaeten (ohne Werte, unten) beruehrt die Regel nicht.
+const geliehen = new Map();
+const nameGeliehen = (att, n) => {
+  if (!n || namensHerkunft(att?.Localization?.Name, n) !== 'geliehen') return false;
+  const k = `${n} (${att.Localization.Name})`;
+  geliehen.set(k, (geliehen.get(k) || 0) + 1);
+  return true;
+};
 for (const r of ECD) {
   const f = norm(r.fileName);
   if (isJunk(f)) {
@@ -666,11 +678,13 @@ for (const r of ECD) {
     continue;
   }
   if (!nameEn) { noName++; continue; }
+  if (nameGeliehen(att, nameEn)) continue;
   // Serien-Flugcontroller der Schiffe: kein Item, siehe TYPE_CAT.FlightController
   if (att.Type === 'FlightController' && !FLIGHT_BLADE.test(nameEn)) { stockController++; continue; }
   // Tags hängen am Record-Wurzelknoten, sind also schon im flachen Read dabei.
   candidates.push({ r, f, att, nameEn, tagPaths: TAGS.pathsOf(shallow.tags) });
 }
+console.log(`Namen geliehen, kein Item: ${[...geliehen].map(([k, n]) => (n > 1 ? `${k} ×${n}` : k)).join(', ') || 'keiner'}`);
 if (DEBUG) console.log(`Pass1: ${candidates.length} Kandidaten (scanned ${scanned}, noAttach ${noAttach}, notAllowed ${notAllowed} davon benannt ${identityCandidates.length}, noName ${noName}, Serien-Flugcontroller ${stockController}, junk ${junk} davon Ersatz-Identitaet ${junkIdentityCandidates.length}) · ${Date.now() - t0}ms`);
 
 // =========================================================
@@ -1092,6 +1106,8 @@ const payload = {
     identityFromSideFiles: identity.filter((i) => i.nebenDatei).length,
     identityByType,
     junkOnlyNames: junkOnlyNames.length,
+    // Records mit geliehenem Namen, draussen (scripts/lib/namens-schluessel.mjs)
+    nameGeliehen: [...geliehen.values()].reduce((a, b) => a + b, 0),
   },
   // Namen mit mehreren Records EINES Gegenstands (Protokoll, liest niemand)
   collapsed,

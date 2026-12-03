@@ -137,6 +137,13 @@ export interface ItemVariant {
   category?: string;
   /** Nur, wo sich die Klassen der Ausfuehrungen unterscheiden. */
   class?: string;
+  /** Art im Spiel (AttachDef.Type), nur wo sie sich vom Eintrag unterscheidet (RN-7s: Tankduese / Tankarm). */
+  gameType?: string;
+  /**
+   * Die Laeden der Seite fuehren diese Ausfuehrung (und nicht alle): ihre
+   * Kategorie passt nur zu deren Art im Spiel (scripts/lib/laden-art.mjs).
+   */
+  laden?: boolean;
   stats: ItemStats | null;
   /** Schiffe, die einen Record dieser Ausfuehrung ab Werk tragen (ship-loadouts.json, ship-klassen.json). */
   schiffe?: string[] | null;

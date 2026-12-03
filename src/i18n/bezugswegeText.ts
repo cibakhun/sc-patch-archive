@@ -91,6 +91,8 @@ export const BEZUGSWEGE_UI = {
     sysGroupOne: '{sys} · 1 Eintrag',
     sysGroup: '{sys} · {n} Einträge',
     avgLine: 'Ø Preis über alle Verkaufsstellen:',
+    // Gleichnamige Ausfuehrungen: welche die Laeden fuehren (scripts/lib/laden-art.mjs)
+    ladenAusf: 'Die Läden führen:',
     // D8: Rezept-Materialien.
     matTitle: 'Woher die Materialien kommen',
     matMine: 'abbauen',
@@ -183,6 +185,7 @@ export const BEZUGSWEGE_UI = {
     sysGroupOne: '{sys} · 1 entry',
     sysGroup: '{sys} · {n} entries',
     avgLine: 'Avg price across all vendors:',
+    ladenAusf: 'The shops stock:',
     matTitle: 'Where the materials come from',
     matMine: 'mine it',
     matMineNone: 'no mining spot known',

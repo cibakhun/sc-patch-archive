@@ -51,6 +51,9 @@ const descLang = lang === 'de' && !item.game?.descDe ? 'en' : undefined;
 const chips = specChips(item, lang);
 const stats = statEntries(item, lang);
 const variants = item.game?.variants ?? [];
+// Gleichnamige Teile: fuehren die Laeden nur einige Ausfuehrungen, sagt die
+// Tabelle der Bezugsquellen welche (RN-7s: die Duese, nicht der Tankarm).
+const ladenKoepfe = variants.filter((v) => v.laden).map((v) => variantHead(item, v, lang));
 const key = primaryStat(item, lang);
 const rows = sortedObtain(item);
 const lo = minPrice(item);
@@ -219,6 +222,7 @@ const crumbs = [
         {/* D5: Ø-Preis einmal ueber der Tabelle statt in jeder Zeile; Preis-
             spalte nur, wo eine Zeile einen Preis hat; Zeilen nach System
             gebuendelt, mit Filter, der sich das gewaehlte System merkt. */}
+        {ladenKoepfe.length > 0 && <p class="dp-avg" data-laden-ausf>{bwt('ladenAusf')} <b>{ladenKoepfe.join(' / ')}</b></p>}
         {avg != null && <p class="dp-avg">{bwt('avgLine')} <b>{auec(avg, lang)}</b></p>}
         {mitFilter && (
           <div class="dp-sysfilter" role="group" aria-label={bwt('sysFilter')} data-sysfilter hidden>
