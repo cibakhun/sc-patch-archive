@@ -850,7 +850,7 @@ export const CHECKS = [
     script: 'scripts/verify-hersteller.mjs',
     rail: 'A',
     checks:
-      'in assets/ und dist/assets/universal-items.json steht kein Herstellername unter zwei Kuerzeln, kein Kuerzel unter zwei Namen und kein Name in zwei Schreibweisen; kein Hersteller (auch keiner einer Ausfuehrung in game.variants) ist ein Platzhalter, „Unknown“/„Consumable“, ein Satz, ein Lackname, der Itemname selbst, traegt Leerzeichen am Rand oder den Vorsatz „PH “, und kein Kuerzel ist ein Lack-Logo; jede Lackierung, die src/data/ship-paints.json einem Schiff zuordnet, traegt den Hersteller dieses Schiffs (src/data/vehicles.json, Name oder Kuerzel); elf benannte Zeugen je Fehlerart (FSKI, MXOX, PRAR, kopierte Lack-Logos, Teilehersteller im Spieltext, Ladenname, „PH “, VOLT unter Klaus & Werner) tragen den richtigen Hersteller, und fuenf grosse Hersteller ihr Kuerzel (der meistgenutzte Record: AEGS, SASU, RSI, GRIN, FSKI), ein fehlender Zeuge reisst (Zombie-Waechter); Klinken fuer Items mit Hersteller, Herstellernamen und per Schiff gepruefte Lackierungen, Decke fuer Lackierungen ohne Hersteller',
+      'in assets/ und dist/assets/universal-items.json steht kein Herstellername unter zwei Kuerzeln, kein Kuerzel unter zwei Namen und kein Name in zwei Schreibweisen; kein Hersteller (auch keiner einer Ausfuehrung in game.variants) ist ein Platzhalter, „Unknown“/„Consumable“, ein Satz, ein Lackname, der Itemname selbst, traegt Leerzeichen am Rand oder den Vorsatz „PH “, und kein Kuerzel ist ein Lack-Logo; kein Kuerzel ohne Namen, auch nicht in einer Ausfuehrung; jede Lackierung, die src/data/ship-paints.json einem Schiff zuordnet, traegt den Hersteller dieses Schiffs (src/data/vehicles.json, Name oder Kuerzel), eine fuer Schiffe verschiedener Hersteller einen davon oder keinen; elf benannte Zeugen je Fehlerart (FSKI, MXOX, PRAR, kopierte Lack-Logos, Teilehersteller im Spieltext, Ladenname, „PH “, VOLT unter Klaus & Werner) tragen den richtigen Hersteller, und fuenf grosse Hersteller ihr Kuerzel (der meistgenutzte Record: AEGS, SASU, RSI, GRIN, FSKI), ein fehlender Zeuge reisst (Zombie-Waechter); Klinken fuer Items mit Hersteller, Herstellernamen und per Schiff gepruefte Lackierungen, Decke fuer Lackierungen ohne Hersteller',
     // VORGEFUEHRT ROT am 29.11.2026 gegen den committeten Katalog VOR der
     // Regel (Datenlauf 13220821): 4 FEHLER — [1] 23 Namen unter mehreren
     // Kuerzeln („Aegis Dynamics“ unter AEGS, FSKI, MXOX, PRAR und 84
@@ -874,6 +874,15 @@ export const CHECKS = [
     // unter 2 Namen, [2] Vorsatz „PH “. Gruen: 6.592 Items mit Hersteller,
     // 111 Namen, 110 Kuerzel, 162 Ausfuehrungen, 966 Lackierungen per Schiff,
     // 8 ohne Hersteller.
+    // Nachtrag cubic-Review #509 (03.12.2026): [2] meldet auch eine
+    // Ausfuehrung mit Kuerzel ohne Namen, [3] prueft Lackierungen fuer Schiffe
+    // verschiedener Hersteller, statt sie zu ueberspringen. VORGEFUEHRT ROT in
+    // einer Kopie von dist/assets: Ausfuehrung S1 von ADP-mk4 Core Justified
+    // ohne Namen -> [2] „Kuerzel CDS ohne Namen“; Avenger Copernicus Livery
+    // zusaetzlich einem Anvil-Schiff zugeordnet und als Drake -> [3] „Schiffe
+    // von Aegis Dynamics / Anvil Aerospace“; exit 1. Gegenprobe: Avenger
+    // Ironweave Livery ebenso Aegis und Anvil zugeordnet, Hersteller Anvil
+    // -> gruen.
   },
   {
     // UX-Audit 24.11.2026, Paket D (Item- und Bauplan-Blaetter): Item ->

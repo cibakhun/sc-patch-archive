@@ -23,8 +23,9 @@
          kein „Livery“
      [3] Lackierungen, die das Spiel einem Schiff zuordnet
          (src/data/ship-paints.json), tragen den Hersteller dieses Schiffs
-         (src/data/vehicles.json; Name oder Kuerzel); Decke fuer
-         Lackierungen ganz ohne Hersteller
+         (src/data/vehicles.json; Name oder Kuerzel); Lack fuer Schiffe
+         verschiedener Hersteller traegt einen davon oder keinen; Decke
+         fuer Lackierungen ganz ohne Hersteller
      [4] Benannte Zeugen: je ein Item jeder Fehlerart traegt den richtigen
          Hersteller, und fuenf grosse Hersteller tragen ihr Kuerzel (der
          meistgenutzte Record, nicht ein leeres Geschwister wie TRAS bei
@@ -169,8 +170,9 @@ for (const [rel, pfad] of kataloge) {
       else { const m = mangel(g.manufacturer, g.manufacturerCode, it.name); if (m) maengel.push(`${it.name}: „${g.manufacturer}“ (${m})`); }
     }
     for (const v of g.variants || []) {
-      if (v.manufacturer == null) continue;
+      if (v.manufacturer == null && v.manufacturerCode == null) continue;
       ausfuehrungen++;
+      if (v.manufacturer == null) { maengel.push(`${it.name} S${v.size ?? '?'}: Kuerzel ${v.manufacturerCode} ohne Namen`); continue; }
       const m = mangel(v.manufacturer, v.manufacturerCode, it.name);
       if (m) maengel.push(`${it.name} S${v.size ?? '?'}: „${v.manufacturer}“ (${m})`);
     }
@@ -191,14 +193,21 @@ for (const [rel, pfad] of kataloge) {
     const hersteller = new Map();
     for (const s of schiffe) { const f = fahrzeuge.get(s); if (f?.manufacturer) hersteller.set(herstellerSchluessel(f.manufacturer), f); }
     if (!hersteller.size) continue;
-    if (hersteller.size > 1) { mehrdeutig++; continue; }
+    const passt = (f) => g.manufacturer && (herstellerSchluessel(g.manufacturer) === herstellerSchluessel(f.manufacturer)
+      || (f.makerCode && g.manufacturerCode && f.makerCode.toLowerCase() === g.manufacturerCode.toLowerCase()));
+    if (hersteller.size > 1) {
+      // Lack fuer Schiffe verschiedener Hersteller: lackHersteller vergibt dann
+      // keinen Schiffshersteller. Ein Hersteller, der keines dieser Schiffe
+      // baut, ist trotzdem falsch; ohne Hersteller zaehlt er in die Decke.
+      mehrdeutig++;
+      if (g.manufacturer && ![...hersteller.values()].some(passt)) lackFalsch.push(`${it.name}: „${g.manufacturer}“, Schiffe von ${[...hersteller.values()].map((f) => `„${f.manufacturer}“`).join(' / ')}`);
+      continue;
+    }
     perSchiff++;
     const f = [...hersteller.values()][0];
-    const passt = g.manufacturer && (herstellerSchluessel(g.manufacturer) === herstellerSchluessel(f.manufacturer)
-      || (f.makerCode && g.manufacturerCode && f.makerCode.toLowerCase() === g.manufacturerCode.toLowerCase()));
-    if (!passt) lackFalsch.push(`${it.name}: „${g.manufacturer ?? '—'}“ statt „${f.manufacturer}“ (${f.id})`);
+    if (!passt(f)) lackFalsch.push(`${it.name}: „${g.manufacturer ?? '—'}“ statt „${f.manufacturer}“ (${f.id})`);
   }
-  console.log(`[3] ${lack} Lackierungen, ${perSchiff} per Schiff geprueft (Klinke ${MIN_LACK_PER_SCHIFF}), ${mehrdeutig} Schiffe verschiedener Hersteller (uebersprungen) — anderer Hersteller als das Schiff Soll: 0 Ist: ${lackFalsch.length}; ohne Hersteller ${lackOhne.length} (Decke ${MAX_LACK_OHNE})`);
+  console.log(`[3] ${lack} Lackierungen, ${perSchiff} per Schiff geprueft (Klinke ${MIN_LACK_PER_SCHIFF}), ${mehrdeutig} fuer Schiffe verschiedener Hersteller (Hersteller muss einer davon sein) — anderer Hersteller als das Schiff Soll: 0 Ist: ${lackFalsch.length}; ohne Hersteller ${lackOhne.length} (Decke ${MAX_LACK_OHNE})`);
   if (lackFalsch.length) fehler.push(`[3] ${rel}: ${lackFalsch.length} Lackierung(en) mit anderem Hersteller als ihr Schiff — Bau mit scripts/build-universal-db.mjs (lackHersteller) — ${liste(lackFalsch, 5)}`);
   if (perSchiff < MIN_LACK_PER_SCHIFF) fehler.push(`[3] ${rel}: nur ${perSchiff} Lackierungen per Schiff geprueft (Klinke ${MIN_LACK_PER_SCHIFF}) — ship-paints.json oder guid der Lackierungen verloren?`);
   if (lackOhne.length > MAX_LACK_OHNE) fehler.push(`[3] ${rel}: ${lackOhne.length} Lackierungen ohne Hersteller (Decke ${MAX_LACK_OHNE}) — ${liste(lackOhne, 6)}`);
@@ -228,4 +237,4 @@ if (fehler.length) {
   for (const f of fehler) console.error(`  ✗ ${f}`);
   process.exit(1);
 }
-console.log('\nverify-hersteller gruen — jedes Item traegt einen echten Herstellernamen, je Name ein Kuerzel, Lackierungen den Hersteller ihres Schiffs.');
+console.log('\nverify-hersteller gruen — jeder vergebene Hersteller ist ein echter Herstellername, je Name ein Kuerzel, Lackierungen tragen den Hersteller ihres Schiffs; Items ohne Hersteller prueft dieses Tor nicht.');
