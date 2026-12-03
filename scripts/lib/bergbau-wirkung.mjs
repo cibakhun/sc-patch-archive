@@ -43,7 +43,9 @@
  * Filter-Chips („Bergbaulaser stärker").
  * kopf: Zeilen im Kopf der Spielbeschreibung, die denselben Wert nennen.
  */
-export const WIRKUNGEN = [
+// Als Konstante notiert, damit TypeScript die Schluessel kennt: src/lib/items.ts
+// leitet BergbauWirkung daraus ab, statt sie ein zweites Mal aufzuzaehlen (cubic zu PR #532).
+export const WIRKUNGEN = /** @type {const} */ ([
   { k: 'laserPower', richtung: 1, feld: null, kopf: /^\s*(?:Mining Laser Power|Bergbaulaser-?Leistung)\s*:/i },
   { k: 'extractionPower', richtung: 1, feld: null, kopf: /^\s*(?:Extraction Laser Power|Abbaustrahl-?Leistung)\s*:/i },
   { k: 'chargeWindow', richtung: 1, feld: 'optimalChargeWindowSizeModifier', kopf: /^\s*(?:Optimal Charge Window Size|Optimal Charge Window|Optimales Aufladungsfenster)\s*:/i },
@@ -54,7 +56,7 @@ export const WIRKUNGEN = [
   { k: 'shatter', richtung: -1, feld: 'shatterdamageModifier', kopf: /^\s*(?:Shatter Damage|Splitterschaden)\s*:/i },
   { k: 'inert', richtung: -1, feld: null, kopf: /^\s*(?:Inert Material Level|Inertes Material)\s*:/i },
   { k: 'cluster', richtung: 1, feld: 'clusterFactorModifier', kopf: /^\s*(?:Cluster Modifier|Cluster Factor|Clusterfaktor)\s*:/i },
-].map((w) => ({ ...w, zeile: `statMin_${w.k}`, kurz: `minKurz_${w.k}`, filter: `minFilter_${w.k}` }));
+]).map((w) => ({ ...w, zeile: `statMin_${w.k}`, kurz: `minKurz_${w.k}`, filter: `minFilter_${w.k}` }));
 
 export const WIRKUNG = Object.fromEntries(WIRKUNGEN.map((w) => [w.k, w]));
 

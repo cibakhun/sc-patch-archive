@@ -18,7 +18,7 @@ import { herstellerSchluessel } from './hersteller-ordnung.mjs';
 import { WERTE_STELLEN, WERTE_OHNE } from './item-ausfuehrung.mjs';
 // Nur die Richtung (welches Vorzeichen hilft) als Regel, die hier gegen die
 // Spieltexte gehalten wird; die Werte rechnet bergbauSoll() unten selbst.
-import { WIRKUNG } from './bergbau-wirkung.mjs';
+import { WIRKUNG, WIRKUNGEN, KOPF_BERGBAU } from './bergbau-wirkung.mjs';
 
 /* ---------------- kleine Helfer ---------------- */
 const findeTypen = (o, rx, hits = []) => {
@@ -66,20 +66,13 @@ const KOPF_WEGLASSBAR = new Set([
 const kopfSchluessel = (z) => { const m = /^\s*([^:\n]{1,40}?)\s*:/.exec(z); return m ? m[1].trim().toLowerCase() : null; };
 // Bergbau-Module und -Gadgets: Kopfzeilen, deren Wert die Seite unter
 // stats.bergbau / bergbauPlus / modDuration / modUses zeigt. Weglassbar nur,
-// wenn das Item diesen Wert auch fuehrt. Gezaehlt am Rohauszug von 13220821:
-// 14 Schluessel in den Texten von 32 Modulen und Gadgets, keiner sonst.
-const KOPF_BERGBAU_WERT = {
-  'mining laser power': 'laserPower', 'extraction laser power': 'extractionPower',
-  'optimal charge window size': 'chargeWindow', 'optimal charge window rate': 'chargeRate', 'optimal charge rate': 'chargeRate',
-  'catastrophic charge rate': 'overcharge', resistance: 'resistance', 'laser instability': 'instability', instability: 'instability',
-  'shatter damage': 'shatter', 'inert material level': 'inert', 'cluster modifier': 'cluster',
-  duration: '=modDuration', uses: '=modUses',
-};
-const bergbauGezeigt = (schl, st) => {
-  const k = schl && KOPF_BERGBAU_WERT[schl];
-  if (!k || !st) return false;
-  return k.startsWith('=') ? st[k.slice(1)] != null : st.bergbau?.[k] != null || st.bergbauPlus?.[k] != null;
-};
+// wenn das Item diesen Wert auch fuehrt. Dieselben Muster wie der Datenlauf
+// (KOPF_BERGBAU in bergbau-wirkung.mjs, mit allen Wortlauten in beiden
+// Sprachen): eine eigene Liste hier kannte nur die englischen Schluessel und
+// hielt eine Zeile, die der Datenlauf zu Recht nimmt („Bergbaulaser-Leistung:"),
+// fuer fehlend (cubic zu PR #532).
+const unterPfad = (o, pfad) => pfad.split('.').reduce((x, k) => (x && typeof x === 'object' ? x[k] : undefined), o);
+const bergbauGezeigt = (z, st) => !!st && KOPF_BERGBAU.some((r) => r.muster.test(z) && [r.wert, r.plus].some((pf) => pf && unterPfad(st, pf) != null));
 // Zahlen der „Schluessel: Zahl"-Zeilen eines Texts, als Kennung (sortiert)
 const kopfZahlKennung = (t) => (roh2text(t) || '').split('\n')
   .map((z) => /^\s*[^:\n]{2,40}:\s*([+\-\u2212\u2013]?)\s*(\d+(?:[.,]\d+)?)/.exec(z)).filter(Boolean)
@@ -476,8 +469,8 @@ export function bergbauRichtung(descEn, stats) {
     if (!zeilen.every((z) => KOPFFORM.test(z))) break;
     let hat = false;
     for (const z of zeilen) {
-      const k = KOPF_BERGBAU_WERT[kopfSchluessel(z)];
-      if (!k || k.startsWith('=')) continue;
+      const k = WIRKUNGEN.find((w) => w.kopf.test(z))?.k;
+      if (!k) continue;
       hat = true;
       const v = stats?.bergbau?.[k] ?? stats?.bergbauPlus?.[k];
       const w = WIRKUNG[k];
@@ -647,7 +640,7 @@ export function pruefeFelder(katalog, roh, { nurFelder = null } = {}) {
         const bed = KOPF_WENN_WERT.filter(([, rx]) => rx.test(z));
         return !bed.length || bed.some(([k]) => kopfStats.some((st) => st[k] != null));
       };
-      const fehlt = sollZeilen.filter((z, i) => !istZeilen.has(z) && !(imKopf(i) && (weglassbar(z) || KOPF_OHNE_DP.test(z) || kopfStats.some((st) => bergbauGezeigt(kopfSchluessel(z), st)))));
+      const fehlt = sollZeilen.filter((z, i) => !istZeilen.has(z) && !(imKopf(i) && (weglassbar(z) || KOPF_OHNE_DP.test(z) || kopfStats.some((st) => bergbauGezeigt(z, st)))));
       if (fremd.length) melde(feld, it, fremd[0].slice(0, 80), '(nicht im Spieltext)', 'abweichend');
       else if (erste < 0 || fehlt.length) melde(feld, it, '(Zeile fehlt)', (fehlt[0] ?? sollZeilen[0]).slice(0, 80), 'abweichend');
       else f.gleich++;
@@ -656,7 +649,7 @@ export function pruefeFelder(katalog, roh, { nurFelder = null } = {}) {
       dk.geprueft++;
       // Werte auch der Ausfuehrungen: die Plaetze eines Halters stehen oft nur
       // dort (Retaliator-Torpedohalter), wie bei nurKopf oben (cubic auf #529)
-      const doppelt = ist.split('\n').find((z) => KOPF_DOPPELT.test(z) || KOPF_WENN_WERT.some(([k, rx]) => kopfStats.some((st) => st[k] != null) && rx.test(z)) || (KOPFFORM.test(z) && kopfStats.some((st) => bergbauGezeigt(kopfSchluessel(z), st))));
+      const doppelt = ist.split('\n').find((z) => KOPF_DOPPELT.test(z) || KOPF_WENN_WERT.some(([k, rx]) => kopfStats.some((st) => st[k] != null) && rx.test(z)) || (KOPFFORM.test(z) && kopfStats.some((st) => bergbauGezeigt(z, st))));
       if (doppelt) dk.abweichend.push({ item: it.name, ist: doppelt.slice(0, 80), soll: '(Wert steht strukturiert daneben)' });
       else dk.gleich++;
     }

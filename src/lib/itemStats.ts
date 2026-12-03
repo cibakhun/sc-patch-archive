@@ -12,7 +12,7 @@
 
 import type { Locale } from '../i18n/ui';
 import { itemT, type ItemUIKey } from '../i18n/itemText';
-import { hasGradeSemantics, hasMeaningfulGrade, num, sizeLabel, type BergbauWirkung, type DamageMap, type Item, type ItemStats, type ItemVariant, type OrdnanceGroup, type ResistMap } from './items';
+import { hasGradeSemantics, hasMeaningfulGrade, num, sizeLabel, type DamageMap, type Item, type ItemStats, type ItemVariant, type OrdnanceGroup, type ResistMap } from './items';
 import { blattName } from './itemKategorien';
 import { WIRKUNGEN } from '../../scripts/lib/bergbau-wirkung.mjs';
 
@@ -358,7 +358,7 @@ export function statRows(s: ItemStats | null | undefined, lang: Locale): Row[] {
   const berg = s.bergbau, bergPlus = s.bergbauPlus;
   if (berg || bergPlus) {
     for (const w of WIRKUNGEN) {
-      const v = berg?.[w.k as BergbauWirkung], p = bergPlus?.[w.k as BergbauWirkung];
+      const v = berg?.[w.k], p = bergPlus?.[w.k];
       if (v != null) out.push([t(w.zeile as ItemUIKey), `${vorzeichen(v, lang)} %`]);
       if (p != null) out.push([t(w.zeile as ItemUIKey), vorzeichen(p, lang)]);
     }

@@ -143,8 +143,12 @@ export interface ItemStats {
   [k: string]: unknown;
 }
 
-export type BergbauWirkung = 'laserPower' | 'extractionPower' | 'chargeWindow' | 'chargeRate' | 'resistance'
-  | 'instability' | 'overcharge' | 'shatter' | 'inert' | 'cluster';
+/** Schluessel einer Bergbau-Wirkung, abgeleitet aus WIRKUNGEN (scripts/lib/bergbau-wirkung.mjs). */
+export type BergbauWirkung = (typeof import('../../scripts/lib/bergbau-wirkung.mjs'))['WIRKUNGEN'][number]['k'];
+/** Reisst im Typcheck (verify:typen), wenn die Ableitung zu `string` verwaessert,
+    etwa weil WIRKUNGEN die Konstanten-Notation verliert: dann gaelte jeder Text als Wirkung. */
+type NurBekannte<T extends true> = T;
+export type BergbauWirkungGeprueft = NurBekannte<string extends BergbauWirkung ? false : true>;
 
 /**
  * Eine von mehreren Ausführungen, die sich einen Anzeigenamen teilen — ein
