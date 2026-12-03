@@ -1,6 +1,7 @@
 // datamine-ship-loadouts.mjs — Default-(Stock-)Loadout je Hardpoint aus dem
 // DataCore (Game2.dcb), node-nativ über scripts/lib/datacore.mjs. Ausgabe:
-// src/data/ship-loadouts.json  { <ship-id>: { <itemPortName>: {name,size,cat,cls} } }.
+// src/data/ship-loadouts.json  { <ship-id>: { <itemPortName>: {name,size,cat,cls} } }
+// und src/data/ship-klassen.json { <ship-id>: [<record-klasse>, …] } (s. KLASSEN_OUT).
 //
 // WARUM: vehicles.json (aus der FleetYards-API) aggregiert das Loadout und wirft
 // die Zuordnung Waffe->Hardpoint weg. Das Holo jointe darum per Reihenfolge und
@@ -28,6 +29,15 @@ import { parseGlobalIni } from './lib/global-ini.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const OUT = resolve(__dirname, '..', 'src', 'data', 'ship-loadouts.json');
+// Jede Record-Klasse der Serienbelegung, auch die, die ship-loadouts.json als
+// Traeger oder Einbau auslaesst (REAL unten): Panzerung (armr_*), Tuerme,
+// Raketen- und Bombenhalter, Lebenserhaltung, Werkzeugarme. Daraus nennt der
+// Item-Katalog die Schiffe ab Werk je Ausfuehrung (schiffeJeKlasse in
+// scripts/lib/item-ausfuehrung.mjs): „350r Ship Armor“ ist dreimal dasselbe
+// Teil mit anderen Trefferpunkten, und nur das Schiff sagt, welches welches
+// ist. Eigene Datei: ship-loadouts.json lesen Hangar, Holo und Schiffsseiten
+// beim Bauen, und keiner davon braucht diese Liste.
+const KLASSEN_OUT = resolve(__dirname, '..', 'src', 'data', 'ship-klassen.json');
 const argv = process.argv.slice(2);
 const argOf = (f) => { const i = argv.indexOf(f); return i >= 0 ? argv[i + 1] : null; };
 const AUDIT = argv.includes('--audit');
@@ -64,6 +74,12 @@ const findKey = (o, key) => { let r; (function w(x){ if(r!==undefined||!x||typeo
 function itemCat(file, cls) {
   const f = norm(file || '').toLowerCase();
   const c = (cls || '').toLowerCase();
+  // Werfer fuer Taeuschkoerper (CML = countermeasure launcher) vor den
+  // Nicht-Komponenten: die Liberator fuehrt ihren Decoy-Werfer als
+  // „ANVL_Liberator_CML_Flair“ (Flair statt Flare), und die Regel darunter
+  // fing ihn an `_flair` — dem Schiff fehlte ab Werk ein Werfer (gemessen
+  // 03.12.2026, CL 13220821: die einzige Klasse ab Werk mit „flair“ im Namen).
+  if (/_cml_/.test(c) && !/screen|display|annunciator|_mfd/.test(f + ' ' + c)) return 'countermeasure';
   // Nicht-Komponenten ZUERST (Screens/Displays/Sitze) — sonst faengt z.B.
   // "Radar_Display_Screen_Template" faelschlich die radar-Regel.
   if (/screen|display|annunciator|dashboard|hologram|_mfd|\bseat\b|_door|elevator|cargogrid|personalstorage|_locker|armou?r|\bpaint\b|selfdestruct|lifesupport|_flair/.test(f + ' ' + c)) return 'fixture';
@@ -228,6 +244,7 @@ if (psFehlt.length) throw new Error(`Power-Suit-Record fehlt im Spiel: ${psFehlt
 // Schild/Quantum tut — keine Kapazitaetsrechnung an zwei Stellen.
 const REAL = new Set(['weapon', 'missile', 'power', 'shield', 'cooler', 'quantum', 'radar', 'countermeasure', 'qtfueltank', 'h2fueltank', 'orepod']);
 let lastCargoScu = 0;
+let lastKlassen = new Set();
 function extractLoadout(rec) {
   const o = db.readRecord(rec, { maxDepth: 20, typed: true });
   const comp = findType(o, /SEntityComponentDefaultLoadoutParams/i);
@@ -235,17 +252,26 @@ function extractLoadout(rec) {
   const ports = {};
   lastCargoScu = entries.reduce((s, e) => s + gridScu(e).scu, 0);
   turretStationAcc = [];
+  lastKlassen = new Set();
   for (const e of entries) {
     const port = e.itemPortName || '';
     if (!port) continue;
-    const leaves = subtreeItems(e).filter((it) => REAL.has(it.cat)); // nur echte Komponenten/Waffen
+    const alle = subtreeItems(e);
+    for (const it of alle) if (it.cls) lastKlassen.add(it.cls.toLowerCase());
+    const leaves = alle.filter((it) => REAL.has(it.cat)); // nur echte Komponenten/Waffen
     if (!leaves.length) continue;
     // gleiche Items zusammenfassen (2× CF-227 …) — Pilot- und Turmwaffe gleichen
     // Namens bleiben getrennt, sonst geht die Zuordnung wieder verloren.
     // turretKind gehoert mit in den Schluessel: sonst wuerden gleichnamige
     // Waffen unter verschiedenen Turmgattungen (selten, aber moeglich) verschmelzen.
+    // Die Record-Klasse ebenso: viele Teile heissen gleich und sind es nicht.
+    // Das Dachmodul der Cutter Rambler (`hardpoint_geo_roof`) traegt einen
+    // Wasserstoff- und einen Quantumtank, beide „Internal Tank“; ohne `cls`
+    // im Schluessel stand dort 2x HTNK_DRAK_Cutter_Expo, und das Schiff hatte
+    // 3,4 statt 2,5 SCU Wasserstoff und 0,8 statt 1,7 SCU Quantumtreibstoff
+    // (gemessen 03.12.2026, CL 13220821: der einzige solche Port im Spiel).
     const by = {};
-    for (const it of leaves) { const k = `${it.name || it.cls}|${it.carrier ?? ''}|${it.turretKind ?? ''}`; (by[k] = by[k] || { ...it, count: 0 }).count++; }
+    for (const it of leaves) { const k = `${it.name || it.cls}|${it.cls}|${it.carrier ?? ''}|${it.turretKind ?? ''}`; (by[k] = by[k] || { ...it, count: 0 }).count++; }
     // lowercase-Key: Bone-Namen (.cga) und Port-Namen (DataCore) weichen bei
     // manchen Schiffen in der Groß-/Kleinschreibung ab -> case-insensitiver Join.
     ports[port.toLowerCase()] = Object.values(by).map((it) => ({
@@ -376,6 +402,7 @@ const out = {};
 const portsOut = {};
 const cargoOut = {};
 const turretStationsOut = {};
+const klassenOut = {};
 const matched = [], unmatched = [];
 for (const id of idsToDo) {
   const rec = byId.get(id);
@@ -383,6 +410,7 @@ for (const id of idsToDo) {
   matched.push(id);
   out[id] = extractLoadout(rec);
   cargoOut[id] = Math.round(lastCargoScu);
+  klassenOut[id] = [...lastKlassen].sort();
   portsOut[id] = extractPorts(rec);
   // Turm-Staende deduplizieren (ein Port kann in der Rekursion nur einmal als
   // Turm-Mount vorkommen, aber sicherheitshalber ueber den Portnamen entdoppelt).
@@ -440,6 +468,9 @@ console.log(`\n=== Schiffe mit 0 benannten core+arms-Ports (${zero.length}) ===\
 if (!AUDIT && !ONLY) {
   writeFileSync(OUT, JSON.stringify({ generatedAt: new Date().toISOString().slice(0, 10), source: 'DataCore Game2.dcb / SEntityComponentDefaultLoadoutParams', count: matched.length, ships: out, ports: portsOut, cargo: cargoOut, turretStations: turretStationsOut }, null, 0));
   console.log(`\n-> ${OUT} geschrieben (${matched.length} Schiffe)`);
+  const nKlassen = new Set(Object.values(klassenOut).flat()).size;
+  writeFileSync(KLASSEN_OUT, JSON.stringify({ generatedAt: new Date().toISOString().slice(0, 10), count: matched.length, klassen: nKlassen, ships: klassenOut }, null, 0));
+  console.log(`-> ${KLASSEN_OUT} geschrieben (${nKlassen} Record-Klassen ab Werk)`);
 } else {
   console.log(`\n(Audit-Modus: keine Datei geschrieben)`);
 }

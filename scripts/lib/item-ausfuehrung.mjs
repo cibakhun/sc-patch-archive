@@ -106,22 +106,28 @@ export const werteKennung = (stats) => createHash('sha1').update(werteSchluessel
 const werteVon = (r) => r.werte ?? werteKennung(r.stats);
 
 /**
- * Schiffe je Record-Klasse aus der Serienausstattung (src/data/ship-loadouts.json,
- * datamine:loadouts) mit den Anzeigenamen aus src/data/vehicles.json.
+ * Schiffe je Record-Klasse aus der Serienausstattung (src/data/ship-loadouts.json
+ * und src/data/ship-klassen.json, beide datamine:loadouts) mit den Anzeigenamen
+ * aus src/data/vehicles.json. ship-klassen.json fuehrt auch, was ship-loadouts.json
+ * als Traeger oder Einbau auslaesst: Panzerung, Tuerme, Raketenhalter.
  * @returns {Map<string, Set<string>>} Klasse (klein) -> Schiffsnamen
  */
-export function schiffeJeKlasse(loadouts, vehicles) {
+export function schiffeJeKlasse(loadouts, vehicles, klassen) {
   const name = new Map((vehicles?.vehicles ?? []).map((v) => [v.id, v.name]));
   const out = new Map();
+  const trage = (cls, id) => {
+    if (typeof cls !== 'string') return;
+    const k = cls.toLowerCase();
+    if (!out.has(k)) out.set(k, new Set());
+    out.get(k).add(name.get(id) ?? id);
+  };
   for (const [id, ports] of Object.entries(loadouts?.ships ?? {})) {
     for (const teile of Object.values(ports ?? {})) {
-      for (const t of Array.isArray(teile) ? teile : []) {
-        if (typeof t?.cls !== 'string') continue;
-        const k = t.cls.toLowerCase();
-        if (!out.has(k)) out.set(k, new Set());
-        out.get(k).add(name.get(id) ?? id);
-      }
+      for (const t of Array.isArray(teile) ? teile : []) trage(t?.cls, id);
     }
+  }
+  for (const [id, liste] of Object.entries(klassen?.ships ?? {})) {
+    for (const cls of Array.isArray(liste) ? liste : []) trage(cls, id);
   }
   return out;
 }
