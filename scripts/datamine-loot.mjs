@@ -47,9 +47,11 @@
 //   eine Platzierung an einer MultiConfig mit Varianten nur, wenn die
 //   MultiConfig die Marke traegt und der Wert an der Platzierung nicht „aus"
 //   ist: das Attribut in der .entxml, sonst der Wert der Entity-Klasse (fuehrt
-//   sie das Feld nicht, zaehlt nur die MultiConfig; ist sie nicht aufloesbar,
-//   waehlt die Platzierung nichts). Zaehler: meta.counts.platzierungenMitVarianten
-//   (Grundmenge), platzierungenOhneMarke, dazu die sich ueberschneidenden
+//   sie das Feld nicht, zaehlt nur die MultiConfig). Ist die Klasse nicht
+//   aufloesbar, waehlt die Platzierung nichts, auch mit eigenem Attribut.
+//   Zaehler: meta.counts.platzierungenMitVarianten (Grundmenge),
+//   platzierungenOhneMarke, dazu als eigene Zaehler (keine Aufteilung davon:
+//   KlasseUnbekannt liegt ganz darin, die anderen nur zum Teil)
 //   platzierungenMitVariantenKlasseAus, -KlasseUnbekannt, -EigeneMarke und je
 //   Klasse klassenMehrdeutig, klassenLesefehler.
 //   Beispiel: LootContents.ShipWeapon/ShipMissiles und LootSize.S5/S9 traegt
@@ -465,7 +467,9 @@ function harvestableEntity(x) {
   // der Wert an der Platzierung ist ihr eigenes Attribut, die Klasse
   // (markeDerKlasse, Abschnitt 8) nur, wenn die .entxml ihn nicht selbst
   // nennt (4.10.3: keine). Ob dieser Wert den der MultiConfig ersetzt, ist
-  // nicht belegt: steht er auf „aus", waehlt die Platzierung nichts.
+  // nicht belegt: steht er auf „aus", waehlt die Platzierung nichts. Ist die
+  // Klasse nicht aufloesbar, waehlt die Platzierung auch mit eigenem Attribut
+  // nichts.
   const markeOrt = alsMarke(base.attr.ignoreAttachableTagsForTaggedConfigs);
   return { cry: String(x.attr.EntityCryGUID || '').toLowerCase(), ziel: g ? zielGuid.get(g.toLowerCase()) ?? null : null, oc, klasse: x.attr.EntityClass ?? null, markeOrt };
 }
@@ -635,8 +639,9 @@ const uneinigNachN = { unterTags: 0, wahl: 0, leer: 0 };
 // Marke an der Entity-Klasse einer Platzierung: das Feld an jeder
 // looseSubConfigBase ihrer EntityClassDefinition-Records (gleicher Kurzname,
 // Verweise nicht verfolgt). Gesehen ist eine looseSubConfigBase nur als
-// einfaches Objekt (kein Array, kein Verweis {__ref}, nicht null); nur dort
-// wird das Feld gelesen. Ergebnis:
+// Struct-Instanz (kein Array, kein Verweis {__ref}, kein WeakPointer {__weak},
+// kein Zyklus-Platzhalter {__cycle}, nicht null); nur dort wird das Feld
+// gelesen. Ergebnis:
 //   undefined = nicht aufloesbar: kein Record mit dem Namen, ein Lesefehler,
 //               ein Record ohne gesehene looseSubConfigBase oder eine in
 //               anderer Form (die Platzierung waehlt dann nichts);
@@ -657,14 +662,16 @@ function klasseLesen(k) {
   const werte = [];
   for (const r of recs) {
     let o;
-    try { o = rd(r, 12); } catch { info.lesefehler = true; info.wert = undefined; break; }
+    try { o = rd(r, 12); } catch { info.lesefehler = true; info.wert = undefined; continue; }
     let gesehen = 0, andereForm = 0;
     const suche = (x) => {
       if (!x || typeof x !== 'object') return;
       if (Array.isArray(x)) { for (const y of x) suche(y); return; }
       for (const [key, v] of Object.entries(x)) {
         if (key === 'looseSubConfigBase') {
-          if (v && typeof v === 'object' && !Array.isArray(v) && !v.__ref) {
+          // Nur eine Struct-Instanz zaehlt: kein Array, kein Verweis, kein
+          // WeakPointer ({__weak}) und kein Zyklus-Platzhalter ({__cycle}).
+          if (v && typeof v === 'object' && !Array.isArray(v) && !v.__ref && !('__weak' in v) && !('__cycle' in v)) {
             gesehen++;
             const m = alsMarke(v.ignoreAttachableTagsForTaggedConfigs);
             if (m != null) werte.push(m);
@@ -674,7 +681,9 @@ function klasseLesen(k) {
       }
     };
     suche(o);
-    if (!gesehen || andereForm) { info.wert = undefined; break; }
+    // Alle Records lesen (kein Abbruch), damit ein Lesefehler in einem
+    // spaeteren Record mitgezaehlt wird.
+    if (!gesehen || andereForm) info.wert = undefined;
   }
   if (info.wert === null && werte.length) info.wert = werte.every(Boolean);
   return info;
@@ -692,8 +701,9 @@ for (const p of plaetze) {
   if (!wahl.has(p.ziel)) wahl.set(p.ziel, { varianten: new Set(), grund: false });
   mitVariantenN++;
   const mk = markeDerKlasse(p.klasse);
-  // Eigene Zaehler, die sich ueberschneiden und nicht Teil von ohneMarkeN
-  // sind: klasseAusN zaehlt auch, wo ein „an" in der .entxml die Klasse schlaegt.
+  // Eigene Zaehler, keine Aufteilung von ohneMarkeN: klasseUnbekanntN liegt
+  // ganz darin, klasseAusN und eigeneMarkeN nur zum Teil (klasseAusN zaehlt
+  // auch, wo ein „an" in der .entxml die Klasse schlaegt).
   if (mk === false) klasseAusN++;
   if (mk === undefined) klasseUnbekanntN++;
   if (p.markeOrt != null) eigeneMarkeN++;
@@ -741,7 +751,7 @@ console.log(`Varianten gewaehlt: ${variantenGewaehlt} von ${variantenN} (unklare
 const klassenGesehen = [...new Set(plaetze.filter((p) => varianten.has(p.ziel)).map((p) => String(p.klasse ?? '').toLowerCase()))].map((k) => markeKlasse.get(k));
 const klassenMehrdeutig = klassenGesehen.filter((i) => i.mehrdeutig).length;
 const klassenLesefehler = klassenGesehen.filter((i) => i.lesefehler).length;
-console.log(`Marke ignoreAttachableTagsForTaggedConfigs, je Platzierung an einer MultiConfig mit Varianten (${mitVariantenN}): waehlen ihretwegen nichts ${ohneMarkeN}. Eigene Zaehler, die sich ueberschneiden und nicht Teil davon sind: Entity-Klasse auf aus ${klasseAusN}; Entity-Klasse nicht aufloesbar ${klasseUnbekanntN}; eigene Marke an der Platzierung ${eigeneMarkeN}. Klassen dieser Platzierungen: ${klassenGesehen.length}, mehrdeutig ${klassenMehrdeutig}, mit Lesefehler ${klassenLesefehler}`);
+console.log(`Marke ignoreAttachableTagsForTaggedConfigs, je Platzierung an einer MultiConfig mit Varianten (${mitVariantenN}): waehlen ihretwegen nichts ${ohneMarkeN}. Eigene Zaehler, keine Aufteilung davon (nicht aufloesbar liegt ganz darin, die anderen nur zum Teil): Entity-Klasse auf aus ${klasseAusN}; Entity-Klasse nicht aufloesbar ${klasseUnbekanntN}; eigene Marke an der Platzierung ${eigeneMarkeN}. Klassen dieser Platzierungen: ${klassenGesehen.length}, mehrdeutig ${klassenMehrdeutig}, mit Lesefehler ${klassenLesefehler}`);
 
 /* ---------------- 9) Orte je Belegung (nach unten vererbt) ---------------- */
 const ortDirekt = new Map(); // id -> { socpaks:Set, wurzeln:Map(w->n) }
@@ -1055,7 +1065,8 @@ const fd = {
       // je Platzierung an einer MultiConfig mit Varianten (Marke
       // ignoreAttachableTagsForTaggedConfigs); OhneMarke: waehlt ihretwegen
       // nichts. KlasseAus, KlasseUnbekannt und EigeneMarke sind eigene Zaehler,
-      // die sich ueberschneiden und nicht Teil von OhneMarke sind:
+      // keine Aufteilung von OhneMarke: KlasseUnbekannt liegt ganz darin, die
+      // anderen beiden nur zum Teil:
       platzierungenMitVarianten: mitVariantenN,
       platzierungenOhneMarke: ohneMarkeN,
       platzierungenMitVariantenKlasseAus: klasseAusN,
