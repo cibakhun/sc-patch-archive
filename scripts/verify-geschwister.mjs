@@ -56,7 +56,8 @@
        Ausfuehrungen verschiedene Kategorien tragen („Internal Tank“ ist
        Wasserstoff- und Quantentank, „Turret“ auch ein Behaelter), zeigt die
        Kategorie SEINER Ausfuehrung (ueber die Record-Klasse, wie der
-       Hangar); und jeder Quantentank-Knochen in
+       Hangar) und die Art seines Knochens (im ausgelieferten Marker, nicht
+       nur in der Quelle); und jeder Quantentank-Knochen in
        src/data/ship-hardpoints.json ist ein Tank (Art fuel), kein
        Quantenantrieb. Beides stand bis zum 03.12.2026 falsch: der Tank der
        Cutter hiess im Hologramm „Quantum drive“, Kategorie „Hydrogen Fuel
@@ -489,22 +490,22 @@ console.log('\n[7] Hologramm: Art und Kategorie je Ausfuehrung');
     const m = HOLO.exec(readFileSync(f, 'utf8'));
     if (!m) continue;
     seitenMitHolo++;
-    const ist = JSON.parse(m[1]).ports.filter((x) => mehrKat.has(x.iid)).map((x) => `${x.iid}: ${x.cat}`).sort();
+    const ist = JSON.parse(m[1]).ports.filter((x) => mehrKat.has(x.iid)).map((x) => `${x.iid}: ${x.k}: ${x.cat}`).sort();
     const soll = [];
     for (const h of knochen[id].hp ?? []) {
       const teil = belegung[id]?.[String(h.n).toLowerCase()];
       if (teil?.length !== 1 || !teil[0].name) continue;
       const it = finde(teil[0].name);
-      if (it && mehrKat.has(it.id)) soll.push(`${it.id}: ${katDerKlasse(it, teil[0].cls)}`);
+      if (it && mehrKat.has(it.id)) soll.push(`${it.id}: ${h.k}: ${katDerKlasse(it, teil[0].cls)}`);
     }
     soll.sort();
     teile += ist.length;
     if (JSON.stringify(ist) !== JSON.stringify(soll)) abw.push(`/${p}schiffe/${id}.html zeigt [${ist.join(', ')}] statt [${soll.join(', ')}]`);
   }
-  console.log(`    Seiten mit Hologramm (EN + DE): ${seitenMitHolo}, Marker an Teilen mehrerer Kategorien: ${teile} (Klinke ${MIN_HOLO_TEILE})   andere Kategorie als die Ausfuehrung — Soll: 0   Ist: ${abw.length}`);
+  console.log(`    Seiten mit Hologramm (EN + DE): ${seitenMitHolo}, Marker an Teilen mehrerer Kategorien: ${teile} (Klinke ${MIN_HOLO_TEILE})   andere Art oder Kategorie — Soll: 0   Ist: ${abw.length}`);
   if (existsSync(resolve(DIST, 'schiffe')) && teile < MIN_HOLO_TEILE) fehler.push(`[7] nur ${teile} Hologramm-Marker an Teilen mehrerer Kategorien (Klinke ${MIN_HOLO_TEILE}) — Hologramm-Daten (id="holodata") umbenannt oder weggefallen?`);
   if (!existsSync(resolve(DIST, 'schiffe'))) fehler.push('[7] dist/schiffe fehlt — erst bauen (npm run build), dann pruefen');
-  if (abw.length) fehler.push(`[7] ${abw.length} Hologramm(e) zeigen eine andere Kategorie als die Ausfuehrung des Teils — itemInfo(name, cls) in src/lib/holoItems.ts: ${liste(abw, 4)}`);
+  if (abw.length) fehler.push(`[7] ${abw.length} Hologramm(e) zeigen eine andere Art als der Knochen oder eine andere Kategorie als die Ausfuehrung des Teils — Art: holoDaten in src/lib/holoDaten.ts und ship-hardpoints.json; Kategorie: itemInfo(name, cls) in src/lib/holoItems.ts: ${liste(abw, 4)}`);
 }
 
 for (const w of warnungen) console.warn(`  WARNUNG ${w}`);
