@@ -21,6 +21,7 @@ import { buildTagIndex, leafUnder } from './lib/tags.mjs';
 import { resolveArmorSets, shortNamesByStem } from './lib/armor-sets.mjs';
 import { parseGlobalIni } from './lib/global-ini.mjs';
 import { ausfuehrungen, schadensarten } from './lib/item-ausfuehrung.mjs';
+import { herstellerOrdnen, kopfHersteller, kopierteKoepfe } from './lib/hersteller-ordnung.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const OUT = resolve(__dirname, '..', 'assets', 'items-gamefiles.json');
@@ -137,44 +138,21 @@ function foodInfo(descEn) {
   return out;
 }
 
-// ---- Hersteller-Cache (SCItemManufacturer.<CODE> -> Anzeigename) ----
-// Drei Herstellersaetze tragen im Spiel den Namensschluessel eines ANDEREN
-// Herstellers (CL 13220821): FSKI, MXOX und PRAR zeigen auf
-// „@manufacturer_NameAEGS“ — Raketenwerfer von Firestorm, Neutronenwaffen von
-// MaxOx und die Verzerrungs-Scatterguns von Preacher standen so als „Aegis
-// Dynamics“ im Katalog. Ihre eigenen Item-Texte nennen den richtigen
-// Hersteller in der Kopfzeile „Manufacturer: …“ (Firestorm 14 von 15, MaxOx
-// 7 von 7, Preacher 3 von 3). Fuer solche Saetze gilt, was die Item-Texte
-// klar mehrheitlich nennen (Regel und Schwellen bei herstellerKorrektur
-// unten); sonst bleibt der Spielname.
-// Lackierungen haben je eigene „Hersteller“-Saetze (Paint_…_Logo), deren
-// Schluessel der Schiffshersteller ist: die zaehlen nicht als fremd.
-const manCache = new Map();
-const fremdeHersteller = new Map(); // code -> { spielName, schluessel }
-function manufacturer(ref) {
-  if (!ref) return null;
-  const code = (ref.name || '').replace(/^SCItemManufacturer\./, '') || null;
-  const id = ref.__ref;
-  if (id && manCache.has(id)) return manCache.get(id);
-  let name = code;
-  if (id) {
-    const r = db.recordById.get(id);
-    if (r) {
-      const o = db.readRecord(r, { maxDepth: 3, typed: true });
-      name = locEn(findKey(o, 'Name')) || code;
-      const schluessel = typeof o?.Localization?.Name === 'string' ? o.Localization.Name : '';
-      const fremd = /^@manufacturer_Name(.+)$/i.exec(schluessel)?.[1];
-      if (code && fremd && !/^Paint_/i.test(code) && fremd.toLowerCase() !== code.toLowerCase())
-        fremdeHersteller.set(code, { spielName: name, schluessel });
-    }
-  }
-  const out = code ? { code, name: name || code } : null;
-  if (id) manCache.set(id, out);
-  return out;
-}
-// Kopfzeilen „Manufacturer: …“ der EN-Texte je Herstellercode (Pass 2 fuellt sie)
-const herstellerKopf = new Map(); // code -> Map(name -> anzahl)
-const kopfHersteller = (d) => /(?:^|\n)\s*Manufacturer:\s*([^\n]+?)\s*(?:\n|$)/i.exec(d || '')?.[1] ?? null;
+// ---- Hersteller ----
+// Je Item zunaechst nur der referenzierte Record (SCItemManufacturer.<REC>)
+// und die Zeile „Manufacturer: …“ des Spieltexts. Welcher Name daraus wird,
+// entscheidet nach Pass 2 EINE Regel fuer alle (scripts/lib/hersteller-
+// ordnung.mjs): Bis 29.11.2026 stand hier findKey(record, 'Name') — so kamen
+// PRAR, FSKI und MXOX zu „Aegis Dynamics“ (ihr Namensschluessel ist im Spiel
+// der von Aegis) und die Lackierungen zum zufaelligen Namen ihres Logo-Records.
+const herstellerRec = (ref) => (ref?.name ? String(ref.name).replace(/^SCItemManufacturer\./, '') || null : null);
+const MAN_RECORDS = db.records
+  .filter((r) => db.structs[r.structIndex]?.name === 'SCItemManufacturer')
+  .map((r) => {
+    let o = null;
+    try { o = db.readRecord(r, { maxDepth: 2 }); } catch { /* unlesbar: ohne Namen */ }
+    return { rec: String(r.name || '').replace(/^SCItemManufacturer\./, ''), code: o?.Code || '', nameKey: o?.Localization?.Name || '', logo: o?.Logo || '' };
+  });
 
 // ---- Basisname -> Record (für Magazin-Follow bei Personenwaffen) ----
 const ECD = db.records.filter((r) => db.structs[r.structIndex]?.name === 'EntityClassDefinition');
@@ -574,17 +552,11 @@ for (const c of candidates) {
   let deep; try { deep = db.readRecord(r, { maxDepth: depth, typed: true }); } catch { deep = null; }
   const catFn = TYPE_CAT[att.Type];
   const category = (typeof catFn === 'function' ? catFn(att.SubType) : catFn) || 'Other';
-  const man = manufacturer(att.Manufacturer);
+  const manRec = herstellerRec(att.Manufacturer);
   const volMicro = num(findKey(att, 'inventoryOccupancyVolume') && att.inventoryOccupancyVolume?.microSCU);
   const stats = deep ? extractStats(att.Type, deep) : {};
   const descRaw = cleanDesc(locEn(att.Localization?.Description));
   const itemClass = classFrom(descRaw);
-  const kopf = man?.code ? kopfHersteller(descRaw) : null;
-  if (kopf) {
-    const m = herstellerKopf.get(man.code) ?? new Map();
-    m.set(kopf, (m.get(kopf) || 0) + 1);
-    herstellerKopf.set(man.code, m);
-  }
   // Rüstung: Temp/Strahlung stehen nur im Beschreibungskopf (kein Struct-Feld)
   if (/^Char_Armor_/.test(att.Type) || att.Type === 'Armor' || att.Type === 'Suit') Object.assign(stats, armorEnv(descRaw));
   // Food/Drink: Nährwert + Effekte ebenfalls nur im Beschreibungskopf
@@ -601,61 +573,83 @@ for (const c of candidates) {
     size: num(att.Size),
     grade: gradeLetter(num(att.Grade)),
     class: itemClass,
-    manufacturer: man?.name || null,
-    manufacturerCode: man?.code || null,
+    // gesetzt nach Pass 2 (herstellerOrdnen), siehe unten
+    manufacturer: null,
+    manufacturerCode: null,
     volumeScu: volMicro ? round(volMicro / 1e6, 4) : null,
     stats: Object.keys(stats).length ? stats : null,
     file: basename(f),
     ...facetsFrom(tagPaths),
     // nur für die Set-Auflösung unten, wird vor dem Schreiben entfernt
     _tags: tagPaths,
+    // nur für die Hersteller-Regel und den Dedupe, ebenso
+    _manRec: manRec,
+    _kopf: kopfHersteller(descRaw),
   });
 }
 if (DEBUG) console.log(`Pass2: ${built.length} gebaut · ${Date.now() - t0}ms`);
 
-// ---- Hersteller mit fremdem Namensschluessel richtigstellen (siehe manCache) ----
-// Ein fremder Schluessel allein ist kein Fehler: viele Hersteller fuehren
-// mehrere Codes mit demselben Namen (ORIG -> „Origin“, GAMA_2026 -> GAMA,
-// RSI_2025 -> RSI, GRIN_Weapons -> GRIN, XIAN -> XNAA „Aopoa“). Richtig-
-// gestellt wird nur, wo die eigenen Item-Texte dem Spielnamen klar
-// widersprechen: mindestens drei Kopfzeilen mit demselben anderen Namen, und
-// die machen mindestens zwei Drittel aller Kopfzeilen des Kuerzels aus. Zwei
-// gleiche Texte (auch 2 von 3) reichen nicht: bei XIAN nennen zwei Texte
-// Torral Aggregate, und das Kuerzel ist trotzdem Aopoa. Lieber eine Luecke
-// als ein falscher Hersteller (Gross-/Kleinschreibung zusammengefasst; reine
-// Schreibweise wie „Curelife“/„CureLife“ aendert nichts). Ein einzelner
-// abweichender Text (der Firestorm-Werfer „Jericho XL“ traegt den Text des
-// Hurston-Werfers) kippt das nicht. Ohne solche Texte bleibt der Spielname.
-// Gemessen CL 13220821: FSKI 14/15 Firestorm Kinetics, MXOX 7/7 MaxOx, PRAR
-// 3/3 Preacher Armaments, ASD 3/3 Associated Science & Development (im Spiel
-// der Platzhalter „PH Associated Science and Development“). XIAN hat nur zwei
-// Texte (beide Torral Aggregate, die uebrigen XIAN-Teile sind keine) und
-// bleibt „Aopoa“. Neue Faelle meldet verify:geschwister als WARNUNG.
-const herstellerKorrektur = new Map(); // code -> richtiger Name
-const herstellerKorrekturen = [];
-for (const [code, f] of fremdeHersteller) {
-  const kopf = herstellerKopf.get(code) ?? new Map();
-  const gruppen = new Map();
-  let alle = 0;
-  for (const [n, k] of kopf) {
-    alle += k;
-    const g = gruppen.get(n.toLowerCase()) ?? { n: 0, schreib: new Map() };
-    g.n += k;
-    g.schreib.set(n, (g.schreib.get(n) || 0) + k);
-    gruppen.set(n.toLowerCase(), g);
-  }
-  const top = [...gruppen.entries()].sort((a, b) => b[1].n - a[1].n)[0];
-  if (!top || top[1].n < 3 || top[1].n * 3 < alle * 2 || top[0] === String(f.spielName || '').toLowerCase()) {
-    if (DEBUG) console.log(`Hersteller ${code}: Schluessel ${f.schluessel}, bleibt „${f.spielName}“ (Kopfzeilen ${top ? top[1].n : 0}/${alle})`);
-    continue;
-  }
-  const name = [...top[1].schreib].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0];
-  herstellerKorrektur.set(code, name);
-  herstellerKorrekturen.push({ code, spielName: f.spielName, schluessel: f.schluessel, name, quelle: `Item-Texte ${top[1].n}/${alle}` });
+
+// =========================================================
+//  Hersteller: eine Regel fuer alle (scripts/lib/hersteller-ordnung.mjs)
+// =========================================================
+// Abgestimmt wird ueber die Spieltexte aller regulaeren Records (Items und
+// benannte Dinge ausserhalb der Allowlist), nicht ueber Neben-Dateien: die
+// wiederholen nur dieselben Texte.
+// Ein Kopf zaehlt nur, wenn er einen bekannten Hersteller nennt (ein Record
+// mit Namen oder die Mehrheit eines namenlosen Records). Sonst bleibt der
+// Name des Records: bei XIAN nennen zwei Texte (Thlilye Laser Gatling,
+// Yeng'tu Repeater) Torral Aggregate, das keinen eigenen Record hat, und die
+// Items bleiben Aopoa. Lieber der Spielname als ein Hersteller, den nur
+// einzelne Texte belegen.
+// Kopierte Texte zuerst: gleichnamige, gleich grosse Items mit wortgleichem
+// Text, aber anderem Record und anderen Werten (der Firestorm-Werfer „Jericho
+// XL“ traegt den Text des Hurston-Werfers) — ihr Kopf belegt nichts.
+const kopiert = kopierteKoepfe(built.map((it) => ({
+  name: it.name, size: it.size, rec: it._manRec,
+  text: it._kopf ? `${it._kopf}|${it.desc ?? ''}` : null,
+  werte: JSON.stringify(it.stats ?? null),
+})));
+const kopiertNamen = new Set();
+for (const i of kopiert) { if (built[i]._kopf) kopiertNamen.add(built[i].name); built[i]._kopf = null; }
+if (kopiertNamen.size) console.log(`Hersteller: ${kopiert.size} Items mit kopiertem Text eines gleichnamigen Gegenstands, ihr Kopf zaehlt nicht — ${[...kopiertNamen].sort().join(', ')}`);
+const identKopf = (c) => ({ rec: herstellerRec(c.att.Manufacturer), kopf: kopfHersteller(cleanDesc(locEn(c.att.Localization?.Description))) });
+const HERSTELLER = herstellerOrdnen({
+  records: MAN_RECORDS,
+  text: (k) => EN.get(k) ?? null,
+  items: [...built.map((it) => ({ rec: it._manRec, kopf: it._kopf })), ...identityCandidates.map(identKopf)],
+});
+const herstellerQuellen = {};
+for (const it of built) {
+  const h = HERSTELLER.fuerItem(it._manRec, it._kopf);
+  it.manufacturer = h?.name ?? null;
+  it.manufacturerCode = h?.code ?? null;
+  const q = h?.quelle ?? (it._manRec ? 'ohne (Record ohne Namen)' : 'ohne');
+  herstellerQuellen[q] = (herstellerQuellen[q] || 0) + 1;
 }
-const herstellerName = (code, name) => (code && herstellerKorrektur.has(code) ? herstellerKorrektur.get(code) : name);
-for (const it of built) if (it.manufacturerCode) it.manufacturer = herstellerName(it.manufacturerCode, it.manufacturer);
-for (const k of herstellerKorrekturen) console.log(`Hersteller ${k.code}: im Spiel „${k.spielName}“ (${k.schluessel}) -> „${k.name}“ (${k.quelle})`);
+{
+  const auffaellig = [...HERSTELLER.records.values()].filter((x) => !x.lack && (x.fremd || x.quelle !== 'record' || x.konsens));
+  console.log(`Hersteller: ${MAN_RECORDS.length} Records (${[...HERSTELLER.records.values()].filter((x) => x.lack).length} Lack-Logos), Quellen je Item ${JSON.stringify(herstellerQuellen)}`);
+  for (const x of auffaellig) console.log(`   ${x.rec}: ${x.quelle}${x.name ? ` -> ${x.name}` : ''}${x.konsens ? `, Mehrheit der Spieltexte ${x.konsens.stimmen}/${x.konsens.von} -> ${x.konsens.name}` : ''}`);
+}
+// Richtiggestellte Hersteller-Records fuer den Nachweis (verify:geschwister [4]):
+// jeder Record, dessen Name im Katalog nicht der Spielname seines Schluessels
+// ist (kopierter Schluessel, Platzhalter, „PH “-Vorsatz, Ladenname).
+const herstellerKorrekturen = [];
+for (const x of HERSTELLER.records.values()) {
+  if (x.lack) continue;
+  const name = x.name ?? x.konsens?.name ?? null;
+  if (!name) continue;
+  const schluessel = String(x.nameKey || '');
+  const spielName = schluessel.startsWith('@') ? EN.get(schluessel.slice(1).toLowerCase()) ?? null : null;
+  if (spielName === name) continue;
+  const code = x.name ? HERSTELLER.fuerItem(x.rec, null)?.code ?? x.rec : x.konsens.code;
+  herstellerKorrekturen.push({
+    code, rec: x.rec, spielName, schluessel, name,
+    quelle: x.name ? x.quelle : `Mehrheit der Spieltexte ${x.konsens.stimmen}/${x.konsens.von}`,
+  });
+}
+herstellerKorrekturen.sort((a, b) => a.rec.localeCompare(b.rec));
 
 // =========================================================
 //  Dedup je Anzeigename (Ausfuehrungen) + sortieren
@@ -688,7 +682,9 @@ const DETAIL_KEYS = new Set(['speed', 'lifetime', 'range', 'heatPerShot', 'overh
 // `lifetime` führten Raketen schon vorher, `resist` die Rüstungen — dort zählen sie weiter.
 const isDetail = (k, it) => (k === 'lifetime' ? it.gameType === 'WeaponGun' : k === 'resist' ? it.gameType === 'Shield' : DETAIL_KEYS.has(k));
 const scoreKeys = (it) => (it.stats ? Object.keys(it.stats).filter((k) => !isDetail(k, it)).length : 0);
-const score = (it) => scoreKeys(it) * 10 + (it.manufacturer ? 2 : 0) + (it.desc ? 1 : 0) - (JUNK_FILE.test(it.file) ? 5 : 0);
+// Hersteller zaehlt als „Record vorhanden“, nicht als Name: so waehlt der
+// Dedupe denselben Repraesentanten wie vor der Hersteller-Regel (29.11.2026).
+const score = (it) => scoreKeys(it) * 10 + (it._manRec ? 2 : 0) + (it.desc ? 1 : 0) - (JUNK_FILE.test(it.file) ? 5 : 0);
 const istRequisite = (it) => JUNK_FILE.test(it.file);
 const byName = new Map();
 for (const it of built) {
@@ -781,8 +777,9 @@ for (const e of byName.values()) {
         guidAliases: aliases.length ? aliases : null,
       });
     });
-  // Variantenabhängig ist nicht nur die Größe: die S3-Revenant ist eine Anvil
-  // mit 1054 DPS, die S4 eine Apocalypse Arms mit 1266. Diese Felder oben stehen
+  // Variantenabhängig ist nicht nur die Größe: die S3-Revenant hat 1054 DPS,
+  // die S4 1266; der „Jericho XL“ ist einmal von Hurston, einmal von
+  // Firestorm (scripts/lib/hersteller-ordnung.mjs, kopierteKoepfe). Diese Felder oben stehen
   // zu lassen hieße, die Werte EINER Variante als die des Items auszugeben.
   // Die Groesse bleibt nur stehen, wenn alle Ausfuehrungen gleich gross sind.
   best.sizes = sizes;
@@ -817,6 +814,8 @@ for (const it of items) {
   const sid = setIdByKey.get(it.id);
   if (sid) it.setId = sid;
   delete it._tags;
+  delete it._manRec;
+  delete it._kopf;
 }
 
 // Tag-vs-`_short`-Widersprüche sind Datenfehler bei CIG. Sie gehören ins Log,
@@ -839,9 +838,10 @@ const identityByName = new Map();
 for (const c of [...identityCandidates, ...junkIdentityCandidates]) {
   const k = c.nameEn.toLowerCase().trim();
   if (byName.has(k)) continue;
-  const man = manufacturer(c.att.Manufacturer);
+  const manRec = herstellerRec(c.att.Manufacturer);
   const volMicro = num(findKey(c.att, 'inventoryOccupancyVolume') && c.att.inventoryOccupancyVolume?.microSCU);
   const descRaw = cleanDesc(locEn(c.att.Localization?.Description));
+  const man = HERSTELLER.fuerItem(manRec, kopfHersteller(descRaw));
   // Platzhalter-Texte („<= PLACEHOLDER =>") sind keine Beschreibung
   const echt = (t) => (t && !PLACEHOLDER_NAME.test(t) ? t : null);
   const it = clean({
@@ -854,17 +854,20 @@ for (const c of [...identityCandidates, ...junkIdentityCandidates]) {
     subType: c.att.SubType && c.att.SubType !== 'UNDEFINED' ? c.att.SubType : null,
     size: num(c.att.Size),
     class: classFrom(descRaw),
-    manufacturer: herstellerName(man?.code, man?.name) || null,
+    manufacturer: man?.name || null,
     manufacturerCode: man?.code || null,
     volumeScu: volMicro ? round(volMicro / 1e6, 4) : null,
     file: basename(c.f),
     nebenDatei: c.neben || null,
   });
-  const rang = (x) => (x.nebenDatei ? 0 : 4) + (x.manufacturer ? 2 : 0) + (x.desc ? 1 : 0);
+  // Record vorhanden zaehlt, nicht der Name (wie beim Dedupe oben)
+  it._rangRec = manRec ? 2 : 0;
+  const rang = (x) => (x.nebenDatei ? 0 : 4) + x._rangRec + (x.desc ? 1 : 0);
   const e = identityByName.get(k);
   if (!e || rang(it) > rang(e) || (rang(it) === rang(e) && it.id < e.id)) identityByName.set(k, it);
 }
 const identity = [...identityByName.values()].sort((a, b) => a.name.localeCompare(b.name, 'en'));
+for (const it of identity) delete it._rangRec;
 // Namen, die NUR in Neben-Dateien stehen (weder Item noch Identitaet)
 const junkOnlyNames = [...junkNames].filter((k) => !byName.has(k) && !identityByName.has(k)).sort();
 const identityByType = {};
@@ -919,7 +922,8 @@ const payload = {
   },
   // Namen mit mehreren Records EINES Gegenstands (Protokoll, liest niemand)
   collapsed,
-  // Hersteller, deren Satz im Spiel den Namen eines anderen traegt
+  // Hersteller-Records, deren Name im Katalog nicht ihr Spielname ist
+  // (kopierter Schluessel, Platzhalter, „PH “, Ladenname; scripts/lib/hersteller-ordnung.mjs)
   herstellerKorrekturen,
   sets,
   items,
@@ -930,6 +934,10 @@ const payload = {
   // Kleingeschriebene Namen, die das Spiel nur in Neben-Dateien fuehrt
   // (isJunk oben) — fuer build-universal-db: diese Namen gibt es im Spiel.
   junkOnlyNames,
+  // Je Hersteller-Record der eine Name nach der Regel (ohne Lack-Logos) —
+  // build-universal-db bildet damit den Hersteller eines Schiffs auf den
+  // Namen ab, den der Katalog fuehrt (Lackierungen).
+  hersteller: HERSTELLER.verzeichnis,
 };
 writeFileSync(OUT, JSON.stringify(payload));
 console.log(`OK: ${OUT}`);
