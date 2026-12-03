@@ -410,6 +410,54 @@
    Grenze: Der Lauf zaehlt, er sieht nicht hin. Ob die Szenen gut
    aussehen, ist ein Sichturteil (.planning/WINDOWS.md #185).
 
+   CREW AN DEN SZENEN (03.12.2026, Large-Ausbau, Krisz 28.11.2026 zur
+   Bildtafel: „passt“). In der hohen Stufe stehen 8 Figuren am Schiff und
+   in der Large-Halle 6 an den Szenen (CREW_ZAHL, CREW_SZENEN im Viewer).
+   Wo die Plaetze liegen, misst verify:hangar-hallen [10] am Modell; ob
+   die Buehne sie der Crew im Browser uebergibt (szenenWelt mit der Id der
+   Halle und der Gruppe der Zufahrt), nur dieser Lauf. Der Viewer meldet
+   bei jeder Aenderung "[hangar] Crew steht: N am Schiff, M an den Szenen
+   der Halle <id> (P Plätze), größte Abweichung vom Platz A m"
+   (crewMeldung); es zaehlt die letzte Zeile, nach --wechsel die der neuen
+   Buehne. N und M zaehlen die sichtbaren Figuren selbst, A ist der
+   groesste Abstand einer Figur an einer Szene von ihrem Platz in
+   Weltmetern, gerechnet ohne szenenWelt (CREW_SZENEN mit szenePunkte und
+   hallOrigin, die Zone gelegt wie die Deko gerade liegt; waechst die
+   Halle mit einem Fahrzeug in der Werkhalle, bleibt die Deko in
+   Originalgroesse). Gewertet: die Zeile ist da, nennt die
+   Halle, die steht, N mindestens 8, A hoechstens 0,05 m, M mindestens
+   die Klinke crew der Halle (KLINKE_FEST); eine Halle ohne diese Klinke
+   hat keine Plaetze, meldet ihre Buehne doch Figuren dort, ist der Lauf
+   rot. Anlass: Das zweite Review fand, dass ohne realHall.id still 8
+   statt 14 Figuren stuenden, das dritte, dass die Zeile nur die Rechnung
+   zaehlte, nicht die Figuren; beides saehe sonst kein Tor.
+   Grenzen (am Code bei crewMeldung): gemessen im Moment nach layout und
+   setCount; was danach mit einer Figur geschieht, ob der Platz frei ist
+   (verify:hangar-hallen [10]) und wie sie dasteht (WINDOWS #197), misst
+   die Zeile nicht.
+   Vorgefuehrt rot (03.12.2026, je ein Lauf mit --ship anvl-carrack, je
+   1 FEHLER): im ausgelieferten Viewer id: h.id aus realHall gestrichen:
+   „die Crew meldet die Halle —, es steht util-lrgtop: die Buehne gab der
+   Crew ihre Plaetze ohne die Id dieser Halle (crewPlaces, realHall.id),
+   ihre Plaetze an den Szenen fehlen dann“; in einer Kopie des Skripts die
+   Klinke crew auf 7: „an den Szenen der Halle util-lrgtop stehen 6
+   Figuren, Klinke 7: …“. Nach dem dritten Review (je 1 FEHLER): in
+   szenenWelt das applyMatrix4 der Zonenplaetze gestrichen: „eine Figur
+   an den Szenen der Halle util-lrgtop steht nicht auf ihrem Platz
+   (größte Abweichung vom Platz 133.17 m, erlaubt 0.05 m) …“; im
+   ausgelieferten Crew-Modul die Sichtbarkeit in layout gestrichen: „an
+   den Szenen der Halle util-lrgtop stehen 0 Figuren, Klinke 6 …“.
+   Nach dem vierten Review (Fehlalarm in der Werkhalle: die Gegenrechnung
+   nahm die Zonenplaetze im Massstab 1, die Halle waechst mit dem
+   Fahrzeug, die Deko nicht): mit --ship anvl-ballista gruen „… größte
+   Abweichung vom Platz 0.00 m“; dort das „/ kD“ der Gegenrechnung
+   gestrichen (wie vor dem Review): „eine Figur an den Szenen der Halle
+   util-lrgtop steht nicht auf ihrem Platz (größte Abweichung vom Platz
+   11.04 m, erlaubt 0.05 m) …“.
+   Ohne Eingriff: „Crew steht: 8 am Schiff, 6 an den Szenen der Halle
+   util-lrgtop (6 Plätze), größte Abweichung vom Platz 0.00 m“, mit der
+   Carrack und mit der Ballista in der Werkhalle.
+
      node scripts/check-hangar-shader.mjs --base http://localhost:4321
      node scripts/check-hangar-shader.mjs --base … --ship anvl-carrack
        (ein anderes Schiff als das erste der Liste; seit 25.10.2026 tragen
@@ -639,6 +687,8 @@ const KLINKE = { programme: 60, schichten: 2, frei: 600, lack: 100, geoMB: 120, 
 // Arbeitsszenen der Halle <id>: …", WORK_DEKO_FEST im Viewer). util-lrgtop seit
 // 21.11.2026: 119 von 119, weggelassen 0. Eine Halle ohne diese Klinke traegt keine;
 // meldet ihre Buehne doch welche, ist der Lauf rot.
+// crew: so viele Figuren stehen in der hohen Stufe an den Szenen der Halle (Zeile "[hangar] Crew steht: …",
+// CREW_SZENEN im Viewer). util-lrgtop seit 03.12.2026: 6 (Large-Ausbau). Ohne diese Klinke keine.
 // util-lrgtop am 21.11.2026 mit der Carrack und den Arbeitsszenen (drei Laeufe:
 // allein, nach dem Wechsel von der Gladius, vor dem Wechsel zur Gladius, alle gleich):
 // 65 Programme, zwei mit Schichttafel (der Wartungsplatz und die Arbeitsszenen, je
@@ -646,7 +696,7 @@ const KLINKE = { programme: 60, schichten: 2, frei: 600, lack: 100, geoMB: 120, 
 // hoechstens 15 Texturen je Bildshader. Klinken: programme 48 -> 58, schichten 1 -> 2,
 // frei 500 -> 610 (rund ein Zehntel unter dem Gemessenen wie bei den anderen Hallen).
 const KLINKE_FEST = {
-  'util-lrgtop': { programme: 58, schichten: 2, frei: 610, geoMB: 95, grund: 0.7, gedaempft: 114, plaetze: 6, strahler: 6, szenen: 119 },
+  'util-lrgtop': { programme: 58, schichten: 2, frei: 610, geoMB: 95, grund: 0.7, gedaempft: 114, plaetze: 6, strahler: 6, szenen: 119, crew: 6 },
   'util-smltop': { programme: 58, schichten: 1, frei: 530, geoMB: 49, grund: 0.7, gedaempft: 28, plaetze: 6, strahler: 2, ktx: 530 },
   'util-medtop': { programme: 60, schichten: 1, frei: 545, geoMB: 71, grund: 0.7, gedaempft: 86, plaetze: 6, strahler: 4 },
   'util-xltop': { programme: 60, schichten: 1, frei: 555, geoMB: 190, grund: 0.7, gedaempft: 126, plaetze: 6, strahler: 4 },
@@ -716,7 +766,7 @@ console.log(`Browser: ${BROWSER} (Software-WebGL, Grafikkarte vorgetaeuscht)   G
 const browser = await chromium.launch({ executablePath: BROWSER, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 await page.addInitScript(vorSeite);
-let deko = '', aufzug = '', viewer = '', drinnen = '', frei = '', paesse = '', lack = '', geo = '', platz = '', ktx = '', ktxAus = '', gitter = '', lampen = '', szenen = '';
+let deko = '', aufzug = '', viewer = '', drinnen = '', frei = '', paesse = '', lack = '', geo = '', platz = '', ktx = '', ktxAus = '', gitter = '', lampen = '', szenen = '', crew = '';
 // Hallen fester Groesse, deren Zeile der Seite den Geraetesatz des Wartungsplatzes traegt (platzUrteil)
 let mitDienst = [];
 // Wie oft die Halle sich gemeldet hat (dekoN, aufzugN: jede Buehne meldet sich einmal) und bei welcher Zeile des
@@ -761,6 +811,7 @@ page.on('console', (m) => {
   if (t.startsWith('[hangar] Lichtgitter ')) { gitter = t; kam.gitter = zeilen; }
   if (/^\[hangar\] \d+ Lampen aus \d+ Spiellampen /.test(t)) { lampen = t; kam.lampen = zeilen; }
   if (t.startsWith('[hangar] Arbeitsszenen der Halle ')) { szenen = t; kam.szenen = zeilen; }
+  if (t.startsWith('[hangar] Crew steht:')) { crew = t; kam.crew = zeilen; }
   if (t.startsWith('[hangar] Zwilling ')) ktxFehlt.push(t.slice(9, 200));
   if (t.startsWith('[hangar] Schärfere Karte')) scharfZeilen.push({ t, bei: zeilen });
 });
@@ -867,7 +918,7 @@ try {
   if (steht && WECHSEL) {
     const t1 = Date.now(), vorher = await frage('--wechsel', () => window.__texProgramme.length);
     // was die erste Buehne gemeldet hat: Die neue ueberschreibt jede dieser Zeilen mit ihrer eigenen
-    const stand = { K, frei, geo, ktx, paesse, viewer, gitter, lampen, platz, szenen, fest, n: vorher, dekoN, aufzugN, zeilen };
+    const stand = { K, frei, geo, ktx, paesse, viewer, gitter, lampen, platz, szenen, crew, fest, n: vorher, dekoN, aufzugN, zeilen };
     let erst = '', dann = '', kam1 = 0, h0 = '', h1 = '';
     while (!(erst = await aufDemFeld()) && Date.now() - t1 < WARTE_MS) await page.waitForTimeout(2000);
     if (!erst) fehler.push(`--wechsel: nach ${WARTE_MS / 60000} min steht das erste Schiff nicht (die Leiste der Marken traegt kein data-live)`);
@@ -906,6 +957,7 @@ try {
             if (!(kam.gitter > stand.zeilen)) gitter = '';
             if (!(kam.lampen > stand.zeilen)) lampen = '';
             if (!(kam.szenen > stand.zeilen)) szenen = '';
+            if (!(kam.crew > stand.zeilen)) crew = '';
             if (neuFest && !KLINKE_FEST[h1]) { fehler.push(`die Halle ${h1} hat keine eigenen Klinken (KLINKE_FEST): ohne Untergrenze saehe ein Lauf, der sie nur halb erreicht, gruen aus`); K = OHNE_KLINKEN; steht = false; }
             else K = neuFest ? KLINKE_FEST[h1] : KLINKE;
           }
@@ -1015,6 +1067,26 @@ function szenenUrteil(zeile, k, halle, wo) {
   else if (weg > 0) fehler.push(`${vorn}die Buehne der Halle ${halle} hat ${weg} Stuecke ihrer Arbeitsszenen weggelassen (${zeile.slice(zeile.indexOf('weggelassen'), 220)}): Der Satz traegt ihre Knoten nicht, oder sie stiessen an`);
 }
 
+// CREW einer Halle fester Groesse in der hohen Stufe (Zeile "[hangar] Crew steht: N am Schiff, M an den Szenen der
+// Halle <id> (P Plätze), größte Abweichung vom Platz A m", crewMeldung im Viewer, neu bei jeder Aenderung; es zaehlt
+// die letzte): N und M zaehlen die sichtbaren Figuren selbst, A ist der groesste Abstand einer Figur an einer Szene
+// von ihrem Platz (CREW_SZENEN mit szenePunkte und hallOrigin, ohne szenenWelt). Am Schiff CREW_AM_SCHIFF, an den
+// Szenen die Klinke crew der Halle (ohne Klinke keine), A hoechstens CREW_ABWEICHUNG. Ob die Plaetze frei sind, prueft
+// verify:hangar-hallen [10] am Modell; ob die Figuren dort stehen, nur dieser Lauf.
+const CREW_AM_SCHIFF = 8, CREW_ABWEICHUNG = 0.05;
+function crewUrteil(zeile, k, halle, wo) {
+  const m = zeile ? /^\[hangar\] Crew steht: (\d+) am Schiff, (\d+) an den Szenen der Halle (\S+)/.exec(zeile) : null;
+  const vorn = wo ? `${wo}: ` : '', soll = k.crew ?? 0, schiff = m ? Number(m[1]) : NaN, sz = m ? Number(m[2]) : NaN;
+  const abw = Number(/, größte Abweichung vom Platz ([\d.]+) m$/.exec(zeile ?? '')?.[1] ?? NaN);
+  console.log(`  Crew${wo ? ` ${wo}` : ''}: ${zeile ? zeile.slice(9, 200) : 'keine Zeile'} (Klinke ${CREW_AM_SCHIFF} am Schiff, ${soll} an den Szenen, Abweichung hoechstens ${CREW_ABWEICHUNG} m)`);
+  if (!m) fehler.push(`${vorn}der Viewer meldet keine Zeile "[hangar] Crew steht: N am Schiff, M an den Szenen der Halle <id>": ob die Crew in der Halle ${halle} steht (Klinke ${CREW_AM_SCHIFF} am Schiff, ${soll} an den Szenen), ist ungeprueft (crewMeldung im Viewer; die Crew mit Skelett kommt mit opts.crew.module der Seite)`);
+  else if (m[3] !== halle) fehler.push(`${vorn}die Crew meldet die Halle ${m[3]}, es steht ${halle}: die Buehne gab der Crew ihre Plaetze ohne die Id dieser Halle (crewPlaces, realHall.id), ihre Plaetze an den Szenen fehlen dann`);
+  else if (schiff < CREW_AM_SCHIFF) fehler.push(`${vorn}am Schiff stehen ${schiff} Figuren, in der hohen Stufe ${CREW_AM_SCHIFF} (CREW_ZAHL.hoch im Viewer, crewTeilung im Crew-Modul)`);
+  else if (sz > 0 && !(abw <= CREW_ABWEICHUNG)) fehler.push(`${vorn}eine Figur an den Szenen der Halle ${halle} steht nicht auf ihrem Platz (${zeile.slice(zeile.indexOf('größte Abweichung'))}, erlaubt ${CREW_ABWEICHUNG} m): szenenWelt legt die Plaetze anders als CREW_SZENEN mit szenePunkte und hallOrigin, oder das Crew-Modul stellt die Figur nicht dorthin (szeneAn)`);
+  else if (sz < soll) fehler.push(`${vorn}an den Szenen der Halle ${halle} stehen ${sz} Figuren, Klinke ${soll}: die Buehne gab der Crew weniger Plaetze (szenenWelt: Zone nicht gebaut, Zufahrt fehlt), CREW_ZAHL.hoch nennt weniger, oder das Crew-Modul zeigt die Figuren dort nicht (Sichtbarkeit in layout und setCount)`);
+  else if (k.crew === undefined && sz > 0) fehler.push(`${vorn}an den Szenen der Halle ${halle} stehen ${sz} Figuren, die Halle hat keine Klinke crew (KLINKE_FEST): fielen sie wieder weg, bliebe dieser Lauf gruen`);
+}
+
 const ueber = progs.filter((p) => p.n > GRENZE), kaputt = progs.filter((p) => !p.ok);
 // Nach einem Hallenwechsel zaehlen fuer die Klinken der Halle am Ende nur die Programme seit dem Wechsel
 const seit = progs.slice(vor ? vor.n : 0);
@@ -1036,7 +1108,7 @@ if (vor) {
   if (/erst beim Probebild/.test(vor.paesse)) fehler.push(`${wo}: ${vor.paesse.slice(9, 160)}: der Schluessel des vorab uebersetzten Programms passt nicht zum Pass, die Seite steht beim Laden, bis sie uebersetzt sind`);
   else if (!/^\[hangar\] Vollbildpässe: \d+ Shader vorab übersetzt/.test(vor.paesse)) fehler.push(`${wo}: der Viewer meldet keine Zeile "[hangar] Vollbildpässe: … Shader vorab übersetzt": die Nachbearbeitung (Verdeckung, Schein) der ersten Halle steht nicht, oder ihre Shader entstehen erst beim ersten Bild`);
   if (!vor.viewer) fehler.push(`${wo}: der Viewer meldet keine Zeile "[hangar] Texturen je Bildshader"`);
-  if (vor.fest) { gitterUrteil(vor.gitter, vor.K, vor.halle, wo); lampenUrteil(vor.lampen, vor.K, vor.halle, wo); platzUrteil(vor.platz, vor.K, vor.halle, wo); strahlerUrteil(vor.lampen, vor.K, vor.halle, wo); szenenUrteil(vor.szenen, vor.K, vor.halle, wo); }
+  if (vor.fest) { gitterUrteil(vor.gitter, vor.K, vor.halle, wo); lampenUrteil(vor.lampen, vor.K, vor.halle, wo); platzUrteil(vor.platz, vor.K, vor.halle, wo); strahlerUrteil(vor.lampen, vor.K, vor.halle, wo); szenenUrteil(vor.szenen, vor.K, vor.halle, wo); crewUrteil(vor.crew, vor.K, vor.halle, wo); }
 }
 console.log(`  Programme gelinkt: ${progs.length}${vor ? `, davon ${seit.length} seit dem Hallenwechsel` : ''} (Klinke ${K.programme}), davon mit Schichttafel: ${schichten} (Klinke ${K.schichten})`);
 console.log(`  hoechstens ${max} Texturen; die meisten: ${oben || '—'}`);
@@ -1107,7 +1179,7 @@ if (steht && seit.length < K.programme) fehler.push(`nur ${seit.length} Programm
 if (steht && schichten < K.schichten) fehler.push(`nur ${schichten} Programme mit Schichttafel, Klinke ${K.schichten}: Wartungsplatz oder Deko nicht uebersetzt`);
 if (steht && !viewer) fehler.push('der Viewer meldet keine Zeile "[hangar] Texturen je Bildshader" mehr');
 // nach einem Hallenwechsel die Endhalle mit ihrer eigenen Zeile (platz ist dann geleert, wenn die neue Buehne keine meldete)
-if (steht && fest) { gitterUrteil(gitter, K, fest, ''); lampenUrteil(lampen, K, fest, ''); platzUrteil(platz, K, fest, ''); strahlerUrteil(lampen, K, fest, ''); szenenUrteil(szenen, K, fest, ''); }
+if (steht && fest) { gitterUrteil(gitter, K, fest, ''); lampenUrteil(lampen, K, fest, ''); platzUrteil(platz, K, fest, ''); strahlerUrteil(lampen, K, fest, ''); szenenUrteil(szenen, K, fest, ''); crewUrteil(crew, K, fest, ''); }
 
 for (const u of unruhig) console.log(`  HINWEIS: keine Ruhe (${u}): der Lauf wertet einen Zwischenstand aus`);
 if (fehler.length) {

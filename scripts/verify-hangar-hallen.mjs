@@ -150,6 +150,28 @@
        Tunnel zu sehen und sitzt am Rahmen des Durchgangs, unter jedem
        Pfeil liegt Boden auf seiner Höhe. Klinken je Halle
        (KLINKE_WERK_FEST), MIN_WERK_FEST.
+  [10] Crew an den Szenen (03.12.2026, Large-Ausbau; Krisz zur Bildtafel
+       „passt“: Arbeiter auch an Fracht, Munition, Betankung, Wartung und
+       am Tunnel). Die Crew mit Skelett geht nicht nur um das Schiff,
+       einige stehen an festen Plätzen der Arbeitsszenen und an der
+       Zufahrt zur Werkhalle (CREW_SZENEN im Viewer, setCount(alle,
+       szenen) im Crew-Modul, wie viele je Stufe: CREW_ZAHL). Die Bühne
+       stellt jede Figur dorthin, ohne zu messen. Hier am ausgelieferten
+       Modell, mit der Rechnung des Viewers (szenePunkte, dekoGlieder):
+       Der Block ist der, den die Bühne nimmt (crewSzenen); jeder Platz
+       liegt in einer Zone der Deko oder an der Zufahrt, mit Standort,
+       Blickpunkt und Abläufen, die das ausgelieferte Crew-Modul kennt
+       (SZENE_ARBEIT, die Schlüssel von WORK); je Stufe stehen, wie das
+       Modul teilt, so viele Figuren insgesamt und an den Szenen, wie
+       CREW_ZAHL verspricht, und keine Stufe hat mehr als die darüber. Je Platz: nicht im Feld
+       des Aufzugs (sonst führe die Figur mit hinab), nicht in der Halle,
+       Boden darunter, nicht in einem Stück der Deko, 1 m zu jeder anderen
+       Figur; in einer Zone am Blickpunkt ein Stück dieser Zone, an der
+       Zufahrt vor der Mündung, neben der Fahrt durch den Durchgang und
+       mit Blick zur Mündung. Gegenprobe im selben Lauf: hinter jedem
+       Platz trifft dieselbe Messung die Wand (Quader vom Bezugspunkt der
+       Zone zur Wand hin wie [5], an der Zufahrt die Wand neben der
+       Mündung). Klinken je Halle (KLINKE_SZENEN), MIN_SZENEN_HALLEN.
 
    Schiene A: liest dist/ und für [3] das Manifest
    src/data/hangar-assets.json. Kein git, kein Netz, kein Kindprozess. Im
@@ -938,6 +960,67 @@
        Wegpunkte jeder Strecke als eigene Kopie (gleiche Zahlen, andere
        Felder), weiter 5 geteilte Enden. Ungestellt: 20 von 20 Strecken
        frei, die Selbstprobe 2, 2 und 0, t 1 + 2,2e-16 und -9,3e-18.
+   (p) 03.12.2026, [10] im Cloud-Rechner gegen den Vorschau-Bau (dist/
+       verändert, danach zurückgestellt, der Lauf danach grün). Fünf Plätze
+       auf einmal verstellt, 11 FEHLER: fracht-stapler auf den Gabelstapler
+       „[10] util-lrgtop: fracht-stapler steht in der Deko (fracht-west
+       transport_machine_forklift_1_a)“ und mit dem Blick ins Leere „…
+       schaut auf keinen Gegenstand ihrer Zone fracht-west …“; munition-ptv
+       nur mit dem Blick ins Leere, ebenso; zufahrt-nord auf z 38 „…
+       zufahrt-nord steht in der Fahrt durch den Durchgang (z 38, Achse
+       40.03, frei ab 4.99 m daneben) …“ (dahinter fehlt dort auch die
+       Wand: „5 Plaetze, hinter denen die Messung die Wand trifft …,
+       Klinke 6“); zufahrt-sued auf das Feld (x -40): „… steht im Feld des
+       Aufzugs oder naeher als 1 m daran …“, „… steht nicht auf dem Boden
+       (0 von 25 Messpunkten …)“ (die Plattform zählt als fahrendes Teil
+       nicht) und „… schaut nicht zur Zufahrt …“; wartung-kraftwerk 0,3 m
+       hinter die Wandlinie der Zone: „… steht nicht auf dem Boden …“.
+       Dazu „1 Plaetze ohne Befund, Klinke 6“ und „nur 0 Halle(n) mit
+       Plaetzen der Crew ohne Befund, Klinke 1“. Ein Ablauf, den WORK nicht
+       kennt (schweissen): „… arbeit nennt schweissen, das Crew-Modul kennt
+       nur konsole, schrank, … (SZENE_ARBEIT, die Ablaeufe aus WORK) …“;
+       einweisen in WORK umbenannt, als SZENE_ARBEIT noch eine feste Liste
+       war: „[10] SZENE_ARBEIT nennt einweisen, WORK im Crew-Modul kennt
+       ihn nicht …“; CREW_ZAHL.hoch 16: „[10] CREW_ZAHL.hoch verspricht 16
+       Figuren, das Crew-Modul fuehrt nur 14 …“; den Platz an der Wartung
+       gestrichen: „[10] util-lrgtop: auf der Stufe hoch verspricht
+       CREW_ZAHL 14 Figuren, davon 6 an den Szenen; die Halle bietet auf
+       dieser Stufe 5 Plaetze, so stuenden 8 am Schiff und 5 an den Szenen
+       …“ und die Klinken „5 Plaetze, Klinke 6“, „3 Plaetze in Zonen der
+       Deko, Klinke 4“; den Block auf util-lrgtopx umbenannt: „[10]
+       util-lrgtop: KLINKE_SZENEN haelt Plaetze der Crew fuer diese Halle,
+       CREW_SZENEN nennt sie nicht mehr …“ und „[10] util-lrgtopx:
+       CREW_SZENEN nennt die Halle, HALL_FEST kennt sie nicht … (Zombie)
+       …“. Gegenprobe in einer Kopie des Tors: das Band der Wand 80 m
+       hoch gelegt (das Raster sähe die Halle an den Plätzen nicht, jede
+       Figur gälte als frei): einzig „[10] util-lrgtop: 0 Plaetze, hinter
+       denen die Messung die Wand trifft …, Klinke 6“; der Boden 5 m zu
+       hoch: sechsmal „… steht nicht auf dem Boden …“. Ungestellt: 6 von 6
+       Plätzen ohne Befund, 150 von 150 Messpunkten auf Boden, 6 mit Gerät
+       oder Zufahrt am Blickpunkt, hinter 6 die Wand. Nach dem ersten
+       Review (das Tor rechnet die Teilung jetzt mit crewTeilung des
+       Moduls) im Crew-Modul crewTeilung ohne Abzug der Szenen und amSchiff
+       an teil vorbei, dazu zufahrt-nord auf z 35, 5 FEHLER: „[10] das
+       Crew-Modul teilt die Figuren nicht mehr mit crewTeilung …“, „[10]
+       util-lrgtop: auf der Stufe mittel verspricht CREW_ZAHL 10 Figuren,
+       davon 4 an den Szenen; … so stuenden 8 am Schiff und 4 an den
+       Szenen …“, „[10] util-lrgtop: zufahrt-nord steht in der Fahrt durch
+       den Durchgang (z 35, 5.03 m neben der Achse 40.03; ihre Mitte
+       braucht wenigstens 5.29 m, halbe Tuer plus halbe Figur) …“ und die
+       Klinken „5 Plaetze ohne Befund, Klinke 6“, „nur 0 Halle(n) …,
+       Klinke 1“. Nach dem zweiten Review fiel die Textprobe „SZENE_ARBEIT
+       nennt …, WORK kennt ihn nicht“: SZENE_ARBEIT ist seither
+       Object.keys(WORK), sie konnte nur noch fälschlich reißen (ein
+       Eintrag in WORK anders geschrieben als „name: (“); die Probe je
+       Platz („arbeit nennt …“) bleibt.
+       Nach dem Review von #517 (cubic: nur die Summe je Stufe war
+       geprüft) vergleicht das Tor auch die Zahl an den Szenen: die Zone
+       munition-ost auf die hohe Stufe gelegt, „[10] util-lrgtop: auf
+       der Stufe mittel verspricht CREW_ZAHL 10 Figuren, davon 4 an den
+       Szenen; die Halle bietet auf dieser Stufe 3 Plaetze, so stuenden
+       7 am Schiff und 3 an den Szenen …“; die Fassung davor meldete
+       dort nur „[5] util-lrgtop: 58 Stuecke auf der mittleren Stufe,
+       Klinke 84“, [10] blieb grün.
    KONTROLLE, bleibt grün: das Gehäuse
    comms_screenroom_large_screens_1_mtl_plastic_black_02 hell (0.9). Die
    erste Fassung zählte jedes Material mit „screen“ im Namen und meldete
@@ -960,7 +1043,7 @@ import { floorLevel } from './lib/hall-hull.mjs';
 import { offenImFeld } from './lib/aufzug-dreh.mjs';
 import { SCHRIFT, SCHIRM_AUS } from './lib/hall-decals.mjs';
 import { lampenName } from './lib/hall-ruhe.mjs';
-import { ecken, knotenFlaechen, pruefeLage, hallenRaster, hallImQuader, bodenUnter, LOSE_LEITUNG } from './lib/hall-deko.mjs';
+import { ecken, drin, ueberdeckung, knotenFlaechen, pruefeLage, hallenRaster, hallImQuader, bodenUnter, LOSE_LEITUNG } from './lib/hall-deko.mjs';
 import { DataUtils } from 'three';
 import { gitterWerte, grundImGitter, gitterLicht, gitterDazu, gitterAufrufe, gitterDunkelste } from './lib/hall-gitter.mjs';
 
@@ -1087,6 +1170,15 @@ const DEKO_ABSTAND = 1, DEKO_SPUR = { laenge: 8, rand: 0.3 }, DEKO_FAHRZEUG = /^
 const DEKO_BAND = 0.15, DEKO_BODEN = { tol: 0.12, anteil: 0.6 };
 // Gegenprobe: Quader vom Bezugspunkt einer Zone zur Wand hin, in dem die Messung die Halle treffen muss (m)
 const DEKO_PROBE = { breite: 1, tiefe: 6 };
+// [10] Crew an den Szenen (03.12.2026, Large-Ausbau; Krisz 28.11.2026 zur Bildtafel „passt“): Plätze je Halle,
+// davon in Zonen der Deko und an der Zufahrt, ohne Befund, und Plätze, hinter denen die Gegenprobe die Wand
+// trifft. util-lrgtop: Fracht, Munition, Betankung, Wartung und zwei an der Zufahrt zur Werkhalle.
+const KLINKE_SZENEN = { 'util-lrgtop': { plaetze: 6, zone: 4, werk: 2, frei: 6, anWand: 6 } };
+const MIN_SZENEN_HALLEN = 1;
+// Grundfläche einer stehenden Figur (halbe Kante) und ihre Höhe (m); Abstand zweier Figuren (Mitte zu Mitte, etwas
+// mehr als SEP im Crew-Modul, 0,9 m); Blickpunkt: so weit vom Standort, und so nah an der Grundfläche des Geräts,
+// das sie ansieht
+const SZ_FIGUR = { halb: 0.3, hoch: 1.85 }, SZ_ABSTAND = 1, SZ_BLICK = { min: 0.5, max: 8, geraet: 0.6 };
 // Schirme ohne Bild. Aus ist ein Material ohne Farb- und Leuchtkarte in der Farbe, die das Spiel seinen
 // ausgeschalteten Schirmen gibt und der Build denen ohne Bild (SCHIRM_AUS, 0,0048). Ihre Dreiecke im Modell
 // hält eine Klinke: In der Large-Halle sind es 9 vom Build ausgeschaltete Materialien (der Rohexport nennt
@@ -2112,6 +2204,177 @@ if (zuProbe.offen) fail(`[9] Selbstprobe der Fahrt: Mit offenen Enden zaehlt str
 say(`    Selbstprobe der Fahrt: Wand genau auf dem Punkt zwischen zwei Strecken ${zuProbe.zu}-mal getroffen, schraeg und gerundet ${zuProbe.rund}-mal (je 2 erwartet; t ${zuProbe.t.map((t) => (t === false ? 'kein Treffer' : t)).join(' und ')}), mit offenen Enden ${zuProbe.offen}-mal (0 erwartet)`);
 for (const z of werkZeilen) say(z);
 if (!werkZeilen.length) say('    keine Halle fester Groesse traegt die Werkhalle');
+
+/* ---------- [10] Crew an den Szenen ---------- */
+say('[10] Crew an den Szenen: jeder Platz frei von Halle und Deko, mit Boden, ausserhalb des Aufzugs und neben der Fahrt in die Werkhalle, mit einem Geraet am Blickpunkt; je Stufe so viele Figuren, wie CREW_ZAHL nennt');
+const csm = /\/\* crew-szenen \*\/([\s\S]*?)\/\* \/crew-szenen \*\//.exec(viewerSrc);
+let SZENEN = null;
+try { SZENEN = csm ? JSON.parse(csm[1]) : null; } catch (e) { fail(`[10] CREW_SZENEN im ausgelieferten Viewer ist kein JSON mehr (${e.message})`); }
+if (!csm) fail('[10] der ausgelieferte Viewer traegt keinen Block /* crew-szenen */ … /* /crew-szenen */ — umbenannt oder entfernt? Dann dieses Tor mitnehmen');
+if (csm && SZENEN !== null && (typeof SZENEN !== 'object' || Array.isArray(SZENEN))) { fail(`[10] CREW_SZENEN ist keine Liste { Halle: [Plaetze] }, sondern ${JSON.stringify(SZENEN).slice(0, 60)}`); SZENEN = null; }
+// Das ausgelieferte Crew-Modul, wie die Seite es nennt (opts.crew.module): wie viele Figuren es am Schiff und an den
+// Szenen fuehrt und welche Ablaeufe an einem festen Platz laufen
+const crewUrl = ankSeiten[0]?.opts?.crew?.module ?? null;
+let crewMod = null, crewSrc = '';
+if (!crewUrl) fail('[10] die Seite nennt kein Crew-Modul (opts.crew.module) — die Plaetze der Szenen blieben leer');
+else {
+  try { crewSrc = readFileSync(inDist(crewUrl), 'utf8'); crewMod = await import(pathToFileURL(inDist(crewUrl)).href); } catch (e) { fail(`[10] das Crew-Modul ${String(crewUrl).split('?')[0]} laedt nicht (${e.message})`); }
+}
+const C_SCHIFF = crewMod?.CREW_SCHIFF, C_SZENE = crewMod?.CREW_SZENE, ARBEIT = Array.isArray(crewMod?.SZENE_ARBEIT) ? crewMod.SZENE_ARBEIT : null;
+// Teilung auf Szenen und Schiff aus dem ausgelieferten Modul selbst (crewTeilung, damit rechnen setCount und layout)
+const teilen = typeof crewMod?.crewTeilung === 'function' ? crewMod.crewTeilung : null;
+if (crewMod && !teilen) fail('[10] das Crew-Modul nennt nicht mehr, wie es die Figuren auf Schiff und Szenen teilt (crewTeilung) — ob jede Stufe ihre Zahl zeigt, liesse sich nur raten');
+if (crewMod && !(Number.isInteger(C_SCHIFF) && C_SCHIFF > 0 && Number.isInteger(C_SZENE) && C_SZENE >= 0)) fail(`[10] das Crew-Modul nennt nicht, wie viele Figuren es am Schiff und an den Szenen fuehrt (CREW_SCHIFF ${C_SCHIFF}, CREW_SZENE ${C_SZENE})`);
+// SZENE_ARBEIT sind die Schluessel von WORK (Object.keys im Modul): ein Platz, dessen arbeit darin steht, spielt einen Ablauf, den es gibt (unten je Platz)
+if (crewMod && !ARBEIT?.length) fail('[10] das Crew-Modul nennt keine Ablaeufe fuer feste Plaetze (SZENE_ARBEIT)');
+// setCount und layout des Moduls teilen mit crewTeilung (sonst prüfte das Tor eine Rechnung, die die Crew nicht nimmt)
+if (crewMod && !(/^\s*const anSzenen = \(\) => teil\.szenen, amSchiff = \(\) => teil\.schiff;/m.test(crewSrc) && (crewSrc.match(/^\s*teil = crewTeilung\(alle, szN, szenen\.length\);/gm) ?? []).length === 2)) fail('[10] das Crew-Modul teilt die Figuren nicht mehr mit crewTeilung (teil in setCount und layout, anSzenen und amSchiff daraus) — das Tor rechnete anders, als die Crew steht');
+// Figuren je Stufe: alle zusammen, davon an den Szenen
+const ZAHL = viewer?.CREW_ZAHL;
+const STUFEN_CREW = ['hoch', 'mittel', 'niedrig', 'telefon'];
+const zahlGut = !!ZAHL && STUFEN_CREW.every((k) => Number.isInteger(ZAHL[k]?.alle) && Number.isInteger(ZAHL[k]?.szenen) && ZAHL[k].szenen >= 0 && ZAHL[k].szenen <= ZAHL[k].alle);
+if (!zahlGut) fail(`[10] der ausgelieferte Viewer nennt nicht je Stufe (${STUFEN_CREW.join(', ')}) die Figuren insgesamt und an den Szenen (CREW_ZAHL { alle, szenen }) — wie viele gingen, liesse sich nur raten`);
+else {
+  if (Number.isInteger(C_SCHIFF)) for (const k of STUFEN_CREW) {
+    if (ZAHL[k].alle > C_SCHIFF + C_SZENE) fail(`[10] CREW_ZAHL.${k} verspricht ${ZAHL[k].alle} Figuren, das Crew-Modul fuehrt nur ${C_SCHIFF + C_SZENE} (CREW_SCHIFF + CREW_SZENE)`);
+    if (ZAHL[k].szenen > C_SZENE) fail(`[10] CREW_ZAHL.${k} stellt ${ZAHL[k].szenen} Figuren an die Szenen, das Crew-Modul fuehrt dort nur ${C_SZENE} (CREW_SZENE)`);
+  }
+  for (const [a, b] of [['hoch', 'mittel'], ['mittel', 'niedrig']]) if (ZAHL[b].alle > ZAHL[a].alle || ZAHL[b].szenen > ZAHL[a].szenen) fail(`[10] CREW_ZAHL: die Stufe ${b} zeigt mehr Figuren als ${a} (${JSON.stringify(ZAHL[b])} gegen ${JSON.stringify(ZAHL[a])}) — beim Abstieg kaemen Figuren dazu`);
+}
+// Grundflaeche einer stehenden Figur (halbe Kante, m), ihre Hoehe, Abstand zweier Figuren, Blick zum Geraet
+const szZeilen = [];
+let szHallen = 0;
+for (const id of Object.keys(KLINKE_SZENEN)) if (SZENEN && !SZENEN[id]) fail(`[10] ${id}: KLINKE_SZENEN haelt Plaetze der Crew fuer diese Halle, CREW_SZENEN nennt sie nicht mehr — die Szenen stuenden wieder ohne Leute; soll das so sein, den Eintrag in KLINKE_SZENEN per Commit mit Ursache entfernen`);
+for (const [id, liste] of Object.entries(SZENEN ?? {})) {
+  const tag = `[10] ${id}`, K = KLINKE_SZENEN[id], H = HALLEN.get(id);
+  if (!FEST[id]) { fail(`${tag}: CREW_SZENEN nennt die Halle, HALL_FEST kennt sie nicht — Plaetze ohne Halle (Zombie): den Eintrag entfernen oder an den neuen Namen anpassen`); continue; }
+  if (!Array.isArray(liste) || !liste.length) { fail(`${tag}: CREW_SZENEN nennt die Halle ohne Plaetze — ein Eintrag ohne Anlass, herausnehmen`); continue; }
+  if (!H) { szZeilen.push(`    ${id}: ${liste.length} Plaetze, NICHT geprueft, weil dieser Bau die Halle nicht ausliefert`); continue; }
+  if (!K) { fail(`${tag}: die Halle traegt Plaetze der Crew, hat aber keine Klinke (KLINKE_SZENEN) — fielen sie wieder weg, bliebe das Tor gruen`); continue; }
+  if (typeof viewer?.crewSzenen !== 'function' || typeof viewer?.szenePunkte !== 'function') { fail(`${tag}: der ausgelieferte Viewer nennt die Plaetze nicht mehr (crewSzenen, szenePunkte) — wo die Buehne die Figuren hinstellt, liesse sich nur raten`); continue; }
+  if (JSON.stringify(viewer.crewSzenen(id)) !== JSON.stringify(liste)) { fail(`${tag}: die Buehne nimmt fuer diese Halle andere Plaetze als den Block CREW_SZENEN (crewSzenen) — geprueft wuerde, was nicht steht`); continue; }
+  // Form: Name, Ort (Zone der Deko oder Zufahrt), Standort, Blickpunkt, Ablaeufe
+  const zonen = DEKO_FEST?.[id]?.zonen ?? [], Zf = ORTE?.[id]?.zufahrt ?? null, Wo = typeof viewer?.werkOrt === 'function' ? viewer.werkOrt(id) : null;
+  const paar = (q) => Array.isArray(q) && q.length === 2 && q.every(Number.isFinite), namen = new Set();
+  let heil = true;
+  const bruch = (m) => { heil = false; fail(m); };
+  if (Number.isInteger(C_SZENE) && liste.length > C_SZENE) bruch(`${tag}: ${liste.length} Plaetze, das Crew-Modul fuehrt an den Szenen nur ${C_SZENE} Figuren (CREW_SZENE) — die letzten blieben immer leer`);
+  for (const s of liste) {
+    const wer = `${tag} ${s?.name}`;
+    if (typeof s?.name !== 'string' || !s.name || namen.has(s.name)) { bruch(`${tag}: Platz ohne oder mit doppeltem Namen (${s?.name})`); continue; }
+    namen.add(s.name);
+    if (!!s.zone === !!s.werk) bruch(`${wer}: nennt ${s.zone ? 'zone und werk' : 'weder zone noch werk'} — ein Platz liegt entweder in einer Zone der Deko oder an der Zufahrt`);
+    else if (s.zone && !zonen.some((z) => z.name === s.zone)) bruch(`${wer}: zone „${s.zone}“ steht nicht in WORK_DEKO_FEST.${id} — der Platz bliebe immer leer`);
+    else if (s.werk && (s.werk !== true || !Zf || !Wo?.tuer)) bruch(`${wer}: werk ${JSON.stringify(s.werk)} an einer Halle ${Zf ? '' : 'ohne Zufahrt (WERK_ORTE.zufahrt)'} — nur true an einer Halle mit Werkhalle`);
+    if (!paar(s.at) || !paar(s.blick)) bruch(`${wer}: at und blick [x, z] noetig`);
+    else if (!(Math.hypot(s.blick[0] - s.at[0], s.blick[1] - s.at[1]) >= SZ_BLICK.min && Math.hypot(s.blick[0] - s.at[0], s.blick[1] - s.at[1]) <= SZ_BLICK.max)) bruch(`${wer}: der Blickpunkt liegt ${Math.hypot(s.blick[0] - s.at[0], s.blick[1] - s.at[1]).toFixed(2)} m vom Standort, erlaubt ${SZ_BLICK.min} bis ${SZ_BLICK.max} m — die Figur saehe ins Leere oder drehte sich zufaellig`);
+    if (!(Array.isArray(s.arbeit) && s.arbeit.length && s.arbeit.every((k) => typeof k === 'string'))) bruch(`${wer}: arbeit braucht wenigstens einen Ablauf`);
+    else if (ARBEIT && s.arbeit.some((k) => !ARBEIT.includes(k))) bruch(`${wer}: arbeit nennt ${s.arbeit.filter((k) => !ARBEIT.includes(k)).join(', ')}, das Crew-Modul kennt nur ${ARBEIT.join(', ')} (SZENE_ARBEIT, die Ablaeufe aus WORK) — die Figur bliebe beim ersten Wechsel mit einem Fehler stehen`);
+    const fremd = Object.keys(s).filter((k) => !['name', 'zone', 'werk', 'at', 'blick', 'arbeit'].includes(k));
+    if (fremd.length) bruch(`${wer}: ${fremd.join(', ')} prueft dieses Tor nicht — erst das Tor erweitern, dann stellen`);
+  }
+  if (!heil) continue;
+  // Je Stufe: Figuren insgesamt und an den Szenen, wie das ausgelieferte Crew-Modul sie teilt (crewTeilung). Welche Zonen eine Stufe
+  // stellt, sagt der Viewer (dekoSteht: hohe Zonen nur auf hoch, auf niedrig und am Telefon keine Deko); die
+  // Zufahrt steht immer
+  const zoneVon = (s) => zonen.find((z) => z.name === s.zone);
+  if (typeof viewer?.dekoSteht !== 'function') { fail(`${tag}: der ausgelieferte Viewer nennt nicht mehr, welche Zonen der Deko eine Stufe stellt (dekoSteht) — welche Plaetze je Stufe besetzt werden, liesse sich nur raten`); continue; }
+  const frei = Object.fromEntries(STUFEN_CREW.map((k) => [k, liste.filter((s) => s.werk || viewer.dekoSteht(zoneVon(s), k === 'telefon' ? 'hoch' : k, k === 'telefon')).length]));
+  const proStufe = [];
+  if (zahlGut && teilen) for (const k of STUFEN_CREW) {
+    const t = teilen(ZAHL[k].alle, ZAHL[k].szenen, frei[k]);
+    proStufe.push(`${k} ${t.schiff} + ${t.szenen}`);
+    // beide Zahlen: faellt ein Platz weg, schoebe crewTeilung die Figur ans Schiff, und die Summe stimmte weiter
+    if (t.schiff + t.szenen !== ZAHL[k].alle || t.szenen !== ZAHL[k].szenen) fail(`${tag}: auf der Stufe ${k} verspricht CREW_ZAHL ${ZAHL[k].alle} Figuren, davon ${ZAHL[k].szenen} an den Szenen; die Halle bietet auf dieser Stufe ${frei[k]} Plaetze, so stuenden ${t.schiff} am Schiff und ${t.szenen} an den Szenen — Plaetze dazu oder CREW_ZAHL anpassen`);
+  }
+  // Lage im Modellraum: Zone mit der Rechnung des Viewers (szenePunkte), Zufahrt in Hallenmetern plus Ursprung der Halle
+  const A = AUFZUG.get(id), doc = DOCS.get(id), Og = typeof viewer?.hallOrigin === 'function' ? viewer.hallOrigin(H.hall) : null;
+  if (!(Array.isArray(A?.feld?.from) && Array.isArray(A?.feld?.to)) || !doc || !Og) { fail(`${tag}: ohne ${!doc ? 'das Modell der Halle ([2])' : !Og ? 'den Ursprung der Halle (hallOrigin)' : 'das Feld des Aufzugs'} laesst sich nicht pruefen, ob die Crew frei steht`); continue; }
+  const F = H.hall.floor, plaetze = liste.map((s) => {
+    const P = viewer.szenePunkte(s.zone ? zoneVon(s) : null, s), dx = s.werk ? Og[0] : 0, dz = s.werk ? Og[2] : 0;
+    return { s, c: [P.at[0] + dx, P.at[1] + dz], blick: [P.blick[0] + dx, P.blick[1] + dz], bo: P.boden ?? 0, a: 0, hx: SZ_FIGUR.halb, hz: SZ_FIGUR.halb };
+  });
+  // Die Deko derselben Halle, wie [5] sie misst (dekoGlieder mit dem Satz der Seite)
+  const DKf = H.hall.deko?.url ? inDist(H.hall.deko.url) : null, satz = DKf ? SAETZE.get(DKf) : null, stuecke = [];
+  if (zonen.length && !satz) { fail(`${tag}: ohne den Satz der Hallendeko ([5]) laesst sich nicht pruefen, ob die Crew frei von der Deko steht`); continue; }
+  for (const z of zonen) for (const g of viewer.dekoGlieder(z, (n) => { const e = satz?.get(n); return e ? { x: e.size[0], y: e.size[1], z: e.size[2] } : null; }).glieder) stuecke.push({ name: `${z.name} ${String(g.node).replace(/^prop_/, '')}`, zone: z.name, c: g.at, a: g.a, hx: g.hx, hz: g.hz, y: g.y, top: g.top });
+  // Gegenprobe je Platz: Hinter einem Platz in einer Zone steht ihre Wand (Quader vom Bezugspunkt der Zone zur Wand
+  // hin, wie [5]), hinter einem an der Zufahrt die Wand neben der Muendung (zwischen Muendung und Durchgang, auf der
+  // Hoehe des Platzes). Trifft dieselbe Messung sie nicht, saehe das Raster die Halle dort nicht
+  const proben = plaetze.map((m) => {
+    if (m.s.zone) { const g = viewer.dekoGlieder({ ...zoneVon(m.s), glieder: [['gegenprobe', 0, DEKO_PROBE.tiefe / 2 - 0.5, 0, 0]] }, () => ({ x: DEKO_PROBE.breite, y: 2, z: DEKO_PROBE.tiefe })).glieder[0]; return { c: g.at, a: g.a, hx: g.hx, hz: g.hz }; }
+    const x1 = Zf.x + Og[0], x0 = Wo.tuer.x + Wo.versatz[0] + Og[0];
+    return { c: [(x0 + x1) / 2, m.c[1]], a: 0, hx: (x1 - x0) / 2, hz: SZ_FIGUR.halb };
+  });
+  // Raster je Platz (klein, die Plaetze liegen ueber die ganze Halle verteilt): alle Dreiecke im Band, die nach oben
+  // zeigenden auf Bodenhoehe; ohne die Teile, die mit dem Aufzug fahren
+  const fenster = plaetze.map((m, i) => {
+    const pts = [...ecken(m), ...ecken(proben[i])], xs = pts.map((q) => q[0]), zs = pts.map((q) => q[1]);
+    const bereich = [Math.min(...xs) - 1, Math.min(...zs) - 1, Math.max(...xs) + 1, Math.max(...zs) + 1];
+    return { wand: hallenRaster({ zelle: 1, bereich, band: [F + m.bo + DEKO_BAND, F + m.bo + Math.max(SZ_FIGUR.hoch, 2)] }), boden: hallenRaster({ zelle: 1, bereich, band: [F + m.bo - 0.15, F + m.bo + 0.15] }) };
+  });
+  const beweglich = new Set([...(A.tor?.teile ?? []).map((t) => t.node), A.plattform?.node].filter(Boolean));
+  const lauf = (node, weg) => {
+    weg ||= beweglich.has(node.getName());
+    const mesh = node.getMesh();
+    if (mesh && !weg) {
+      const m = node.getWorldMatrix();
+      for (const prim of mesh.listPrimitives()) {
+        const Pa = prim.getAttribute('POSITION')?.getArray(), I = prim.getIndices()?.getArray();
+        if (!Pa) continue;
+        const cnt = I ? I.length : Pa.length / 3;
+        const at = (i) => { const x = Pa[i * 3], y = Pa[i * 3 + 1], z = Pa[i * 3 + 2]; return [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]]; };
+        for (let i = 0; i + 2 < cnt; i += 3) {
+          const a = at(I ? I[i] : i), b = at(I ? I[i + 1] : i + 1), c = at(I ? I[i + 2] : i + 2);
+          const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], wx = c[0] - a[0], wy = c[1] - a[1], wz = c[2] - a[2];
+          const ny = uz * wx - ux * wz, len = Math.hypot(uy * wz - uz * wy, ny, ux * wy - uy * wx), oben = len > 1e-10 && ny / len >= 0.7;
+          for (const f of fenster) { f.wand.dazu(a, b, c); if (oben) f.boden.dazu(a, b, c); }
+        }
+      }
+    }
+    for (const k of node.listChildren()) lauf(k, weg);
+  };
+  for (const sz of doc.getRoot().listScenes()) for (const k of sz.listChildren()) lauf(k, false);
+  const L = A.feld, feld = { c: [(L.from[0] + L.to[0]) / 2, (L.from[1] + L.to[1]) / 2], a: 0, hx: (L.to[0] - L.from[0]) / 2 + DEKO_ABSTAND, hz: (L.to[1] - L.from[1]) / 2 + DEKO_ABSTAND };
+  const ist = { plaetze: plaetze.length, zone: 0, werk: 0, frei: 0, geraet: 0, anWand: 0 }, bruchZ = [];
+  let bodenTrifft = 0, bodenVon = 0;
+  plaetze.forEach((m, i) => {
+    const wer = m.s.name, vorher = bruchZ.length;
+    ist[m.s.zone ? 'zone' : 'werk']++;
+    if (ueberdeckung(m, feld) > 0.01) bruchZ.push(`${wer} steht im Feld des Aufzugs oder naeher als ${DEKO_ABSTAND} m daran — die Figur fuehre mit der Plattform hinab`);
+    const n = hallImQuader(m, F + m.bo + DEKO_BAND, F + m.bo + SZ_FIGUR.hoch, fenster[i].wand);
+    if (n) bruchZ.push(`${wer} steckt in der Halle (${n} Dreiecke im Quader der Figur, ${SZ_FIGUR.halb * 2} × ${SZ_FIGUR.halb * 2} m bis ${SZ_FIGUR.hoch} m hoch)`);
+    const b = bodenUnter(m, F + m.bo, fenster[i].boden, { tol: DEKO_BODEN.tol });
+    bodenTrifft += b.auf; bodenVon += b.von;
+    if (b.auf < DEKO_BODEN.anteil * b.von) bruchZ.push(`${wer} steht nicht auf dem Boden (${b.auf} von ${b.von} Messpunkten treffen Boden auf ± ${DEKO_BODEN.tol} m)`);
+    const im = stuecke.filter((q) => q.y < m.bo + SZ_FIGUR.hoch && q.top > m.bo + DEKO_BAND && ueberdeckung(m, q) > 0.01);
+    if (im.length) bruchZ.push(`${wer} steht in der Deko (${im.slice(0, 3).map((q) => q.name).join(', ')})`);
+    for (const [j, o] of plaetze.entries()) if (j > i && Math.hypot(o.c[0] - m.c[0], o.c[1] - m.c[1]) < SZ_ABSTAND) bruchZ.push(`${wer} und ${o.s.name} stehen ${Math.hypot(o.c[0] - m.c[0], o.c[1] - m.c[1]).toFixed(2)} m auseinander, mindestens ${SZ_ABSTAND} m — die Figuren liefen ineinander`);
+    if (m.s.zone) {
+      // am Blickpunkt ein Geraet ihrer Zone (auf SZ_BLICK.geraet m an seiner Grundflaeche)
+      if (stuecke.some((q) => q.zone === m.s.zone && drin(q, m.blick[0], m.blick[1], SZ_BLICK.geraet))) ist.geraet++;
+      else bruchZ.push(`${wer} schaut auf keinen Gegenstand ihrer Zone ${m.s.zone} (Blickpunkt ${m.s.blick.join(', ')} im Raum der Zone, kein Stueck auf ${SZ_BLICK.geraet} m) — sie arbeitete ins Leere`);
+    } else {
+      // an der Zufahrt: auf der Seite der Halle, neben der Fahrt durch den Durchgang, mit Blick zur Muendung
+      const vz = Wo.versatz[2], ax = m.s.at[0], bz = m.s.blick, rand = (Zf.z[1] - Zf.z[0]) / 2;
+      if (ax - SZ_FIGUR.halb <= Zf.x) bruchZ.push(`${wer} steht nicht vor der Muendung (x ${ax}, Muendung bei ${Zf.x}) — im Tunnel stuende sie der Kamera im Weg`);
+      if (Math.abs(m.s.at[1] - vz) - SZ_FIGUR.halb < Wo.tuer.b / 2) bruchZ.push(`${wer} steht in der Fahrt durch den Durchgang (z ${m.s.at[1]}, ${Math.abs(m.s.at[1] - vz).toFixed(2)} m neben der Achse ${vz}; ihre Mitte braucht wenigstens ${(Wo.tuer.b / 2 + SZ_FIGUR.halb).toFixed(2)} m, halbe Tuer plus halbe Figur) — die Kamera fuehre durch sie hindurch`);
+      if (!(bz[0] >= Zf.x && bz[0] <= Zf.x + SZ_BLICK.max && Math.abs(bz[1] - vz) <= rand)) bruchZ.push(`${wer} schaut nicht zur Zufahrt (Blickpunkt ${bz.join(', ')}, Muendung x ${Zf.x}, z ${Zf.z.join('..')})`);
+      else ist.geraet++;
+    }
+    if (hallImQuader(proben[i], F + m.bo + DEKO_BAND, F + m.bo + 2, fenster[i].wand)) ist.anWand++;
+    if (bruchZ.length === vorher) ist.frei++;
+  });
+  for (const b of bruchZ) fail(`${tag}: ${b} — at/blick in CREW_SZENEN nachziehen`);
+  for (const [k, was] of [['plaetze', 'Plaetze'], ['zone', 'Plaetze in Zonen der Deko'], ['werk', 'Plaetze an der Zufahrt'], ['frei', 'Plaetze ohne Befund'], ['anWand', `Plaetze, hinter denen die Messung die Wand trifft (Gegenprobe; 0 hiesse, sie saehe die Halle nicht, und jede Figur gaelte als frei)`]]) {
+    if (!(ist[k] >= (K[k] ?? Infinity))) fail(`${tag}: ${ist[k]} ${was}, Klinke ${K[k] ?? 'fehlt'}`);
+  }
+  if (!bruchZ.length) szHallen++;
+  szZeilen.push(`    ${id}: ${ist.plaetze} Plaetze (Klinke ${K.plaetze}), ${ist.zone} in Zonen der Deko, ${ist.werk} an der Zufahrt, ${ist.frei} ohne Befund; je Stufe am Schiff + an den Szenen: ${proStufe.join(', ')}; je Platz gegen ${stuecke.length} Stuecke der Deko, zusammen gegen ${fenster.reduce((s, f) => s + f.wand.tris.length / 9, 0)} Dreiecke der Halle an den Plaetzen gemessen (ohne ${beweglich.size} fahrende Teile des Aufzugs), ${bodenTrifft} von ${bodenVon} Messpunkten treffen Boden; ${ist.geraet} mit Geraet oder Zufahrt am Blickpunkt; Gegenprobe: hinter ${ist.anWand} von ${ist.plaetze} Plaetzen trifft die Messung die Wand (Klinke ${K.anWand})`);
+}
+if (szHallen < MIN_SZENEN_HALLEN) fail(`[10] nur ${szHallen} Halle(n) mit Plaetzen der Crew ohne Befund, Klinke ${MIN_SZENEN_HALLEN}`);
+if (zahlGut) say(`    Figuren je Stufe (CREW_ZAHL, insgesamt / an den Szenen): ${STUFEN_CREW.map((k) => `${k} ${ZAHL[k].alle}/${ZAHL[k].szenen}`).join(', ')}; Crew-Modul: ${C_SCHIFF} am Schiff, ${C_SZENE} an den Szenen, ${ARBEIT?.length ?? 0} Ablaeufe fuer feste Plaetze`);
+for (const z of szZeilen) say(z);
 
 if (fehler.length) {
   console.error(`\nverify-hangar-hallen: ${fehler.length} FEHLER`);

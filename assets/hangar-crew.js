@@ -22,6 +22,15 @@
 // sich mit den Drehanimationen des Spiels ein und spielt dort die Clips des
 // Spiels. Fährt der Aufzug, bleibt stehen, wer geht; wer arbeitet, arbeitet
 // weiter (auf dem Feld fährt er mit, das macht der Viewer).
+//
+// Szenen der Halle (03.12.2026, Large-Ausbau; Krisz 28.11.2026 zur
+// Bildtafel „passt“): Die ersten CREW_SCHIFF Figuren gehen um das Schiff,
+// die übrigen (bis CREW_SZENE) stehen an festen Plätzen der Arbeitsszenen
+// und an der Zufahrt zur Werkhalle (w.szenen in layout, vom Viewer aus
+// CREW_SZENEN). Dort gehen sie nicht, sie drehen sich zu ihrer Arbeit ein
+// und spielen deren Abläufe in Folge. Wie viele es je Stufe sind, nennt
+// setCount(alle, szenen): die Szenen zuerst, soweit die Halle Plätze hat,
+// der Rest am Schiff, dort höchstens CREW_SCHIFF (crewTeilung).
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 
@@ -340,6 +349,21 @@ const WORK = {
   reden: (r) => [['idleA', 3 + r() * 3], [r() < 0.5 ? 'crossarms' : 'fidget2'], ['idleB', 3 + r() * 4], ['hipslook'], ['idleA', 2 + r() * 3]],
   einweisen: () => [['marshalIn'], ['marshal', 4.8], ['marshalHold'], ['idle', 2.5], ['marshalOut']],
 };
+// Figuren am Schiff und an den Szenen der Halle (siehe Kopf)
+export const CREW_SCHIFF = 8, CREW_SZENE = 6;
+// Wie sich alle Figuren teilen: an den Szenen so viele, wie die Stufe
+// (szenen) und die Halle (plaetze) hergeben, nie mehr als alle; am Schiff
+// der Rest, höchstens CREW_SCHIFF. Was darüber liegt, fehlt. setCount und
+// layout rechnen damit, verify:hangar-hallen [10] auch.
+export function crewTeilung(alle, szenen, plaetze) {
+  const sz = Math.max(0, Math.min(szenen, plaetze, CREW_SZENE, alle));
+  return { szenen: sz, schiff: Math.max(0, Math.min(CREW_SCHIFF, alle - sz)) };
+}
+// Abläufe, die eine Figur an einem Platz der Szenen spielen kann: alle aus
+// WORK. Keiner geht; Gehen und die Ein- und Ausgänge mit Wurzelbewegung legt
+// assign davor und dahinter, und das läuft an einer Szene nicht (szeneAn).
+// verify:hangar-hallen [10] hält jeden Platz daran.
+export const SZENE_ARBEIT = Object.keys(WORK);
 // mit Ein- und Ausgang am Gerät (Wurzelbewegung der Spielclips)
 const PANEL = new Set(['schrank', 'schalttafel', 'unten', 'konsole']);
 // außerhalb der Abläufe gespielt (Gehen, Drehen, Verweilen, Ein- und Ausgang)
@@ -385,7 +409,7 @@ export async function crewRig(gltf, { reduceMotion = false, seed = 7 } = {}) {
   const R = rng(seed);
   // Farbstellungen gemischt, keine doppelt, solange es reicht
   const order = [...Array(nVar).keys()].sort(() => R() - 0.5);
-  const MAX = 8;
+  const MAX = CREW_SCHIFF + CREW_SZENE;
   const npcs = [];
   for (let i = 0; i < MAX; i++) {
     const model = cloneSkinned(gltf.scene);
@@ -405,11 +429,16 @@ export async function crewRig(gltf, { reduceMotion = false, seed = 7 } = {}) {
     model.scale.setScalar(0.96 + R() * 0.07);
     const mixer = new THREE.AnimationMixer(model);
     npcs.push({
-      i, root, model, mesh, mat, mixer, acts: new Map(), cur: null, rnd: rng(seed * 31 + i * 977),
+      i, szene: i >= CREW_SCHIFF, root, model, mesh, mat, mixer, acts: new Map(), cur: null, rnd: rng(seed * 31 + i * 977),
       yaw: 0, speed: 0, vmax: 0, path: null, s: 0, steps: [], step: null, job: null, rootActs: [], wait: 0, busy: 0,
     });
   }
-  let count = MAX, castOn = false, built = null, world = null, lastHold = false, clock = 0;
+  // alle: so viele Figuren insgesamt, szN: davon höchstens an den Szenen
+  // (setCount); szenen: deren Plätze aus dem letzten layout
+  let alle = CREW_SCHIFF, szN = 0, szenen = [], castOn = false, built = null, world = null, lastHold = false, clock = 0;
+  // Teilung auf Szenen und Schiff (crewTeilung), neu bei setCount und layout
+  let teil = crewTeilung(alle, szN, 0);
+  const anSzenen = () => teil.szenen, amSchiff = () => teil.schiff;
   const v = new THREE.Vector3(), w3 = new THREE.Vector3();
 
   const action = (n, name) => {
@@ -535,7 +564,7 @@ export async function crewRig(gltf, { reduceMotion = false, seed = 7 } = {}) {
   const taken = new Map();   // Platzschlüssel -> Figur
   const keyOf = (s) => `${s.name}|${s.x.toFixed(1)}|${s.z.toFixed(1)}`;
   function release(n) { for (const [k, o] of taken) if (o === n) taken.delete(k); }
-  const active = (n) => n.i < count;
+  const active = (n) => (n.szene ? n.i - CREW_SCHIFF < anSzenen() : n.i < amSchiff());
   // Wo andere stehen oder hingehen: ihr Platz (Auftrag) und, solange sie
   // nicht gehen, ihr Standort. Ein Platz näher als r daran ist besetzt.
   function crowded(n, s, r = SEP, skip = null) {
@@ -552,6 +581,7 @@ export async function crewRig(gltf, { reduceMotion = false, seed = 7 } = {}) {
   // Nächsten Auftrag wählen: meist Gerät, sonst Fahrwerk, Reden, Schauen.
   // snap: sofort dort, mitten im Ablauf (vor dem ersten Bild, beim Tausch)
   function pick(n, snap = false) {
+    if (n.szene) { szeneAn(n, snap); return; }
     release(n);
     const P = built, r = n.rnd(), p = n.root.position;
     const freeOf = (list) => list.filter((s) => !taken.has(keyOf(s)) && s.name !== n.job?.name && !crowded(n, s));
@@ -567,7 +597,7 @@ export async function crewRig(gltf, { reduceMotion = false, seed = 7 } = {}) {
     if (!job && r < 0.78) job = near(freeOf(P.gear));
     if (!job && r < 0.9 && !snap) {
       // zu zweit reden: mit einer Figur, die gerade frei wird
-      const mate = npcs.find((o) => o !== n && active(o) && o.lingering && Math.hypot(o.root.position.x - p.x, o.root.position.z - p.z) < 25);
+      const mate = npcs.find((o) => o !== n && !o.szene && active(o) && o.lingering && Math.hypot(o.root.position.x - p.x, o.root.position.z - p.z) < 25);
       const spot = mate && near(P.open.filter((s) => !taken.has(keyOf(s)) && !crowded(n, s, SEP + 0.62, mate)));
       if (spot) { talk(n, mate, spot); return; }
     }
@@ -586,6 +616,35 @@ export async function crewRig(gltf, { reduceMotion = false, seed = 7 } = {}) {
     release(b);
     taken.set(keyOf(spot), a);
     assign(b, { kind: 'reden', name: 'reden', x: spot.x - dx, z: spot.z - dz, yaw: Math.atan2(dx, dz) });
+  }
+  // An einer Szene: der Platz der Figur (szenen, in der Folge der Figuren),
+  // eine ihrer Arbeiten (arbeit, zufällig), dann wieder von vorn. snap:
+  // gleich dort, mitten in der Arbeit (neuer Platz, vor dem ersten Bild);
+  // sonst steht sie schon da und dreht sich nur ein.
+  function szeneAn(n, snap = false) {
+    const s = szenen[n.i - CREW_SCHIFF];
+    if (!s) { n.job = null; n.steps = []; n.step = null; return; }
+    const kind = s.arbeit[Math.floor(n.rnd() * s.arbeit.length)];
+    const work = WORK[kind](n.rnd).map(([clip, dur]) => ({ clip, dur }));
+    n.job = { kind, name: s.name, x: s.x, z: s.z, yaw: s.yaw, szene: true };
+    n.lingering = false;
+    n.path = null; n.speed = 0;
+    n.rootActs.length = 0;
+    n.step = null;
+    // an einer Tafel steht man gleich davor (ohne Eingang: kein Weg dorthin)
+    const lead = PANEL.has(kind) && kind !== 'unten' ? [{ clip: 'panel', dur: 1.2 }] : [];
+    if (snap) {
+      // y: Boden der Zone (eine Plattform über dem Hallenboden)
+      n.root.position.set(s.x, s.y ?? 0, s.z); n.yaw = s.yaw;
+      n.steps = [...work, { linger: 1 + n.rnd() * 2.5 }];
+      n.mixer.stopAllAction(); n.cur = null;
+      const s0 = n.steps.find((q) => q.dur) ?? n.steps[0];
+      n.steps.splice(0, n.steps.indexOf(s0));
+      const a = play(n, s0.clip, 0);
+      if (info[s0.clip].loop) a.time = n.rnd() * info[s0.clip].dur;
+      return;
+    }
+    n.steps = [{ face: s.yaw }, ...lead, ...work, { linger: 1 + n.rnd() * 2.5 }];
   }
   // Ablauf: hingehen, eindrehen, (Eingang), Arbeit, (Ausgang), kurz verweilen
   function assign(n, job, snap = false) {
@@ -669,7 +728,7 @@ export async function crewRig(gltf, { reduceMotion = false, seed = 7 } = {}) {
     }
     if (s.linger !== undefined) {
       n.step = { linger: s.linger, t: 0 };
-      n.lingering = true;
+      n.lingering = !n.szene;
       if (!n.cur || n.curName === 'walk' || !info[n.curName].loop) play(n, n.rnd() < 0.5 ? 'idleA' : 'idleB', 0.5);
     }
   }
@@ -758,12 +817,27 @@ export async function crewRig(gltf, { reduceMotion = false, seed = 7 } = {}) {
     world = w;
     built = plan(w);
     taken.clear();
+    // Plätze an den Szenen (in der Folge, in der die Stufe sie besetzt)
+    const vorher = szenen;
+    szenen = (w.szenen ?? []).slice(0, CREW_SZENE);
+    teil = crewTeilung(alle, szN, szenen.length);
     // vor dem ersten Bild oder unten im Schacht beim Tausch: gleich an den
     // neuen Platz, mitten in der Arbeit. Sonst geht jeder zum neuen Auftrag.
     const snap = fresh || w.snap || !w.visible || lastHold;
     for (const n of npcs) {
-      if (!active(n)) { n.job = null; n.steps = []; continue; }
-      if (snap || n.root.userData.ride || !built.nav.free(n.root.position.x, n.root.position.z)) {
+      // mit den Plätzen der Szenen ändert sich, wie viele am Schiff stehen
+      const war = n.root.visible;
+      n.root.visible = active(n);
+      if (!active(n)) { release(n); n.job = null; n.steps = []; n.step = null; n.path = null; continue; }
+      if (n.szene) {
+        // Bleibt ihr Platz, arbeitet sie weiter; sonst steht sie gleich am
+        // neuen (an einer Szene geht niemand quer durch die Halle)
+        const a = vorher[n.i - CREW_SCHIFF], b = szenen[n.i - CREW_SCHIFF];
+        const bleibt = war && n.job && a && a.name === b.name && Math.hypot(a.x - b.x, a.z - b.z) < 0.01 && Math.abs((a.y ?? 0) - (b.y ?? 0)) < 0.01 && Math.abs(wrapPi(a.yaw - b.yaw)) < 0.01;
+        if (!bleibt) { szeneAn(n, true); n.root.rotation.y = n.yaw; }
+        continue;
+      }
+      if (snap || !war || n.root.userData.ride || !built.nav.free(n.root.position.x, n.root.position.z)) {
         // der Erste weist am Bug ein, wenn das Schiff heraufkommt
         if (n.i === 0 && built.bow && !fresh && lastHold) {
           assign(n, { ...built.bow, steps: [{ clip: 'idle', dur: 0.3 }, { await: true }, ...WORK.einweisen(n.rnd).map(([clip, dur]) => ({ clip, dur }))] }, true);
@@ -792,11 +866,17 @@ export async function crewRig(gltf, { reduceMotion = false, seed = 7 } = {}) {
       n.root.rotation.y = n.yaw;
     }
   }
-  function setCount(k) {
-    count = Math.min(k, MAX);
+  // k Figuren insgesamt, davon bis sz an den Szenen (so viele, wie die Halle
+  // Plätze hat), der Rest am Schiff (höchstens CREW_SCHIFF)
+  function setCount(k, sz = 0) {
+    alle = Math.max(0, Math.min(k, MAX)); szN = Math.max(0, Math.min(sz, CREW_SZENE));
+    teil = crewTeilung(alle, szN, szenen.length);
     for (const n of npcs) {
+      const war = n.root.visible;
       n.root.visible = active(n);
-      if (!active(n)) { release(n); n.job = null; n.steps = []; n.step = null; }
+      if (!active(n)) { release(n); n.job = null; n.steps = []; n.step = null; n.path = null; continue; }
+      // neu dabei (eine Stufe mit mehr Figuren): gleich an der Arbeit
+      if (!war && built) { pick(n, true); n.root.rotation.y = n.yaw; }
     }
   }
   function setShadows(on) {
@@ -807,10 +887,12 @@ export async function crewRig(gltf, { reduceMotion = false, seed = 7 } = {}) {
     roots: npcs.map((n) => n.root),
     meshes: npcs.map((n) => n.mesh),
     layout, update, setCount, setShadows,
-    info: () => ({ count, shadows: castOn, clips: clips.size, variants: nVar, plan: built ? { work: built.work.length, gear: built.gear.length, open: built.open.length, bow: !!built.bow } : null }),
+    info: () => ({ count: amSchiff(), szenen: anSzenen(), plaetze: szenen.length, shadows: castOn, clips: clips.size, variants: nVar, plan: built ? { work: built.work.length, gear: built.gear.length, open: built.open.length, bow: !!built.bow } : null }),
+    // für die Zeile des Viewers (crewMeldung): die sichtbaren Figuren, je mit dem Platz ihrer Szene
+    stehen: () => npcs.filter((n) => n.root.visible).map((n) => ({ szene: n.szene, platz: n.szene && n.job?.szene ? n.job.name : null, root: n.root })),
     // für Prüfungen: was jede Figur gerade tut
     debug: (i) => { const n = npcs[i]; return { job: n.job, step: n.step, steps: n.steps, cur: n.curName, roots: n.rootActs.map((r) => [r.name, r.mode, r.k, r.last]), yaw: n.yaw, p: n.root.position.toArray() }; },
-    state: () => npcs.filter((n) => n.i < count).map((n) => ({ job: n.job?.kind ?? null, at: n.job?.name ?? null, clip: n.curName ?? null, x: +n.root.position.x.toFixed(2), z: +n.root.position.z.toFixed(2), yaw: +n.yaw.toFixed(2), walking: !!n.path })),
+    state: () => npcs.filter((n) => active(n)).map((n) => ({ szene: n.szene, job: n.job?.kind ?? null, at: n.job?.name ?? null, clip: n.curName ?? null, x: +n.root.position.x.toFixed(2), z: +n.root.position.z.toFixed(2), yaw: +n.yaw.toFixed(2), walking: !!n.path })),
     world: () => world,
     // für Prüfbilder: Figur i in Clip name zur Zeit t
     pose(i, name, t = 0) {

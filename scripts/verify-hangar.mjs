@@ -12,7 +12,7 @@
    gebrochenem Join oder unter einer Klinke. Kein git, kein Netz, keine
    Data.p4k, kein Kindprozess — schienenfaehig fuer Schiene A.
 
-   ACHTUNDZWANZIG ZUSICHERUNGEN, jede mit Soll-/Ist-Zeile:
+   NEUNUNDZWANZIG ZUSICHERUNGEN, jede mit Soll-/Ist-Zeile:
      1  Eine Id-Menge an vier Stellen, je Hangarseite: das Dock
         (li[data-id]), die Modellliste der Szene (#hg-stage, Form der
         StageConfig aus src/lib/hangar/stage.ts), die EN-Buchten, die
@@ -383,6 +383,16 @@
         Fernsteuer-Stand ist: WARNUNG (Datenlaeufe passen nicht
         zusammen). Klinken: Slots an Fernsteuer-Tuermen, davon beim
         Piloten, Schiffe damit, stimmige Kacheln.
+    29  Takt des Schirms (seit 03.12.2026, Large-Ausbau, Messung auf
+        Krisz' PC): schirmTakt im ausgelieferten Viewer schaetzt den Takt
+        nur aus Abstaenden nach Aufrufen ohne Bild. Vier Folgen: 240-Hz-
+        Schirm mit Aufrufen alle 6 ms, jedes zweite Bild gezeichnet und
+        12 ms lang (die alte Schaetzung kippte hier auf 12 ms, der Deckel
+        beim Bedienen sprang von 56 auf 83 Bilder je Sekunde); dieselbe
+        mit kurzen Bildern; 60 Hz mit jedem Bild gezeichnet (Startwert
+        bleibt); 144 Hz mit jedem sechsten. Jede Schaetzung auf 0,05 ms.
+        Die Selbstauskunft zaehlt nur Folgen, die gelaufen sind (Review
+        von #517: fehlte schirmTakt, stand dort trotzdem „4 von 4“).
 
    VORGEFUEHRT ROT (die Meldungen stehen in den Commit-Botschaften, ab ev
    in Klammern hinter der Vorfuehrung):
@@ -979,6 +989,13 @@
         Cannon ohne eindeutige DPS) zurueck auf 5046,8 („rsi-meteor
         dps offen (Waffe ohne eindeutige DPS) statt 5047“, Kacheln
         243 unter 244)                                              -> [28]
+    fu  dist/assets/hangar-viewer.js: in schirmTakt zaehlt der Abstand
+        nach einem gezeichneten Bild wieder mit (wie vor dem
+        03.12.2026): „240 Hz …: 12.00 ms statt 6.00 ms“, 3 von 4
+        Folgen stimmen                                              -> [29]
+    fv  dist/assets/hangar-viewer.js: schirmTakt umbenannt: „[29] der
+        ausgelieferte Viewer nennt schirmTakt nicht mehr …“, Ist „0 von
+        4 stimmen, 0 Aufrufe“ (vor dem Review von #517: „4 von 4“)  -> [29]
 
      node scripts/verify-hangar.mjs            Tor
      node scripts/verify-hangar.mjs --report   nur Ist-Werte, kein Urteil
@@ -4356,6 +4373,38 @@ const KACHEL_WEG = 'erst die Befunde zu Gruppe, pilotTurm und holoTiles hier und
   if (slots < TUERME.slots || pilot < TUERME.pilot || schiffe.size < TUERME.schiffe) fail(`[28] nur ${slots} Slots an Fernsteuer-Tuermen, ${pilot} beim Piloten auf ${schiffe.size} Schiffen (Klinken ${TUERME.slots}, ${TUERME.pilot}, ${TUERME.schiffe}): erst die WARNUNG oben zu Staenden ohne Steuerdaten pruefen (nach datamine:loadouts auch datamine:turrets laufen lassen) und ob das Tor Loadout und Steuerdaten noch liest; hat ein Datenlauf Tuerme oder Sitze wirklich geaendert, die Klinke per Commit mit der Ursache senken`);
   if (kacheln < TUERME.kacheln) fail(`[28] nur ${kacheln} Kacheln Feuerkraft treffen in Serie den Kennwert (Klinke ${TUERME.kacheln}; abweichend an Schiffen mit Turm des Piloten oder Werfer: ${regelAb.join(', ') || 'keine'}; an den uebrigen: ${kachelAb.slice(0, 6).join(', ') || 'keine'}${kachelAb.length > 6 ? ', …' : ''}): ${KACHEL_WEG}`);
   ist.turmSlots = slots; ist.turmPilot = pilot;
+}
+
+say('\n[29] Takt des Schirms: Abstaende nach einem gezeichneten Bild zaehlen nicht');
+// Seit 03.12.2026 (Kopf [29]). Die Folgen spielen requestAnimationFrame nach: Aufrufe im Takt, nach einem
+// gezeichneten Bild der naechste erst nach `bild` ms (ein Bild ueber einem Takt kostet einen Aufruf).
+{
+  let mod = null;
+  try { mod = await import(pathToFileURL(viewerFile).href); } catch (e) { fail(`[29] dist/assets/hangar-viewer.js laedt nicht als Modul (${e.message})`); }
+  const FOLGEN = [
+    { name: '240 Hz (Aufrufe alle 6 ms), jedes zweite Bild gezeichnet und 12 ms lang', takt: 6, jedes: 2, bild: 12, soll: 6 },
+    { name: '240 Hz, jedes zweite Bild gezeichnet und kuerzer als ein Takt', takt: 6, jedes: 2, bild: 6, soll: 6 },
+    { name: '60 Hz, jedes Bild gezeichnet', takt: 1000 / 60, jedes: 1, bild: 1000 / 60, soll: 1000 / 60 },
+    { name: '144 Hz, jedes sechste Bild gezeichnet (Leerlauf)', takt: 1000 / 144, jedes: 6, bild: 1000 / 144, soll: 1000 / 144 },
+  ];
+  const falsch = [];
+  let aufrufe = 0, gelaufen = 0;
+  if (mod && typeof mod.schirmTakt !== 'function') fail('[29] der ausgelieferte Viewer nennt schirmTakt nicht mehr: wie die Buehne den Takt des Schirms schaetzt, laesst sich nicht pruefen');
+  else if (mod) for (const f of FOLGEN) {
+    const t = mod.schirmTakt();
+    let ts = 1000;
+    for (let i = 0; i < 400; i++) {
+      t.aufruf(ts); aufrufe++;
+      const zeichnet = i % f.jedes === 0;
+      if (zeichnet) t.gezeichnet();
+      ts += zeichnet ? f.bild : f.takt;
+    }
+    gelaufen++;
+    if (!(Math.abs(t.ms - f.soll) < 0.05)) falsch.push(`${f.name}: ${t.ms.toFixed(2)} ms statt ${f.soll.toFixed(2)} ms`);
+  }
+  sollIst(`${FOLGEN.length} Folgen, jede Schaetzung auf 0,05 ms`, `${gelaufen - falsch.length} von ${FOLGEN.length} stimmen, ${aufrufe} Aufrufe`);
+  for (const x of falsch) fail(`[29] Takt des Schirms: ${x} — zaehlt ein Abstand nach einem gezeichneten Bild mit, kippt die Schaetzung zwischen einem und zwei Takten, und der Deckel beim Bedienen springt; zaehlt keiner, bleibt der Startwert (schirmTakt in assets/hangar-viewer.js)`);
+  ist.taktFolgen = gelaufen - falsch.length;
 }
 
 say('\n[Selbstauskunft]');

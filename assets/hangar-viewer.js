@@ -3457,6 +3457,12 @@ function scaleFurniture(list, s) {
 // Budget je Stufe zählt Materialien, also Zeichenbefehle nach dem
 // Zusammenlegen (mergeFurniture).
 const WORK_BUDGET = { hoch: { props: 96, decals: 24 }, mittel: { props: 40, decals: 16 }, niedrig: { props: 0, decals: 10 } };
+// Steht eine Zone der Deko auf dieser Stufe (telefon: am Telefon, gleich
+// welche Stufe)? Den Satz lädt die Bühne nur, wo die Stufe Requisiten trägt
+// (WORK_BUDGET, dekoReady), Zonen der hohen Stufe stellt sie nur dort
+// (buildDeko). verify:hangar-hallen [10] rechnet damit, welche Plätze der
+// Crew je Stufe besetzt werden können.
+export const dekoSteht = (zn, stufe, telefon = false) => (WORK_BUDGET[telefon ? 'niedrig' : stufe]?.props ?? 0) > 0 && (zn.stufe !== 'hoch' || stufe === 'hoch');
 const WORK_CELL = 0.5;          // Raster der Bodenbelegung, m
 const WORK_BAND = [0.12, 2.4];  // belegt ist, was so hoch über dem Boden liegt, m
 const WORK_EDGE = 1;            // Requisiten mindestens so weit vom Feldrand, m
@@ -4211,6 +4217,50 @@ export function dekoGlieder(zn, groesse) {
     glieder.push({ node, at: [ax + x * c + z * s, az - x * s + z * c], a, y: y + bo, auf: y > 0.05, ex: (ca * g.x + sa * g.z) / 2, ez: (sa * g.x + ca * g.z) / 2, hx: g.x / 2, hz: g.z / 2, top: y + bo + g.y, lokal: [x, z] });
   }
   return { glieder, ohne };
+}
+
+// Arbeitsplätze der Crew an den Szenen einer Halle fester Größe (Krisz
+// 28.11.2026 zur Bildtafel des Large-Ausbaus „passt“: Arbeiter auch an
+// Fracht, Munition, Betankung, Wartung und am Tunnel). Je Platz ein Name,
+// wo er liegt, at der Standort der Figur, blick der Punkt, zu dem sie sich
+// dreht (dort steht ihr Gerät), und arbeit die Abläufe, die sie dort
+// spielt (WORK in assets/hangar-crew.js, nur solche ohne Gehen:
+// SZENE_ARBEIT). zone: im Raum dieser Zone aus WORK_DEKO_FEST, wie deren
+// glieder (der Platz rückt mit der Zone); werk: in Hallenmetern wie
+// WERK_ORTE.zufahrt. Die Folge ist die Rangfolge: Eine Stufe mit weniger
+// Figuren an den Szenen (CREW_ZAHL) besetzt die ersten. Steht eine Zone
+// auf dieser Stufe nicht (hoch) oder fehlt die Werkhalle, bleibt ihr Platz
+// leer; die Figur geht ans Schiff, soweit dort unter CREW_SCHIFF Platz ist
+// (crewTeilung im Crew-Modul), sonst fehlt sie.
+// verify:hangar-hallen [10] liest diesen Block und prüft jeden Platz am
+// ausgelieferten Modell: frei von Halle und Deko, Boden darunter, außerhalb
+// des Aufzugs, am Blickpunkt ein Gerät der Szene.
+const CREW_SZENEN = /* crew-szenen */ {
+  "util-lrgtop": [
+    { "name": "zufahrt-nord", "werk": true, "at": [-49.2, 34.2], "blick": [-49.2, 40.03], "arbeit": ["einweisen", "schauen"] },
+    { "name": "fracht-stapler", "zone": "fracht-west", "at": [-2.2, -18.4], "blick": [0.8, -15.4], "arbeit": ["bestand", "schauen"] },
+    { "name": "munition-ptv", "zone": "munition-ost", "at": [-5.2, -16.4], "blick": [-2.6, -15.8], "arbeit": ["fahrwerk", "bestand"] },
+    { "name": "zufahrt-sued", "werk": true, "at": [-47.8, 46.2], "blick": [-50.6, 44.2], "arbeit": ["bestand", "schauen"] },
+    { "name": "betankung-generator", "zone": "betankung-west", "at": [3.4, -2.6], "blick": [3.4, -1.3], "arbeit": ["unten", "schalttafel"] },
+    { "name": "wartung-kraftwerk", "zone": "wartung-ost", "at": [-2.6, -7.6], "blick": [-2.6, -5.6], "arbeit": ["schalttafel", "unten"] }
+  ]
+} /* /crew-szenen */;
+// Plätze der Halle id in ihrer Rangfolge (leer: keine Szenen mit Crew)
+export const crewSzenen = (id) => CREW_SZENEN[id] ?? [];
+// Wie viele Figuren je Stufe: alle zusammen, davon an den Szenen (Krisz
+// 28.11.2026, Vorschlag der Bildtafel: 14 bei hoher Grafik, 10 bei
+// mittlerer, 4 am Handy). Am Schiff gehen höchstens CREW_SCHIFF
+// (assets/hangar-crew.js); eine Halle ohne Plätze behält dort ihre acht.
+// telefon gilt auf jedem Telefon, gleich welche Stufe.
+export const CREW_ZAHL = { hoch: { alle: 14, szenen: 6 }, mittel: { alle: 10, szenen: 4 }, niedrig: { alle: 4, szenen: 0 }, telefon: { alle: 4, szenen: 0 } };
+// Standort und Blickpunkt eines Platzes im Modellraum der Halle (Maßstab 1),
+// mit der Rechnung von dekoGlieder: zn ist die Zone des Platzes; ein Platz
+// an der Zufahrt (werk) liegt in Hallenmetern und bleibt, wie er ist.
+export function szenePunkte(zn, s) {
+  if (!zn) return { at: [...s.at], blick: [...s.blick], boden: 0 };
+  const th = DEKO_WAND[zn.wand] * (Math.PI / 180), c = Math.cos(th), si = Math.sin(th), [ax, az] = zn.at;
+  const p = ([x, z]) => [ax + x * c + z * si, az - x * si + z * c];
+  return { at: p(s.at), blick: p(s.blick), boden: zn.boden ?? 0 };
 }
 
 // Grundriss des Schiffs von unten für den Wartungsplatz: je Zelle
@@ -5737,17 +5787,20 @@ function buildLife(scene, reduceMotion, withStage = true) {
   // Gelenkgerüst der gebauten Arbeiter gehängt — so laufen, schweißen und
   // hämmern echte Figuren mit denselben Bewegungen.
   let rigged = false;
-  // Leistungsstufe: Schatten der Crew (nur hoch) und wie viele gehen
-  let castOn = true, count = crew.length;
+  // Leistungsstufe: Schatten der Crew (nur hoch) und wie viele gehen:
+  // count zusammen, davon bis szenen an den Szenen der Halle (CREW_ZAHL;
+  // die gebauten Arbeiter gehen nur am Schiff, höchstens acht)
+  let castOn = true, count = crew.length, szenen = 0;
   function setShadows(on) {
     castOn = on;
     root.traverse((n) => { if (n.userData.crewPart) n.castShadow = on; });
     rig?.setShadows(on);
   }
-  function setCount(n) {
-    count = Math.min(n, crew.length);
-    crew.forEach((w, i) => { w.root.visible = i < count; });
-    rig?.setCount(count);
+  function setCount(n, sz = 0) {
+    count = n; szenen = sz;
+    crew.forEach((w, i) => { w.root.visible = i < Math.min(n, crew.length); });
+    rig?.setCount(count, szenen);
+    crewMeldung();
   }
   // Crew mit Skelett und Spielanimationen (assets/hangar-crew.js): ersetzt
   // die gebauten Arbeiter ganz. Sie bekommt Gerät, Rumpf, Arbeitsplätze, Feld
@@ -5760,7 +5813,7 @@ function buildLife(scene, reduceMotion, withStage = true) {
     for (const w of crew) root.remove(w.root);
     rig = r;
     for (const o of r.roots) root.add(o);
-    r.setShadows(castOn); r.setCount(count);
+    r.setShadows(castOn); r.setCount(count, szenen);
     rigged = true;
     if (L) rigLayout();
   }
@@ -5774,7 +5827,27 @@ function buildLife(scene, reduceMotion, withStage = true) {
       ship: L.ship ?? { len: 10, halfW: 4, height: 3 }, shipYaw: SHIP_YAW, hull, visible: root.visible, snap: first,
       blocks: (places?.boxes ?? blocks).map((r) => ({ x: r.x, z: r.z, ex: r.ex + CREW_GAP, ez: r.ez + CREW_GAP })),
       stations: places?.spots ?? [], field: places?.field ?? null, feet: L.ship?.feet ?? [],
+      szenen: places?.szenen ?? [],
     });
+    crewMeldung();
+  }
+  // Wie die Crew steht, als eine Zeile, neu sobald sie sich ändert
+  // (check:hangar-shader hält sie gegen die Klinke crew der Halle).
+  // VERTRAG: Gezählt werden die sichtbaren Figuren selbst, am Schiff und an
+  // einer Szene; für jede an einer Szene misst platzMass (initHangar) den
+  // Abstand ihrer Lage von ihrem Platz, ohne szenenWelt gerechnet. Gemessen
+  // wird im Moment nach layout und setCount. GRENZEN: was danach mit einer
+  // Figur geschieht (Weg, Animation), ob der Platz frei ist
+  // (verify:hangar-hallen [10]) und wie sie dasteht (Sichturteil, WINDOWS
+  // #197), misst die Zeile nicht.
+  let crewZeile = '', platzMass = null;
+  function crewMeldung() {
+    if (!rig) return;
+    const st = rig.stehen(), schiff = st.filter((f) => !f.szene).length, an = st.filter((f) => f.szene);
+    // eine Figur an einer Szene ohne Platz oder ohne Mass zählt als unbekannt
+    const ab = an.length ? Math.max(...an.map((f) => (f.platz && platzMass ? platzMass(places?.halle, f.platz, f.root) : Infinity))) : null;
+    const z = `[hangar] Crew steht: ${schiff} am Schiff, ${an.length} an den Szenen der Halle ${places?.halle ?? '—'} (${rig.info().plaetze} Plätze), größte Abweichung vom Platz ${ab === null ? '—' : Number.isFinite(ab) ? `${ab.toFixed(2)} m` : 'unbekannt'}`;
+    if (z !== crewZeile) console.info((crewZeile = z));
   }
   // Die echte Figur als EIN Mesh je Arbeiter: Die Gelenke des Gerüsts sind
   // seine Knochen, jedes Dreieck hängt mit Gewicht 1 an seinem Glied, und
@@ -5945,7 +6018,7 @@ function buildLife(scene, reduceMotion, withStage = true) {
     blocks = rs.map(([x0, x1, z0, z1]) => ({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, ex: (x1 - x0) / 2, ez: (z1 - z0) / 2 }));
   }
 
-  return { layout, update, root, setCrew, showCrew, crewMeshes: () => crewMeshes, addStage, setShadows, setCount, isRigged: () => rigged, setBlocks, useRig, rig: () => rig };
+  return { layout, update, root, setCrew, showCrew, crewMeshes: () => crewMeshes, addStage, setShadows, setCount, isRigged: () => rigged, setBlocks, useRig, rig: () => rig, setPlatzMass: (f) => { platzMass = f; } };
 }
 
 // Gelenke des Arbeitergerüsts in der Folge der Knochen (worker(), rigCrew())
@@ -8262,6 +8335,37 @@ const gpuName = (gl) => {
   } catch { return ''; }
 };
 
+// Takt des Schirms (20.10.2026): Median der Abstände zwischen den
+// Bildaufrufen des Browsers (aufruf je requestAnimationFrame), je 40 Stück.
+// Seit 03.12.2026 zählt der Abstand nach einem gezeichneten Bild nicht
+// (gezeichnet): Er misst dessen Arbeit, nicht den Schirm. Dauerte ein Bild
+// länger als ein Takt, kam der nächste Aufruf erst nach zweien, und
+// zeichnet die Bühne jedes dritte Bild, war das die Hälfte der Abstände:
+// Der Median kippte zwischen einem und zwei Takten, und der Deckel beim
+// Bedienen sprang (Krisz' 240-Hz-Schirm, der Browser ruft dort alle 6 ms:
+// 6 und 12 ms, 56 und 83 Bilder je Sekunde, gemessen im sichtbaren
+// Fenster; mit der Crew an den Szenen kippte er öfter). Zeichnet die Bühne
+// jedes Bild, bleibt der Startwert (60 Hz). verify:hangar [29] spielt Folgen
+// mit und ohne gezeichnete Bilder durch.
+export function schirmTakt() {
+  let ms = 1000 / 60, zuletzt = 0, gez = false;
+  const D = [];
+  return {
+    get ms() { return ms; },
+    gezeichnet() { gez = true; },
+    aufruf(ts) {
+      const d = ts - zuletzt, nachBild = gez;
+      zuletzt = ts; gez = false;
+      if (nachBild || !(d > 3 && d < 45)) return;
+      D.push(d);
+      if (D.length < 40) return;
+      D.sort((a, b) => a - b);
+      ms = D[D.length >> 1];
+      D.length = 0;
+    },
+  };
+}
+
 export async function initHangar(container, opts = {}) {
   const reduceMotion = !!opts.reduceMotion;
   const W = () => container.clientWidth || 1;
@@ -8476,10 +8580,11 @@ export async function initHangar(container, opts = {}) {
   const life = buildLife(scene, reduceMotion, !REAL);
   // In der echten Halle werfen die Arbeiter keinen Schatten (sie laufen: die
   // Karten müssten sonst jedes Bild neu, in hoch 315 Aufrufe und 2 ms
-  // Prozessorzeit je Bild mit der Gladius), in der niedrigen Stufe gehen
-  // vier statt acht
+  // Prozessorzeit je Bild mit der Gladius)
   if (Q0 !== 'hoch' || REAL) life.setShadows(false);
-  if (Q0 === 'niedrig') life.setCount(4);
+  // Figuren je Stufe (CREW_ZAHL), am Telefon die des Telefons
+  const crewZahl = CREW_ZAHL[SMALL ? 'telefon' : Q0] ?? CREW_ZAHL.niedrig;
+  life.setCount(crewZahl.alle, crewZahl.szenen);
   await breathe();
   // die Crew erscheint mit der Halle, nicht vorher im Leeren
   life.root.visible = !REAL;
@@ -8894,8 +8999,9 @@ export async function initHangar(container, opts = {}) {
     const deko = realHall.deko ? dekoBlocks(realHall.deko, hallRoot.scale.x) : [];
     life.setBlocks([...(realHall.dienst?.blocks ?? []), ...deko], realHall.dienst?.hull ?? null, crewPlaces(deko));
   }
-  // Arbeitsplätze, Feld und Grundflächen je Stück für die Crew mit Skelett
-  const crewPlaces = (deko) => ({ spots: realHall?.dienst?.spots ?? [], field: realHall?.dienst?.field ?? null, boxes: [...(realHall?.dienst?.boxes ?? []), ...deko] });
+  // Arbeitsplätze, Feld und Grundflächen je Stück für die Crew mit Skelett,
+  // dazu die Plätze an den Szenen der Halle (szenenWelt) und ihre Id (für die Zeile zur Teilung, crewMeldung)
+  const crewPlaces = (deko) => ({ spots: realHall?.dienst?.spots ?? [], field: realHall?.dienst?.field ?? null, boxes: [...(realHall?.dienst?.boxes ?? []), ...deko], szenen: szenenWelt(), halle: realHall?.id ?? null });
 
   // Einrichtung und Deko stehen in Originalgröße: gelegt für den Maßstab kk
   // (1/kk im Modell der Halle), im Ruhezustand kk = k. propGlide { a, t0,
@@ -11298,7 +11404,7 @@ mat3 dienstTbn( vec3 q0, vec3 q1, vec2 st0, vec2 st1, vec3 N ) {
     let missing = 0, zones = 0;
     const ext = (e, a, sc = 1) => [(Math.abs(Math.cos(a)) * e.size.x + Math.abs(Math.sin(a)) * e.size.z) * sc / 2, (Math.abs(Math.sin(a)) * e.size.x + Math.abs(Math.cos(a)) * e.size.z) * sc / 2];
     plan.zonen.forEach((zn, zi) => {
-      if (zn.stufe === 'hoch' && stufe !== 'hoch') return;
+      if (!dekoSteht(zn, stufe)) return;
       const th = DEKO_WAND[zn.wand] * R, c = Math.cos(th), s = Math.sin(th), [ax, az] = zn.at, own = [], bo = zn.boden ?? 0;
       const at = (x, z) => [ax + x * c + z * s, az - x * s + z * c];
       const gl = dekoGlieder(zn, (n) => parts.get(n)?.size);
@@ -11407,6 +11513,59 @@ mat3 dienstTbn( vec3 q0, vec3 q1, vec2 st0, vec2 st1, vec3 N ) {
       const [ax, az] = d.plan.zonen[u.zone].at, e = d.parts.get(u.node), q = dekoOff(d, u.zone, gd);
       const x = ax + q.x + (u.at[0] - ax) / k, z = az + q.z + (u.at[1] - az) / k, y = d.floorY + q.y + u.y / k;
       out.push(new THREE.Box3(new THREE.Vector3(x - u.ex / k, y, z - u.ez / k), new THREE.Vector3(x + u.ex / k, y + e.size.y / k, z + u.ez / k)).applyMatrix4(d.group.matrixWorld).expandByScalar(m));
+    }
+    return out;
+  }
+  // Plätze der Crew an den Szenen dieser Halle (CREW_SZENEN) in der Welt,
+  // in ihrer Rangfolge, mit der Drehung zum Blickpunkt; gelegt wie die Deko
+  // (dekoBoxes), y auf dem Boden ihrer Zone. Ohne die, deren Zone die Stufe
+  // nicht gebaut hat oder deren Zufahrt fehlt (wohin diese Figuren gehen,
+  // sagt crewTeilung im Crew-Modul).
+  const szV = new THREE.Vector3(), szB = new THREE.Vector3();
+  // Gegenrechnung für die Zeile der Crew (crewMeldung in buildLife): Abstand
+  // einer Figur an einer Szene von ihrem Platz in Weltmetern, ohne
+  // szenenWelt. Gerechnet im Raum von hallRoot (Modell minus hallOrigin,
+  // Boden der Halle bei 0; wächst die Halle mit einem Fahrzeug in der
+  // Werkhalle, sind das Modellmeter). Zonenplatz aus CREW_SZENEN mit
+  // szenePunkte, um den Bezugspunkt der Zone gelegt wie die Deko gerade
+  // liegt (Maßstab d.k und Zuwachs wie layDeko: Stücke in Originalgröße);
+  // ein Platz an der Zufahrt wächst mit der Halle und bleibt, wie er ist.
+  // Die Figur über hallRoot zurück, der Abstand mal dessen Maßstab. Ohne
+  // Platz, Zone, Deko oder Ursprung der Halle: Infinity.
+  const pmV = new THREE.Vector3();
+  life.setPlatzMass((halle, name, root) => {
+    const s = crewSzenen(halle).find((q) => q.name === name), O = realHall?.origin;
+    if (!s || !O || halle !== realHall.id) return Infinity;
+    let soll;
+    if (s.zone) {
+      const d = realHall.deko, zi = d ? d.plan.zonen.findIndex((z) => z.name === s.zone) : -1, zn = WORK_DEKO_FEST[halle]?.zonen?.find((z) => z.name === s.zone);
+      if (!zn || zi < 0) return Infinity;
+      const P = szenePunkte(zn, s), [ax, az] = zn.at, kD = d.k || hallRoot.scale.x, q = dekoOff(d, zi, d.gd ?? grow.d, pmV);
+      soll = [ax + q.x + (P.at[0] - ax) / kD - O[0], d.floorY + q.y + (P.boden ?? 0) / kD - O[1], az + q.z + (P.at[1] - az) / kD - O[2]];
+    } else soll = [s.at[0], 0, s.at[1]];
+    root.getWorldPosition(pmV);
+    hallRoot.worldToLocal(pmV);
+    return Math.hypot(pmV.x - soll[0], pmV.y - soll[1], pmV.z - soll[2]) * hallRoot.scale.x;
+  });
+  function szenenWelt(k = hallRoot.scale.x, gd = grow.d) {
+    const liste = crewSzenen(realHall?.id), out = [];
+    if (!liste.length) return out;
+    const d = realHall.deko, Z = realHall.werk?.zufahrt?.group;
+    const gebaut = new Set((d?.uses ?? []).filter((u) => u.kind === 'glied').map((u) => u.zone));
+    d?.group.updateWorldMatrix(true, false);
+    Z?.updateWorldMatrix(true, false);
+    for (const s of liste) {
+      if (s.zone) {
+        const zi = d ? d.plan.zonen.findIndex((z) => z.name === s.zone) : -1;
+        if (zi < 0 || !gebaut.has(zi)) continue;
+        const zn = d.plan.zonen[zi], P = szenePunkte(zn, s), [ax, az] = zn.at, q = dekoOff(d, zi, gd);
+        const welt = ([x, z], v) => v.set(ax + q.x + (x - ax) / k, d.floorY + q.y + P.boden / k, az + q.z + (z - az) / k).applyMatrix4(d.group.matrixWorld);
+        welt(P.at, szV); welt(P.blick, szB);
+      } else if (s.werk && Z) {
+        szV.set(s.at[0], 0, s.at[1]).applyMatrix4(Z.matrixWorld);
+        szB.set(s.blick[0], 0, s.blick[1]).applyMatrix4(Z.matrixWorld);
+      } else continue;
+      out.push({ name: s.name, x: szV.x, y: szV.y, z: szV.z, yaw: Math.atan2(szB.x - szV.x, szB.z - szV.z), arbeit: s.arbeit });
     }
     return out;
   }
@@ -12821,7 +12980,7 @@ void main() {
       const mats = new Set();
       model.traverse((n) => { if (n.isMesh) for (const m of [].concat(n.material)) mats.add(m); });
       for (const m of werk?.hallMats ?? []) mats.add(m);
-      realHall = { group: hallRoot, model, room: h.room, spot: o, mats, floorY, furniture, lift: lift?.group ?? null, liftL: lift ? F : null, shaft, dienst, deko, werk, fest,
+      realHall = { id: h.id, group: hallRoot, model, room: h.room, spot: o, origin: O, mats, floorY, furniture, lift: lift?.group ?? null, liftL: lift ? F : null, shaft, dienst, deko, werk, fest,
         grow: gsL ? { s: gsL, org: new THREE.Vector3(o[0], floorY, o[2]), cut: hallCut.value.clone(), door: hallDoor.value.clone(), werkG: hallWerkG.value.clone(), list: [] } : null };
       if (realHall.grow) { growBoundsInit(); growApply(grow.d); }
       leitBuild();
@@ -14930,7 +15089,9 @@ void main() {
         });
       }
     }
-    if (level === 'niedrig') { life.setCount(4); fpsCap = 30; }
+    // weniger Figuren (CREW_ZAHL); am Telefon bleiben es die des Telefons
+    if (!SMALL) life.setCount(CREW_ZAHL[level].alle, CREW_ZAHL[level].szenen);
+    if (level === 'niedrig') fpsCap = 30;
     shadowSig = '';
     setPixels(Math.min(pixelRatio, PR_CAP[level]));
     qualityFn?.(quality());
@@ -14955,26 +15116,14 @@ void main() {
   // mit ihm (20.10.2026).
   const T0 = performance.now();
   let raf = 0, visible = true, last = 0;
-  // Takt des Schirms (20.10.2026): Median der Abstände zwischen den
-  // Bildaufrufen des Browsers. Gezeichnet wird in ganzen Vielfachen davon;
-  // 24 Bilder je Sekunde an einem 60-Hz-Schirm hießen abwechselnd jedes
-  // zweite und dritte Bild, und so ruckelten Crew und Warnlichter im
-  // Leerlauf (Krisz: „smoother animation“). paced() nimmt das Vielfache am
-  // nächsten zum Wunschtakt, im Zweifel das schnellere: an 60 Hz im Leerlauf
-  // 30 statt 24, an 144 Hz 24 im Leerlauf und 72 beim Bedienen.
-  let vsMs = 1000 / 60, vsLast = 0;
-  const vsD = [];
-  function vsync(ts) {
-    const d = ts - vsLast;
-    vsLast = ts;
-    if (!(d > 3 && d < 45)) return;
-    vsD.push(d);
-    if (vsD.length < 40) return;
-    vsD.sort((a, b) => a - b);
-    vsMs = vsD[vsD.length >> 1];
-    vsD.length = 0;
-  }
-  const paced = (fps) => vsMs * Math.max(1, Math.floor(1000 / vsMs / fps + 0.25));
+  // Takt des Schirms (schirmTakt oben): Gezeichnet wird in ganzen
+  // Vielfachen davon; 24 Bilder je Sekunde an einem 60-Hz-Schirm hießen
+  // abwechselnd jedes zweite und dritte Bild, und so ruckelten Crew und
+  // Warnlichter im Leerlauf (Krisz: „smoother animation“). paced() nimmt das
+  // Vielfache am nächsten zum Wunschtakt, im Zweifel das schnellere: an 60 Hz
+  // im Leerlauf 30 statt 24, an 144 Hz 24 im Leerlauf und 72 beim Bedienen.
+  const takt = schirmTakt();
+  const paced = (fps) => takt.ms * Math.max(1, Math.floor(1000 / takt.ms / fps + 0.25));
   // Freiraum der Kamera (2026-10-10). Ihre Grenze war eine Kugel um das
   // Ziel (ball in camSpace), die Halle ist keine: Ganz herausgezoomt fuhr
   // die Kamera
@@ -16748,16 +16897,20 @@ void main() {
   const holoIn = (p) => holoRoom.containsPoint(p), holoHall = (p) => holoRoom.containsPoint(p) && hallOk(p);
   // je Crew ein Quader um die Figur, so hoch wie CREW_HEAD mit Luft
   const holoCrew = [], holoV = new THREE.Vector3(), holoS = new THREE.Vector3();
+  // (nur die sichtbaren: eine Stufe mit weniger Figuren verbirgt die
+  // übrigen, und die stehen nirgends; holoPool hält die Quader vor)
+  const holoPool = [];
   function crewBoxes() {
-    const list = life.root.children;
-    while (holoCrew.length < list.length) holoCrew.push(new THREE.Box3());
-    holoCrew.length = list.length;
-    list.forEach((w, i) => {
+    holoCrew.length = 0;
+    for (const w of life.root.children) {
+      if (!w.visible) continue;
+      const b = holoPool[holoCrew.length] ??= new THREE.Box3();
       w.getWorldPosition(holoV);
       const s = w.getWorldScale(holoS).y, r = 0.45 * s;
-      holoCrew[i].min.set(holoV.x - r, holoV.y, holoV.z - r);
-      holoCrew[i].max.set(holoV.x + r, holoV.y + (CREW_HEAD + 0.1) * s, holoV.z + r);
-    });
+      b.min.set(holoV.x - r, holoV.y, holoV.z - r);
+      b.max.set(holoV.x + r, holoV.y + (CREW_HEAD + 0.1) * s, holoV.z + r);
+      holoCrew.push(b);
+    }
     return holoCrew;
   }
   function holoStep(now) {
@@ -16804,7 +16957,7 @@ void main() {
   function frame(ts) {
     raf = requestAnimationFrame(frame);
     const now = typeof ts === 'number' ? ts : performance.now();
-    vsync(now);
+    takt.aufruf(now);
     // ohne Bild auch kein Ton: Die Bewegung läuft nach der Uhr weiter, ohne
     // Bilder blieben aber Halt und Umkehr aus, die Fahrschleife liefe fort.
     // Beim Wiederkommen setzt fx.frame Fahrt und Tor an der Stelle neu an.
@@ -16833,8 +16986,9 @@ void main() {
     // im Raster des Schirms (paced); die halbe Bildzeit Spielraum fängt das
     // Zittern der Zeitstempel
     const iv = paced(cap);
-    if (now < due - vsMs / 2) return;
+    if (now < due - takt.ms / 2) return;
     due = Math.max(due + iv, now + iv / 2);
+    takt.gezeichnet();
     const t = (now - T0) / 1000;
     // dtUhr: die ganze Zeit seit dem letzten Bild (Dämpfung der Kamera unten);
     // dt auf 0,1 s gekürzt für alles, was je Schritt rechnet
@@ -16910,6 +17064,8 @@ void main() {
       for (const w of life.root.children) {
         const u = w.userData;
         if (pick) u.ride = Math.abs(w.position.x) < hx && Math.abs(w.position.z) < hz;
+        // verborgen (eine Stufe mit weniger Figuren): steht nirgends, fährt nicht mit
+        if (!w.visible) continue;
         if (!u.ride) {
           // stand vorher auf dem Feld und jetzt daneben: zurück auf den Boden
           if (u.dim && (u.dim.f !== 1 || u.dim.cool)) { dimIn(u.dim, 1); w.position.y = 0; }
@@ -17048,7 +17204,8 @@ void main() {
       await prepare({ traverse: (f) => r.roots.forEach((o) => o.traverse(f)), traverseVisible: (f) => r.roots.forEach((o) => o.traverseVisible(f)) });
       life.useRig(r);
       life.root.visible = revealed;
-      console.info(`[hangar] Crew: ${r.roots.length} Figuren mit Skelett, ${r.info().clips} Spielanimationen, ${r.info().variants} Farbstellungen`);
+      const ri = r.info();
+      console.info(`[hangar] Crew: ${r.roots.length} Figuren mit Skelett, ${ri.clips} Spielanimationen, ${ri.variants} Farbstellungen`);
     }).catch((e) => console.warn('[hangar] Crew mit Skelett nicht geladen', e)).finally(() => prog.delete('crew'));
   } else if (opts.crew?.url) {
     fetchGltf(opts.crew.url, 'crew', 2e5).then(async (g) => {
