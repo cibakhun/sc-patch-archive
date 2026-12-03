@@ -609,22 +609,17 @@ async function probeMenueKnopf(page) {
       if (!(await knopf.click({ timeout: 5000 }).then(() => true, () => false))) { befund = `${wo}: laesst sich nicht anklicken`; break; }
       if (!(await offen('true'))) { befund = `${wo}: oeffnet das Menue nicht (aria-expanded bleibt false)`; break; }
       await ruhig();
-      const m = await page.evaluate(() => {
+      // Sichtbar nach der einen Regel (SICHTBAR): ein Kasten mit Flaeche, dazu
+      // visibility und Opazitaet ueber alle Vorfahren. Ein auf scale(0)
+      // geschrumpftes X zaehlt damit als nicht da (Review CodeRabbit #528).
+      const m = await mitSichtbar(page, (_, da) => {
         const b = document.getElementById('snavMenuBtn');
-        const sichtbar = (e) => {
-          if (!e.getClientRects().length) return false;
-          for (let x = e; x && x !== b.parentElement; x = x.parentElement) {
-            const s = getComputedStyle(x);
-            if (s.visibility === 'hidden' || Number(s.opacity) < 0.05) return false;
-          }
-          return true;
-        };
         const teile = [
           ['das Zeichen (Burger)', b.querySelector('.snav__menu-svg--burger')],
           ['das X', b.querySelector('.snav__menu-svg--close')],
           ['der Menuetext', b.querySelector('.snav__menu-txt--open')],
           ['die Kappe „Esc“', b.querySelector('.snav__menu-txt--close kbd')],
-        ].filter(([, e]) => e && sichtbar(e)).map(([name, e]) => {
+        ].filter(([, e]) => da(e)).map(([name, e]) => {
           const r = e.getBoundingClientRect();
           return { name, l: r.left, r: r.right, o: r.top, u: r.bottom };
         });
