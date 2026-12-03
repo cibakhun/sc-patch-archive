@@ -298,8 +298,13 @@ function parseBones(buf) {
 
 /* ---------- Hardpoints klassifizieren ---------- */
 // Kategorien, die das Datenblatt/der Holo-Viewer kennt. Reihenfolge = Priorität.
+// Quantentanks heissen meist hardpoint_quantum_fuel_tank, auf acht Schiffen
+// aber hardpoint_quantum_tank (Cutter, Cutter Rambler, Cutter Scout, Golem,
+// Golem OX, Railen, Salvation, Tyilui; gemessen 03.12.2026, CL 13220821).
+// Der zweite Name fiel unter die Quantenantrieb-Regel: das Hologramm zeigte
+// den Tank als Kern-Komponente „Quantum drive“.
 const KINDS = [
-  ['quantum', /quantum_?drive|hardpoint_quantum(?!_fuel)/i],
+  ['quantum', /quantum_?drive|hardpoint_quantum(?!_fuel|_tank)/i],
   ['power', /power_?plant/i],
   // Primär der Generator-Mount (*_shield_generator_*); ergänzt um rein richtungs-
   // benannte Generator-Mounts (ESPR Talon: hardpoint_shield_left/right) — aber
@@ -308,7 +313,7 @@ const KINDS = [
   ['shield', /shield_?gen|^hardpoint_shield_(?:left|right|top|bottom)$/i],
   ['cooler', /cooler/i],
   ['radar', /radar/i],
-  ['fuel', /fuel_?(tank|intake|port)|quantum_fuel|hydrogen/i],
+  ['fuel', /fuel_?(tank|intake|port)|quantum_fuel|quantum_tank|hydrogen/i],
   ['thruster_main', /(main_?thruster|thruster_main|engine(?!er))/i],
   ['thruster_retro', /retro/i],
   ['thruster_vtol', /vtol/i],

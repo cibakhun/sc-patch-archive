@@ -115,7 +115,7 @@ if (!BROWSER) {
    Kopfleisten-Element: die Kopfleiste steht auch auf einer Seite, deren
    Inhalt gar nicht geladen hat. */
 const SEITEN = [
-  { id: 'start', en: '/', de: '/de.html', leit: 'main', schwer: true, probe: probeSuche },
+  { id: 'start', en: '/', de: '/de.html', leit: 'main', schwer: true, probe: async (page) => (await probeSuche(page)) ?? (await probeMenueKnopf(page)) },
   // Die Items-Seite ist die Items-Werkbank (seit 26.11.2026; bis dahin
   // stand hier der Item Finder unter /item-finder.html, der jetzt dorthin
   // umleitet). Leitelement die Kachel: das Suchfeld steht auch, wenn der
@@ -238,7 +238,7 @@ const erklaert = [];
 const ZAEHLER_HOST = /stats\.verse-base\.com/;
 
 const fehler = [];
-let refineryGast = 0, refineryVergleich = 0, nebenPfeile = 0, craftKnoepfe = 0, craftRueckwege = 0, miningFundorte = 0, miningHandy = 0, aufrufe = 0, geprueftePunkte = 0, erwarteteCsp = 0, hiddenGeprueft = 0, syncAnzeigen = 0, schubladen = 0, fussBreiten = 0, fussEng = 0, itemsFenster = 0, itemsRollen = 0, fussNeben = 0, probenLaeufe = 0, probenAntworten = 0, probenRahmen = 0, probenEingespielt = 0, leitKnoepfe = 0, stilblaetter = 0, stilDokumente = 0, stilGehoert = 0, stilRahmen = 0, cspGehoertGesamt = 0, cspSpaetGesamt = 0;
+let refineryGast = 0, refineryVergleich = 0, nebenPfeile = 0, craftKnoepfe = 0, craftRueckwege = 0, miningFundorte = 0, miningHandy = 0, aufrufe = 0, geprueftePunkte = 0, erwarteteCsp = 0, hiddenGeprueft = 0, syncAnzeigen = 0, schubladen = 0, fussBreiten = 0, fussEng = 0, itemsFenster = 0, itemsRollen = 0, fussNeben = 0, probenLaeufe = 0, probenAntworten = 0, probenRahmen = 0, probenEingespielt = 0, leitKnoepfe = 0, menueBreiten = 0, stilblaetter = 0, stilDokumente = 0, stilGehoert = 0, stilRahmen = 0, cspGehoertGesamt = 0, cspSpaetGesamt = 0;
 
 /* ---------- Was „sichtbar“ heisst ----------
    EINE Bestimmung fuer die Frage „sieht man das?“, damit keine Probe ihre
@@ -681,6 +681,89 @@ async function probeSuche(page) {
   } finally {
     await kontext.close();
   }
+}
+
+/* Menueknopf oben rechts, offen: X, Menuetext und die Kappe „Esc“ teilen
+   sich einen Knopf, dessen Breite je Stufe wechselt (bis 420 px nur das
+   Zeichen, darueber Zeichen und Text, ab 1280 px wieder nur das Zeichen).
+   Anlass 03.12.2026: Krisz schickte ein Bild aus dem Hangar, auf dem das X
+   ueber dem C von „ESC“ lag. Ab 1280 px stand die Kappe absolut am rechten
+   Rand, war breiter als der Knopf ohne Text und ragte links aus dem Rahmen
+   ueber das X, auf jeder Seite. Kein Tor sah das: alle Teile standen im
+   Dokument und waren sichtbar. Gemessen wird deshalb, was der Browser setzt,
+   beidseits jeder Stufe und erst, wenn die Uebergaenge des Knopfs fertig
+   sind: jedes sichtbare Teil (Zeichen, Text, Kappe) liegt im Rahmen des
+   Knopfs, und keine zwei sichtbaren Teile ueberdecken sich. Selbstauskunft:
+   menueBreiten zaehlt die gemessenen offenen Knoepfe. */
+const MENUE_BREITEN = [360, 420, 421, 860, 861, 1279, 1280, 1920];
+async function probeMenueKnopf(page) {
+  const fenster = page.viewportSize();
+  const knopf = page.locator('#snavMenuBtn');
+  const offen = (soll) => page.waitForFunction((s) => document.getElementById('snavMenuBtn')?.getAttribute('aria-expanded') === s, soll, { timeout: 5000 }).then(() => true, () => false);
+  // Uebergaenge im Knopf abwarten (Deckkraft, Verschiebung); die Seite hat
+  // eigene Dauer-Animationen, deshalb nur die im Knopf.
+  const ruhig = () => page.evaluate(() => Promise.all(document.getElementById('snavMenuBtn').getAnimations({ subtree: true }).map((a) => a.finished.catch(() => {}))).then(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))));
+  let befund = null;
+  try {
+    for (const breite of MENUE_BREITEN) {
+      const wo = `Menueknopf ${breite} px`;
+      await page.setViewportSize({ width: breite, height: fenster.height });
+      if (!(await knopf.isVisible())) { befund = `${wo}: nicht sichtbar`; break; }
+      if (!(await knopf.click({ timeout: 5000 }).then(() => true, () => false))) { befund = `${wo}: laesst sich nicht anklicken`; break; }
+      if (!(await offen('true'))) { befund = `${wo}: oeffnet das Menue nicht (aria-expanded bleibt false)`; break; }
+      await ruhig();
+      const m = await page.evaluate(() => {
+        const b = document.getElementById('snavMenuBtn');
+        const sichtbar = (e) => {
+          if (!e.getClientRects().length) return false;
+          for (let x = e; x && x !== b.parentElement; x = x.parentElement) {
+            const s = getComputedStyle(x);
+            if (s.visibility === 'hidden' || Number(s.opacity) < 0.05) return false;
+          }
+          return true;
+        };
+        const teile = [
+          ['das Zeichen (Burger)', b.querySelector('.snav__menu-svg--burger')],
+          ['das X', b.querySelector('.snav__menu-svg--close')],
+          ['der Menuetext', b.querySelector('.snav__menu-txt--open')],
+          ['die Kappe „Esc“', b.querySelector('.snav__menu-txt--close kbd')],
+        ].filter(([, e]) => e && sichtbar(e)).map(([name, e]) => {
+          const r = e.getBoundingClientRect();
+          return { name, l: r.left, r: r.right, o: r.top, u: r.bottom };
+        });
+        const k = b.getBoundingClientRect();
+        return { teile, knopf: { l: k.left, r: k.right, o: k.top, u: k.bottom } };
+      });
+      const px = (v) => Math.round(v * 10) / 10;
+      const kasten = (t) => `${px(t.l)}–${px(t.r)}`;
+      if (!m.teile.some((t) => t.name === 'das X')) befund = `${wo}: offen ist kein X zu sehen (sichtbar: ${m.teile.map((t) => t.name).join(', ') || 'nichts'})`;
+      for (const t of m.teile) {
+        if (befund) break;
+        const raus = Math.max(m.knopf.l - t.l, t.r - m.knopf.r, m.knopf.o - t.o, t.u - m.knopf.u);
+        if (raus > 0.5) befund = `${wo}: ${t.name} ragt ${px(raus)} px aus dem Rahmen des Knopfs (Teil ${kasten(t)} px, Knopf ${kasten(m.knopf)} px)`;
+      }
+      for (let i = 0; i < m.teile.length && !befund; i++) {
+        for (let j = i + 1; j < m.teile.length && !befund; j++) {
+          const a = m.teile[i], c = m.teile[j];
+          const w = Math.min(a.r, c.r) - Math.max(a.l, c.l), h = Math.min(a.u, c.u) - Math.max(a.o, c.o);
+          if (w > 0.5 && h > 0.5) befund = `${wo}: ${a.name} (${kasten(a)} px) und ${c.name} (${kasten(c)} px) ueberdecken sich auf ${px(w)} px`;
+        }
+      }
+      await knopf.click({ timeout: 5000 }).catch(() => {});
+      if (!(await offen('false'))) {
+        await page.keyboard.press('Escape');
+        if (!befund && !(await offen('false'))) befund = `${wo}: schliesst das Menue weder per Klick noch per Esc`;
+      }
+      if (befund) break;
+      // Das Deck geht erst 200 ms nach dem Schliessen auf hidden; ein Klick
+      // davor schliesst nur noch einmal und oeffnet nicht (closeDeck).
+      if (!(await page.waitForFunction(() => document.getElementById('snavDeck')?.hidden === true, null, { timeout: 5000 }).then(() => true, () => false))) { befund = `${wo}: das Menue ist zu, sein Deck bleibt aber im Dokument sichtbar`; break; }
+      menueBreiten++;
+    }
+  } finally {
+    await page.setViewportSize(fenster);
+  }
+  return befund;
 }
 
 /* Der Hangar: der tiefe Link landet im Waffen-Tab mit offener Zeile und
@@ -4327,6 +4410,14 @@ if (seiten.some((x) => x.id === 'items')) {
   console.log(`  Items-Werkbank: ${craftRueckwege} Rueckwege aus dem Crafting aufs Item gemessen   Untergrenze: ${CRAFT_RUECKWEGE_SOLL}`);
   if ((craftKnoepfe < CRAFT_KNOEPFE_SOLL || craftRueckwege < CRAFT_RUECKWEGE_SOLL) && !fehler.some((f) => f.startsWith('items/')))
     fehler.push(`Items-Werkbank: nur ${craftKnoepfe} Crafting-Knoepfe und ${craftRueckwege} Rueckwege geprueft, Untergrenzen ${CRAFT_KNOEPFE_SOLL} und ${CRAFT_RUECKWEGE_SOLL} — leerlaufende Probe? Ursache klaeren, nicht die Untergrenze senken`);
+}
+// Menueknopf oben rechts: je Sprache jede Breite aus MENUE_BREITEN offen
+// gemessen. Weniger heisst, die Probe brach vorher ab oder lief nicht.
+const MENUE_SOLL = 2 * MENUE_BREITEN.length;
+if (seiten.some((x) => x.id === 'start')) {
+  console.log(`  Menueknopf: offen an ${menueBreiten} Breiten gemessen (X und Kappe im Rahmen, nichts uebereinander)   Untergrenze: ${MENUE_SOLL}`);
+  if (menueBreiten < MENUE_SOLL && !fehler.some((f) => f.includes('Menueknopf')))
+    fehler.push(`Menueknopf: nur ${menueBreiten} von ${MENUE_SOLL} Breiten gemessen — leerlaufende Probe? Ursache klaeren, nicht die Untergrenze senken`);
 }
 // Fundorte-Umschalter und Gast-Vorlagen (F01, 9.3): je Sprache ein Weg.
 const MINING_FUNDORTE_SOLL = 2;
