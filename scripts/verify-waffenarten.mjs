@@ -8,8 +8,10 @@
    AttachDef nur Small/Medium/Large fuehrt. Die Art steht im Tag-Baum des
    Spiels (Weapon.FPS.Stocked.SniperRifle.A03 …); die Regel dafuer ist
    scripts/lib/waffen-klasse.mjs, datamine-items.mjs wendet sie an und
-   schreibt je Handwaffe den entscheidenden Tag nach
-   src/data/waffen-klassen.json. Dieses Tor prueft das Ergebnis.
+   schreibt je Handwaffen-Record den entscheidenden Tag nach
+   src/data/waffen-klassen.json: je Katalog-Eintrag den Vertreter und jeden
+   Record, der mit ihm reist (guidAliases, Ausfuehrungen; `zu` = Vertreter).
+   Dieses Tor prueft das Ergebnis.
 
      [1] Nachweis: stammt aus demselben Datenlauf wie der Katalog; jede
          Handwaffe ist Messer, Granate, Werkzeug oder hat GENAU eine Art,
@@ -17,9 +19,11 @@
          Art (neuer Zweig im Spiel) reisst: Zweig in WAFFEN_KLASSEN
          eintragen. Groesse im AttachDef anders als die der Art: WARNUNG
          (Spieldaten widersprechen sich, die Art bleibt beim Tag).
-     [2] Katalog (assets/ und das Artefakt dist/assets/): jede Handwaffe des
-         Nachweises steht (per Record-Id) unter genau der Kategorie des
-         Nachweises.
+     [2] Katalog (assets/ und das Artefakt dist/assets/): jeder Record des
+         Nachweises gehoert (per Record-Id) zu einem Item, und das steht
+         unter genau seiner Kategorie (eine Ausfuehrung mit eigener
+         Kategorie unter dieser). Mitreisende Records ohne Waffenart
+         (Messer, Granate, Werkzeug) werden gezaehlt, nicht verglichen.
      [3] Keine Waffenart aus dem Namen: jedes Item unter einer Waffenart ist
          eine Handwaffe des Nachweises mit Tag. Items unter der blossen
          Wurzel „Weapons“: mit Spieldaten FEHLER, ohne WARNUNG (Fremdquelle).
@@ -53,7 +57,7 @@ const lies = (p) => JSON.parse(readFileSync(p, 'utf8'));
 const liste = (a, n = 8) => a.slice(0, n).join('; ') + (a.length > n ? ` … (+${a.length - n})` : '');
 
 // Klinken (nur nach oben; nach unten nur per Commit, der die Ursache nennt).
-const MIN_NACHWEIS = 410; // Handwaffen-Records im Nachweis (03.12.2026: 418, Datenlauf 13220821)
+const MIN_NACHWEIS = 410; // Handwaffen-Records im Nachweis (03.12.2026: 418 Vertreter, Datenlauf 13220821)
 const MIN_MIT_ART = 340; // Waffen mit Art (03.12.2026: 347)
 const MIN_ARTEN = 12; // belegte Arten (03.12.2026: alle 12)
 
@@ -98,6 +102,7 @@ const SONDER = { Knife: 'Weapons / Melee', Grenade: 'Weapons / Grenades', Gadget
 const ohneArt = [], regelWeicht = [], groesseWeicht = [];
 const jeArt = new Map(WAFFEN_KLASSEN.map((k) => [k.kategorie, 0]));
 for (const w of waffen) {
+  const vertreter = !w.zu;
   if (w.werkzeug) {
     if (w.kategorie !== 'Utility / Gadgets') regelWeicht.push(`${w.name}: Werkzeug unter ${w.kategorie}`);
     continue;
@@ -109,12 +114,13 @@ for (const w of waffen) {
   if (!w.tag) { ohneArt.push(`${w.name} (${w.guid}; Arten: ${(w.arten || []).join(', ') || 'keine'})`); continue; }
   const { klasse } = waffenKlasse([w.tag]);
   if (!klasse || klasse.kategorie !== w.kategorie) { regelWeicht.push(`${w.name}: Tag ${w.tag} ergibt ${klasse?.kategorie ?? 'keine Art'}, Nachweis sagt ${w.kategorie}`); continue; }
-  jeArt.set(klasse.kategorie, jeArt.get(klasse.kategorie) + 1);
-  if (w.groesse !== klasse.groesse) groesseWeicht.push(`${w.name}: AttachDef ${w.groesse}, Art ${klasse.en} sonst ${klasse.groesse}`);
+  if (vertreter) jeArt.set(klasse.kategorie, jeArt.get(klasse.kategorie) + 1);
+  if (vertreter && w.groesse !== klasse.groesse) groesseWeicht.push(`${w.name}: AttachDef ${w.groesse}, Art ${klasse.en} sonst ${klasse.groesse}`);
 }
 const mitArt = [...jeArt.values()].reduce((a, b) => a + b, 0);
 const belegt = [...jeArt.values()].filter((n) => n > 0).length;
-console.log(`    je Art: ${WAFFEN_KLASSEN.map((k) => `${k.en} ${jeArt.get(k.kategorie)}`).join(', ')}`);
+console.log(`    davon Vertreter: ${waffen.filter((w) => !w.zu).length}, mitreisende Records: ${waffen.filter((w) => w.zu).length}`);
+console.log(`    je Art (Vertreter): ${WAFFEN_KLASSEN.map((k) => `${k.en} ${jeArt.get(k.kategorie)}`).join(', ')}`);
 console.log(`    mit Art: ${mitArt} (Klinke ${MIN_MIT_ART}), belegte Arten: ${belegt}/${WAFFEN_KLASSEN.length} (Klinke ${MIN_ARTEN}), ohne Art Soll: 0 Ist: ${ohneArt.length}, Regel weicht ab Soll: 0 Ist: ${regelWeicht.length}`);
 if (ohneArt.length) fehler.push(`[1] ${ohneArt.length} Handwaffe(n) ohne eindeutige Art — Zweig des Tag-Baums in WAFFEN_KLASSEN (scripts/lib/waffen-klasse.mjs) eintragen: ${liste(ohneArt)}`);
 if (regelWeicht.length) fehler.push(`[1] ${regelWeicht.length} Nachweis-Eintrag/-Eintraege passen nicht zur Regel — datamine:items neu laufen lassen: ${liste(regelWeicht)}`);
@@ -144,14 +150,23 @@ for (const [rel, db] of kataloge) {
     (g.variants || []).forEach((v) => { reg(v.guid, it); (v.guidAliases || []).forEach((x) => reg(x, it)); });
   }
 
-  // [2]
+  // [2] Eine Ausfuehrung mit eigener Kategorie (variants[].category) steht
+  // unter dieser, sonst gilt die des Items.
+  const katVon = (it, guid) => {
+    const v = (it.game?.variants || []).find((x) => x.guid === guid || (x.guidAliases || []).includes(guid));
+    return v?.category ?? it.category;
+  };
   const fehlt = [], falsch = [];
+  let verglichen = 0, ohneArtMit = 0;
   for (const w of waffen) {
     const it = idx.get(w.guid);
     if (!it) { fehlt.push(`${w.name} (${w.guid})`); continue; }
-    if (it.category !== w.kategorie) falsch.push(`${it.name}: ${it.category} statt ${w.kategorie}`);
+    if (w.zu && !w.tag) { ohneArtMit++; continue; }
+    verglichen++;
+    const ist = katVon(it, w.guid);
+    if (ist !== w.kategorie) falsch.push(`${it.name}${w.zu ? ` (Record ${w.guid}, reist mit ${w.zu})` : ''}: ${ist} statt ${w.kategorie}`);
   }
-  console.log(`[2] ${waffen.length - fehlt.length} Handwaffen per Record-Id gefunden, Kategorie falsch Soll: 0 Ist: ${falsch.length}, nicht im Katalog: ${fehlt.length}`);
+  console.log(`[2] ${waffen.length - fehlt.length} Records per Record-Id gefunden, ${verglichen} verglichen (${ohneArtMit} mitreisende ohne Waffenart nicht), Kategorie falsch Soll: 0 Ist: ${falsch.length}, nicht im Katalog: ${fehlt.length}`);
   if (falsch.length) fehler.push(`[2] ${rel}: ${falsch.length} Handwaffe(n) nicht unter ihrer Art — sync:items laufen lassen: ${liste(falsch)}`);
   if (fehlt.length) fehler.push(`[2] ${rel}: ${fehlt.length} Handwaffe(n) des Nachweises fehlen im Katalog — Nachweis und Katalog aus einem Lauf committen: ${liste(fehlt)}`);
 
@@ -161,7 +176,7 @@ for (const [rel, db] of kataloge) {
   for (const it of items) {
     if (KLASSE_NACH_KATEGORIE.has(it.category)) {
       jeKat.set(it.category, (jeKat.get(it.category) || 0) + 1);
-      const ids = [it.game?.guid, ...(it.game?.guidAliases || []), ...(it.game?.variants || []).map((v) => v.guid)].filter(Boolean);
+      const ids = [it.game?.guid, ...(it.game?.guidAliases || []), ...(it.game?.variants || []).flatMap((v) => [v.guid, ...(v.guidAliases || [])])].filter(Boolean);
       if (!ids.some((g) => nachGuid.get(g)?.tag)) ausNamen.push(`${it.name} (${it.category})`);
     } else if (it.category === 'Weapons') {
       (it.game ? wurzelMitSpiel : wurzelOhne).push(it.name);

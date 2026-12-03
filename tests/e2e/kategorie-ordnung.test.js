@@ -58,7 +58,7 @@ test('Gegenbeispiele: was nicht eindeutig ist, bleibt „Other“ oder geht an d
   // Serien- und Farbnamen ohne Art bleiben, wo sie sind.
   for (const n of ['Goldenrod', 'Marigold', 'Aegis Avenger', 'COMMS', '', null]) assert.strictEqual(sonstigesEinordnen(n), 'Other', String(n));
   // Waffen nur aus dem Waffen-Record des Spiels, nie aus dem Namen (scripts/lib/waffen-klasse.mjs).
-  for (const n of ['Shutter Flashbang', 'TBF-4 Combat Knife', 'LH86 Silenced Pistol']) assert.ok(!sonstigesEinordnen(n).startsWith('Weapons'), n);
+  for (const n of ['Shutter Flashbang', 'TBF-4 Combat Knife', 'LH86 Silenced Pistol']) assert.strictEqual(sonstigesEinordnen(n), 'Other', n);
   // Ein Persoenlicher Schild ist kein Schiffsschild.
   assert.notStrictEqual(sonstigesEinordnen('FSK-8 Soloshield'), 'Vehiclegear / Shield');
   // Eine Beschreibung statt eines Namens bleibt stehen, auch wenn „Suit“ darin vorkommt.

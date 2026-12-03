@@ -964,23 +964,31 @@ const armorParts = items
   .filter((i) => /^Char_Armor_/.test(i.gameType) && !/PLACEHOLDER|<=/.test(i.name))
   .map((i) => ({ key: i.id, name: i.name, gameType: i.gameType, file: i.file.replace(/\.xml$/i, ''), tagPaths: i._tags || [], manufacturer: i.manufacturer }));
 const { sets, setIdByKey, conflicts, helmZuordnung, helmStrittig, stats: setStats } = resolveArmorSets(armorParts, SHORT_SETS);
-// Nachweis der Waffenart je Handwaffe (verify:waffenarten; Schiene A hat
-// keine Spieldateien): welcher Tag die Kategorie entschieden hat. Bewusst
-// VOR dem Loeschen der Tags und nach dem Dedupe, also je Katalog-Eintrag.
+// Nachweis der Waffenart je Handwaffen-Record (verify:waffenarten; Schiene A
+// hat keine Spieldateien): welcher Tag die Kategorie entschieden hat. Bewusst
+// VOR dem Loeschen der Tags und nach dem Dedupe: je Katalog-Eintrag der
+// Vertreter und dazu jeder Record, der mit ihm reist (guidAliases, Ausfuehrungen
+// und deren Aliase) — mit `zu` = Record-Id des Vertreters (cubic-Review #539:
+// sonst prueft das Tor eine falsch eingeordnete Ausfuehrung nie).
 const waffenNachweis = [];
-for (const it of items) {
-  if (it.gameType !== 'WeaponPersonal') continue;
-  const { tag, treffer } = waffenKlasse(it._tags);
-  waffenNachweis.push(clean({
-    guid: it.id,
-    name: it.name.trim(), // einige Spielnamen tragen ein Leerzeichen am Ende („Tripledown Pistol “)
-    groesse: it.subType ?? null,
-    kategorie: it.category,
+const nachweisZeile = (x, vertreter) => {
+  const { tag, treffer } = waffenKlasse(x._tags);
+  return clean({
+    guid: x.id,
+    name: x.name.trim(), // einige Spielnamen tragen ein Leerzeichen am Ende („Tripledown Pistol “)
+    groesse: x.subType ?? null,
+    kategorie: x.category,
     tag,
-    werkzeug: istWerkzeug(it._tags) || null,
+    werkzeug: istWerkzeug(x._tags) || null,
     // nur, wenn KEINE oder MEHRERE Arten passen (dann bleibt „Weapons")
-    arten: !tag && !istWerkzeug(it._tags) && !['Knife', 'Grenade', 'Gadget'].includes(it.subType) ? treffer.map((k) => k.kategorie) : null,
-  }));
+    arten: !tag && !istWerkzeug(x._tags) && !['Knife', 'Grenade', 'Gadget'].includes(x.subType) ? treffer.map((k) => k.kategorie) : null,
+    zu: x === vertreter ? null : vertreter.id,
+  });
+};
+for (const e of [...byName.values()].sort((a, b) => a.best.name.localeCompare(b.best.name, 'en'))) {
+  if (e.best.gameType !== 'WeaponPersonal') continue;
+  const mit = e.ausf?.length ? e.ausf.flatMap((a) => a.recs) : [e.best];
+  for (const x of [e.best, ...mit.filter((x) => x !== e.best)]) if (x.gameType === 'WeaponPersonal') waffenNachweis.push(nachweisZeile(x, e.best));
 }
 
 for (const it of items) {
@@ -1159,6 +1167,7 @@ const payload = {
     etiketten: etikettenJeArt,
     waffen: waffenNachweis.length,
     waffenOhneArt: waffenNachweis.filter((w) => w.arten).length,
+    waffenNebenrecords: waffenNachweis.filter((w) => w.zu).length,
   },
   // Namen mit mehreren Records EINES Gegenstands (Protokoll, liest niemand)
   collapsed,
@@ -1203,6 +1212,6 @@ writeFileSync(WAFFEN_NACHWEIS, JSON.stringify({
   regel: 'scripts/lib/waffen-klasse.mjs',
   waffen: waffenNachweis,
 }, null, 0).replace(/\{"guid"/g, '\n{"guid"') + '\n');
-console.log(`Nachweis: ${waffenNachweis.length} Handwaffen (${waffenNachweis.filter((w) => w.arten).length} ohne eindeutige Art) -> ${WAFFEN_NACHWEIS}`);
+console.log(`Nachweis: ${waffenNachweis.length} Handwaffen-Records (${waffenNachweis.filter((w) => w.zu).length} reisen mit einem Vertreter, ${waffenNachweis.filter((w) => w.arten).length} ohne eindeutige Art) -> ${WAFFEN_NACHWEIS}`);
 console.log(JSON.stringify(payload.counts, null, 1));
 console.log(`Fertig in ${Date.now() - t0}ms`);
