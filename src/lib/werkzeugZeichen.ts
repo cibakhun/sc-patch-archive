@@ -29,7 +29,6 @@ const NEU: Record<string, string> = {
   livery: '<rect x="4" y="3.5" width="14" height="5" rx="1.2"/><path d="M18 6h2v5.5h-8V14"/><path d="M10.8 14h2.4v6.5h-2.4z"/>',
   arm: '<path d="M4 20.5h7"/><path d="M7.5 20.5v-4l4-6.5"/><circle cx="11.5" cy="9.5" r="1.6"/><path d="M12.8 8.5 17.5 5"/><path d="M17.5 5l2.5 1.5M17.5 5l.5-2.5"/>',
   fabr: WB_ICONS.fab,
-  seat: '<path d="M7.5 3.5H11l-1 9h6a2 2 0 0 1 2 2V16H7z"/><path d="M12 16v4.5M8.5 20.5h7"/>',
   thruster: '<path d="M9 3.5h6v3H9z"/><path d="M10 6.5c0 3-3 5.5-3 9h10c0-3.5-3-6-3-9"/><path d="M9.5 18v1.8M12 18v2.8M14.5 18v1.8"/>',
   // Zugang und Aussehen
   card: '<rect x="3.5" y="6" width="17" height="12" rx="1.8"/><rect x="6.5" y="9" width="4" height="3.2" rx=".6"/><path d="M6.5 15h7M15.5 9.5h2"/>',
@@ -85,6 +84,11 @@ export const WZ_BEDIEN: Record<string, string> = {
   'dmg-distortion': '<path d="M3.5 9c1.4-2 2.8-2 4.2 0s2.8 2 4.3 0 2.8-2 4.3 0 2.8 2 4.2 0"/><path d="M3.5 15c1.4-2 2.8-2 4.2 0s2.8 2 4.3 0 2.8-2 4.3 0 2.8 2 4.2 0"/>',
   'dmg-thermal': '<path d="M12 21c-3.5 0-6-2.5-6-5.8 0-3.5 2.6-5.4 3.4-8.7 1.9 1.3 2.7 3.1 2.7 4.8 1-1 1.6-2.5 1.6-4.2 2.5 1.9 4.3 4.8 4.3 8.1 0 3.3-2.5 5.8-6 5.8z"/>',
   'dmg-biochemical': '<path d="M12 3.2c3.1 3.9 5.6 7.2 5.6 10.3a5.6 5.6 0 0 1-11.2 0c0-3.1 2.5-6.4 5.6-10.3z"/><path d="M9.6 14.2a2.6 2.6 0 0 0 2.4 2.6"/>',
+  // Verfolgungssignal gelenkter Raketen (Krisz 03.12.2026): Waermewellen ueber
+  // einem Thermometer, Funkwellen aus einer Antenne, Radarschirm mit Ziel.
+  'trk-ir': '<path d="M9.5 14.6V5.5a2.5 2.5 0 0 1 5 0v9.1a4 4 0 1 1-5 0z"/><path d="M12 9v7.5"/><path d="M17.5 5.5c1 .9 1 2.1 0 3s-1 2.1 0 3M20.5 5.5c1 .9 1 2.1 0 3s-1 2.1 0 3"/>',
+  'trk-em': '<path d="M12 12v8.5M9 20.5h6"/><circle cx="12" cy="10" r="1.6"/><path d="M8.6 6.6a4.8 4.8 0 0 0 0 6.8M15.4 6.6a4.8 4.8 0 0 1 0 6.8M5.8 3.8a8.8 8.8 0 0 0 0 12.4M18.2 3.8a8.8 8.8 0 0 1 0 12.4"/>',
+  'trk-cs': '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12 18 6"/><path d="M15.2 14.6l1.6 1.6M16.8 14.6l-1.6 1.6"/>',
   'dmg-stun': '<circle cx="12" cy="12" r="2.2"/><path d="M12 3.5v3.5M12 17v3.5M3.5 12H7M17 12h3.5M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/>',
 };
 

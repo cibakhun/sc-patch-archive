@@ -512,7 +512,7 @@ say('[6] Nahtstellen im Viewer');
   const ctrl = existsSync(ctrlFile) ? aufLf(readFileSync(ctrlFile, 'utf8')) : '';
   const V = 'dist/assets/hangar-viewer.js';
   const NAHT = [
-    ['Zwilling zuerst gefragt', /const images = embeddedImages\(8, \(parser\) => shipTex\.count\(parser\), SMALL \? TEX_MAX : 0, ktxTwin\);/.test(src) && /const p = id === null \? bild\(\) : Promise\.resolve\(id\)\.then\(\(k\) => \(k \? twin\.load\(k\) : null\)\)/.test(src),
+    ['Zwilling zuerst gefragt', /const images = embeddedImages\(8, \(parser\) => shipTex\.count\(parser\), SMALL \? TEX_MAX : 0, ktxTwin\);/.test(src) && /const p = id === null \? bild\(\) : Promise\.resolve\(id\)\.then\(\(k\) => \(k \? twin\.load\(k, cap\) : null\)\)/.test(src),
       `${V}: embeddedImages() bekommt ktxTwin nicht mehr oder fragt den Zwilling nicht mehr zuerst: jede Textur kommt aus dem WebP und liegt unkomprimiert bei der Grafikkarte`],
     ['ohne Zwilling das WebP', /if \(!z\) return bild\(\);/.test(src) && /ktxStat\.miss\+\+;[\s\S]{0,260}?return null;/.test(src),
       `${V}: fehlt ein Zwilling, lädt der Viewer nicht mehr das WebP an seiner Stelle (oder zählt ihn nicht mehr): das Material bliebe ohne diese Karte`],
@@ -532,8 +532,13 @@ say('[6] Nahtstellen im Viewer');
       `${V}: die Bytes einer komprimierten Textur bleiben nach dem Hochladen im Arbeitsspeicher (freeImages, noteTextures), oder die Falle meldet einen späteren Leser nicht mehr`],
     ['Sampler ohne Mips lädt nur die größte Stufe', /if \(t\.isCompressedTexture && t\.mipmaps\.length > 1 && \(t\.minFilter === THREE\.LinearFilter \|\| t\.minFilter === THREE\.NearestFilter\)\) t\.mipmaps = \[t\.mipmaps\[0\]\];/.test(src),
       `${V}: eine komprimierte Textur, deren Sampler keine Mip-Stufen liest, lädt wieder alle hoch: ein Drittel mehr Grafikspeicher für diese Karten`],
-    ['niedrige Stufe ohne die großen Stufen', /if \(TEX_MAX\) while \(t\.mipmaps\.length > 1 && Math\.max\(t\.mipmaps\[0\]\.width, t\.mipmaps\[0\]\.height\) > TEX_MAX\) t\.mipmaps\.shift\(\);/.test(src),
-      `${V}: in der niedrigen Stufe gehen die großen Mip-Stufen der Zwillinge wieder zur Grafikkarte (TEX_MAX): viermal so viel Grafikspeicher wie mit dem verkleinerten WebP`],
+    // seit 03.12.2026 (Handy-Halle) mit dem Deckel des Loaders (kante, nie über TEX_MAX: cap in embeddedImages);
+    // vorgeführt rot mit deckel = kante und mit cap = kante || max: „[6] … gehen die großen Mip-Stufen … wieder zur Grafikkarte“
+    // (nur noch diese Form: die alte mit TEX_MAX allein ließe den Deckel der Halle fallen, cubic zu PR #526;
+    // vorgeführt rot mit der alten Form, und „Zwilling zuerst gefragt“ mit twin.load(k) ohne cap)
+    ['niedrige Stufe ohne die großen Stufen', /const deckel = kante \|\| TEX_MAX;\s*if \(deckel\) while \(t\.mipmaps\.length > 1 && Math\.max\(t\.mipmaps\[0\]\.width, t\.mipmaps\[0\]\.height\) > deckel\) t\.mipmaps\.shift\(\);/.test(src)
+      && /const cap = max && kante \? Math\.min\(max, kante\) : max;/.test(src),
+      `${V}: in der niedrigen Stufe oder unter dem Deckel eines Loaders (die Halle am Telefon, HALL_TEL_KANTE) gehen die großen Mip-Stufen der Zwillinge wieder zur Grafikkarte: viermal so viel Grafikspeicher wie mit dem verkleinerten WebP (03.12.2026)`],
     ['Wächter des Umwandlers', Number(/const KTX_STILL_S = (\d+);/.exec(src)?.[1] ?? NaN) <= 30 && /if \(\+\+ktxWach\.still >= KTX_STILL_S\) ktxTot\(/.test(src) && /L\.parse\(buf, \(t\) => fertig\(ja, t\), \(e\) => fertig\(nein, e\)\);/.test(src)
       && /ktxLoader = Promise\.resolve\(null\);[\s\S]{0,260}?for \(const nein of offen\) nein\(new Error\(why\)\);/.test(src),
       `${V}: antwortet der Umwandler nicht (Worker scheitert beim Start), wartet der Viewer wieder ohne Ende auf ihn, statt nach höchstens 30 s auf das WebP zurückzufallen: der Hangar bliebe beim Laden stehen`],

@@ -28,7 +28,7 @@
     inh: $('wz-blatt-inh'), x: $('wz-blatt-x'), zur: $('wz-blatt-zur'), q: $('wz-q'), suche: $('wz-suche'),
     leeren: $('wz-leeren'), sort: $('wz-sort'), fk: $('wz-filterknopf'), sch: $('wz-schublade'),
     schX: $('wz-schublade-x'), fReset: $('wz-f-reset'), fZeigen: $('wz-f-zeigen'),
-    fArt: $('wz-f-art'), fGr: $('wz-f-gr'), fPk: $('wz-f-pk'), fSel: $('wz-f-sel'), bereich: $('wz-bereich')
+    fArt: $('wz-f-art'), fGr: $('wz-f-gr'), fPk: $('wz-f-pk'), fSel: $('wz-f-sel'), fZiel: $('wz-f-ziel'), bereich: $('wz-bereich')
   };
   var UEBERBLICK = el.inh.innerHTML;
   var NF = DE ? 'de-DE' : 'en-US';
@@ -210,6 +210,19 @@
     }
     return ps;
   }
+  // Plaetze eines Halters: Spiegel von ordnanceRow (src/lib/itemStats.ts).
+  var ORD_ART = { bomb: 'statOrdBomb', missile: 'statOrdMissile', torpedo: 'statOrdTorpedo', groundMissile: 'statOrdGround', 'missile+torpedo': 'statOrdMissileTorpedo' };
+  function ordnanceZeile(o) {
+    if (!o || !o.length) return null;
+    var arten = {}, n = 0;
+    var wert = o.map(function (g) {
+      for (var i = 0; i < g.kinds.length; i++) arten[g.kinds[i]] = true;
+      n += g.count;
+      return g.count + ' × ' + (g.sizeMin != null ? 'S' + g.sizeMin + '–S' + g.size : 'S' + g.size);
+    }).join(' + ');
+    var k = ORD_ART[Object.keys(arten).sort().join('+')] || 'statOrdnance';
+    return { l: tr(k, 'Plätze'), v: wert, n: n };
+  }
   function primaryStatOhneArt(s) {
     if (s.dps) return { l: tr('statDps', 'DPS'), v: fmt(s.dps) + ' DPS', n: s.dps };
     if (s.shieldHp) return { l: tr('statShieldHp', 'Schild-HP'), v: fmt(s.shieldHp) + ' HP', n: s.shieldHp };
@@ -219,6 +232,7 @@
     if (s.jammerRange) return { l: tr('statJammer', 'Jammer'), v: fmt(s.jammerRange) + ' m', n: s.jammerRange };
     if (s.empRadius) return { l: tr('statEmpRadius', 'EMP'), v: fmt(s.empRadius) + ' m', n: s.empRadius };
     if (s.fuelCapacity) return { l: tr('statFuel', 'Treibstoff'), v: fmt(s.fuelCapacity), n: s.fuelCapacity };
+    var ord = ordnanceZeile(s.ordnance); if (ord) return ord;
     if (s.damage) { var tot = dmgSumme(s.damage); return { l: tr('statDamage', 'Schaden'), v: fmt(tot), n: tot, schaden: true }; }
     if (s.resist && typeof s.resist.physical === 'number') { var red = Math.round((1 - s.resist.physical) * 100); return { l: tr('statResist', 'Reduktion'), v: red + '%', n: red }; }
     if (s.ndr) return { l: tr('statNdr', 'NDR'), v: fmt(s.ndr) + ' NDR', n: s.ndr };
@@ -251,6 +265,31 @@
   }
   function dmgZeichen(art) {
     return '<span class="wi wi--dmg-' + art + ' wz-dmg__z" data-dmg="' + art + '" aria-hidden="true"></span>';
+  }
+  /* ---------- Verfolgungssignal (gelenkte Raketen und Torpedos) ----------
+     Krisz 03.12.2026: „bei missiles sollte noch gut erkennbar sein ob die nach
+     crosssection, electromagnetic emission oder heat gehen und filter option
+     dazu“. Der Wert kommt aus dem Record (stats.tracking), nie aus dem Namen. */
+  var TRK = ['Infrared', 'Electromagnetic', 'CrossSection'];
+  var TRK_KURZ = { Infrared: 'ir', Electromagnetic: 'em', CrossSection: 'cs' };
+  var TRK_AUS_URL = { ir: 'Infrared', em: 'Electromagnetic', cs: 'CrossSection' };
+  function trkLabel(v) { return tr('trk' + v, v); }
+  // Suche in beiden Sprachen wie bei den Namen (nameDe steht auch auf der
+  // englischen Seite im Index): das Wort der Seite allein faende auf der
+  // deutschen Seite „cross section" nicht.
+  var TRK_WORTE = { Infrared: 'Infrarot Infrared', Electromagnetic: 'Elektromagnetisch Electromagnetic', CrossSection: 'Radarquerschnitt Cross Section' };
+  // Signale eines Items: das eigene und die seiner Ausfuehrungen (Argos IX-G
+  // fuehrt zwei Records unter einem Namen), in fester Reihenfolge.
+  function signaleVon(it) {
+    var g = it.game, hat = {};
+    if (!g) return [];
+    var nimm = function (st) { var v = st && st.tracking; if (v && TRK_KURZ[v]) hat[v] = true; };
+    nimm(g.stats);
+    (g.variants || []).forEach(function (v) { nimm(v && v.stats); });
+    return TRK.filter(function (v) { return hat[v]; });
+  }
+  function trkZeichen(v) {
+    return '<span class="wi wi--trk-' + TRK_KURZ[v] + ' wz-trk__z" aria-hidden="true"></span>';
   }
   // Zahl mit Zeichen; die Art steht als Text fuer Vorleser und als Tooltip.
   function dmgHtml(d) {
@@ -293,6 +332,8 @@
   function statEntries(it) {
     var g = it.game, s = g && g.stats; if (!s) return [];
     var out = [];
+    // Spiegel von statRows: das Verfolgungssignal zuerst
+    if (s.tracking && TRK_KURZ[s.tracking]) out.push([tr('statTracking', 'Verfolgungssignal'), trkLabel(s.tracking), '<span class="wz-trk" data-trk="' + s.tracking + '">' + trkZeichen(s.tracking) + esc(trkLabel(s.tracking)) + '</span>']);
     if (s.damage) { var d = fmtDamage(s.damage); if (d) out.push([tr('statDamage', 'Schaden'), d, fmtDamageHtml(s.damage)]); }
     // Spiegel von statRows (src/lib/itemStats.ts): Kugeln, voll geladen, Explosion
     if (s.pellets) out.push([tr('statPellets', 'Kugeln je Schuss'), fmt(s.pellets)]);
@@ -302,6 +343,7 @@
     if (s.fireRate) out.push([tr('statFireRate', 'Feuerrate'), fmt(s.fireRate) + ' ' + tr('unitRpm', 'Schuss/min')]);
     if (s.dps) out.push([tr('statDps', 'DPS'), fmt(s.dps)]);
     if (s.magazine) out.push([tr('statMagazine', 'Magazin'), fmt(s.magazine)]);
+    var ord = ordnanceZeile(s.ordnance); if (ord) out.push([ord.l, ord.v]);
     if (s.shieldHp) out.push([tr('statShieldHp', 'Schild-HP'), fmt(s.shieldHp)]);
     if (s.regen) out.push([tr('statRegen', 'Schild-Regen'), fmt(s.regen) + '/s']);
     if (s.driveSpeed) out.push([tr('statQtSpeed', 'QT-Geschwindigkeit'), fmt(Math.round(s.driveSpeed / 1e6)) + ' Mm/s']);
@@ -336,10 +378,12 @@
     var s = it.game && it.game.stats; if (!s) return [];
     var k = [];
     function add(l, v, u) { k.push({ l: l, v: v, u: u || '' }); }
+    if (s.tracking && TRK_KURZ[s.tracking]) k.push({ l: tr('statTracking', 'Verfolgungssignal'), v: trkLabel(s.tracking), trk: s.tracking });
     if (s.dps) add(tr('statDps', 'DPS'), fmt(s.dps));
     if (s.damage) { var t = dmgSumme(s.damage); if (t > 0) k.push({ l: tr('statDamage', 'Schaden'), v: fmt(t), u: '', dmg: s.damage }); }
     if (s.fireRate) add(tr('statFireRate', 'Feuerrate'), fmt(s.fireRate), tr('unitRpm', 'Schuss/min'));
     if (s.magazine) add(tr('statMagazine', 'Magazin'), fmt(s.magazine));
+    var ord = ordnanceZeile(s.ordnance); if (ord) add(ord.l, ord.v);
     if (s.shieldHp) add(tr('statShieldHp', 'Schild-HP'), fmt(s.shieldHp));
     if (s.regen) add(tr('statRegen', 'Schild-Regen'), fmt(s.regen), '/s');
     if (s.driveSpeed) add(tr('statQtSpeed', 'QT'), fmt(Math.round(s.driveSpeed / 1e6)), 'Mm/s');
@@ -411,9 +455,10 @@
       it._r = (/^[a-z\u00c0-\u024f]/i.test(it._n) ? 0 : 6) +
         (hasKind(it, 'buy') || hasKind(it, 'loot') ? 0 : it.obtain.length ? 2 : 4) + (it._page ? 0 : 1);
       it._sz = itemSizes(it);
+      it._trk = signaleVon(it);
       var st = setOf(it);
       var heu = [it.name, nde, it.category, it._gr ? it._gr.n : '', it._b ? it._b.n : '',
-        g && g.manufacturer, g && g.class, g && g.subType, st && st.name];
+        g && g.manufacturer, g && g.class, g && g.subType, st && st.name].concat(it._trk.map(function (v) { return TRK_WORTE[v]; }));
       for (var i = 0; i < it.obtain.length; i++) {
         var ob = it.obtain[i];
         heu.push(ob.loc, ob.locDe);
@@ -445,7 +490,7 @@
 
   /* ---------- Zustand ---------- */
   var S = {
-    tab: 'items', gruppe: null, blatt: null, q: '', art: 'all', gr: null, pk: null, sel: null,
+    tab: 'items', gruppe: null, blatt: null, q: '', art: 'all', gr: null, pk: null, sel: null, ziel: null,
     set: null, sort: 'relevanz', ansicht: 'kacheln', item: null, satz: null
   };
   var QW = [];          // Suchwoerter
@@ -703,6 +748,7 @@
     if (ohne !== 'gr' && S.gr != null && it._sz.indexOf(S.gr) < 0) return false;
     if (ohne !== 'pk' && S.pk && !(it.game && it.game.weight === S.pk)) return false;
     if (ohne !== 'sel' && S.sel && !(it.game && it.game.rarity === S.sel)) return false;
+    if (ohne !== 'ziel' && S.ziel && it._trk.indexOf(S.ziel) < 0) return false;
     if (S.set && !(it.game && it.game.setId === S.set)) return false;
     if (P) { if (!trefferWert(it)) return false; }
     else if (QW.length && !trifft(it._h)) return false;
@@ -894,6 +940,11 @@
       }
     }
     var tags = '';
+    // Verfolgungssignal vorn, mit Zeichen und Farbe je Art
+    it._trk.forEach(function (v) {
+      tags += '<li class="wz-tag wz-trk" data-trk="' + v + '" title="' + esc(tr('statTracking', 'Verfolgungssignal') + ': ' + trkLabel(v)) + '">' + trkZeichen(v) +
+        '<span class="wz-sr">' + esc(tr('statTracking', 'Verfolgungssignal')) + ': </span>' + esc(trkLabel(v)) + '</li>';
+    });
     if (g && g.rarity) tags += '<li class="wz-tag" data-sel="' + esc(g.rarity) + '">' + esc(rarityLabel(g.rarity)) + '</li>';
     var st = setOf(it);
     if (st && st.id !== S.set) tags += '<li><button type="button" class="wz-tag" data-set="' + esc(st.id) + '" title="' + esc(tr('facetSet', 'Set')) + '"><span class="wi wi--layers" aria-hidden="true"></span>' + esc(st.name) + '</button></li>';
@@ -1052,6 +1103,7 @@
       if (S.art !== 'all') chip('art', artLabel(S.art));
       if (S.gr != null) chip('gr', 'S' + S.gr);
       if (S.sel) chip('sel', rarityLabel(S.sel));
+      if (S.ziel) chip('ziel', tr('statTracking', 'Verfolgungssignal') + ': ' + trkLabel(S.ziel));
     }
     if (S.pk) chip('pk', weightLabel(S.pk));
     // Was die Suche erkannt hat; ein Klick nimmt den Begriff aus der Suche.
@@ -1060,7 +1112,7 @@
     el.aktiv.innerHTML = c.join('');
     // Im Reiter Sets wirkt nur die Panzerungsklasse; nur sie zaehlt.
     var nF = S.tab === 'sets' ? (S.pk ? 1 : 0)
-      : (S.art !== 'all' ? 1 : 0) + (S.gr != null ? 1 : 0) + (S.pk ? 1 : 0) + (S.sel ? 1 : 0);
+      : (S.art !== 'all' ? 1 : 0) + (S.gr != null ? 1 : 0) + (S.pk ? 1 : 0) + (S.sel ? 1 : 0) + (S.ziel ? 1 : 0);
     if (nF) el.fk.setAttribute('data-n', nF); else el.fk.removeAttribute('data-n');
     el.fZeigen.textContent = n ? w('zeigen').replace('{n}', fmt(n)) : w('keine');
     el.fZeigen.classList.toggle('is-leer', !n);
@@ -1085,7 +1137,7 @@
   function fchip(attr, v, label, n, an, extra) {
     return '<button type="button" class="wz-f' + (n === 0 && !an ? ' is-null' : '') + '" data-' + attr + '="' + esc(v) + '" aria-pressed="' + (an ? 'true' : 'false') + '"' + (extra || '') + '>' + esc(label) + (n != null ? ' <em>' + fmt(n) + '</em>' : '') + '</button>';
   }
-  var F_ATTR = ['art', 'gr', 'pk', 'sel'];
+  var F_ATTR = ['art', 'gr', 'pk', 'sel', 'ziel'];
   function zeichneFilter() {
     if (!bereit) return;
     // Die Knoepfe werden neu geschrieben; hatte einer den Fokus, bekommt
@@ -1129,14 +1181,20 @@
     if (S.sel && ss.indexOf(S.sel) < 0) ss.push(S.sel);
     el.fSel.innerHTML = fchip('sel', 'alle', tr('kindAll', 'Alle'), null, !S.sel) +
       ss.map(function (v) { return fchip('sel', v, rarityLabel(v), mS[v] || 0, S.sel === v, ' data-sel="' + esc(v) + '"'); }).join('');
+    // Verfolgungssignal: nur gelenkte Raketen und Torpedos tragen eins
+    var mZ = sets ? {} : zaehle('ziel', function (it, m) { it._trk.forEach(function (v) { m[v] = (m[v] || 0) + 1; }); });
+    var zs = TRK.filter(function (v) { return mZ[v] || S.ziel === v; });
+    el.fZiel.innerHTML = fchip('ziel', 'alle', tr('kindAll', 'Alle'), null, !S.ziel) +
+      zs.map(function (v) { return fchip('ziel', v, trkLabel(v), mZ[v] || 0, S.ziel === v, ' data-trk="' + v + '"'); }).join('');
     // Im Reiter Sets wirken nur Suche und Panzerungsklasse.
     // Eine Gruppe ohne Werte (nur „Alle“) faellt weg, solange sie nichts filtert.
     [el.fArt, el.fGr, el.fSel].forEach(function (x) { x.closest('.wz-fg').hidden = sets; });
+    el.fZiel.closest('.wz-fg').hidden = sets || !zs.length;
     if (!sets && !gs.length) el.fGr.closest('.wz-fg').hidden = true;
     el.fPk.closest('.wz-fg').hidden = !ps.length;
     if (!sets && !ss.length) el.fSel.closest('.wz-fg').hidden = true;
     if (fokus) {
-      var box = { art: el.fArt, gr: el.fGr, pk: el.fPk, sel: el.fSel }[fokus[0]];
+      var box = { art: el.fArt, gr: el.fGr, pk: el.fPk, sel: el.fSel, ziel: el.fZiel }[fokus[0]];
       var neu = Array.prototype.find.call(box.children, function (b) { return b.getAttribute('data-' + fokus[0]) === fokus[1]; });
       if (neu) { try { neu.focus({ preventScroll: true }); } catch (e) {} }
     }
@@ -1148,6 +1206,7 @@
     else if (b.hasAttribute('data-gr')) { var v = b.getAttribute('data-gr'); S.gr = v === 'alle' ? null : Number(v); }
     else if (b.hasAttribute('data-pk')) { var p = b.getAttribute('data-pk'); S.pk = p === 'alle' ? null : p; }
     else if (b.hasAttribute('data-sel')) { var s = b.getAttribute('data-sel'); S.sel = s === 'alle' ? null : s; }
+    else if (b.hasAttribute('data-ziel')) { var z = b.getAttribute('data-ziel'); S.ziel = TRK_KURZ[z] ? z : null; }
     anwenden();
   });
   function schublade(auf) {
@@ -1157,7 +1216,7 @@
   el.fk.addEventListener('click', function () { schublade(!el.sch.classList.contains('is-open')); });
   el.schX.addEventListener('click', function () { schublade(false); el.fk.focus(); });
   el.fZeigen.addEventListener('click', function () { schublade(false); });
-  el.fReset.addEventListener('click', function () { S.art = 'all'; S.gr = null; S.pk = null; S.sel = null; anwenden(); });
+  el.fReset.addEventListener('click', function () { S.art = 'all'; S.gr = null; S.pk = null; S.sel = null; S.ziel = null; anwenden(); });
 
   /* ---------- Leiste und Chips ---------- */
   function zeichneLeiste() {
@@ -1283,6 +1342,10 @@
     if (!list.length) return '';
     return '<div class="wzb-kenn">' + list.map(function (k) {
       if (k.dmg) return '<div><span title="' + esc(k.l) + '">' + esc(k.l) + '</span><b class="is-dmg">' + dmgHtml(k.dmg) + '</b></div>';
+      // Weiches Trennzeichen in den langen Woertern: vier Kennwerte nebeneinander
+      // lassen „Radarquerschnitt" sonst in den Nachbarwert laufen, und
+      // hyphens:auto trennt nicht in jedem Browser
+      if (k.trk) return '<div><span title="' + esc(k.l) + '">' + esc(k.l) + '</span><b class="is-txt wz-trk" data-trk="' + k.trk + '">' + trkZeichen(k.trk) + esc(k.v).replace(/^(Radar|Elektro|Electro)(?=[a-z])/, '$1\u00AD') + '</b></div>';
       // Lange Zahlen („26.800", „-80 / 110") kleiner, damit sie in vier Kacheln
       // nicht mitten in der Zahl umbrechen („26.80" / „0" las sich als 26,8)
       var cls = k.wert ? 'is-wert' : k.txt ? 'is-txt' : '';
@@ -1433,7 +1496,12 @@
       h += '<a class="wzb-haupt" href="' + esc(erzA.url) + '"><span class="wi wi--mining" aria-hidden="true"></span>' + esc(tr('oreLink', 'Fundorte auf der Mining-Seite')) + '</a>';
     }
     var st = setOf(it);
-    if (st) h += '<button type="button" class="wzb-neben" data-satz="' + esc(st.id) + '"><span class="wi wi--layers" aria-hidden="true"></span><span>' + esc(w('setAnsehen')) + '</span><span class="wi wi--arrow" aria-hidden="true"></span></button>';
+    // Das Rüstungsset, zu dem das Item gehoert: Name und Teilezahl stehen
+    // im Knopf, damit klar ist, wohin er fuehrt (Krisz 03.12.2026: „view
+    // set was ich nicht ganz raffe wofür“).
+    // Teilezahl wie auf der Kachel des Sets (setKachel).
+    if (st) h += '<button type="button" class="wzb-neben" data-satz="' + esc(st.id) + '"><span class="wi wi--layers" aria-hidden="true"></span><span>' + esc(w('setGanz')) +
+      '<small>' + esc(st.name + ' · ' + fmt(st.parts) + ' ' + (st.parts === 1 ? tr('setPiece', 'Teil') : tr('setPieces', 'Teile'))) + '</small></span><span class="wi wi--arrow" aria-hidden="true"></span></button>';
     h += '</div>';
     // „So bekommst du es“: je Weg ein Knopf. Was der Katalog weiss (Kaufen,
     // Finden, Sonderweg), steht sofort; Herstellen, Wikelo, ab Werk und
@@ -1705,7 +1773,19 @@
   function craftEinsetzen(it, ziel) {
     if (!ziel || !ziel.isConnected) return;
     var bp = CRAFT && CRAFT[it.id];
-    if (!bp) { ziel.remove(); return; }
+    if (!bp) {
+      ziel.remove();
+      // Ohne Bauplan steht der Knopf trotzdem da, ausgegraut und mit dem
+      // Grund (Krisz 03.12.2026: „soll trotzdem der crafting button da sein
+      // nur halt ausgegraut“). Nur mit geladener Rezeptdatei: scheiterte der
+      // Abruf, ist CRAFT leer, und dann wissen wir nicht, ob es einen gibt.
+      var aktAus = CRAFT && document.getElementById('wzb-akt');
+      if (aktAus) {
+        aktAus.insertAdjacentHTML('beforeend',
+          '<button type="button" class="wzb-neben is-aus" aria-disabled="true" data-craft-aus title="' + esc(w('craftKeinerLang')) + '"><span class="wi wi--fab" aria-hidden="true"></span><span>' + esc(w('craftOeffnen')) + '<small>' + esc(w('craftKeiner')) + '</small></span></button>');
+      }
+      return;
+    }
     // Mit einem Herstellen-Weg steht das Rezept dort (herstellenNachtragen),
     // sonst als eigener Abschnitt.
     if (el.inh.querySelector('[data-wegpanel="herstellen"]')) ziel.remove();
@@ -2562,13 +2642,13 @@
   // (leseUrl setzt nur, was in der Adresse steht). Liefert, ob sich die
   // Trefferliste dadurch aendert.
   function filterSchluessel() {
-    return [S.tab, S.gruppe && S.gruppe.s, S.blatt && S.blatt.s, S.q, S.art, S.gr, S.pk, S.sel, S.set, S.sort].join('|');
+    return [S.tab, S.gruppe && S.gruppe.s, S.blatt && S.blatt.s, S.q, S.art, S.gr, S.pk, S.sel, S.ziel, S.set, S.sort].join('|');
   }
   function filterAusAdresse() {
     var vorher = filterSchluessel();
     setzeTab('items', true);
     S.gruppe = null; S.blatt = null; S.q = ''; S.art = 'all'; S.gr = null;
-    S.pk = null; S.sel = null; S.set = null; S.sort = 'relevanz';
+    S.pk = null; S.sel = null; S.ziel = null; S.set = null; S.sort = 'relevanz';
     el.q.value = ''; el.suche.classList.remove('hat-text');
     leseUrl();
     return filterSchluessel() !== vorher;
@@ -2671,7 +2751,7 @@
       S.set = t.getAttribute('data-setfilter');
       setzeTab('items', true);
       S.gruppe = null; S.blatt = null;
-      S.art = 'all'; S.gr = null; S.pk = null; S.sel = null;
+      S.art = 'all'; S.gr = null; S.pk = null; S.sel = null; S.ziel = null;
       clearTimeout(tippTimer); S.q = ''; el.q.value = ''; el.suche.classList.remove('hat-text');
       telefonZu(false);
       anwenden();
@@ -2837,6 +2917,7 @@
     else if (k === 'gr') S.gr = null;
     else if (k === 'pk') S.pk = null;
     else if (k === 'sel') S.sel = null;
+    else if (k === 'ziel') S.ziel = null;
     anwenden();
     if (fokus) {
       var rest = el.aktiv.querySelectorAll('[data-weg]');
@@ -2845,7 +2926,7 @@
     }
   });
   function allesZurueck() {
-    S.gruppe = null; S.blatt = null; S.set = null; S.art = 'all'; S.gr = null; S.pk = null; S.sel = null;
+    S.gruppe = null; S.blatt = null; S.set = null; S.art = 'all'; S.gr = null; S.pk = null; S.sel = null; S.ziel = null;
     S.q = ''; el.q.value = ''; el.suche.classList.remove('hat-text');
     anwenden();
   }
@@ -2943,6 +3024,7 @@
     if (S.gr != null) p.set('gr', String(S.gr));
     if (S.pk) p.set('pk', S.pk);
     if (S.sel) p.set('sel', S.sel);
+    if (S.ziel) p.set('ziel', TRK_KURZ[S.ziel]);
     if (S.set) p.set('set', S.set);
     if (S.sort !== 'relevanz') p.set('sort', S.sort);
     // alteAuswahl: die Auswahl, die in der Adresse steht, statt der neuen
@@ -2972,6 +3054,51 @@
       }
     }, 60);
   }
+  // Rollstand fuer das Zurueck: wer aus dem Blatt weitergeht (Crafting,
+  // Mining, Wikelo …) und zurueckkommt, findet die Liste, wie er sie
+  // verlassen hat (Krisz 03.12.2026: „komme ich zwar auf die items seite
+  // aber nicht zum item“). Auswahl und Filter traegt die Adresse; wie weit
+  // die Liste gerollt war, merkt sich die Seite hier, zur Adresse dazu. Nur
+  // Zurueck, Vorwaerts und Neuladen lesen es wieder: ein frischer Aufruf
+  // derselben Adresse beginnt oben.
+  var ROLL_SCHLUESSEL = 'wz-items-roll';
+  window.addEventListener('pagehide', function () {
+    // Gesperrt (Blatt offen am Telefon) steht die Seite fest, und ihr
+    // Rollstand steckt in body.style.top (scroll-lock.js).
+    var gesperrt = document.documentElement.classList.contains('is-locked');
+    var y = gesperrt ? -parseFloat(document.body.style.top || '0') || 0 : window.scrollY;
+    try {
+      sessionStorage.setItem(ROLL_SCHLUESSEL, JSON.stringify({ u: location.pathname + location.search, g: Math.round(el.gitter.scrollTop), y: Math.round(y) }));
+    } catch (e) {}
+  });
+  function rollAusVerlauf() {
+    var art = '';
+    try { art = performance.getEntriesByType('navigation')[0].type; } catch (e) {}
+    if (art !== 'back_forward' && art !== 'reload') return null;
+    try {
+      var r = JSON.parse(sessionStorage.getItem(ROLL_SCHLUESSEL) || 'null');
+      if (r && r.u === location.pathname + location.search && (r.g > 0 || r.y > 0)) return r;
+    } catch (e) {}
+    return null;
+  }
+  // Zeichnet so weit nach, dass der alte Rollstand wieder erreichbar ist,
+  // und rollt dorthin: die Liste (Schreibtisch, eigenes Rollfeld) oder das
+  // Fenster (Telefon). Vor dem Blatt, denn dessen Sperre merkt sich den
+  // Rollstand des Fensters beim Oeffnen.
+  function rollZurueck(r) {
+    var g = el.gitter, n = 0;
+    var fehlt = function () {
+      return (r.g > 0 && g.scrollHeight - g.clientHeight < r.g) ||
+        (r.y > 0 && document.documentElement.scrollHeight - window.innerHeight < r.y);
+    };
+    while (fehlt() && GEZEIGT < TREFFER.length && n++ < 200) mehr();
+    if (r.g > 0) g.scrollTop = r.g;
+    // Sofort, nicht weich: detail.css setzt html{scroll-behavior:smooth},
+    // und das Blatt sperrt gleich danach mit dem Rollstand dieses Moments.
+    if (r.y > 0) {
+      try { window.scrollTo({ top: r.y, behavior: 'instant' }); } catch (e) { window.scrollTo(0, r.y); }
+    }
+  }
   function leseUrl() {
     var p = new URLSearchParams(location.search);
     if (p.get('tab') === 'sets') setzeTab('sets', true);
@@ -2988,6 +3115,8 @@
     if (p.get('gr') != null && /^\d+$/.test(p.get('gr'))) S.gr = Number(p.get('gr'));
     if (p.get('pk')) S.pk = p.get('pk');
     if (p.get('sel')) S.sel = p.get('sel');
+    var zielUrl = (p.get('ziel') || '').toLowerCase();
+    if (Object.prototype.hasOwnProperty.call(TRK_AUS_URL, zielUrl)) S.ziel = TRK_AUS_URL[zielUrl];
     if (p.get('set')) S.set = p.get('set');
     if (/^(relevanz|name|name-z|wert|preis|preis-z)$/.test(p.get('sort') || '')) S.sort = p.get('sort');
     sortWahl();
@@ -3052,10 +3181,13 @@
       if (it) S.item = it.id;
       if (wunsch.satz && SETS[wunsch.satz]) { st = SETS[wunsch.satz]; S.satz = st.id; }
       anwenden({ bisAuswahl: true });
+      // Zurueck aus einer anderen Seite: Liste wie verlassen (rollZurueck).
+      var roll = rollAusVerlauf();
+      if (roll) rollZurueck(roll);
       if (it) oeffneItem(it, { still: !TELEFON.matches });
       else if (st) oeffneSatz(st, { still: !TELEFON.matches });
       var k = markiere();
-      if (k && !TELEFON.matches) k.scrollIntoView({ block: 'nearest' });
+      if (k && !TELEFON.matches && !roll) k.scrollIntoView({ block: 'nearest' });
     }).catch(function (err) {
       console.warn('Items-Werkbank: Katalog nicht geladen.', err);
       ladeFehler = true;

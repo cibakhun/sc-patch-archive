@@ -45,7 +45,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { pruefeFelder, pruefeSammelseiten } from './lib/item-feldpruefung.mjs';
+import { pruefeFelder, pruefeSammelseiten, halterErwartung } from './lib/item-feldpruefung.mjs';
 import { schnittSumme } from './lib/item-feldregister.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -113,7 +113,11 @@ const NUR_BERICHT = {
   'kopf:size': 'Groesse im Kopf des Spieltexts gegen AttachDef.Size; die Seite zeigt die Groesse des Records, und der Kopf wird aus der Beschreibung genommen. Abweichungen pflegt das Spiel von Hand',
   'kopf:grade': 'doppelt zu grade, dessen Erwartung schon aus dem Kopf kommt',
   'kopf:manufacturer': 'Hersteller haelt verify:hersteller (Kopf mit bekanntem Hersteller gewinnt, unter dem kanonischen Namen); hier nur der Wortlaut des Kopfs',
+  'kopf:ordnance': 'Plaetze im Kopf des Spieltexts („Missiles: 8xS1") gegen die Ports des Halters; die Seite zeigt die Ports (dort haengt das Spiel die Munition an), der Kopf ist Text und widerspricht teils (Sabre Firebird: 12xS3, Record 24 Plaetze)',
 };
+// Nur-Bericht-Felder, deren Abweichungen der Lauf einzeln nennt (Widersprueche
+// des Spiels, die an Krisz gehen; die Seite zeigt den Record)
+const NUR_BERICHT_LISTE = new Set(['kopf:ordnance']);
 
 // Benannte Ausnahmen: { feld, item, art: 'abweichend'|'unbelegt'|'luecke', grund }
 // Eine Ausnahme ohne Treffer ist FEHLER (Zombie).
@@ -140,13 +144,23 @@ const SAMMEL_DECKE = 0;
 // 4780007166 auf #516); Untergrenzen der Vergleiche je Art (03.12.2026), je
 // eine Klinke, damit der Ausfall einer Art nicht im Zuwachs der anderen
 // verschwindet (cubic 4782179424 auf #518)
+// 174 -> 160 (03.12.2026, Plaetze der Halter): 14 Halter-Records mit anderen
+// Plaetzen als ihr bisheriger Vertreter sind jetzt eigene Ausfuehrungen statt
+// Alias (MSD-481 der M80, Ballista-Bodenhalter, MSD-683-Kappe der Talon …);
+// ihr Hersteller steht weiter gleich dem Kopf, geprueft je Record in [3]
+// (Ausfuehrung) und von verify:hersteller, nur nicht mehr hier als Alias.
 const SAMMEL_KLASSE_MIN = 26;
-const SAMMEL_HERSTELLER_MIN = 174;
+const SAMMEL_HERSTELLER_MIN = 160;
 
 // Klinken (Stand 29.11.2026, CL 13220821: 7.116 Records, 91 Felder, 114.906 Pruefungen)
 // pruefungen 110000 -> 108000 (03.12.2026): das Herstellerkuerzel prueft seit #509
 // verify:hersteller (Hersteller-Ordnung), hier entfielen dadurch rund 7.000 Pruefungen.
 const KLINKEN = { records: 7000, felder: 85, pruefungen: 108000 };
+// Klinken je Feld: Pruefungen eines Felds, das sonst still verschwinden koennte
+// (liest weder Datenlauf noch Gegenprobe die Ports eines Halters, stehen beide
+// Seiten leer und keine Zeile reisst). Plaetze der Halter, 03.12.2026
+// (CL 13220821): 103 Pruefungen (Eintraege und Ausfuehrungen von 76 Haltern).
+const FELD_KLINKEN = { 'wert:ordnance': 103 };
 
 /* ---------------- Lauf ---------------- */
 const cl = (s) => { const m = /(\d{6,})\s*$/.exec(String(s || '')); return m ? m[1] : null; };
@@ -198,7 +212,39 @@ for (const z of zeilen) console.log(z);
 for (const [feld, grund] of Object.entries(NUR_BERICHT)) {
   const f = felder[feld];
   if (f && (f.abweichend.length || f.luecke.length)) console.log(`    HINWEIS ${feld}: ${f.abweichend.length} abweichend, ${f.luecke.length} ohne Katalogwert — nur Bericht: ${grund}`);
+  if (f && NUR_BERICHT_LISTE.has(feld)) for (const x of [...f.abweichend, ...f.luecke]) console.log(`      ${x.item}: Seite ${zeig(x.ist)}, Kopf ${zeig(x.soll)}`);
 }
+for (const [feld, min] of Object.entries(FELD_KLINKEN)) {
+  const n = felder[feld]?.geprueft ?? 0;
+  console.log(`    Klinke ${feld}: ${n} Pruefungen (Klinke ${min})`);
+  if (n < min) fail.push(`[5] ${feld}: nur ${n} Pruefungen, Klinke ${min} — liest datamine-items.mjs oder item-feldpruefung.mjs das Feld nicht mehr?`);
+}
+// Halter mit Munitions-Ports einer Form, die keine Regel kennt (Missile ohne
+// oder mit neuem Untertyp, Groesse fehlt): Datenlauf und Gegenprobe lassen die
+// Plaetze dann beide leer, keine Zeile oben risse, und die Seite zeigte keine
+// Plaetze. Statt die Bedeutung zu raten (cubic auf #529: leere Untertypen als
+// Platzhalter fuer alle Arten), reisst es hier; die neue Form gehoert in
+// halterPlaetze (datamine-items.mjs) und halterErwartung. Nur Records, die der
+// Katalog fuehrt. CL 13220821: 161 Halter-Records mit Munitions-Ports, alle
+// lesbar (Klinke 161).
+const HALTER_TYP = /^(MissileLauncher|BombLauncher|GroundVehicleMissileLauncher)$/;
+const katalogGuids = new Set(katalog.items.flatMap((it) => [it.game?.guid, ...(it.game?.guidAliases || []),
+  ...(it.game?.variants || []).flatMap((v) => [v?.guid, ...(v?.guidAliases || [])])]).filter(Boolean));
+let halterGelesen = 0;
+const halterUnlesbar = [];
+for (const [guid, x] of Object.entries(roh.items)) {
+  // null: Record fehlt im Spiel, das meldet [2] (cubic auf #529)
+  if (!x || !katalogGuids.has(guid)) continue;
+  const komp = (rx) => (x.komponenten || []).find((k) => rx.test(k.__type || '')) || null;
+  if (!HALTER_TYP.test(komp(/^SAttachableComponentParams$/)?.AttachDef?.Type || '')) continue;
+  const pc = komp(/^SItemPortContainerComponentParams$/);
+  if (!(pc?.Ports || []).some((p) => (p?.Types || []).some((t) => t?.Type === 'Missile' || t?.Type === 'Bomb'))) continue;
+  halterGelesen++;
+  if (!halterErwartung(pc)) halterUnlesbar.push(`${x.nameEn ?? '?'} (${x.datei})`);
+}
+console.log(`    Halter mit Munitions-Ports: ${halterGelesen} Records des Katalogs (Klinke 161), davon Form ohne Regel — Soll: 0   Ist: ${halterUnlesbar.length}`);
+if (halterGelesen < 161) fail.push(`[5] nur ${halterGelesen} Halter-Records mit Munitions-Ports im Katalog, Klinke 161 — fehlen Halter oder ihre Ports im Rohauszug (item-rohwerte.mjs)?`);
+if (halterUnlesbar.length) fail.push(`[3] ordnance: ${halterUnlesbar.length} Halter mit Munitions-Ports einer Form ohne Regel, die Seite zeigt keine Plaetze — halterPlaetze (scripts/datamine-items.mjs) und halterErwartung (scripts/lib/item-feldpruefung.mjs) um die Form ergaenzen — ${halterUnlesbar.slice(0, 5).join('; ')}`);
 AUSNAHMEN.forEach((a, i) => { if (!genutzt.has(i)) fail.push(`[3] Ausnahme ohne Anlass: ${a.feld} ${a.art} „${a.item}" (${a.grund}) — streichen`); });
 for (const feld of Object.keys(DECKEN)) if (!felder[feld]) fail.push(`[4] Decke fuer ${feld}, aber das Feld wird nicht mehr geprueft — streichen`);
 

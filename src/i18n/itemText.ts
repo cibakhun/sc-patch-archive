@@ -99,6 +99,8 @@ export const ITEM_UI = {
     statShieldHp: 'Schild-HP', statRegen: 'Schild-Regen', statQtSpeed: 'QT-Geschwindigkeit',
     statCooldown: 'Abklingzeit', statResist: 'Schadensreduktion', statStorage: 'Stauraum',
     statLifetime: 'Flugzeit', statHealth: 'Bauteil-HP', unitRpm: 'Schuss/min', resistAll: 'Alle',
+    statOrdBomb: 'Bombenplätze', statOrdMissile: 'Raketenplätze', statOrdTorpedo: 'Torpedoplätze',
+    statOrdGround: 'Plätze für Bodenfahrzeug-Raketen', statOrdMissileTorpedo: 'Plätze für Raketen oder Torpedos', statOrdnance: 'Munitionsplätze',
     statBlast: 'Explosionsradius', statCooling: 'Kühlleistung', statPower: 'Leistung',
     statTemp: 'Temp.-Rating', statRadiation: 'Strahlungsschutz',
     statFuel: 'Treibstoff-Kapazität', statNdr: 'Nährwert (NDR)', statEffects: 'Effekte',
@@ -109,6 +111,8 @@ export const ITEM_UI = {
     statPitch: 'Nicken', statYaw: 'Gieren', statRoll: 'Rollen',
     dmgPhysical: 'Physisch', dmgEnergy: 'Energie', dmgDistortion: 'Distortion',
     dmgThermal: 'Thermisch', dmgBio: 'Biochem', dmgStun: 'Betäubung',
+    statTracking: 'Verfolgungssignal', trkInfrared: 'Infrarot', trkElectromagnetic: 'Elektromagnetisch', trkCrossSection: 'Radarquerschnitt',
+    trkKurzInfrared: 'IR', trkKurzElectromagnetic: 'EM', trkKurzCrossSection: 'CS',
 
     /* -- Detailseite -- */
     openPage: 'Detailseite öffnen',
@@ -307,6 +311,8 @@ export const ITEM_UI = {
     statShieldHp: 'Shield HP', statRegen: 'Shield regen', statQtSpeed: 'QT speed',
     statCooldown: 'Cooldown', statResist: 'Damage reduction', statStorage: 'Storage',
     statLifetime: 'Flight time', statHealth: 'Item HP', unitRpm: 'rpm', resistAll: 'All',
+    statOrdBomb: 'Bomb slots', statOrdMissile: 'Missile slots', statOrdTorpedo: 'Torpedo slots',
+    statOrdGround: 'Ground vehicle missile slots', statOrdMissileTorpedo: 'Missile or torpedo slots', statOrdnance: 'Ordnance slots',
     statBlast: 'Blast radius', statCooling: 'Cooling rate', statPower: 'Power output',
     statTemp: 'Temp. rating', statRadiation: 'Radiation protection',
     statFuel: 'Fuel capacity', statNdr: 'Nutrition (NDR)', statEffects: 'Effects',
@@ -317,6 +323,8 @@ export const ITEM_UI = {
     statPitch: 'Pitch', statYaw: 'Yaw', statRoll: 'Roll',
     dmgPhysical: 'Physical', dmgEnergy: 'Energy', dmgDistortion: 'Distortion',
     dmgThermal: 'Thermal', dmgBio: 'Biochem', dmgStun: 'Stun',
+    statTracking: 'Tracking signal', trkInfrared: 'Infrared', trkElectromagnetic: 'Electromagnetic', trkCrossSection: 'Cross Section',
+    trkKurzInfrared: 'IR', trkKurzElectromagnetic: 'EM', trkKurzCrossSection: 'CS',
 
     /* -- detail page -- */
     openPage: 'Open detail page',
