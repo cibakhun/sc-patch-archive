@@ -90,9 +90,6 @@ export async function basisStart(glue, wasm, { zeichenketten = false, warteMs = 
   M.initializeBasis();
   if (M.KTX2File === undefined) throw new Error('der Umwandler kennt KTX2File nicht');
   return {
-    /** Wandelt eine KTX2-Datei um: Kennzahlen und ein SHA-256 ueber alle Stufen.
-     *  ohne: so viele der groessten Stufen bleiben aus Summe und Bytes (zum
-     *  Vergleich mit der kleinen Fassung, ktxKlein); stufen zaehlt dann die uebrigen. */
     /** Eine Stufe als RGBA mit 8 Bit je Kanal (Umwandler-Format 13), für
      *  den Bildvergleich in verify:hangar-ktx [10]: { breite, hoehe, rgba } */
     bild(buf, mip) {
@@ -100,6 +97,9 @@ export async function basisStart(glue, wasm, { zeichenketten = false, warteMs = 
       const r = stufe(M, ab, mip);
       return { breite: r[0], hoehe: r[1], rgba: Buffer.from(r[2].buffer, r[2].byteOffset, r[2].byteLength) };
     },
+    /** Wandelt eine KTX2-Datei um: Kennzahlen und ein SHA-256 ueber alle Stufen.
+     *  ohne: so viele der groessten Stufen bleiben aus Summe und Bytes (zum
+     *  Vergleich mit der kleinen Fassung, ktxKlein); stufen zaehlt dann die uebrigen. */
     wandle(buf, format, ohne = 0) {
       const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
       const r = wandle(M, ab, format);

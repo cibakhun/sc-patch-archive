@@ -9185,16 +9185,27 @@ export async function initHangar(container, opts = {}) {
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`Antwort ${r.status}`))))
     .then((l) => new Set(Array.isArray(l?.ids) ? l.ids.filter((x) => /^[0-9a-f]{16}$/.test(x)) : []))
     .catch((e) => { console.info(`[hangar] Schärfere Karten aus: die Liste lädt nicht (${e?.message ?? e})`); return new Set(); }));
+  // Der laufende Auftrag (scharf unten) hat ein eigenes Abbruchsignal: Ein
+  // neues Schiff (showShip) oder der Fall aus der hohen Stufe (stepDown)
+  // bricht seine Abrufe sofort ab, nicht erst, wenn scharfLaden zurückkommt;
+  // sonst luden und wandelten bis zu drei alte Karten neben dem nächsten
+  // Schiff weiter (Review von #510). Das Aus des Wächters und das Ende der
+  // Bühne brechen es mit ab.
+  let scharfAb = null;
+  const scharfHalt = () => { scharfAb?.abort(); scharfAb = null; };
   // Eine schärfere Karte holen und umwandeln wie ktxTwin.load; null, wenn
-  // es nicht geht (dann bleibt der Zwilling, die Konsole nennt die ersten).
-  async function scharfLaden(id) {
+  // es nicht geht (dann bleibt der Zwilling, die Konsole nennt die ersten)
+  // oder der Auftrag abgelöst ist (signal).
+  async function scharfLaden(id, signal) {
     const L = await ktxStart();
-    if (!L) return null;
+    if (!L || signal.aborted) return null;
     let stage = 'Datei';
     try {
-      const r = await lebt(fetch(`${KTX_GROSS_ORT}${id}.ktx2?v=${KTX_BAU}`, { credentials: 'same-origin', signal: ktxWach.ab.signal }));
+      const r = await lebt(fetch(`${KTX_GROSS_ORT}${id}.ktx2?v=${KTX_BAU}`, { credentials: 'same-origin', signal }));
       if (!r.ok) throw new Error(`Antwort ${r.status}`);
       const buf = await r.arrayBuffer();
+      // abgelöst, während die Datei kam: nicht mehr zum Umwandler
+      if (signal.aborted) return null;
       const kv = ktxKv(buf);
       if (!KTX_BAUTEN.includes(kv.HGbau) || kv.HGart !== 'c') throw new Error(`Rezept ${kv.HGbau ?? 'fehlt'}, Art ${kv.HGart ?? 'fehlt'} statt Farbe`);
       stage = 'Umwandeln';
@@ -9204,7 +9215,8 @@ export async function initHangar(container, opts = {}) {
       t.image.width = t.mipmaps[0].width; t.image.height = t.mipmaps[0].height;
       return t;
     } catch (e) {
-      if (ktxWach.stumm) return null;
+      // abgelöst ist kein Fehlschlag (das Aus des Wächters schon)
+      if (ktxWach.stumm || (signal.aborted && !ktxWach.aus)) return null;
       scharfStat.miss++;
       if (scharfStat.miss <= 3) console.warn(`[hangar] Schärfere Karte ${id} nicht geladen (${stage}: ${ktxWach.aus ? ktxStat.why : e?.message ?? e}): es bleibt der Zwilling`);
       return null;
@@ -13963,6 +13975,7 @@ void main() {
   }
   async function showShip(url, o) {
     const my = ++token;
+    scharfHalt();
     if (walk) leave(true);
     // Ein neues Schiff nimmt jeden Ortswunsch zurück, auch einen, der noch auf
     // das Ende einer Fahrt oder auf die Halle wartet: Die Seite führt für das
@@ -14244,9 +14257,12 @@ void main() {
     if (!plaetze.size) { console.info('[hangar] Schärfere Karten: keine für dieses Schiff'); return; }
     const t0 = performance.now(), tor = limiter(3);
     let n = 0, bytes = 0, vorher = 0;
+    scharfHalt();
+    const ab = scharfAb = new AbortController();
+    for (const s of [ktxWach.ab.signal, abbau.signal]) if (s.aborted) ab.abort(); else s.addEventListener('abort', () => ab.abort(), { once: true, signal: ab.signal });
     await Promise.all([...plaetze].map(([id, wo]) => tor(async () => {
       if (!weiter()) return;
-      const neu = await scharfLaden(id);
+      const neu = await scharfLaden(id, ab.signal);
       if (!neu) return;
       if (!weiter()) { neu.dispose(); return; }
       const ersatz = new Map();   // alte Textur -> neue
@@ -14279,7 +14295,11 @@ void main() {
       for (const [alt] of ersatz) { if (alt.isCompressedTexture) vorher += Math.round(alt.image.width * alt.image.height * 4 / 3); alt.dispose(); }
       freeImages(neue);
       n++; bytes += mb;
-    })));
+    }))).finally(() => {
+      // fertig oder abgelöst: das Signal löst auch seine Lauscher am Wächter und an der Bühne
+      if (scharfAb === ab) scharfAb = null;
+      ab.abort();
+    });
     // abgelöst (anderes Schiff gewählt, Stufe gefallen, Bühne weg): keine Zeile,
     // check:hangar-shader verlangt sie vom Schiff, das stehen bleibt
     if (!weiter()) return;
@@ -14664,6 +14684,7 @@ void main() {
     level = QUALITY_LEVELS[i - 1];
     console.info(`[hangar] Leistungsstufe ${from} → ${level} (Bildzeit ${Math.round(ms)} ms)`);
     if (level !== 'hoch') {
+      scharfHalt();
       life.setShadows(false);
       // Ohne Nachbearbeitung zeichnet das Bild auf die Leinwand, mit anderen
       // Programmen: die erst im Hintergrund übersetzen, dann umschalten

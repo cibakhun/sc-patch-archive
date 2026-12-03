@@ -131,14 +131,16 @@
          trifft den ausgepackten Zwilling der Karte mit GROSS_BILD_DB, ihr
          Alpha (wo eines von beiden welches traegt) seines mit
          GROSS_ALPHA_DB (Review von #510).
-         Viewer: acht Nahtstellen (Ort und Rezept an der URL; nur am PC,
+         Viewer: neun Nahtstellen (Ort und Rezept an der URL; nur am PC,
          ohne Deckel, mit Zwillingen; erst nach dem Stehen und nur in der
-         hohen Stufe, Schluss bei der Wahl eines anderen Schiffs; die
-         Ruhezeit ab dem Stillstand; Schluessel vor dem Umwandeln; erst
-         hochgeladen, dann getauscht, der Zwilling frei; der Tausch weckt
-         die ruhende Bildschleife; die Kennung an der Textur). Seite:
-         beide Hangar-Seiten geben dem Viewer die Liste mit der Version
-         ihres Inhalts.
+         hohen Stufe, Schluss bei der Wahl eines anderen Schiffs; ein
+         neues Schiff, der Fall aus der hohen Stufe, das Aus des Waechters
+         und das Ende der Buehne brechen laufende Abrufe ab; die Ruhezeit
+         ab dem Stillstand; Schluessel vor dem Umwandeln; erst hochgeladen,
+         dann getauscht, der Zwilling frei; der Tausch weckt die ruhende
+         Bildschleife; die Kennung an der Textur). Seite: beide
+         Hangar-Seiten gibt es, und beide geben dem Viewer die Liste mit
+         der Version ihres Inhalts.
 
    VORGEFUEHRT ROT (13.11.2026; [8] und die Stellen des Telefons am
    15.11.2026), jede Meldung im Commit:
@@ -234,6 +236,10 @@
      g22 im Viewer in dist/ weiter() ohne token        -> [10]
      g23 (drittes Review von #510) im Viewer in dist/
          den Tausch ohne wake fuer die ruhende Schleife -> [10]
+     g24 (Review von cubic zu #510) im Viewer in dist/
+         showShip ohne scharfHalt                       -> [10]
+     g25 (Review von cubic zu #510) dist/de/hangar.html
+         entfernt                                       -> [10]
    NICHT ERFASST [9]: die WebP-Qualitaet in den Bildern selbst. Die
    Quellen von Idris-M, Idris-P, Perseus und Constellation Mk5 Centaurus
    tragen hoechstens 512 px; einen Rueckfall auf die Stufe mit 512 px und
@@ -806,8 +812,12 @@ say('[10] Schärfere Schiffskarten (2.048 px, nach dem Stehen)');
   const src = existsSync(VIEWER) ? aufLf(readFileSync(VIEWER, 'utf8')) : '';
   const V = 'dist/assets/hangar-viewer.js';
   const NAHT_G = [
-    ['Ort und Rezept an der URL', /const KTX_GROSS_ORT = '([^']+)';/.exec(src)?.[1] === `/hangar/${KTX_GROSS_ORDNER}/` && /fetch\(`\$\{KTX_GROSS_ORT\}\$\{id\}\.ktx2\?v=\$\{KTX_BAU\}`, \{ credentials: 'same-origin', signal: ktxWach\.ab\.signal \}\)/.test(src),
-      `${V}: die schärferen Karten kommen nicht mehr von /hangar/${KTX_GROSS_ORDNER}/ oder ohne das Rezept an der URL (nach einem Rezeptwechsel lüde der Browser ein Jahr lang die alten), oder ohne das Aus des Wächters`],
+    ['Ort und Rezept an der URL', /const KTX_GROSS_ORT = '([^']+)';/.exec(src)?.[1] === `/hangar/${KTX_GROSS_ORDNER}/` && /fetch\(`\$\{KTX_GROSS_ORT\}\$\{id\}\.ktx2\?v=\$\{KTX_BAU\}`, \{ credentials: 'same-origin', signal \}\)/.test(src),
+      `${V}: die schärferen Karten kommen nicht mehr von /hangar/${KTX_GROSS_ORDNER}/ oder ohne das Rezept an der URL (nach einem Rezeptwechsel lüde der Browser ein Jahr lang die alten), oder ohne das Abbruchsignal ihres Auftrags`],
+    ['Abbruch bei neuem Schiff, Stufe, Wächter, Bühne', /const my = \+\+token;\s*scharfHalt\(\);/.test(src) && /if \(level !== 'hoch'\) \{\s*scharfHalt\(\);/.test(src)
+      && /const ab = scharfAb = new AbortController\(\);\s*for \(const s of \[ktxWach\.ab\.signal, abbau\.signal\]\) if \(s\.aborted\) ab\.abort\(\); else s\.addEventListener\('abort', \(\) => ab\.abort\(\)/.test(src)
+      && /const neu = await scharfLaden\(id, ab\.signal\);/.test(src) && /const buf = await r\.arrayBuffer\(\);\s*(?:\/\/[^\n]*\n\s*)*if \(signal\.aborted\) return null;/.test(src),
+      `${V}: ein neues Schiff, der Fall aus der hohen Stufe, das Aus des Wächters oder das Ende der Bühne bricht die laufenden Abrufe der schärferen Karten nicht mehr ab: bis zu drei alte Karten lüden und wandelten neben dem nächsten Schiff weiter (Review von cubic zu #510)`],
     ['nur am PC, ohne Deckel, mit Zwillingen und Liste', /const SCHARF_AN = !!ktxTwin && !SMALL && !opts\.cap && typeof opts\.gross === 'string';/.test(src),
       `${V}: die schärferen Karten laden auch am Telefon, unter einem Deckel des Wächters oder ohne Zwillinge (Krisz' Ja galt dem PC; ein Telefon trüge den Grafikspeicher nicht)`],
     ['erst nach dem Stehen, nur in der hohen Stufe', /if \(textured\) scharfNach\(current\);\n  \}/.test(src) && /function scharfNach\(c\) \{\n    if \(!SCHARF_AN \|\| level !== 'hoch' \|\| !c\?\.hull\) return;/.test(src) && /const weiter = \(\) => current === c && token === my && level === 'hoch' && !tot && !ktxWach\.aus;/.test(src),
@@ -825,11 +835,14 @@ say('[10] Schärfere Schiffskarten (2.048 px, nach dem Stehen)');
   ];
   const gutN = NAHT_G.filter((l) => l[1]).length;
   for (const [, ok, msg] of NAHT_G) if (!ok) fail(`[10] ${msg}`);
-  // Seite: die Liste mit der Version ihres Inhalts (sonst hielte der Jahres-Cache die alte)
-  const seiten = ['hangar.html', join('de', 'hangar.html')].map((p) => join(DIST, p)).filter(existsSync);
+  // Seiten: beide (englisch, deutsch) geben die Liste mit der Version ihres
+  // Inhalts (sonst hielte der Jahres-Cache die alte); fehlt eine, reißt das
+  // Tor, statt sie zu überspringen (Review von cubic zu #510)
+  const namen = ['hangar.html', 'de/hangar.html'], seiten = namen.map((p) => join(DIST, p));
+  const fehlen = namen.filter((_, i) => !existsSync(seiten[i]));
   const v = existsSync(LISTE) ? createHash('sha1').update(readFileSync(LISTE)).digest('hex').slice(0, 8) : '?';
-  const seitenGut = seiten.filter((p) => readFileSync(p, 'utf8').includes(`/hangar/${KTX_GROSS_LISTE}?v=${v}`)).length;
-  if (!seiten.length) fail('[10] dist/hangar.html fehlt: ob die Seite dem Viewer die Liste gibt, ließ sich nicht prüfen');
+  const seitenGut = seiten.filter((p) => existsSync(p) && readFileSync(p, 'utf8').includes(`/hangar/${KTX_GROSS_LISTE}?v=${v}`)).length;
+  if (fehlen.length) fail(`[10] ${fehlen.map((p) => `dist/${p}`).join(', ')} fehlt: ob jede Hangar-Seite dem Viewer die Liste gibt, ließ sich nicht prüfen`);
   else if (seitenGut !== seiten.length) fail(`[10] ${seiten.length - seitenGut} von ${seiten.length} Hangar-Seiten geben dem Viewer die Liste nicht mit der Version ihres Inhalts (/hangar/${KTX_GROSS_LISTE}?v=${v}, src/components/hangar/HangarApp.astro): ohne sie lädt keine schärfere Karte, mit alter Version hielte der Cache die alte Liste`);
   say(`    Viewer ${gutN} von ${NAHT_G.length} Nahtstellen, Seite ${seitenGut} von ${seiten.length} mit der Liste (v=${v})`);
 }
