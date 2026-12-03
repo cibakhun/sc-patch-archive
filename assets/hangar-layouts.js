@@ -1964,7 +1964,7 @@ export function initWorkshop(doc, bridge) {
       s.delta ? el('em', { class: `hgl-strip__d ${tone(s.dir)}` }, s.delta) : null,
       el('span', { class: 'hgl-strip__t', 'aria-hidden': 'true' }, ...(s.me == null ? [] : [
         el('i', { class: 'is-med', style: at(s.med) }),
-        ...s.dots.map(([x, n]) => el('i', { class: 'is-dot', style: at(x, `;--d:${5 + Math.min(4, n - 1) * 1.2}px`) })),
+        ...s.dots.map(([x, n]) => el('i', { class: 'is-dot', style: at(x, `;--d:calc(${5 + Math.min(4, n - 1) * 1.2}rem / 18)`) })),
         s.fit == null ? null : el('i', { class: 'is-ring', style: at(s.fit) }),
         el('i', { class: 'is-me', style: at(s.me) }),
       ]))));

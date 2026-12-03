@@ -262,16 +262,36 @@ export function termFrame(w, h, min = TERM_MIN_W) {
   return { w: lw, h: Math.round(bh / k), k };
 }
 
+// Grundschrift des Nutzers (font-size: medium) je Dokument; aendert sich
+// waehrend einer Sitzung praktisch nie, place() laeuft dagegen oft.
+const grundSchrift = new WeakMap();
+
 /**
- * Massstab der Halle gegenueber einem 1080p-Fenster: Wurzelschrift / 18 px,
- * nie unter 1 (Layout.astro, „Grossbild“ ab 1921 px Fensterbreite).
+ * Massstab der Halle gegenueber einem 1080p-Fenster, nie unter 1: die
+ * Wurzelschrift geteilt durch die Wurzel ohne Grossbild (Layout.astro:
+ * 112.5 % der Grundschrift, bei der ueblichen Grundschrift 18 px). Wer die
+ * Grundschrift im Browser groesser stellt, hat schon eine groessere Wurzel;
+ * die zaehlt nicht als Grossbild, sonst wuechse die Seite im Terminal
+ * doppelt (Rahmen x s und ihre eigene Wurzel).
  *   termSkala(document) → 1 bei 1920 px, 1.25 bei 2560 px
  * @param {Document} d
  * @returns {number}
  */
 export function termSkala(d) {
-  const px = parseFloat(d.defaultView?.getComputedStyle(d.documentElement).fontSize ?? '');
-  return Number.isFinite(px) && px > 18 ? px / 18 : 1;
+  const w = d.defaultView;
+  if (!w) return 1;
+  const px = parseFloat(w.getComputedStyle(d.documentElement).fontSize);
+  let medium = grundSchrift.get(d);
+  if (!medium && d.body) {
+    const probe = d.createElement('div');
+    probe.style.cssText = 'position:absolute;visibility:hidden;font-size:medium';
+    d.body.append(probe);
+    medium = parseFloat(w.getComputedStyle(probe).fontSize);
+    probe.remove();
+    if (Number.isFinite(medium) && medium > 0) grundSchrift.set(d, medium);
+  }
+  const basis = 1.125 * (medium || 16);
+  return Number.isFinite(px) && px > basis ? px / basis : 1;
 }
 
 const ohneSprache = (pathname) => pathname.replace(/^\/de(?=\/|$)/, '') || '/';
@@ -445,6 +465,11 @@ export const TERM_CSS = [
   // --nav-h: die Kopfzeile der Seite; --nav: dieselbe im Konto (account-dossier.css: .dsr{padding-top:var(--nav)}),
   // ohne sie stand die Kontoseite 64 px unter der Leiste des Terminals (23.11.2026)
   'html[data-vb-terminal]{--nav-h:0px!important;--nav:0px!important;scroll-padding-top:0!important}',
+  // Die Seite im Fenster rechnet in den Pixeln eines 1080p-Fensters; das
+  // Terminal waechst als Ganzes ueber --term-s (termSkala). Ihre Wurzel bleibt
+  // deshalb auch bei einem breiten Fenster ohne Grossbild (Layout.astro),
+  // sonst waechse sie doppelt.
+  'html[data-vb-terminal]{font-size:112.5%!important}',
   'html[data-vb-terminal] #topbar,html[data-vb-terminal] body>div[lang][style*="2147483647"]{display:none!important}',
   // Schlanke Datenseiten (DataShell): der Pfad bleibt als Wegweiser stehen,
   // Startlink, Suchknopf und Sprachschalter traegt die Leiste des Fensters.

@@ -1380,7 +1380,7 @@ const dice = 'M7.5 3.5h9a4 4 0 014 4v9a4 4 0 01-4 4h-9a4 4 0 01-4-4v-9a4 4 0 014
         <div class={`hgx-pop hgx-pop--${f.key}`} id={`hgx-pop-${f.key}`} data-facet={f.key} data-multi={f.multi ? '1' : '0'} role="group" aria-label={f.label} hidden>
           {f.options.map((o) => (
             <button type="button" class="hgx-opt" data-f={f.key} data-v={o.v} aria-pressed="false">
-              {o.rep && <i class="hgx-sil" style={`--w:${repW(o.rep)}px;--m:url(/hangar/cards/top/${o.rep}.webp)`} aria-hidden="true"></i>}
+              {o.rep && <i class="hgx-sil" style={`--w:calc(${repW(o.rep)}rem / 18);--m:url(/hangar/cards/top/${o.rep}.webp)`} aria-hidden="true"></i>}
               {o.icon && <Fragment set:html={icon(o.icon, 18)} />}
               <span>{o.label}</span>
               <i class="hgx-n"></i>

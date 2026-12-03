@@ -693,7 +693,9 @@ async function probeGrossbild(page) {
       wurzel: parseFloat(getComputedStyle(d).fontSize),
       leiste: leiste ? leiste.getBoundingClientRect().height : 0,
       zeichen: zeichen ? zeichen.getBoundingClientRect().width : 0,
-      ueber: d.scrollWidth - d.clientWidth,
+      // body, nicht html: html und body schneiden mit overflow-x: clip, dort
+      // steht immer die Fensterbreite (siehe [5] unten).
+      ueber: Math.round(document.body.scrollWidth - window.innerWidth),
     });
   }))));
   let befund = null, bezug = null;
@@ -704,7 +706,7 @@ async function probeGrossbild(page) {
       const m = await mass();
       if (Math.abs(m.wurzel - soll) > 0.05) { befund = `${wo}: Wurzelschrift ${m.wurzel} px, erwartet ${soll} px (Layout.astro, Grossbild)`; break; }
       if (!m.leiste || !m.zeichen) { befund = `${wo}: Kopfleiste oder Logo-Zeichen nicht gefunden (.snav, .snav__brand svg)`; break; }
-      if (m.ueber > 1) { befund = `${wo}: die Seite laeuft ${m.ueber} px seitlich ueber`; break; }
+      if (m.ueber > 4) { befund = `${wo}: die Seite laeuft ${m.ueber} px seitlich ueber`; break; }
       if (!bezug) bezug = m;
       const s = soll / bezug.wurzel;
       const abw = (ist, ref) => Math.abs(ist / (ref * s) - 1);

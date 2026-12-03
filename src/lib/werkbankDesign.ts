@@ -365,7 +365,7 @@ export const WERKBANK_DESIGN_CSS = `
 .cdb--wb .cbm__qnum:focus-visible{outline:none}
 /* Regler: gefuellte Spur bis zum Griff (--v 0..1 setzt crafting-app.js),
    Teilstriche bei 0, 250, 500, 750, 1000. */
-.cdb--wb .cbm__slider{--v:.5;--p:calc(9rem / 18 + (100% - 18rem / 18) * var(--v));-webkit-appearance:none;appearance:none;width:100%;height:calc(28rem / 18);margin:0;background:linear-gradient(90deg,var(--hl3) 1px,transparent 1px) 9px 100%/calc((100% - 19px) / 4) 4px repeat-x;cursor:pointer}
+.cdb--wb .cbm__slider{--v:.5;--p:calc(9rem / 18 + (100% - 18rem / 18) * var(--v));-webkit-appearance:none;appearance:none;width:100%;height:calc(28rem / 18);margin:0;background:linear-gradient(90deg,var(--hl3) 1px,transparent 1px) calc(9rem / 18) 100%/calc((100% - 19rem / 18) / 4) calc(4rem / 18) repeat-x;cursor:pointer}
 .cdb--wb .cbm__slider::-webkit-slider-runnable-track{height:calc(6rem / 18);border-radius:3px;background:linear-gradient(90deg,var(--o) var(--p),rgba(255,255,255,.1) var(--p))}
 .cdb--wb .cbm__slider::-moz-range-track{height:calc(6rem / 18);border-radius:3px;background:rgba(255,255,255,.1)}
 .cdb--wb .cbm__slider::-moz-range-progress{height:calc(6rem / 18);border-radius:3px;background:var(--o)}

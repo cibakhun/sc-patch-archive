@@ -15,7 +15,7 @@
    in einer Komponente fiele niemandem auf, der an einem 1080p-Schirm baut:
    dort sieht es genauso aus. Erst auf 1440p bricht der Kasten.
 
-   Fünf Zusicherungen, jede mit Soll/Ist-Zeile:
+   Sechs Zusicherungen, jede mit Soll/Ist-Zeile:
 
      1  Kein px-Rest: In keiner Eigenschaft, die Platz, Abstand oder Schrift
         macht (scripts/lib/css-skala.mjs: SKALA_PROPS, eigene
@@ -36,6 +36,14 @@
         :where()-Regel an. Jeder feste Wert ab 3 px an <svg>/<img> im
         Quellbestand hat seine Regel, jede Regel noch einen Wert (Leichen),
         und der Leser sieht mindestens die Klinke an Attributen.
+     6  Eigene Dokumente ohne Wurzel: Ein .astro, das sein eigenes <html>
+        schreibt und die 18-px-Wurzel aus Layout.astro nicht hat (gate.astro,
+        BayDocument.astro, MenueTest.astro), rechnet 1rem als 16 px; dort
+        wäre calc(Nrem / 18) kleiner als vorher. Solche Dateien liest [1]
+        nicht, und sie tragen kein rem / 18 (cubic auf PR #537).
+     Zu [1] gehört auch ${…}px in style={`…`} eines .astro (die Silhouette
+     im Hangar-Wähler stand so fest), zu [3] das Lesen über einen Empfänger
+     (cs.getPropertyValue) und über eine Variable (parseInt(roh)).
 
    VORGEFUEHRT ROT (03.12.2026), jede Zusicherung einmal, danach
    zurückgesetzt:
@@ -58,6 +66,13 @@
          <svg height="19">; „Regel width=77 … ← Leiche"
          Leser blind (<svgx|imgx> in bildAttribute): Ist: 0 ohne Regel,
          39 Leichen, 0 Attribute unter der Klinke
+     [6] gap:calc(4rem / 18) in gate.astro: Ist: 1 — src/pages/gate.astro:123
+         4rem / 18 → px (hier ist 1rem 16 px); im selben Lauf [1] mit der
+         Hangar-Silhouette zurück auf ${repW(o.rep)}px: HangarPage.astro:1383
+         style={`…`}: … ${repW(o.rep)}px …
+     [3] über eine Variable: vor dem Umbau von account-dashboard.ts auf
+         cssPx: Ist: 1 — account-dashboard.ts:113 parseInt(navRoh) (navRoh
+         aus --nav)
      jeweils „ROT: [n] — verify:skala", Ausgang 1.
 
        node scripts/verify-skala.mjs
@@ -65,8 +80,8 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { resolve, dirname, relative, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { restPx, cssStuecke, durchlaufeCss, skaliert, bildAttribute, ATTRIBUT_REGEL } from './lib/css-skala.mjs';
-import { skalaDateien } from './lib/skala-dateien.mjs';
+import { restPx, cssStuecke, durchlaufeCss, skaliert, bildAttribute, ATTRIBUT_REGEL, vorlagenPx } from './lib/css-skala.mjs';
+import { skalaDateien, dokumenteOhneWurzel } from './lib/skala-dateien.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -107,6 +122,7 @@ for (const f of skalaDateien(ROOT)) {
     for (const r of restPx(css, aus)) rest.push({ datei: relative(ROOT, f), zeile: zeileVon(text, a + r.at), ...r });
     for (const x of aus) ausnahmen.push({ datei: relative(ROOT, f), zeile: zeileVon(text, a + x.at), ...x });
   }
+  if (f.endsWith('.astro')) for (const v of vorlagenPx(text)) rest.push({ datei: relative(ROOT, f), zeile: zeileVon(text, v.at), prop: 'style={`…`}', wert: v.wert });
 }
 
 console.log('verify:skala — Großbild: mitwachsende Maße im Quellbestand\n');
@@ -135,7 +151,11 @@ console.log(`  gelesen: ${dateien} Dateien, ${stuecke} Stilblöcke, ${deklaratio
     ...readdirSync(join(ROOT, 'assets')).filter((n) => n.endsWith('.js')).map((n) => join(ROOT, 'assets', n)),
     ...alle(join(ROOT, 'src'), (n) => /\.(astro|ts)$/.test(n)),
   ];
-  const re = /\bparse(?:Float|Int)\(\s*(?:[\w$.]+\s*\(\s*[^()]*\)\s*\.\s*)?getPropertyValue\(\s*['"](--[\w-]+)['"]/g;
+  // Direkt: parseFloat(getComputedStyle(x).getPropertyValue('--v')), auch über
+  // einen Empfänger (cs.getPropertyValue, el.style.getPropertyValue).
+  const re = /\bparse(?:Float|Int)\(\s*(?:[\w$.]+(?:\s*\(\s*[^()]*\))?\s*\.\s*)*getPropertyValue\(\s*['"](--[\w-]+)['"]/g;
+  // Über eine Variable: const roh = ….getPropertyValue('--v'); … parseFloat(roh)
+  const zuweisung = /\b(?:const|let|var)\s+([\w$]+)\s*=\s*[^;\n]*?getPropertyValue\(\s*['"](--[\w-]+)['"]/g;
   const lese = /getPropertyValue\(\s*['"](--[\w-]+)['"]/g;
   const befunde = [];
   let gelesen = 0;
@@ -144,6 +164,12 @@ console.log(`  gelesen: ${dateien} Dateien, ${stuecke} Stilblöcke, ${deklaratio
     let m;
     while ((m = lese.exec(t))) if (skalaVars.has(m[1])) gelesen++;
     while ((m = re.exec(t))) if (skalaVars.has(m[1])) befunde.push(`${relative(ROOT, f)}:${zeileVon(t, m.index)}  ${m[0]}…`);
+    while ((m = zuweisung.exec(t))) {
+      if (!skalaVars.has(m[2])) continue;
+      const nutz = new RegExp(`\\bparse(?:Float|Int)\\(\\s*${m[1].replace(/\$/g, '\\$')}\\s*[,)]`, 'g');
+      let n;
+      while ((n = nutz.exec(t))) befunde.push(`${relative(ROOT, f)}:${zeileVon(t, n.index)}  ${n[0]} (${m[1]} aus ${m[2]})`);
+    }
   }
   zeile(befunde.length === 0, '[3] mitwachsende Stilvariablen werden über cssPx gelesen, nicht mit parseFloat', `0 Lesestellen mit NaN (von ${gelesen})`, `${befunde.length}`);
   for (const b of befunde) console.log(`          ${b}`);
@@ -164,7 +190,8 @@ console.log(`  gelesen: ${dateien} Dateien, ${stuecke} Stilblöcke, ${deklaratio
     ...alle(join(ROOT, 'src'), (n) => /\.(astro|ts)$/.test(n)),
   ];
   const regeln = new Set();
-  for (const m of readFileSync(join(ROOT, LAYOUT), 'utf8').matchAll(ATTRIBUT_REGEL)) regeln.add(`${m[1]}=${Number(m[2])}`);
+  // Wörtlich: [width="24"] trifft width="24px" nicht.
+  for (const m of readFileSync(join(ROOT, LAYOUT), 'utf8').matchAll(ATTRIBUT_REGEL)) regeln.add(`${m[1]}=${m[2]}`);
   const genutzt = new Set();
   const ohne = [];
   let fest = 0, offen = 0;
@@ -174,7 +201,7 @@ console.log(`  gelesen: ${dateien} Dateien, ${stuecke} Stilblöcke, ${deklaratio
       if (a.fest === null) { offen++; continue; }
       if (a.fest < 3) continue;
       fest++;
-      const k = `${a.attr}=${a.fest}`;
+      const k = `${a.attr}=${a.wert.trim()}`;
       if (regeln.has(k)) genutzt.add(k);
       else ohne.push(`${relative(ROOT, f)}:${zeileVon(t, a.at)}  <${a.tag} ${a.attr}="${a.wert}">`);
     }
@@ -187,6 +214,22 @@ console.log(`  gelesen: ${dateien} Dateien, ${stuecke} Stilblöcke, ${deklaratio
   for (const o of ohne.slice(0, 20)) console.log(`          ${o}  → :where(svg[…],img[…]) in ${LAYOUT} ergänzen`);
   for (const l of leichen) console.log(`          Regel ${l} in ${LAYOUT}: kein Attribut nutzt sie mehr  ← Leiche`);
   if (!ok) fail.push('[5]');
+}
+
+// 6 — Dokumente ohne 18-px-Wurzel bleiben in px
+{
+  const docs = dokumenteOhneWurzel(ROOT);
+  const falsch = [];
+  for (const f of docs) {
+    const t = readFileSync(f, 'utf8');
+    const re = /-?[\d.]+rem\s*\/\s*18\b/g;
+    let m;
+    while ((m = re.exec(t))) falsch.push(`${relative(ROOT, f)}:${zeileVon(t, m.index)}  ${m[0]}  → px (hier ist 1rem 16 px)`);
+  }
+  zeile(!falsch.length, '[6] eigene Dokumente ohne 18-px-Wurzel (eigenes <html>, kein Layout) tragen kein rem / 18',
+    `0 in ${docs.length} Dokumenten`, `${falsch.length} — ${docs.map((f) => relative(ROOT, f)).join(', ') || 'keine'}`);
+  for (const x of falsch.slice(0, 20)) console.log(`          ${x}`);
+  if (falsch.length) fail.push('[6]');
 }
 
 console.log(`\n${fail.length ? `ROT: ${fail.join(' ')}` : 'GRÜN'} — verify:skala`);

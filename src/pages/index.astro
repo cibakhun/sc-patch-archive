@@ -91,8 +91,9 @@ const leiste = bereiche('en');
      Bereich 521–880 px mit dem Suchfeld. Enge Stelle ist vw≈1200, wo das
      clamp-Minimum greift, die Marke aber schon mitwächst. */
   /* Mittig, aber nie so hoch, dass es die Ueberschrift trifft.
-     `calc(47svh - 38px)` ist die Mitte: der Hero misst 94svh, davon die
-     Haelfte, minus die halbe Feldhoehe. Reines align-items:center hat genau
+     `calc(47svh - 38rem / 18)` ist die Mitte: der Hero misst 94svh, davon die
+     Haelfte, minus die halbe Feldhoehe (38 px bei 18-px-Wurzel, waechst
+     auf grossen Schirmen mit dem Feld). Reines align-items:center hat genau
      das gemacht — und auf flachen Fenstern das Feld in die Ueberschrift
      geschoben (gemessen bei 1280x560: 10 px Ueberlappung).
      Die Untergrenze von 16rem haelt es unter der Ueberschrift, die im

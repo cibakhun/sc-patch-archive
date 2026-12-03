@@ -597,7 +597,7 @@ html:not([data-fx="on"]) .space__stars { display: none; }
   bottom: var(--stem);
   width: calc(5rem / 18);
   height: calc(5rem / 18);
-  margin: 0 0 -2.5px -2.5px;
+  margin: 0 0 calc(-2.5rem / 18) calc(-2.5rem / 18);
   border-radius: 50%;
   background: var(--sc);
   transition: bottom var(--dur-slow) var(--ease-ui), background-color var(--dur-slow) var(--ease-ui), box-shadow var(--dur-slow) var(--ease-ui), border-color var(--dur-slow) var(--ease-ui);

@@ -17,7 +17,7 @@
    Breite: 1920 → 18 px, 2560 → 22,5 px (× 1,25), 3840 → 31,5 px (× 1,75).
    × 1,25 liegt zwischen „gleich groß auf dem Glas" (× 1,19) und „gleicher
    Anteil am Schirm" (× 1,33). Die Höhe deckelt bei 1,77vh, damit ein
-   Breitbild 3440 × 1440 wie 1440p liest und nicht wie 4K. Bis 1920 px greift
+   Breitbild 3440 × 1440 nahe an 1440p liest (25,5 px) und nicht wie 4K. Bis 1920 px greift
    die Regel nicht (min-width: 1921px), dort bleibt jeder Pixel.
 
    Warum: Ab 1921 px Fensterbreite wächst die Wurzelschrift (Layout.astro,
@@ -113,7 +113,8 @@ export function pxImWert(v) {
     const davor = i > 0 ? v[i - 1] : '';
     const start = (c === '-' || c === '+') && /[0-9.]/.test(v[i + 1] ?? '') ? i : (/[0-9.]/.test(c) ? i : -1);
     if (start >= 0 && !(davor && (IDENT.test(davor) || davor === '.' || davor === '#' || davor === '%'))) {
-      const m = /^[-+]?(\d+\.?\d*|\.\d+)(px)?(?![A-Za-z0-9_%\-])/.exec(v.slice(i));
+      // Einheiten sind in CSS gross/klein-blind: 12PX ist 12px.
+      const m = /^[-+]?(\d+\.?\d*|\.\d+)(px)?(?![A-Za-z0-9_%\-])/i.exec(v.slice(i));
       const m2 = m ? null : /^[-+]?(\d+\.?\d*|\.\d+)[A-Za-z%]*/.exec(v.slice(i));
       if (m && m[2]) {
         const zahl = m[0].slice(0, -2);
@@ -286,8 +287,15 @@ export function cssStuecke(datei, text) {
     }
     const ra = /\sstyle="([^"]*)"/g;
     while ((m = ra.exec(such))) {
-      if (!/\d+px/.test(m[1])) continue;
+      if (!/\d+px/i.test(m[1])) continue;
       const a = m.index + m[0].indexOf('"') + 1;
+      st.push([a, a + m[1].length]);
+    }
+    // style={`…`}: ${…} gilt im Leser als undurchsichtig, feste px darin zählen.
+    const rv = /\sstyle=\{`([^`]*)`\}/g;
+    while ((m = rv.exec(such))) {
+      if (!/\d+px/i.test(m[1])) continue;
+      const a = m.index + m[0].indexOf('`') + 1;
       st.push([a, a + m[1].length]);
     }
     return st;
@@ -330,5 +338,44 @@ export function bildAttribute(text) {
   return out;
 }
 
-/** Die Regeln aus Layout.astro: Map "width=14" → Anzahl Regeln. */
-export const ATTRIBUT_REGEL = /:where\(svg\[(width|height)="(\d+(?:\.\d+)?)"\],img\[\1="\2"\]\)\{\1:calc\(\2rem \/ 18\)\}/g;
+/**
+ * Die Regeln aus Layout.astro, je Attribut und WÖRTLICHEM Wert: ein Selektor
+ * [width="24"] trifft width="24px" nicht. m[1] Attribut, m[2] Wert wie im
+ * Selektor (mit px, wenn das Attribut px trägt), m[3] die Zahl.
+ */
+export const ATTRIBUT_REGEL = /:where\(svg\[(width|height)="((\d+(?:\.\d+)?)(?:px)?)"\],img\[\1="\2"\]\)\{\1:calc\(\3rem \/ 18\)\}/g;
+
+/**
+ * Ein .astro, das sein eigenes <html> schreibt und die 18-px-Wurzel aus
+ * Layout.astro nicht hat (gate.astro, BayDocument.astro, MenueTest.astro):
+ * dort ist 1rem 16 px, calc(Nrem / 18) wäre kleiner als N px. Solche
+ * Dateien bleiben in px; verify:skala [6] hält sie frei von rem / 18.
+ */
+export function eigenesDokumentOhneWurzel(datei, text) {
+  if (!datei.endsWith('.astro')) return false;
+  const blank = (s) => s.replace(/[^\n]/g, ' ');
+  const such = text
+    .replace(/<!--[\s\S]*?-->/g, blank)
+    .replace(/\/\*[\s\S]*?\*\//g, blank)
+    .replace(/(^|[\s;{}(),])\/\/[^\n]*/g, (m0, a) => a + blank(m0.slice(a.length)));
+  return /<html\b/.test(such) && !/font-size\s*:\s*112\.5%/.test(such);
+}
+
+/**
+ * ${…}px in style={`…`} eines .astro: ein Maß, das beim Bauen als px
+ * entsteht und nicht mitwächst (so stand die Silhouette im Hangar-Wähler
+ * fest, während ihre Höhe in rem wuchs). Richtig: calc(${…}rem / 18).
+ * @returns {{at: number, wert: string}[]}
+ */
+export function vorlagenPx(text) {
+  const out = [];
+  const re = /\sstyle=\{`([^`]*)`\}/g;
+  let m;
+  while ((m = re.exec(text))) {
+    const a = m.index + m[0].indexOf('`') + 1;
+    const rp = /\$\{[^}]*\}\s*px\b/gi;
+    let p;
+    while ((p = rp.exec(m[1]))) out.push({ at: a + p.index, wert: p[0] });
+  }
+  return out;
+}
