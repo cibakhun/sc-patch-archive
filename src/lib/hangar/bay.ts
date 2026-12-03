@@ -271,6 +271,20 @@ function joinItem(name: string, size: number | null, cls: string | null): Joined
   return { item, stats: g?.stats ?? null, grade: g?.grade ?? null, maker: g?.manufacturer ?? null };
 }
 
+/**
+ * Die Ausfuehrung eines Serienteils, ueber seine Record-Klasse; -1, wenn der
+ * Name nur eine hat oder die Klasse keine trifft. Zwei gleich grosse Teile
+ * eines Namens auf einem Schiff koennen verschiedene sein (100i: zwei „Origin
+ * Jumpworks Noise Launcher“, ORIG_CML_Decoy_Small und ORIG_CML_Noise_Small);
+ * sie bekommen je eine Zeile mit ihren eigenen Werten (cubic 4782179414 auf
+ * #518).
+ */
+function ausfuehrungDesTeils(name: string | null, cls: string | null | undefined): number {
+  if (!name) return -1;
+  const vs = BY_NAME.get(norm(name))?.game?.variants;
+  return vs && vs.length > 1 ? ausfuehrungFuerKlasse(vs, cls) : -1;
+}
+
 // FleetYards-Platzhalter wie in ShipDetail.astro realName(): gilt als unbenannt.
 const PLACEHOLDER = /placeholder|<=|=>|\bTBD\b/i;
 
@@ -432,17 +446,19 @@ export function buildBay(id: ShipId, lang: Locale): Bay {
   const geo = shipGeometry(id);
   const hasLoadout = geo.ports.length > 0;
 
-  // Zeilen sammeln: Schluessel (Art, Name oder Klasse, Groesse). Die Art statt
-  // der Gruppe, weil Wasserstoff- und Quantumtank gleich heissen. Unbenannte
-  // Teile gruppieren nach ihrer Klasse, damit zwei verschiedene namenlose
-  // Werfer nicht zu einer Zeile verschmelzen; die Klasse wird nie angezeigt.
+  // Zeilen sammeln: Schluessel (Art, Name oder Klasse, Groesse, Ausfuehrung).
+  // Die Art statt der Gruppe, weil Wasserstoff- und Quantumtank gleich
+  // heissen. Unbenannte Teile gruppieren nach ihrer Klasse, damit zwei
+  // verschiedene namenlose Werfer nicht zu einer Zeile verschmelzen; die
+  // Klasse wird nie angezeigt. Benannte trennt ihre Ausfuehrung.
   const drafts = new Map<string, Draft>();
   const portDrafts = new Map<PortName, { draft: string; count: number }[]>();
   for (const port of geo.ports) {
     for (const it of port.items) {
       const kind = kindOf(it);
       const name = it.name && !PLACEHOLDER.test(it.name) ? it.name : null;
-      const dk = `${kind}|${name ?? '#' + it.cls}|${it.size ?? ''}`;
+      const vi = ausfuehrungDesTeils(name, it.cls);
+      const dk = `${kind}|${name ?? '#' + it.cls}|${it.size ?? ''}${vi >= 0 ? `|${vi}` : ''}`;
       let d = drafts.get(dk);
       if (!d) drafts.set(dk, (d = { kind, size: it.size, name, cls: it.cls ?? null, ports: [], count: 0 }));
       if (!d.ports.includes(port.name)) d.ports.push(port.name);

@@ -35,7 +35,9 @@
          (Helm, Torso, Beine), M9A Cannon S7 (Laser + ballistisch), die
          Spielzeugpistole und der Feuerloescher mit dem Grundteil statt der
          Arena- bzw. Zuender-Fassung — haelt die Regel sie nicht mehr, ist
-         sie es, die sich geaendert hat
+         sie es, die sich geaendert hat. Im Vorschau-Bau dazu der Hangar:
+         PyroBurst der Sabre Comet mit den Werten ihrer Fassung, die zwei
+         gleichnamigen Werfer der 100i in zwei Zeilen
      [4] Hersteller: jedes Item eines richtiggestellten Codes traegt den
          richtigen Namen; FSKI/MXOX/PRAR nie „Aegis Dynamics“. Neue oder
          weggefallene Richtigstellungen: WARNUNG (ansehen)
@@ -61,6 +63,7 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ausfuehrungen, stamm, schiffeJeKlasse, schiffeVon } from './lib/item-ausfuehrung.mjs';
 import { katalogName } from './lib/item-namen-aliase.mjs';
+import { hangarImArtefakt } from './lib/hangar-switch.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (n) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : null; };
@@ -245,6 +248,19 @@ zeuge('PyroBurst Scattergun: die Fassung der Sabre Comet (70 Schuss/min) als eig
 const bulldog = ausfMit('CF-117 Bulldog Repeater', 'klwe_laserrepeater_s1_atls');
 zeuge('CF-117 Bulldog Repeater: die Fassung der ATLS IKTI als eigene Ausfuehrung',
   (v('CF-117 Bulldog Repeater')?.variants?.length ?? 0) >= 2 && !!bulldog?.schiffe?.some((s) => /ATLS/.test(s)));
+// Hangar (nur wo das Artefakt ihn traegt, hangarImArtefakt): ein Serienteil
+// zeigt die Werte SEINER Ausfuehrung (ueber die Record-Klasse, bay.ts), und
+// zwei gleichnamige Teile verschiedener Ausfuehrung stehen in zwei Zeilen
+// (cubic 4782179414 auf #518: die 100i zeigte 2x 48 Ladungen).
+if (hangarImArtefakt(DIST)) {
+  const bucht = (id) => { const f = resolve(DIST, 'hangar-bay', `${id}.html`); return existsSync(f) ? readFileSync(f, 'utf8') : ''; };
+  const zeilenWert = (html, name) => [...html.matchAll(/<li class="hgx-slot"[^>]*>[\s\S]*?<span class="hgx-nm">(?:\d+× )?([^<]+)<small>[\s\S]*?<span class="hgx-v">([^<]*)/g)]
+    .filter((m) => m[1].trim() === name).map((m) => m[2].trim());
+  const comet = zeilenWert(bucht('aegs-sabre-comet'), 'PyroBurst Scattergun');
+  zeuge('Hangar, Sabre Comet: die PyroBurst zeigt die Werte ihrer Fassung (462 DPS; joinItem in src/lib/hangar/bay.ts)', comet.length === 1 && comet[0] === '462');
+  const werfer = zeilenWert(bucht('orig-100i'), 'Origin Jumpworks Noise Launcher');
+  zeuge('Hangar, 100i: zwei gleichnamige Werfer verschiedener Ausfuehrung in zwei Zeilen mit eigenen Werten (Zeilenschluessel in src/lib/hangar/bay.ts)', werfer.length === 2 && new Set(werfer).size === 2);
+}
 zeuge('WowBlast Desperado Toy Pistol Red: Grundteil sasu_pistol_toy_01, nicht die Arena-Fassung (ohne Schaden)',
   grundteilIst('WowBlast Desperado Toy Pistol Red', 'sasu_pistol_toy_01.xml') && !v('WowBlast Desperado Toy Pistol Red')?.stats?.damage);
 zeuge('APX Fire Extinguisher: Grundteil kegr_fire_extinguisher_01, nicht der Zuender',

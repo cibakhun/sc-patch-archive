@@ -72,19 +72,32 @@ export const kennung = (r) =>
 /** Werte, die verify:item-spieldaten [6] nicht je Record vergleicht. */
 export const WERTE_OHNE = new Set(['effects', 'ndr', 'modes']);
 
-const rund = (x) => (typeof x === 'number' ? Math.round(x * 1e6) / 1e6 : x);
-const ordne = (o) => {
-  if (Array.isArray(o)) return o.map(ordne);
-  if (o && typeof o === 'object') return Object.fromEntries(Object.keys(o).sort().map((k) => [k, ordne(o[k])]));
-  return rund(o);
+/**
+ * Nachkommastellen, auf die der Katalog ein Feld rundet (Rest: 2). Auf
+ * dieselben Stellen vergleicht verify:item-spieldaten (item-feldpruefung.mjs)
+ * Seite und Record; hier stehen sie, damit Trennung und Pruefung EINE
+ * Gleichheit haben (cubic 4782179410 auf #518).
+ */
+export const WERTE_STELLEN = { range: 0, storageScu: 6, volumeScu: 4, lifetime: 3, decayRatio: 3, integrityToBreak: 3, spreadMin: 3, spreadMax: 3, heatPerShot: 3, fuelPerGm: 4, oxygen: 4, resist: 3, absorb: 3 };
+
+const rund = (x, stellen) => (typeof x === 'number' ? Math.round(x * 10 ** stellen) / 10 ** stellen + 0 : x);
+const ordne = (o, stellen) => {
+  if (Array.isArray(o)) return o.map((x) => ordne(x, stellen));
+  if (o && typeof o === 'object') return Object.fromEntries(Object.keys(o).sort().map((k) => [k, ordne(o[k], stellen)]));
+  return rund(o, stellen);
 };
 /**
  * Die Spielwerte eines Records als Vergleichsschluessel: alle Kennzahlen
- * ausser WERTE_OHNE, Schluessel sortiert, Zahlen auf sechs Stellen gerundet.
- * Gleicher Schluessel = die Seite stimmt fuer beide Records.
+ * ausser WERTE_OHNE, Schluessel sortiert, jede Zahl auf die Stellen ihres
+ * Felds gerundet (WERTE_STELLEN, wie die Seite sie zeigt und [6] sie
+ * vergleicht). Gleicher Schluessel = die Seite stimmt fuer beide Records;
+ * zwei Records, die sich erst hinter diesen Stellen unterscheiden, sind
+ * keine zwei Ausfuehrungen.
  */
-export const werteSchluessel = (stats) =>
-  JSON.stringify(ordne(Object.fromEntries(Object.entries(stats ?? {}).filter(([k]) => !WERTE_OHNE.has(k)))));
+export const werteSchluessel = (stats) => {
+  const felder = Object.keys(stats ?? {}).filter((k) => !WERTE_OHNE.has(k)).sort();
+  return JSON.stringify(Object.fromEntries(felder.map((k) => [k, ordne(stats[k], WERTE_STELLEN[k] ?? 2)])));
+};
 
 /** Kurzform von werteSchluessel fuer den Nachweis (src/data/item-geschwister.json). */
 export const werteKennung = (stats) => createHash('sha1').update(werteSchluessel(stats)).digest('hex').slice(0, 12);

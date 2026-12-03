@@ -15,6 +15,7 @@
 import { katalogName } from './item-namen-aliase.mjs';
 import { nichtSpieler } from './record-art.mjs';
 import { herstellerSchluessel } from './hersteller-ordnung.mjs';
+import { WERTE_STELLEN } from './item-ausfuehrung.mjs';
 
 /* ---------------- kleine Helfer ---------------- */
 const findeTypen = (o, rx, hits = []) => {
@@ -36,7 +37,8 @@ const gleichZahl = (a, b, stellen = 2) => {
   return Math.abs(a - b) <= 0.51 * 10 ** -stellen;
 };
 // Nachkommastellen, auf die der Katalog ein Feld rundet (Rest: 2)
-const STELLEN = { range: 0, storageScu: 6, volumeScu: 4, lifetime: 3, decayRatio: 3, integrityToBreak: 3, spreadMin: 3, spreadMax: 3, heatPerShot: 3, fuelPerGm: 4, oxygen: 4, resist: 3, absorb: 3 };
+// (WERTE_STELLEN, scripts/lib/item-ausfuehrung.mjs: dieselben Stellen trennen dort die Ausfuehrungen)
+const STELLEN = WERTE_STELLEN;
 const BAD_LOC = /^@|^PH$|PLACEHOLDER|LOC_EMPTY|\[PH\]|TRANSLATION NOT FOUND/;
 const textOk = (t) => (t && !BAD_LOC.test(t) ? t : null);
 const roh2text = (s) => (s ? s.replace(/\\n/g, '\n').replace(/\r/g, '').replace(/[ \t]+\n/g, '\n').trim() : null);
@@ -539,19 +541,26 @@ export function pruefeFelder(katalog, roh, { nurFelder = null } = {}) {
  * Spieler-Records in einem gezeigten Wert abweichen (abweichend).
  */
 /**
- * Nennt die Kopfzeile „Manufacturer: …“ den Hersteller, den die Seite zeigt?
- * Wie Regel (1) in hersteller-ordnung.mjs: ueber Name oder Kuerzel, ohne
- * Gross/Klein, „&“ = „and“, oder als Wortanfang des Namens („Aegis“ ->
- * Aegis Dynamics, „RSI“ steht als Kuerzel). Zeigt die Seite keinen
- * Hersteller, passt keiner.
+ * Welchen bekannten Hersteller nennt die Kopfzeile „Manufacturer: …“? Wie
+ * finde() in hersteller-ordnung.mjs, Regel (1): ueber Name oder Kuerzel,
+ * ohne Gross/Klein, „&“ = „and“, sonst als EINDEUTIGER Wortanfang eines
+ * Namens („Aegis“ -> Aegis Dynamics). Trifft der Kopf mehrere Hersteller
+ * („Lightning“ vor Lightning Bolt Co. und Lightning Power Ltd.) oder keinen,
+ * nennt er keinen: dann gilt nach Regel (2) der Record, und den haelt
+ * verify:hersteller (cubic 4782179472 auf #518).
+ * @param {[string, string|null][]} bekannt  [Name, Kuerzel] je Hersteller des Katalogs
+ * @returns {string|null} der Name des Herstellers, wie der Katalog ihn fuehrt
  */
-export function herstellerPasst(kopf, name, code) {
+export function bekannterKopfHersteller(kopf, bekannt) {
   const k = herstellerSchluessel(kopf);
-  if (!k || !name) return !k && !name;
-  if (k === herstellerSchluessel(name) || (code && k === herstellerSchluessel(code))) return true;
-  const worte = String(name).toLowerCase().replace(/&/g, ' and ').split(/[^a-z0-9]+/).filter(Boolean);
-  for (let i = 1; i <= worte.length; i++) if (worte.slice(0, i).join('') === k) return true;
-  return false;
+  if (!k) return null;
+  const genau = new Map();
+  for (const [n, cd] of bekannt) if (k === herstellerSchluessel(n) || (cd && k === herstellerSchluessel(cd))) genau.set(herstellerSchluessel(n), n);
+  if (genau.size) return genau.size === 1 ? [...genau.values()][0] : null;
+  const vorn = String(kopf).trim().toLowerCase() + ' ';
+  const treffer = new Map();
+  for (const [n] of bekannt) if (String(n).toLowerCase().startsWith(vorn)) treffer.set(herstellerSchluessel(n), n);
+  return treffer.size === 1 ? [...treffer.values()][0] : null;
 }
 
 export function pruefeSammelseiten(katalog, roh) {
@@ -590,13 +599,11 @@ export function pruefeSammelseiten(katalog, roh) {
         // (manufacturerCode) prueft verify:hersteller nach derselben Regel.
         const kl = e.kopf.has('class') ? e.kopf.get('class').replace(/\u00a0/g, ' ').trim() : null;
         if (kl) { out.mitKlasse++; if (!vergleiche(v.klasse, kl)) ab.push('class'); }
-        // Ein Kopf, der keinen bekannten Hersteller trifft („Vanduul / Esperia“),
+        // Ein Kopf, der keinen bekannten Hersteller trifft („Vanduul / Esperia“)
+        // oder mehrere (bekannterKopfHersteller),
         // ersetzt nach Regel (2) keinen Record und zaehlt hier nicht.
-        const hk = e.kopf.get('manufacturer')?.trim();
-        if (hk && bekannt.some(([n, cd]) => herstellerPasst(hk, n, cd))) {
-          out.mitHersteller++;
-          if (!herstellerPasst(hk, v.hersteller, v.code)) ab.push('manufacturer');
-        }
+        const hk = bekannterKopfHersteller(e.kopf.get('manufacturer'), bekannt);
+        if (hk) { out.mitHersteller++; if (herstellerSchluessel(hk) !== herstellerSchluessel(v.hersteller)) ab.push('manufacturer'); }
         if (!g.ohneWerte) {
           if (!vergleiche(v.grade ?? null, e.grade ?? null)) ab.push('grade');
           const soll = e.stats || {};
