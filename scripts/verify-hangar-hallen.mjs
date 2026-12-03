@@ -161,7 +161,7 @@
        Der Block ist der, den die Bühne nimmt (crewSzenen); jeder Platz
        liegt in einer Zone der Deko oder an der Zufahrt, mit Standort,
        Blickpunkt und Abläufen, die das ausgelieferte Crew-Modul kennt
-       (SZENE_ARBEIT, jeder in WORK); je Stufe ergeben Schiff und Szenen,
+       (SZENE_ARBEIT, die Schlüssel von WORK); je Stufe ergeben Schiff und Szenen,
        wie das Modul teilt, so viele Figuren, wie CREW_ZAHL verspricht,
        und keine Stufe hat mehr als die darüber. Je Platz: nicht im Feld
        des Aufzugs (sonst führe die Figur mit hinab), nicht in der Halle,
@@ -1008,7 +1008,11 @@
        den Durchgang (z 35, 5.03 m neben der Achse 40.03; ihre Mitte
        braucht wenigstens 5.29 m, halbe Tuer plus halbe Figur) …“ und die
        Klinken „5 Plaetze ohne Befund, Klinke 6“, „nur 0 Halle(n) …,
-       Klinke 1“.
+       Klinke 1“. Nach dem zweiten Review fiel die Textprobe „SZENE_ARBEIT
+       nennt …, WORK kennt ihn nicht“: SZENE_ARBEIT ist seither
+       Object.keys(WORK), sie konnte nur noch fälschlich reißen (ein
+       Eintrag in WORK anders geschrieben als „name: (“); die Probe je
+       Platz („arbeit nennt …“) bleibt.
    KONTROLLE, bleibt grün: das Gehäuse
    comms_screenroom_large_screens_1_mtl_plastic_black_02 hell (0.9). Die
    erste Fassung zählte jedes Material mit „screen“ im Namen und meldete
@@ -2213,13 +2217,10 @@ const C_SCHIFF = crewMod?.CREW_SCHIFF, C_SZENE = crewMod?.CREW_SZENE, ARBEIT = A
 const teilen = typeof crewMod?.crewTeilung === 'function' ? crewMod.crewTeilung : null;
 if (crewMod && !teilen) fail('[10] das Crew-Modul nennt nicht mehr, wie es die Figuren auf Schiff und Szenen teilt (crewTeilung) — ob jede Stufe ihre Zahl zeigt, liesse sich nur raten');
 if (crewMod && !(Number.isInteger(C_SCHIFF) && C_SCHIFF > 0 && Number.isInteger(C_SZENE) && C_SZENE >= 0)) fail(`[10] das Crew-Modul nennt nicht, wie viele Figuren es am Schiff und an den Szenen fuehrt (CREW_SCHIFF ${C_SCHIFF}, CREW_SZENE ${C_SZENE})`);
-// jeder Ablauf, den ein Platz spielen darf, steht im Ablaufplan WORK des Moduls (sonst brichte die Figur beim ersten Wechsel ab)
-const workBlock = /^const WORK = \{([\s\S]*?)^\};/m.exec(crewSrc)?.[1] ?? '';
-const ohneAblauf = (ARBEIT ?? []).filter((k) => !new RegExp(`^\\s*${k}: \\(`, 'm').test(workBlock));
+// SZENE_ARBEIT sind die Schluessel von WORK (Object.keys im Modul): ein Platz, dessen arbeit darin steht, spielt einen Ablauf, den es gibt (unten je Platz)
 if (crewMod && !ARBEIT?.length) fail('[10] das Crew-Modul nennt keine Ablaeufe fuer feste Plaetze (SZENE_ARBEIT)');
 // setCount und layout des Moduls teilen mit crewTeilung (sonst prüfte das Tor eine Rechnung, die die Crew nicht nimmt)
 if (crewMod && !(/^\s*const anSzenen = \(\) => teil\.szenen, amSchiff = \(\) => teil\.schiff;/m.test(crewSrc) && (crewSrc.match(/^\s*teil = crewTeilung\(alle, szN, szenen\.length\);/gm) ?? []).length === 2)) fail('[10] das Crew-Modul teilt die Figuren nicht mehr mit crewTeilung (teil in setCount und layout, anSzenen und amSchiff daraus) — das Tor rechnete anders, als die Crew steht');
-if (ohneAblauf.length) fail(`[10] SZENE_ARBEIT nennt ${ohneAblauf.join(', ')}, WORK im Crew-Modul kennt ${ohneAblauf.length > 1 ? 'sie' : 'ihn'} nicht — die Figur bliebe beim ersten Wechsel mit einem Fehler stehen`);
 // Figuren je Stufe: alle zusammen, davon an den Szenen
 const ZAHL = viewer?.CREW_ZAHL;
 const STUFEN_CREW = ['hoch', 'mittel', 'niedrig', 'telefon'];

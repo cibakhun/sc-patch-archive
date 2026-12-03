@@ -5800,6 +5800,7 @@ function buildLife(scene, reduceMotion, withStage = true) {
     count = n; szenen = sz;
     crew.forEach((w, i) => { w.root.visible = i < Math.min(n, crew.length); });
     rig?.setCount(count, szenen);
+    crewMeldung();
   }
   // Crew mit Skelett und Spielanimationen (assets/hangar-crew.js): ersetzt
   // die gebauten Arbeiter ganz. Sie bekommt Gerät, Rumpf, Arbeitsplätze, Feld
@@ -5828,6 +5829,16 @@ function buildLife(scene, reduceMotion, withStage = true) {
       stations: places?.spots ?? [], field: places?.field ?? null, feet: L.ship?.feet ?? [],
       szenen: places?.szenen ?? [],
     });
+    crewMeldung();
+  }
+  // Wie die Crew steht, als eine Zeile, neu sobald sich Teilung oder Halle
+  // ändern (check:hangar-shader hält sie gegen die Klinke crew der Halle):
+  // die Teilung steht erst mit den Plätzen der Halle fest, nicht beim Laden
+  let crewZeile = '';
+  function crewMeldung() {
+    if (!rig) return;
+    const ri = rig.info(), z = `[hangar] Crew steht: ${ri.count} am Schiff, ${ri.szenen} an den Szenen der Halle ${places?.halle ?? '—'} (${ri.plaetze} Plätze)`;
+    if (z !== crewZeile) console.info((crewZeile = z));
   }
   // Die echte Figur als EIN Mesh je Arbeiter: Die Gelenke des Gerüsts sind
   // seine Knochen, jedes Dreieck hängt mit Gewicht 1 an seinem Glied, und
@@ -8949,8 +8960,8 @@ export async function initHangar(container, opts = {}) {
     life.setBlocks([...(realHall.dienst?.blocks ?? []), ...deko], realHall.dienst?.hull ?? null, crewPlaces(deko));
   }
   // Arbeitsplätze, Feld und Grundflächen je Stück für die Crew mit Skelett,
-  // dazu die Plätze an den Szenen der Halle (szenenWelt)
-  const crewPlaces = (deko) => ({ spots: realHall?.dienst?.spots ?? [], field: realHall?.dienst?.field ?? null, boxes: [...(realHall?.dienst?.boxes ?? []), ...deko], szenen: szenenWelt() });
+  // dazu die Plätze an den Szenen der Halle (szenenWelt) und ihre Id (für die Zeile zur Teilung, crewMeldung)
+  const crewPlaces = (deko) => ({ spots: realHall?.dienst?.spots ?? [], field: realHall?.dienst?.field ?? null, boxes: [...(realHall?.dienst?.boxes ?? []), ...deko], szenen: szenenWelt(), halle: realHall?.id ?? null });
 
   // Einrichtung und Deko stehen in Originalgröße: gelegt für den Maßstab kk
   // (1/kk im Modell der Halle), im Ruhezustand kk = k. propGlide { a, t0,
@@ -17140,7 +17151,7 @@ void main() {
       life.useRig(r);
       life.root.visible = revealed;
       const ri = r.info();
-      console.info(`[hangar] Crew: ${r.roots.length} Figuren mit Skelett (jetzt ${ri.count} am Schiff, ${ri.szenen} an den Szenen der Halle), ${ri.clips} Spielanimationen, ${ri.variants} Farbstellungen`);
+      console.info(`[hangar] Crew: ${r.roots.length} Figuren mit Skelett, ${ri.clips} Spielanimationen, ${ri.variants} Farbstellungen`);
     }).catch((e) => console.warn('[hangar] Crew mit Skelett nicht geladen', e)).finally(() => prog.delete('crew'));
   } else if (opts.crew?.url) {
     fetchGltf(opts.crew.url, 'crew', 2e5).then(async (g) => {

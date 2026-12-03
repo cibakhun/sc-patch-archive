@@ -45,8 +45,11 @@
          seit dem 03.12.2026 (Large-Ausbau) auch die Plaetze an den Szenen
          der Halle (szenenWelt bis rig.layout) und die Zahl der Figuren je
          Stufe (CREW_ZAHL beim Laden und beim Abstieg, setCount mit
-         szenen). Ob die Plaetze selbst frei stehen, prueft
-         verify:hangar-hallen [10].
+         szenen), dazu Halle und Zufahrt, aus denen szenenWelt die Plaetze
+         nimmt (realHall.id, realHall.werk.zufahrt.group). Ob die Plaetze
+         selbst frei stehen, prueft verify:hangar-hallen [10]; ob die
+         Buehne sie im Browser bekommt, check:hangar-shader (Zeile
+         "[hangar] Crew steht", Klinke crew).
      [8] Klinken fuer Clips und Farbstellungen.
 
    VORGEFUEHRT ROT (30.10.2026): Clip gearLook im Ablauf des Moduls zu
@@ -67,6 +70,12 @@
          mit szenenWelt, rigLayout mit szenen)
        · [7] im Viewer fehlt: Figuren je Stufe beim Abstieg (stepDown mit
          CREW_ZAHL)
+   Nach dem zweiten Review (03.12.2026): im ausgelieferten Viewer id: h.id
+   aus realHall gestrichen und die Gruppe der Zufahrt umbenannt (gruppe):
+       · [7] im Viewer fehlt: Halle der Plaetze (szenenWelt fragt
+         crewSzenen(realHall?.id), realHall traegt id: h.id)
+       · [7] im Viewer fehlt: Zufahrt der Plaetze (szenenWelt mit
+         realHall.werk.zufahrt.group, werkZufahrt gibt group)
    ============================================================ */
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -304,6 +313,9 @@ const NAHT = [
   ['Zahl an die Crew mit Skelett (setCount und useRig mit szenen)', /function setCount\(n, sz = 0\)[\s\S]{0,300}rig\?\.setCount\(count, szenen\)[\s\S]{0,1200}r\.setCount\(count, szenen\)/],
   ['Figuren je Stufe beim Laden (CREW_ZAHL, am Telefon telefon)', /const crewZahl = CREW_ZAHL\[SMALL \? 'telefon' : Q0\][^;]*;\s*life\.setCount\(crewZahl\.alle, crewZahl\.szenen\)/],
   ['Figuren je Stufe beim Abstieg (stepDown mit CREW_ZAHL)', /function stepDown\([\s\S]{0,2500}life\.setCount\(CREW_ZAHL\[level\]\.alle, CREW_ZAHL\[level\]\.szenen\)/],
+  // Zweites Review: ohne Id der Halle oder Gruppe der Zufahrt liefert szenenWelt still keine Plaetze, die Figuren dort fehlten
+  ['Halle der Plaetze (szenenWelt fragt crewSzenen(realHall?.id), realHall traegt id: h.id)', /function szenenWelt\([^)]*\) \{\s*const liste = crewSzenen\(realHall\?\.id\)[\s\S]*realHall = \{ id: h\.id,/],
+  ['Zufahrt der Plaetze (szenenWelt mit realHall.werk.zufahrt.group, werkZufahrt gibt group)', /Z = realHall\.werk\?\.zufahrt\?\.group;[\s\S]*const zufahrt = wkOrt\.zufahrt \? werkZufahrt\([^\n]*\n\s*return \{\s*[^}]*\bzufahrt,[\s\S]*function werkZufahrt\([\s\S]{0,400}const out = \{ Z, group: g,/],
 ];
 const torn = NAHT.filter(([, re]) => !re.test(viewer));
 if (viewer && !/if \(rig\) \{[\s\S]{0,200}rig\.update\(dt, t, hold\)/.test(viewer)) torn.push(['update an die Crew (if (rig) { rig.update(…) })']);
