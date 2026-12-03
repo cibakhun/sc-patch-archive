@@ -405,7 +405,10 @@ function build(): LayoutData {
       // Groesse 0. Waffen und Raketen der Groesse 0 kennt kein Slot.
       if (typeof v.size !== 'number' || v.size < minSize(type) || !v.stats) continue;
       const { f, x } = figures(type, v.stats, it);
-      if (!f) continue;
+      // Bordwaffen ohne eindeutige DPS (x.offen) bleiben in der Werkstatt:
+      // sie sitzen ab Werk an Schiffen (Singe, Sledge, WAR …), ihr Kennwert
+      // ist 0 und die Anzeige sagt „–" (assets/hangar-layouts.js figOffen)
+      if (!f && !x.offen) continue;
       const de = g.nameDe?.trim();
       out[v.key] = [it.name, de && de !== it.name ? de : 0, type, v.size, v.maker || 0, v.klasse || 0, v.grade || 0, f, { ...x, ...ways }, shopPrice(it), it.obtain.length || g.lootable ? 1 : 0];
       const n = norm(it.name);

@@ -273,6 +273,9 @@ export const figure = (it) => (it ? (GUN_TYPES.has(it[2]) ? it[8]?.dps ?? it[7] 
  * Summe ist dann nur eine Untergrenze und steht mit „≥“ (29.11.2026).
  */
 export const feuerOffen = (it) => !!it && GUN_TYPES.has(it[2]) && it[8]?.offen === 1;
+// Ihr Kennwert 0 heisst „nicht bestimmt", nicht „kein Schaden": die Zeile
+// zeigt „–", und kein Prozentvergleich rechnet mit ihm (sonst stuende „▼ 100 %")
+export const figOffen = (it) => !!it && !it[7] && feuerOffen(it);
 // Komponenten, die der Hangar als Teil ans Schiff setzt (wie die Bordwaffen)
 const COMPONENT_TYPES = new Set(['power', 'cooler', 'shield', 'quantum', 'radar']);
 
@@ -1106,7 +1109,7 @@ export function initWorkshop(doc, bridge) {
     was.hidden = !changed;
     was.textContent = changed ? fill(m('slot.was'), { name: slot.stock ? `${times(slot.count)}${itemName(slot.stock)}` : m(slot.empty ? 'slot.empty' : 'slot.unknown') }) : '';
     const fig = li.querySelector('.hgl-fig');
-    fig.replaceChildren(it ? nf.format(it[7]) : '–', el('small', {}, UNIT[e.type]()));
+    fig.replaceChildren(it && !figOffen(it) ? nf.format(it[7]) : '–', el('small', {}, UNIT[e.type]()));
     li.querySelector('.hgl-slot__btn').setAttribute('aria-label', `${fill(m('slot.swap'), { slot: `S${e.size} ${name}` })}`);
     if (flash) {
       li.classList.remove('is-flash');
@@ -1390,12 +1393,12 @@ export function initWorkshop(doc, bridge) {
     const empty = el('p', { class: 'hgl-msgline', hidden: true }, m('pick.empty'));
     const opts = keys.map((k) => {
       const it = data.items[k];
-      const d = k === now ? null : deltaPct(it[7], base);
+      const d = k === now || figOffen(it) || figOffen(data.items[now]) ? null : deltaPct(it[7], base);
       const tags = [k === now ? el('em', { class: 'is-fit' }, m('slot.fitted')) : null, k === slot.stock && k !== now ? el('em', {}, m('slot.stock')) : null];
       const b = el('button', { type: 'button', class: 'hgl-opt', 'data-item': k, 'aria-pressed': String(k === now) },
         el('span', { class: 'hgl-opt__nm' }, el('span', {}, itemName(k)), ...tags),
         el('span', { class: 'hgl-opt__sub' }, subLine(k, true)),
-        el('span', { class: 'hgl-opt__fig' }, nf.format(it[7])),
+        el('span', { class: 'hgl-opt__fig' }, figOffen(it) ? '–' : nf.format(it[7])),
         el('span', { class: `hgl-opt__d ${d == null ? '' : d > 0 ? 'is-up' : d < 0 ? 'is-down' : 'is-flat'}` }, d == null ? '' : `${d > 0 ? '▲ ' : d < 0 ? '▼ ' : ''}${nf.format(Math.abs(d))} %`),
         el('span', { class: 'hgl-opt__bar', 'aria-hidden': 'true' }, el('i', { style: `--w:${Math.round((it[7] / max) * 100)}%` })));
       // daneben der Weg zum Datenblatt des Teils: die Zeile selbst baut weiter ein
@@ -1997,8 +2000,8 @@ export function initWorkshop(doc, bridge) {
             name: slotName(s, now, e.count),
             sub: [rk ? rackShort(rk) || rackName(rk) : null, subLine(now, false)].filter(Boolean).join(' · '),
             was: changed ? fill(m('slot.was'), { name: s.stock ? `${times(s.count)}${itemName(s.stock)}` : m(s.empty ? 'slot.empty' : 'slot.unknown') }) : '',
-            figure: it ? nf.format(it[7]) : '–', unit: UNIT[e.type](),
-            ...(changed && it && st ? pctOf(it[7] * e.count, st[7] * s.count) : { delta: '', dir: 0 }),
+            figure: it && !figOffen(it) ? nf.format(it[7]) : '–', unit: UNIT[e.type](),
+            ...(changed && it && st && !figOffen(it) && !figOffen(st) ? pctOf(it[7] * e.count, st[7] * s.count) : { delta: '', dir: 0 }),
             changed,
           };
         }),

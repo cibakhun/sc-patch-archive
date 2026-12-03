@@ -16,7 +16,7 @@ const doc = document;
 const $ = (id) => doc.getElementById(id);
 const root = $('lo');
 const lib = await import(root.dataset.lib);
-const { encodeLayout, decodeLayout, EMPTY_CODE, shipSlots, rackSlot, rackMissile, cleanSlots, candidates, fits, deltaPct, sameLayout, changeCount, accountStore, newId, WEAPON_TYPES, GUN_TYPES, LOWER, figure, feuerOffen, activeShields, mainWeapon, platzGruppe, loadoutName, shipShort } = lib;
+const { encodeLayout, decodeLayout, EMPTY_CODE, shipSlots, rackSlot, rackMissile, cleanSlots, candidates, fits, deltaPct, sameLayout, changeCount, accountStore, newId, WEAPON_TYPES, GUN_TYPES, LOWER, figure, feuerOffen, figOffen, activeShields, mainWeapon, platzGruppe, loadoutName, shipShort } = lib;
 
 const loc = root.dataset.loc;
 const de = root.dataset.lang === 'de';
@@ -371,17 +371,17 @@ function paintEquip() {
         const e = eff(slot);
         const it = data.items[k];
         const st = data.items[slot.stock];
-        const d = it && st && isChanged(slot) ? deltaPct(it[7] * e.count, st[7] * slot.count) : null;
+        const d = it && st && isChanged(slot) && !figOffen(it) && !figOffen(st) ? deltaPct(it[7] * e.count, st[7] * slot.count) : null;
         // Hersteller und Art nur im Tooltip: links steht pro Platz ein Name und eine Zahl.
         // Die Zahl gilt je Stueck; die Anzahl steht an ihr ("4 × 818"), nicht am Namen:
         // "4× Name 818" las sich wie der ganze Turm, und der Name bekommt den Platz.
-        const each = e.count > 1 && it ? fill(m('lo.each'), { v: nf.format(it[7]), t: nf.format(it[7] * e.count) }) : null;
+        const each = e.count > 1 && it && !figOffen(it) ? fill(m('lo.each'), { v: nf.format(it[7]), t: nf.format(it[7] * e.count) }) : null;
         return el('li', {}, el('button', { type: 'button', class: `lo-slot${slot.key === sel ? ' is-sel' : ''}${isChanged(slot) ? ' is-changed' : ''}`, 'data-sel': slot.key, 'aria-pressed': String(slot.key === sel), title: [subLine(k), each].filter(Boolean).join(' · ') },
           sock(e.type, e.size),
           el('span', { class: 'lo-slot__nm' }, el('strong', {}, slotName(slot, k)),
             isChanged(slot) ? el('small', {}, el('em', {}, m('lo.changed'))) : null),
           el('span', { class: 'lo-slot__fig' },
-            el('span', { class: 'lo-slot__v' }, e.count > 1 ? el('i', {}, `${nf.format(e.count)} ×`) : null, it ? nf.format(it[7]) : '–'),
+            el('span', { class: 'lo-slot__v' }, e.count > 1 ? el('i', {}, `${nf.format(e.count)} ×`) : null, it && !figOffen(it) ? nf.format(it[7]) : '–'),
             el('small', {}, UNIT[e.type]()),
             d ? deltaEl(d, false, nf, ' %') : null),
           el('span', { class: 'lo-chev', 'aria-hidden': 'true' }, '›')));
@@ -435,7 +435,9 @@ function compareTable(slot, a, b, headA, headB) {
   const sa = specs(a);
   const sb = b ? specs(b) : [];
   const ids = [...new Set([...sa, ...sb].map((r) => r[0]))].sort((x, y) => COL_ORDER.indexOf(x) - COL_ORDER.indexOf(y));
-  const rows = [[UNIT[type](), '', mainEx(type), ia ? nf.format(ia[7]) : '–', ib ? nf.format(ib[7]) : '–', ia?.[7], ib?.[7], false, nf, false]];
+  // Bordwaffe ohne eindeutige DPS: „–" und kein Vergleich (figOffen)
+  const fa = ia && !figOffen(ia) ? ia[7] : null, fb = ib && !figOffen(ib) ? ib[7] : null;
+  const rows = [[UNIT[type](), '', mainEx(type), fa != null ? nf.format(fa) : '–', fb != null ? nf.format(fb) : '–', fa ?? undefined, fb ?? undefined, false, nf, false]];
   for (const id of ids) {
     const ra = sa.find((r) => r[0] === id);
     const rb = sb.find((r) => r[0] === id);
@@ -478,7 +480,7 @@ function compareTable(slot, a, b, headA, headB) {
 function sheetTable(slot, k) {
   const type = eff(slot).type;
   const it = data.items[k];
-  const rows = [[UNIT[type](), '', mainEx(type), it ? nf.format(it[7]) : '–', true]];
+  const rows = [[UNIT[type](), '', mainEx(type), it && !figOffen(it) ? nf.format(it[7]) : '–', true]];
   for (const r of specs(k)) if (r[0] !== 'sp.price' || r[4] > 0) rows.push([r[1], r[3], exOf(r[0]), r[2], false]);
   return el('div', { class: 'lo-dv lo-dv--one', role: 'table', 'aria-label': slotName(slot, k) },
     el('div', { class: 'lo-dv__r lo-dv__h', role: 'row' }, el('span', { role: 'columnheader' }, m('win.value')), el('span', { role: 'columnheader', class: 'is-num' }, m('slot.fitted'))),
@@ -552,10 +554,10 @@ function paintPick() {
   const rows = shown.map((k) => {
     const it = data.items[k];
     const row = specs(k);
-    const d = k === now ? null : deltaPct(it[7], base);
+    const d = k === now || figOffen(it) || figOffen(data.items[now]) ? null : deltaPct(it[7], base);
     return el('tr', { class: `lo-opt${k === now ? ' is-now' : ''}${k === prev ? ' is-prev' : ''}`, 'data-k': k, tabindex: '0', 'aria-selected': String(k === prev) },
       el('td', { class: 'is-name' }, el('b', {}, itemName(k)), k === slot.stock ? el('em', {}, m('slot.stock')) : null, el('small', {}, subLine(k))),
-      el('td', { class: 'is-num is-main' }, el('span', { class: 'lo-mainv' }, nf.format(it[7]), d ? deltaEl(d, false, nf, ' %') : null),
+      el('td', { class: 'is-num is-main' }, el('span', { class: 'lo-mainv' }, figOffen(it) ? '–' : nf.format(it[7]), d ? deltaEl(d, false, nf, ' %') : null),
         el('span', { class: 'lo-mainbar', 'aria-hidden': 'true', style: `--w:${(it[7] / best) * 100}%` })),
       cols.map((c, i) => { const r = row.find(([id]) => id === c.id); return el('td', { class: `is-num is-col${i === 0 ? ' is-c1' : ''}` }, r ? r[2] : '–'); }),
       el('td', { class: 'is-act' }, k === now ? el('span', { class: 'lo-fitted' }, m('slot.fitted')) : el('button', { type: 'button', class: 'lo-btn lo-fit', 'data-fit': k }, m('lo.fit'))));
