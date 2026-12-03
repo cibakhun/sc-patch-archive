@@ -96,7 +96,9 @@ const ohne = [];
 for (const it of kat.items) {
   const g = it.game;
   const st = g?.stats;
-  const hat = !!(st && (st.bergbau || st.bergbauPlus));
+  const voll = (o) => !!o && typeof o === 'object' && !Array.isArray(o) && Object.keys(o).length > 0;
+  const hat = !!st && (voll(st.bergbau) || voll(st.bergbauPlus));
+  for (const feld of ['bergbau', 'bergbauPlus']) if (st && st[feld] != null && !voll(st[feld])) fail.push(`[1] ${it.name}: stats.${feld} ist leer oder kein Objekt — ein Item ohne diese Wirkung traegt das Feld nicht`);
   if (hat && !istBergbauTyp(g)) fail.push(`[1] ${it.name}: Wirkung an einem ${g?.gameType ?? 'Item ohne Typ'} — nur Bergbau-Module und -Gadgets tragen sie`);
   if (!istBergbauTyp(g)) continue;
   if (!hat) {
@@ -107,7 +109,7 @@ for (const it of kat.items) {
   for (const feld of ['bergbau', 'bergbauPlus']) {
     const o = st[feld];
     if (o == null) continue;
-    if (typeof o !== 'object' || Array.isArray(o)) { fail.push(`[1] ${it.name}: stats.${feld} ist kein Objekt`); continue; }
+    if (!voll(o)) continue; // leer oder kein Objekt: steht oben schon als FEHLER
     for (const [k, v] of Object.entries(o)) {
       if (!WIRKUNG[k]) fail.push(`[1] ${it.name}: stats.${feld}.${k} ist keine bekannte Wirkung — WIRKUNGEN in scripts/lib/bergbau-wirkung.mjs`);
       else if (typeof v !== 'number' || !Number.isFinite(v) || v === 0 || Math.round(v * 100) / 100 !== v) fail.push(`[1] ${it.name}: stats.${feld}.${k} = ${JSON.stringify(v)} (erwartet: Zahl ungleich 0, hoechstens 2 Nachkommastellen)`);

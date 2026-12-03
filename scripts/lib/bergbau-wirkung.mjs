@@ -71,16 +71,27 @@ const NUR_AUSSEHEN = /^ItemWeaponBeamVFXParams$/;
 const GESTEIN = /^Item(?:Mining|MineableRock)ModifierParams$/;
 const FELD_ZU = Object.fromEntries(WIRKUNGEN.filter((w) => w.feld).map((w) => [w.feld, w.k]));
 
-/** Waffenwerte, die ein Bergbau-Modul neben dem Schadensfaktor nicht aendern darf. */
-function fremdeWaffenwerte(ws) {
+/**
+ * Waffenwerte, die ein Bergbau-Modul neben dem Schadensfaktor nicht aendern darf,
+ * auch in verschachtelten Werten (recoilModifier bis in seine Vektoren,
+ * spreadModifier, regenModifier, tractorModifier, salvageModifier).
+ * Neutral ist 0 fuer Zaehl- und Summenwerte (ADDITIV), sonst 1. Gemessen am
+ * 03.12.2026 (CL 13220821) ueber alle Bergbau-Module und -Gadgets: 125 Werte
+ * stehen auf 1, genau die fuenf ADDITIV-Werte auf 0, Schalter auf false;
+ * abweichende salvageModifier tragen nur die fuenf Scraper-Module
+ * (SalvageModifier, hier nicht gelesen). Ein neuer Wert mit anderem
+ * Neutralwert landet in `offen`, statt still durchzugehen.
+ */
+const ADDITIV = /^(?:fireRate|pellets|burstShots|ammoCost|additive\w*)$/;
+function fremdeWaffenwerte(ws, pfad = '') {
   const aus = [];
   for (const [k, v] of Object.entries(ws || {})) {
-    if (k === 'damageMultiplier' || v == null || typeof v === 'object' || typeof v === 'boolean') {
-      if (typeof v === 'boolean' && v) aus.push(k);
-      continue;
-    }
-    const neutral = /Multiplier$/.test(k) ? 1 : 0;
-    if (zahl(v) != null && Math.abs(v - neutral) > 1e-6) aus.push(k);
+    if ((!pfad && k === 'damageMultiplier') || v == null || k === '__type') continue;
+    const name = pfad + k;
+    if (typeof v === 'boolean') { if (v) aus.push(name); continue; }
+    if (typeof v === 'object') { aus.push(...fremdeWaffenwerte(v, `${name}.`)); continue; }
+    const neutral = ADDITIV.test(k) ? 0 : 1;
+    if (zahl(v) == null || Math.abs(v - neutral) > 1e-6) aus.push(name);
   }
   return aus;
 }
@@ -132,8 +143,11 @@ export function bergbauAus(komp) {
         else out.offen.push(`${feld} als ${art || typeof v}`);
       }
     } else if (typ === 'MiningFilterItemModifierParams') {
-      const fm = m.filterParams?.filterModifier;
-      if (!fm) continue;
+      // filterModifier: null ist die ausdrueckliche Angabe „kein Filter“ (25 von
+      // 31 Modulen); fehlt der Schluessel oder filterParams, ist die Form unbekannt.
+      if (!m.filterParams || !('filterModifier' in m.filterParams)) { out.offen.push('Filter ohne filterModifier'); continue; }
+      const fm = m.filterParams.filterModifier;
+      if (fm === null) continue;
       if (fm.__type !== 'FloatModifierMultiplicative') { out.offen.push(`Filter als ${fm.__type}`); continue; }
       const v = zahl(fm.value);
       if (v != null) setze(prozent, 'inert', -v);
