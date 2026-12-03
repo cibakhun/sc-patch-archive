@@ -567,8 +567,12 @@ function extractStats(type, deep) {
     const mod = first(deep, /^EntityComponentAttachableModifierParams$/);
     if (mod) {
       const w = bergbauAus(mod);
-      if (w.offen.length) console.warn(`  WARNUNG Bergbau-Wirkung offen (${type}): ${w.offen.join('; ')} — Lesart in scripts/lib/bergbau-wirkung.mjs nachtragen`);
-      Object.assign(s, clean({ bergbau: w.bergbau, bergbauPlus: w.bergbauPlus, modDuration: w.modDuration, modUses: w.modUses }));
+      // Etwas nicht gelesen: keine halben Werte ausliefern (wie die Halter oben).
+      // Die Tore fangen die Luecke: verify:item-spieldaten rechnet die Wirkung
+      // unabhaengig und findet sie im Katalog nicht mehr (wert:bergbau), und
+      // verify:bergbau-wirkung kennt kein Modul ohne Wirkung ausser benannt.
+      if (w.offen.length) console.warn(`  WARNUNG Bergbau-Wirkung offen (${type}): ${w.offen.join('; ')} — keine Werte geschrieben; Lesart in scripts/lib/bergbau-wirkung.mjs nachtragen`);
+      else Object.assign(s, clean({ bergbau: w.bergbau, bergbauPlus: w.bergbauPlus, modDuration: w.modDuration, modUses: w.modUses }));
     }
   } else if (type === 'FlightController') {
     // Flugblatt: dieselben Flugwerte wie auf dem Schiffsblatt
