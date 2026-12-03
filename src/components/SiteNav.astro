@@ -697,8 +697,14 @@ const acctLiteSrc = `/assets/account-lite.js?v=${acctLiteVer}`;
     .snav__right { grid-column: 4; }
     .snav__search kbd { display: none; }
     /* Menuetext mit Knopf-Praefix, sonst gewinnt die spaetere Grundregel
-       .snav__menu-txt (gleiche Spezifitaet) und er stuende weiter da. */
-    .snav__menu-btn .snav__menu-txt--open { display: none; }
+       .snav__menu-txt (gleiche Spezifitaet) und er stuende weiter da.
+       Die Kappe „Esc“ des offenen Zustands geht mit: sie steht absolut am
+       rechten Rand ueber dem Platz des Menuetexts und ist breiter als der
+       Knopf ohne ihn. So ragte sie 8 px links aus dem Rahmen und lag ueber
+       dem X (Krisz, 03.12.2026). Offen zeigt der Knopf hier nur das X; den
+       Hinweis „Esc Schliessen“ traegt der Fuss des Menues. */
+    .snav__menu-btn .snav__menu-txt--open,
+    .snav__menu-btn .snav__menu-txt--close { display: none; }
   }
   .snav__areas a {
     position: relative;
