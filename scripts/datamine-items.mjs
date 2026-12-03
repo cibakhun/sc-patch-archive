@@ -973,7 +973,7 @@ for (const it of items) {
   const { tag, treffer } = waffenKlasse(it._tags);
   waffenNachweis.push(clean({
     guid: it.id,
-    name: it.name,
+    name: it.name.trim(), // einige Spielnamen tragen ein Leerzeichen am Ende („Tripledown Pistol “)
     groesse: it.subType ?? null,
     kategorie: it.category,
     tag,

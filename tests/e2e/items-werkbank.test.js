@@ -549,8 +549,13 @@ describe('Smart-Suche (Kern wie im Schiffsfinder)', () => {
     assert.strictEqual(mit('helmet'), mit('helm'));
     assert.deepStrictEqual([...mit('rucksack').c], ['Armour / Backpacks', 'Clothing / Backpacks']);
     for (const k of ['art', 'pk', 'sel', 'sys']) assert.ok(V[k].length >= 3, k);
-    assert.strictEqual(V.nick.gewehr, 'rifle');
-    assert.strictEqual(V.nick['scharfschützengewehr'], V.nick.scharfschuetzengewehr);
+    assert.strictEqual(V.nick.sturmgewehr, 'rifle');
+    assert.strictEqual(V.nick['scharfschütze'], V.nick.scharfschuetze);
+    // Waffenarten sind Kategorien (03.12.2026): „gewehr“ meint die Gewehre, kein Namensteil mehr
+    assert.deepStrictEqual([...mit('gewehr').c], ['Weapons / Rifle']);
+    assert.deepStrictEqual([...mit('scharfschuetzengewehr').c], ['Weapons / Sniper']);
+    assert.deepStrictEqual([...mit('sidearm').c], ['Weapons / Pistol']);
+    assert.strictEqual(V.nick.gewehr, undefined);
   });
 
   test('87. System: Karte ohne auswaertigen Preis, „Preis“ sortiert nach dem Preis dort', async () => {

@@ -29,7 +29,7 @@
        (sonst Zombie); jede Gruppe ausser „Sonstiges“ wird erkannt; kein
        Wort hat gefaltet zwei Bedeutungen (sonst entscheidet still die
        Reihenfolge der Arten). Jedes deutsche Wort fuer einen englischen
-       Namensteil (C.suche.nick, „gewehr“ -> „rifle“) ist selbst kein
+       Namensteil (C.suche.nick, „sturmgewehr“ -> „rifle“) ist selbst kein
        Begriff (sonst nie erreicht), und sein Ziel steht als Wort in
        mindestens einem Item-Namen des Katalogs (sonst findet es nichts).
 
@@ -68,7 +68,9 @@ const KLINKE = {
   blaetter: 65, // Blaetter des Baums, mit beiden Namen erkannt (68)
   grp: 9, // Gruppen (9)
   woerter: 290, // verschiedene gefaltete Woerter aller Arten (308)
-  nick: 22, // deutsche Woerter fuer englische Namensteile, mit Umschrift (24)
+  // 03.12.2026 von 22 gesenkt: Handwaffen stehen unter ihrer Art (waffen-klasse.mjs),
+  // „gewehr“, „pistole“, „schrotflinte“ … sind jetzt Kategorie-Woerter statt Namensteile.
+  nick: 9, // deutsche Woerter fuer englische Namensteile, mit Umschrift (10)
 };
 
 const fehler = [];
@@ -242,7 +244,7 @@ if (cfg.de && cfg.en && fold) {
   for (const e of V.grp || []) if (!cfg.de.baum.some((g) => g.r === e.k)) fehler.push(`[4] grp:${e.k} steht nicht im Kategoriebaum`);
   // Deutsche Woerter fuer englische Namensteile.
   const nick = V.nick || {};
-  if (!Object.keys(nick).length) fehler.push('[4] C.suche.nick ist leer — „gewehr“ findet keine Rifles');
+  if (!Object.keys(nick).length) fehler.push('[4] C.suche.nick ist leer — „sturmgewehr“ findet keine Rifles');
   else {
     const kat = join(DIST, cfg.de.dbUrl ? cfg.de.dbUrl.replace(/[?#].*$/, '') : '/assets/universal-items.json');
     const namensWoerter = new Set();

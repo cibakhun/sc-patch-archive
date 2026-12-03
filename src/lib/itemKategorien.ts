@@ -111,6 +111,16 @@ export function blattName(cat: string, lang: Locale): string {
 }
 
 /**
+ * Trennstelle fuer die schmale Leiste der Werkbank: lange deutsche Komposita
+ * brachen dort mitten im Wort („Scharfschützengeweh|re“, 03.12.2026). Ein
+ * weiches Trennzeichen vor dem Grundwort laesst sie als „Scharfschützen-
+ * gewehre“ umbrechen und bleibt unsichtbar, solange der Name passt. Nur fuer
+ * die Anzeige: Suche, Titel und Daten tragen den Namen ohne Trennzeichen.
+ */
+export const trennbar = (name: string): string =>
+  name.replace(/(\p{Ll}{4,})(gewehre|werfer|pistolen|flinten)$/u, '$1\u00AD$2');
+
+/**
  * Titel einer Kategorie fuer sich allein (Listenseite, Krume, Karte, Titel):
  * Unterkategorien heissen wie in der Leiste („Helme“), die Gruppe selbst
  * (Items ohne Unterkategorie) traegt den Gruppennamen („Waffen“), wie bisher
