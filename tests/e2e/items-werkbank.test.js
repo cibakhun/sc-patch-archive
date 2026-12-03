@@ -1438,6 +1438,112 @@ describe('Was sonst nur das Datenblatt wusste', () => {
   });
 });
 
+// Krisz 03.12.2026: „bei missiles sollte noch gut erkennbar sein ob die nach
+// crosssection, electromagnatic emmission oder heat … gehen und filter option
+// dazu“. Das Signal steht im Katalog als stats.tracking (aus dem Record,
+// targetingParams.trackingSignalType); ungelenkte Raketen tragen keins.
+describe('Verfolgungssignal (Raketen und Torpedos)', () => {
+  function mitRaketen() {
+    const db = makeDb();
+    const rakete = (id, name, stats) => ({ id, name, category: 'Other', obtain: [], game: { gameType: 'Missile', size: 2, stats } });
+    db.items.push(
+      rakete('ir-missile', 'Ignis Missile', { tracking: 'Infrared', damage: { physical: 2000 }, health: 25 }),
+      rakete('em-missile', 'Fulgur Missile', { tracking: 'Electromagnetic', damage: { physical: 2500 } }),
+      rakete('cs-missile', 'Umbra Missile', { tracking: 'CrossSection', damage: { physical: 1800 } }),
+      // Zwei Ausfuehrungen unter einem Namen (wie Argos IX-G), beide Querschnitt
+      {
+        id: 'cs-torpedo', name: 'Gravis Torpedo', category: 'Other', obtain: [],
+        game: {
+          gameType: 'Missile', sizes: [3, 9], variants: [
+            { size: 3, grade: 'A', manufacturer: null, stats: { tracking: 'CrossSection', damage: { physical: 4500 } } },
+            { size: 9, grade: 'A', manufacturer: null, stats: { tracking: 'CrossSection', damage: { physical: 560000 } } },
+          ],
+        },
+      },
+      rakete('dumb-rocket', 'Plumbum Rocket', { damage: { physical: 400 } }),
+    );
+    return db;
+  }
+  const chips = (s) => [...s.$('#wz-f-ziel').querySelectorAll('.wz-f')].map((b) => b.textContent.replace(/\s+/g, ' ').trim());
+
+  test('101. Ohne gelenkte Rakete in der Liste bleibt die Filtergruppe verborgen', async () => {
+    const s = await seite();
+    assert.ok(s.$('#wz-f-ziel'), 'Filtergruppe fehlt');
+    assert.strictEqual(s.$('#wz-f-ziel').closest('.wz-fg').hidden, true);
+  });
+
+  test('102. Kachel: Signal mit Zeichen und Wort des Spiels, eins je Art, keins bei ungelenkten', async () => {
+    const s = await seite({ db: mitRaketen() });
+    const tag = s.kachel('ir-missile').querySelector('.wz-trk');
+    assert.ok(tag, 'kein Signal auf der Kachel');
+    assert.strictEqual(tag.getAttribute('data-trk'), 'Infrared');
+    assert.ok(tag.querySelector('.wi--trk-ir'), 'kein Zeichen');
+    assert.strictEqual(tag.textContent, 'Verfolgungssignal: Infrarot');
+    assert.strictEqual(s.kachel('em-missile').querySelector('.wz-trk').textContent, 'Verfolgungssignal: Elektromagnetisch');
+    assert.strictEqual(s.kachel('cs-torpedo').querySelectorAll('.wz-trk').length, 1, 'zwei Ausfuehrungen, ein Signal');
+    assert.strictEqual(s.kachel('dumb-rocket').querySelector('.wz-trk'), null, 'ungelenkt: kein Signal');
+    const en = await seite({ db: mitRaketen(), sprache: 'en' });
+    assert.strictEqual(en.kachel('cs-missile').querySelector('.wz-trk').textContent, 'Tracking signal: Cross Section');
+  });
+
+  test('103. Filter: Chips mit Anzahl, ein Klick grenzt ein, Adresse und Chip oben, Chip nimmt ihn heraus', async () => {
+    const s = await seite({ db: mitRaketen() });
+    assert.strictEqual(s.$('#wz-f-ziel').closest('.wz-fg').hidden, false);
+    assert.deepStrictEqual(chips(s), ['Alle', 'Infrarot 1', 'Elektromagnetisch 1', 'Radarquerschnitt 2']);
+    await s.klick(s.filter('ziel', 'CrossSection'));
+    assert.deepStrictEqual(s.namen().sort(), ['Gravis Torpedo', 'Umbra Missile']);
+    assert.match(s.adressen.at(-1), /[?&]ziel=cs(&|$)/);
+    assert.strictEqual(s.filter('ziel', 'CrossSection').getAttribute('aria-pressed'), 'true');
+    const oben = s.$('#wz-aktiv [data-weg="ziel"]');
+    assert.ok(oben, 'kein Chip oben');
+    assert.match(oben.textContent, /Verfolgungssignal: Radarquerschnitt/);
+    assert.strictEqual(s.$('#wz-filterknopf').getAttribute('data-n'), '1');
+    await s.klick(oben);
+    assert.strictEqual(s.kacheln().length, ALLE + 5);
+    assert.doesNotMatch(s.adressen.at(-1), /ziel=/);
+  });
+
+  test('104. ?ziel=em beim Laden filtert, Unsinn wird ignoriert, Zuruecksetzen hebt auf', async () => {
+    const s = await seite({ db: mitRaketen(), query: '?ziel=em' });
+    assert.deepStrictEqual(s.namen(), ['Fulgur Missile']);
+    await s.klick(s.$('#wz-f-reset'));
+    assert.strictEqual(s.kacheln().length, ALLE + 5);
+    const s2 = await seite({ db: mitRaketen(), query: '?ziel=<b>' });
+    assert.strictEqual(s2.kacheln().length, ALLE + 5);
+    // Geerbte Schluessel sind kein Signal (cubic zu PR #531)
+    for (const q of ['?ziel=constructor', '?ziel=__proto__', '?ziel=toString']) {
+      const s3 = await seite({ db: mitRaketen(), query: q });
+      assert.strictEqual(s3.kacheln().length, ALLE + 5, q);
+    }
+  });
+
+  test('105. Blatt: Kennwert und Technische Daten nennen das Signal zuerst; die Suche findet es', async () => {
+    const s = await seite({ db: mitRaketen() });
+    await s.klick(s.kachel('ir-missile'));
+    const kenn = s.blatt().querySelector('.wzb-kenn > div');
+    assert.strictEqual(kenn.querySelector('span').textContent, 'Verfolgungssignal');
+    assert.strictEqual(kenn.querySelector('b').textContent, 'Infrarot');
+    assert.ok(kenn.querySelector('.wi--trk-ir'));
+    const erste = s.blatt().querySelector('.wzb-wert');
+    assert.strictEqual(`${erste.children[0].textContent}=${erste.children[1].textContent}`, 'Verfolgungssignal=Infrarot');
+    // Lange Woerter brechen im schmalen Kennwert an fester Stelle um
+    await s.klick(s.kachel('cs-missile'));
+    assert.strictEqual(s.blatt().querySelector('.wzb-kenn > div b').textContent, 'Radar\u00ADquerschnitt');
+    await s.klick(s.kachel('em-missile'));
+    assert.strictEqual(s.blatt().querySelector('.wzb-kenn > div b').textContent, 'Elektro\u00ADmagnetisch');
+    const t = await seite({ db: mitRaketen() });
+    await t.tippe('radarquerschnitt');
+    assert.deepStrictEqual(t.namen().sort(), ['Gravis Torpedo', 'Umbra Missile']);
+    // Beide Sprachen auf beiden Seiten, wie bei den Namen (cubic zu PR #531)
+    const t2 = await seite({ db: mitRaketen() });
+    await t2.tippe('cross section');
+    assert.deepStrictEqual(t2.namen().sort(), ['Gravis Torpedo', 'Umbra Missile']);
+    const t3 = await seite({ db: mitRaketen(), sprache: 'en' });
+    await t3.tippe('infrarot');
+    assert.deepStrictEqual(t3.namen(), ['Ignis Missile']);
+  });
+});
+
 // Bergbau-Wirkung (Krisz 03.12.2026: „sollte noch eine filter option geben
 // wofür die da sind … Rieger module ist für laser power, oder focus module für
 // optimal charge window size … dann gibts noch module für extraction laser
@@ -1456,14 +1562,14 @@ function bergbauDb() {
 }
 
 describe('Bergbau-Wirkung', () => {
-  test('101. Ohne Bergbau-Items bleibt die Gruppe „Wirkung“ verborgen', async () => {
+  test('106. Ohne Bergbau-Items bleibt die Gruppe „Wirkung“ verborgen', async () => {
     const s = await seite();
     assert.ok(s.$('#wz-f-wk'), 'Gruppe Wirkung fehlt in der gebauten Seite');
     assert.strictEqual(s.$('#wz-f-wk').closest('.wz-fg').hidden, true);
     assert.strictEqual(s.$('#wz-f-wk').getAttribute('data-ev-filter'), 'merkmal');
   });
 
-  test('102. Je Wirkung ein Chip mit Anzahl; wer mehrere Vorteile hat, zaehlt unter jedem', async () => {
+  test('107. Je Wirkung ein Chip mit Anzahl; wer mehrere Vorteile hat, zaehlt unter jedem', async () => {
     const s = await seite({ db: bergbauDb() });
     assert.strictEqual(s.$('#wz-f-wk').closest('.wz-fg').hidden, false);
     const chips = [...s.doc.querySelectorAll('#wz-f-wk .wz-f[data-wk]')].map((b) => `${b.getAttribute('data-wk')}=${(b.querySelector('em') || {}).textContent ?? ''}`);
@@ -1472,7 +1578,7 @@ describe('Bergbau-Wirkung', () => {
     assert.strictEqual(s.filter('wk', 'laserPower').textContent.replace(/\d+$/, '').trim(), s.T.minFilter_laserPower);
   });
 
-  test('103. „Stärkerer Bergbaulaser“: nur was ihn verbessert, das Stärkste zuerst, die Marke zeigt den Wert', async () => {
+  test('108. „Stärkerer Bergbaulaser“: nur was ihn verbessert, das Stärkste zuerst, die Marke zeigt den Wert', async () => {
     const s = await seite({ db: bergbauDb() });
     await s.klick(s.filter('wk', 'laserPower'));
     assert.deepStrictEqual(s.namen(), ['Surge Module', 'Rieger Module']);
@@ -1486,7 +1592,7 @@ describe('Bergbau-Wirkung', () => {
     assert.strictEqual(s.kacheln().length, ALLE + 5);
   });
 
-  test('104. Abbaustrahl und Ladefenster: Vaux und Focus, wie Krisz sie nennt', async () => {
+  test('109. Abbaustrahl und Ladefenster: Vaux und Focus, wie Krisz sie nennt', async () => {
     const s = await seite({ db: bergbauDb() });
     await s.klick(s.filter('wk', 'extractionPower'));
     assert.deepStrictEqual(s.namen(), ['Vaux Module']);
@@ -1498,7 +1604,7 @@ describe('Bergbau-Wirkung', () => {
     assert.strictEqual(s.kachel('roc-module').querySelector('.wz-k__wert').textContent, '+20');
   });
 
-  test('105. ?wirkung= wird gelesen, Unsinn ignoriert; „Zurücksetzen“ nimmt sie heraus', async () => {
+  test('110. ?wirkung= wird gelesen, Unsinn ignoriert; „Zurücksetzen“ nimmt sie heraus', async () => {
     const s = await seite({ db: bergbauDb(), query: '?wirkung=resistance' });
     assert.deepStrictEqual(s.namen(), ['Surge Module']);
     await s.klick(s.$('#wz-f-reset'));
@@ -1508,7 +1614,7 @@ describe('Bergbau-Wirkung', () => {
     assert.deepStrictEqual(u.p.fehler, []);
   });
 
-  test('106. Karte: Vorteile vor Nachteilen, Farbe und Urteil als Text', async () => {
+  test('111. Karte: Vorteile vor Nachteilen, Farbe und Urteil als Text', async () => {
     const s = await seite({ db: bergbauDb() });
     const marken = [...s.kachel('surge-module').querySelectorAll('.wz-wirk')];
     assert.deepStrictEqual(marken.map((m) => m.className.replace('wz-tag wz-wirk ', '')), ['is-besser', 'is-besser', 'is-schlechter']);
@@ -1520,7 +1626,7 @@ describe('Bergbau-Wirkung', () => {
     assert.strictEqual(en.kachel('surge-module').querySelector('.wz-wirk').firstChild.textContent, `${en.T.minKurz_laserPower} +50 %`);
   });
 
-  test('107. Technische Daten: jede Wirkung mit Vorzeichen, Wirkdauer und Verwendungen, wie das Datenblatt', async () => {
+  test('112. Technische Daten: jede Wirkung mit Vorzeichen, Wirkdauer und Verwendungen, wie das Datenblatt', async () => {
     const s = await seite({ db: bergbauDb() });
     await s.klick(s.kachel('surge-module'));
     const zeilen = [...s.blatt().querySelectorAll('.wzb-wert')].map((z) => `${z.children[0].textContent}=${z.children[1].textContent}`);

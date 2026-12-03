@@ -71,7 +71,7 @@ const W = {
     sortLabel: 'Sortierung', kacheln: 'Kacheln', liste: 'Liste', ansicht: 'Ansicht',
     alle: 'Alle Items', gruppen: 'Gruppen', kategorien: 'Kategorien',
     nItems: 'Items', nSets: 'Sets', laden: 'Katalog wird geladen…',
-    fArt: 'Fundart', fGroesse: 'Größe', fKlasse: 'Panzerungsklasse', fSel: 'Seltenheit', fWirkung: 'Wirkung', wirkBesser: 'besser', wirkSchlechter: 'schlechter',
+    fArt: 'Fundart', fGroesse: 'Größe', fKlasse: 'Panzerungsklasse', fSel: 'Seltenheit', fZiel: 'Verfolgungssignal', fWirkung: 'Wirkung', wirkBesser: 'besser', wirkSchlechter: 'schlechter',
     zuruecksetzen: 'Zurücksetzen', zeigen: '{n} zeigen', keine: 'Keine Treffer', schliessen: 'Schließen',
     ohneJs: 'Suche und Filter brauchen JavaScript. Die Kategorien führen auch so zu ihren Listen.', leerT: 'Nichts gefunden', ladeT: 'Nicht geladen', ladeK: 'Erneut laden', leerX: 'Versuch einen anderen Begriff oder nimm einen Filter heraus.', leerK: 'Alles zurücksetzen',
     ueTitel: 'Item-Katalog', ueLead: `${n(total)} Items aus Star Citizen ${ITEM_PATCH}: Werte, Preise und Fundorte. Wähle eine Gruppe oder ein Item.`,
@@ -88,7 +88,9 @@ const W = {
       ['tag', 'Vergleichen', 'Ähnliche Items und der Preis des ganzen Sets.'],
     ],
     craftOeffnen: 'Im Crafting öffnen', craftMehr: '{n} weitere in der Crafting-Werkbank',
+    craftKeiner: 'Kein Bauplan bekannt', craftKeinerLang: 'Für dieses Item ist kein Bauplan bekannt, deshalb gibt es kein Rezept im Crafting.',
     setAnsehen: 'Set ansehen', setTeile: 'Teile in der Liste zeigen',
+    setGanz: 'Rüstungsset ansehen',
     schiffZeigen: 'In der Schiffsliste zeigen', fahrzeugWerte: 'Die technischen Daten dieses Fahrzeugs stehen in der Schiffsliste.',
     melden: 'Falschen Wert melden', hAehnlich: 'Ähnliche Items', hSerie: 'Ab Werk verbaut', hWerkzeuge: 'In den Werkzeugen',
     hQuellen: 'Bezugsquellen', hWerte: 'Technische Daten', hText: 'Beschreibung', hVar: 'Varianten', hSet: 'Set', hCraft: 'Crafting-Rezept', hGuide: 'Fundort-Guide', hTeile: 'Teile',
@@ -118,7 +120,7 @@ const W = {
     sortLabel: 'Sort', kacheln: 'Tiles', liste: 'List', ansicht: 'View',
     alle: 'All items', gruppen: 'Groups', kategorien: 'Categories',
     nItems: 'Items', nSets: 'Sets', laden: 'Loading catalog…',
-    fArt: 'Availability', fGroesse: 'Size', fKlasse: 'Armor class', fSel: 'Rarity', fWirkung: 'Effect', wirkBesser: 'better', wirkSchlechter: 'worse',
+    fArt: 'Availability', fGroesse: 'Size', fKlasse: 'Armor class', fSel: 'Rarity', fZiel: 'Tracking signal', fWirkung: 'Effect', wirkBesser: 'better', wirkSchlechter: 'worse',
     zuruecksetzen: 'Reset', zeigen: 'Show {n}', keine: 'No results', schliessen: 'Close',
     ohneJs: 'Search and filters need JavaScript. The categories still lead to their lists.', leerT: 'Nothing found', ladeT: 'Not loaded', ladeK: 'Try again', leerX: 'Try another term or remove a filter.', leerK: 'Reset everything',
     ueTitel: 'Item catalog', ueLead: `${n(total)} items from Star Citizen ${ITEM_PATCH}: stats, prices and locations. Pick a group or an item.`,
@@ -133,7 +135,9 @@ const W = {
       ['tag', 'Compare', 'Similar items and the price of the full set.'],
     ],
     craftOeffnen: 'Open in crafting', craftMehr: '{n} more in the crafting workbench',
+    craftKeiner: 'No known blueprint', craftKeinerLang: 'There is no known blueprint for this item, so crafting has no recipe for it.',
     setAnsehen: 'View set', setTeile: 'Show parts in the list',
+    setGanz: 'View armor set',
     schiffZeigen: 'Show in the ship list', fahrzeugWerte: 'This vehicle’s technical data is in the ship list.',
     melden: 'Report a wrong value', hAehnlich: 'Similar items', hSerie: 'Fitted as standard', hWerkzeuge: 'In the tools',
     hQuellen: 'Where to get it', hWerte: 'Specifications', hText: 'Description', hVar: 'Variants', hSet: 'Set', hCraft: 'Crafting recipe', hGuide: 'Location guide', hTeile: 'Parts',
@@ -289,6 +293,27 @@ const allePfad = href('/items.html', lang);
 .wz-dmg__z[data-dmg="biochemical"]{color:var(--dmg-biochemical)}
 .wz-dmg__z[data-dmg="stun"]{color:var(--dmg-stun)}
 .wz-dmg{display:inline-flex;align-items:center;gap:.2em;white-space:nowrap}
+/* Verfolgungssignal gelenkter Raketen (Krisz 03.12.2026: „gut erkennbar“):
+   Zeichen und Farbe je Art auf Kachel, Kennwert, Daten und Filter.
+   Infrarot warm (Waerme), EM blau (Abstrahlung), Querschnitt gruen (Radar). */
+.wz--items{--trk-Infrared:#FF8A4C;--trk-Electromagnetic:#5CC8FF;--trk-CrossSection:#7BD88F}
+.wz-trk[data-trk="Infrared"],.wz-f[data-trk="Infrared"]{--trk:var(--trk-Infrared)}
+.wz-trk[data-trk="Electromagnetic"],.wz-f[data-trk="Electromagnetic"]{--trk:var(--trk-Electromagnetic)}
+.wz-trk[data-trk="CrossSection"],.wz-f[data-trk="CrossSection"]{--trk:var(--trk-CrossSection)}
+.wz-trk{display:inline-flex;align-items:center;gap:.3em;white-space:nowrap}
+.wz-trk .wz-trk__z{width:1em;height:1em;color:var(--trk)}
+.wz-tag.wz-trk{background:color-mix(in srgb,var(--trk) 16%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--trk) 45%,transparent);color:#fff}
+/* Kennwert: Wort umbrechen lassen (Silbentrennung wie .is-txt), das Zeichen steht im Fluss davor */
+.wzb-kenn b.wz-trk{display:block;font-size:var(--fs-9);white-space:normal}
+.wzb-kenn b.wz-trk .wz-trk__z{display:inline-block;margin-right:.3em;vertical-align:-.15em}
+/* Listenansicht blendet die Merkmale aus; das Verfolgungssignal bleibt als eigene Zeile unter dem Namen */
+.wz-gitter.is-liste .wz-k__tags:has(.wz-trk){display:flex;grid-column:2}
+.wz-gitter.is-liste .wz-k__tags:has(.wz-trk)>:not(.wz-trk){display:none}
+.wz-f[data-trk]{display:inline-flex;align-items:center;gap:.35em}
+.wz-f[data-trk]::before{content:"";flex:none;width:.95em;height:.95em;background:var(--trk);-webkit-mask:var(--trk-i) center/contain no-repeat;mask:var(--trk-i) center/contain no-repeat}
+.wz-f[data-trk="Infrared"]::before{--trk-i:var(--i-trk-ir)}
+.wz-f[data-trk="Electromagnetic"]::before{--trk-i:var(--i-trk-em)}
+.wz-f[data-trk="CrossSection"]::before{--trk-i:var(--i-trk-cs)}
 .wzb-kenn b.is-dmg{display:flex;flex-wrap:wrap;align-items:center;gap:.1em .55em}
 .wzb-kenn b.is-dmg:has(.wz-dmg + .wz-dmg){font-size:var(--fs-9)}
 .wzb-kenn b.is-lang{font-size:var(--fs-9)}
@@ -434,8 +459,9 @@ const allePfad = href('/items.html', lang);
     <div class="wz-fg" data-help={h('itemfinder.ctl.kind')}><h3>{W.fArt}</h3><div class="wz-fchips" id="wz-f-art" data-ev-filter="verfuegbarkeit"></div></div>
     <div class="wz-fg" data-help={h('itemfinder.ctl.size')}><h3>{W.fGroesse}</h3><div class="wz-fchips" id="wz-f-gr" data-ev-filter="groesse"></div></div>
     <div class="wz-fg" data-help={h('itemfinder.ctl.weight')}><h3>{W.fKlasse}</h3><div class="wz-fchips" id="wz-f-pk" data-ev-filter="gewicht"></div></div>
-    <div class="wz-fg" data-help={h('itemfinder.ctl.effect')} hidden><h3>{W.fWirkung}</h3><div class="wz-fchips" id="wz-f-wk" data-ev-filter="merkmal"></div></div>
     <div class="wz-fg" data-help={h('itemfinder.ctl.rarity')}><h3>{W.fSel}</h3><div class="wz-fchips" id="wz-f-sel" data-ev-filter="seltenheit"></div></div>
+    <div class="wz-fg" data-help={h('itemfinder.ctl.tracking')} hidden><h3>{W.fZiel}</h3><div class="wz-fchips" id="wz-f-ziel" data-ev-filter="signatur"></div></div>
+    <div class="wz-fg" data-help={h('itemfinder.ctl.effect')} hidden><h3>{W.fWirkung}</h3><div class="wz-fchips" id="wz-f-wk" data-ev-filter="merkmal"></div></div>
     <div class="wz-schublade__fuss">
       <button class="wz-knopf" type="button" id="wz-f-reset">{W.zuruecksetzen}</button>
       <button class="wz-zeigen" type="button" id="wz-f-zeigen">{W.zeigen.replace('{n}', n(total))}</button>
