@@ -53,12 +53,12 @@ const KOPFFORM = /^\s*[A-Za-zÄÖÜäöüß][A-Za-zÄÖÜäöüß .()/-]{0,40}?\
 const KOPF_WEGLASSBAR = new Set([
   'item type', 'tem type', 'type', 'manufacturer', 'size', 'class', 'grade', 'temp. rating', 'damage reduction',
   'radiation protection', 'radiation scrub rate', 'carrying capacity', 'rate of fire', 'magazine size', 'battery size',
-  'rockets', 'effects', 'effect', 'ndr',
+  'rockets', 'effects', 'effect', 'ndr', 'tracking signal',
   // Halter: Plaetze stehen strukturiert daneben (stats.ordnance)
   'missiles', 'missile', 'torpedoes', 'torpedo', 'bombs', 'bomb',
   'gegenstand', 'art', 'hersteller', 'größe', 'klasse', 'stufe', 'temperatureignung', 'schadensreduktion',
   'strahlenschutz', 'strahlungsabbaurate', 'tragekapazität', 'feuerrate', 'magazingröße', 'batteriegröße',
-  'raketen', 'effekte', 'ndw', 'torpedos', 'bomben',
+  'raketen', 'effekte', 'ndw', 'torpedos', 'bomben', 'verfolgungssignal',
 ]);
 const kopfSchluessel = (z) => { const m = /^\s*([^:\n]{1,40}?)\s*:/.exec(z); return m ? m[1].trim().toLowerCase() : null; };
 // Herstellerzeile ohne Doppelpunkt („Hersteller Lightning Power Ltd.") und
@@ -294,7 +294,11 @@ function erwartung(c, gameType) {
     const tp = mis.targetingParams;
     s.speed = zahl(mis.GCSParams?.linearSpeed);
     // Aufschaltung nur bei gelenkten Raketen (lockRangeMax -1 = ungelenkt)
-    if (zahl(tp?.lockRangeMax) > 0) { s.lockRange = tp.lockRangeMax; s.lockRangeMin = zahl(tp.lockRangeMin); s.lockTime = zahl(tp.lockTime); s.lockAngle = zahl(tp.lockingAngle); }
+    if (zahl(tp?.lockRangeMax) > 0) {
+      s.lockRange = tp.lockRangeMax; s.lockRangeMin = zahl(tp.lockRangeMin); s.lockTime = zahl(tp.lockTime); s.lockAngle = zahl(tp.lockingAngle);
+      // Verfolgungssignal wie im Record, ohne Uebersetzung oder Rueckfall auf den Text
+      if (typeof tp.trackingSignalType === 'string') s.tracking = tp.trackingSignalType;
+    }
     const ex = mis.explosionParams;
     const d = schadenAus(ex?.damage);
     if (d) { s.damage = d; if (zahl(ex.maxRadius)) s.blastRadius = ex.maxRadius; }
@@ -452,7 +456,7 @@ const vergleiche = (a, b, stellen = 2) => {
 // Kopfzeilen, deren Wert die Seite selbst zeigt: sie duerfen nicht zusaetzlich
 // als Text in der Beschreibung stehen (dort widersprachen sie den Spielwerten).
 export const KOPF_DOPPELT = /^\s*(?:I?tem Type|Manufacturer|Size|Grade|Class|Type|Damage Reduction|Temp\.?\s*Rating|Temperature Rating|Radiation Protection|Radiation Scrub Rate|NDR|Effects?|Gegenstand|Gegenstandstyp|Hersteller|Größe|Stufe|Klasse|Art|Schadensreduktion|Schadensreduzierung|Temperatureignung|Temperaturtoleranz|Temperaturbewertung|Strahlenschutz|Strahlungsschutz|Strahlungsabbaurate|Strahlungsreinigungsrate|Strahlungswert|NDW|Nährwert|Effekte?)\s*:/i;
-export const KOPF_WENN_WERT = [['fireRate', /^\s*(?:Rate Of Fire|Fire Rate|Feuerrate)\s*:/i], ['magazine', /^\s*(?:Magazine Size|Magazingröße|Rockets|Raketen)\s*:/i], ['storageScu', /^\s*(?:Carrying Capacity|Tragekapazität)\s*:/i], ['ordnance', /^\s*(?:Missiles?|Torpedo(?:es|s)?|Bombs?|Raketen|Bomben)\s*:/i]];
+export const KOPF_WENN_WERT = [['fireRate', /^\s*(?:Rate Of Fire|Fire Rate|Feuerrate)\s*:/i], ['magazine', /^\s*(?:Magazine Size|Magazingröße|Rockets|Raketen)\s*:/i], ['storageScu', /^\s*(?:Carrying Capacity|Tragekapazität)\s*:/i], ['ordnance', /^\s*(?:Missiles?|Torpedo(?:es|s)?|Bombs?|Raketen|Bomben)\s*:/i], ['tracking', /^\s*(?:Tracking Signal|Verfolgungssignal)\s*:/i]];
 
 /**
  * @returns {{ felder: Record<string, {geprueft:number, gleich:number, abweichend:any[], unbelegt:any[], luecke:any[]}>, records:number, ohneRecord:any[] }}
@@ -529,7 +533,17 @@ export function pruefeFelder(katalog, roh, { nurFelder = null } = {}) {
       const erste = sollZeilen.findIndex((z) => istZeilen.has(z));
       const kopfEnde = sollZeilen.findIndex((z) => !KOPFFORM.test(z) && !KOPF_OHNE_DP.test(z) && !KOPF_HINWEIS.test(z));
       const imKopf = (i) => kopfEnde < 0 || i < kopfEnde;
-      const fehlt = sollZeilen.filter((z, i) => !istZeilen.has(z) && !(imKopf(i) && (KOPF_WEGLASSBAR.has(kopfSchluessel(z)) || KOPF_OHNE_DP.test(z))));
+      // Kopfzeilen aus KOPF_WENN_WERT nimmt der Datenlauf nur heraus, wenn das
+      // Item den Wert selbst fuehrt (kopfMuster in datamine-items.mjs); ohne
+      // ihn ist die Zeile die einzige Angabe und darf nicht fehlen (cubic zu PR #531).
+      // Passt eine Zeile auf mehrere Bedingungen („Raketen:" = Magazin oder
+      // Plaetze eines Halters), reicht eine erfuellte, wie im Datenlauf.
+      const weglassbar = (z) => {
+        if (!KOPF_WEGLASSBAR.has(kopfSchluessel(z))) return false;
+        const bed = KOPF_WENN_WERT.filter(([, rx]) => rx.test(z));
+        return !bed.length || bed.some(([k]) => kopfStats.some((st) => st[k] != null));
+      };
+      const fehlt = sollZeilen.filter((z, i) => !istZeilen.has(z) && !(imKopf(i) && (weglassbar(z) || KOPF_OHNE_DP.test(z))));
       if (fremd.length) melde(feld, it, fremd[0].slice(0, 80), '(nicht im Spieltext)', 'abweichend');
       else if (erste < 0 || fehlt.length) melde(feld, it, '(Zeile fehlt)', (fehlt[0] ?? sollZeilen[0]).slice(0, 80), 'abweichend');
       else f.gleich++;

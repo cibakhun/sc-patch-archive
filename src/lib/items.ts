@@ -67,6 +67,9 @@ export interface DamageMap {
  */
 export type ResistMap = { [K in keyof DamageMap]?: number | [number, number] };
 
+/** Verfolgungssignal einer gelenkten Rakete: Waerme, EM-Abstrahlung oder Radarquerschnitt. */
+export type TrackingSignal = 'Infrared' | 'Electromagnetic' | 'CrossSection';
+export const TRACKING_SIGNALE: readonly TrackingSignal[] = ['Infrared', 'Electromagnetic', 'CrossSection'];
 /**
  * Plaetze eines Halters fuer Raketen, Torpedos oder Bomben: je Gruppe gleicher
  * Groesse und Art (aus den Ports des Halters, 03.12.2026). sizeMin nur, wo ein
@@ -90,6 +93,11 @@ export interface ItemStats {
   explosionDamage?: DamageMap;
   resist?: ResistMap;
   blastRadius?: number;
+  /**
+   * Verfolgungssignal gelenkter Raketen und Torpedos, wie das Spiel es fuehrt
+   * (targetingParams.trackingSignalType). Ungelenkte und Bomben tragen keins.
+   */
+  tracking?: TrackingSignal;
   fireRate?: number;
   dps?: number;
   magazine?: number;

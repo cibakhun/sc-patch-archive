@@ -108,6 +108,8 @@ const num = (v) => (typeof v === 'number' && isFinite(v) ? v : (typeof v === 'ob
 const round = (v, p = 2) => (v == null ? null : Math.round(v * 10 ** p) / 10 ** p);
 const clean = (obj) => { const o = {}; for (const [k, v] of Object.entries(obj)) if (v != null && v !== '' && !(typeof v === 'number' && v === 0 && ZERO_DROP.has(k))) o[k] = v; return o; };
 const ZERO_DROP = new Set(); // Felder, bei denen 0 „nicht gesetzt" bedeutet (aktuell keine)
+// Verfolgungssignale gelenkter Raketen, wie sie targetingParams.trackingSignalType fuehrt
+const TRACKING = new Set(['Infrared', 'Electromagnetic', 'CrossSection']);
 // Beschreibungen in global.ini tragen literale „\n"; für die Anzeige echte Zeilenumbrüche.
 const cleanDesc = (s) => (s ? s.replace(/\\n/g, '\n').replace(/\r/g, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim() : null);
 // Grade ist im Spiel ein Buchstabe (1→A, 2→B, 3→C, 4→D …); die Beschreibungen bestätigen das.
@@ -142,7 +144,7 @@ const KOPF_IMMER = 'I?tem Type|Manufacturer|Size|Grade|Class|Type|Damage Reducti
 // Halter: „Missiles: 4xS5“, „Torpedoes: 12xS3“, „Torpedo: 7xS10“ (DE „Raketen: 4xS5“,
 // „Torpedos: 12 (Gr. 3)“) stehen als Plaetze daneben; der Kopf widerspricht dem
 // Record teils (Sabre Firebird: Kopf 12xS3, Record 24 Plaetze), s. ordnance unten.
-const KOPF_WENN = { fireRate: 'Rate Of Fire|Fire Rate|Feuerrate', magazine: 'Magazine Size|Magazingröße|Rockets|Raketen', storageScu: 'Carrying Capacity|Tragekapazität', ordnance: 'Missiles?|Torpedo(?:es|s)?|Bombs?|Raketen|Bomben' };
+const KOPF_WENN = { fireRate: 'Rate Of Fire|Fire Rate|Feuerrate', magazine: 'Magazine Size|Magazingröße|Rockets|Raketen', storageScu: 'Carrying Capacity|Tragekapazität', ordnance: 'Missiles?|Torpedo(?:es|s)?|Bombs?|Raketen|Bomben', tracking: 'Tracking Signal|Verfolgungssignal' };
 const kopfMuster = (stats) => new RegExp('^\\s*(?:' + [KOPF_IMMER, ...Object.entries(KOPF_WENN).filter(([k]) => stats?.[k] != null).map(([, v]) => v)].join('|') + ')\\s*:', 'i');
 const KOPFZEILE = /^\s*[^:\n]{1,40}?:\s*\S/;
 // Hinweis vor dem Kopf („ATTACHMENTS SOLD SEPARATELY!", 39 Texte): bleibt stehen, der Kopf darunter zaehlt
@@ -543,6 +545,14 @@ function extractStats(type, deep) {
     // gibt es keine Aufschaltung, und keiner der Werte gilt
     const lenkt = num(tp?.lockRangeMax) > 0;
     if (p) Object.assign(s, clean({ speed: round(num(p.GCSParams?.linearSpeed)), ...(lenkt ? { lockRange: round(num(tp?.lockRangeMax)), lockRangeMin: round(num(tp?.lockRangeMin)), lockTime: round(num(tp?.lockTime)), lockAngle: round(num(tp?.lockingAngle)) } : {}) }));
+    // Verfolgungssignal (Krisz 03.12.2026: „ob die nach crosssection,
+    // electromagnetic emission oder heat gehen"): targetingParams.trackingSignalType,
+    // nur bei gelenkten Raketen. Ungelenkte (Venom-Rakete, Boomtube, Animus)
+    // tragen dort auch einen Wert, das Spiel nutzt ihn aber nicht. Bomben
+    // haben keine targetingParams. Der Record gewinnt gegen den Text: bei
+    // Thunderbolt III-G nennt der Text Electromagnetic, der Record CrossSection.
+    const signal = lenkt ? tp?.trackingSignalType : null;
+    if (typeof signal === 'string' && TRACKING.has(signal)) s.tracking = signal;
     // Schaden = Sprengkopf (SCItemMissile/BombParams.explosionParams; Missiles haben keinen
     // Ammo-Container). Das erste typisierte ExplosionParams ist die Todes-Explosion
     // der Health-Komponente (Abschuss der Rakete) — nur Rückfall, wenn kein Sprengkopf steht.
@@ -875,7 +885,7 @@ const SCHIFFE = schiffeJeKlasse(
 // Und die Plaetze der Halter (03.12.2026): Halter und Abdeckkappe gleichen
 // Namens (MSD-683 an der Talon) trennt die Werte-Regel in zwei Ausfuehrungen,
 // der Vertreter des Namens bleibt derselbe wie vorher.
-const DETAIL_KEYS = new Set(['speed', 'lifetime', 'range', 'heatPerShot', 'overheatTemperature', 'coolingPerSecond', 'overheatFixTime', 'spreadMin', 'spreadMax', 'ammoLoad', 'regenPerSec', 'regenCooldown', 'modes', 'powerDraw', 'em', 'ir', 'lockRange', 'lockRangeMin', 'lockTime', 'lockAngle', 'absorb', 'spoolTime', 'pellets', 'chargeTime', 'damageCharged', 'explosionDamage', 'blastRadius', 'storageScu', 'ordnance']);
+const DETAIL_KEYS = new Set(['tracking', 'speed', 'lifetime', 'range', 'heatPerShot', 'overheatTemperature', 'coolingPerSecond', 'overheatFixTime', 'spreadMin', 'spreadMax', 'ammoLoad', 'regenPerSec', 'regenCooldown', 'modes', 'powerDraw', 'em', 'ir', 'lockRange', 'lockRangeMin', 'lockTime', 'lockAngle', 'absorb', 'spoolTime', 'pellets', 'chargeTime', 'damageCharged', 'explosionDamage', 'blastRadius', 'storageScu', 'ordnance']);
 // `lifetime` führten Raketen schon vorher, `resist` die Rüstungen — dort zählen sie weiter.
 const isDetail = (k, it) => (k === 'lifetime' ? it.gameType === 'WeaponGun' : k === 'resist' ? it.gameType === 'Shield' : DETAIL_KEYS.has(k));
 const scoreKeys = (it) => (it.stats ? Object.keys(it.stats).filter((k) => !isDetail(k, it)).length : 0);
