@@ -1,4 +1,6 @@
-// Items in 3D: lädt die gebackenen Dateien (m/, t/) in den R2-Speicher.
+// Items in 3D: lädt die gebackenen Dateien (m/, t/) und die Vorschaubilder
+// der Item-Karten (b<Fassung>/, aus bilder.jsonl von bilder.mjs) in den
+// R2-Speicher.
 //
 //   node scripts/item3d/upload.mjs <out> --env <r2.env> [--bucket versebase-items] [--parallel 12] [--dry] [--ziel-bestaetigen]
 //
@@ -97,14 +99,26 @@ const type = (f) => (f.endsWith('.glb') ? 'model/gltf-binary' : f.endsWith('.web
 // Modell unten (sonst läge es dort unreferenziert; in die Liste käme es auch
 // dann nicht, manifest.mjs verlangt Modell und alle Bilder als hochgeladen).
 const letzte = new Map();
-for (const l of readFileSync(join(OUT, 'manifest.jsonl'), 'utf8').split(/\r?\n/)) if (l.trim()) { const z = JSON.parse(l); letzte.set(z.id, z); }
+const manifestDatei = join(OUT, 'manifest.jsonl'), bilderDatei = join(OUT, 'bilder.jsonl');
+if (!existsSync(manifestDatei) && !existsSync(bilderDatei)) { console.error(`${OUT}: weder manifest.jsonl (Bäcker) noch bilder.jsonl (Vorschaubilder)`); process.exit(2); }
+if (existsSync(manifestDatei)) for (const l of readFileSync(manifestDatei, 'utf8').split(/\r?\n/)) if (l.trim()) { const z = JSON.parse(l); letzte.set(z.id, z); }
+// Vorschaubilder (scripts/item3d/bilder.mjs): je Modell die jüngste Zeile,
+// nur gelungene. Sie verweisen auf nichts und gehen nach den Modellen hoch.
+const bildVon = new Map();
+if (existsSync(bilderDatei)) {
+  for (const l of readFileSync(bilderDatei, 'utf8').split(/\r?\n/)) {
+    if (!l.trim()) continue;
+    try { const z = JSON.parse(l); if (typeof z?.datei === 'string') bildVon.set(z.datei, z.fehler ? null : z.bild); } catch {}
+  }
+}
+const bil = [...new Set([...bildVon.values()].filter((f) => typeof f === 'string' && /^b\d+\/[a-z0-9][a-z0-9.-]*\.webp$/.test(f)))].filter((f) => !done.has(f));
 const bilderVon = new Map();
 for (const z of letzte.values()) { const b = bilderVon.get(z.file) ?? new Set(); for (const h of z.tex) b.add(`t/${h}.webp`); bilderVon.set(z.file, b); }
 const tex = [...new Set([...bilderVon.values()].flatMap((b) => [...b]))].filter((f) => !done.has(f));
 const mod = [...bilderVon.keys()].filter((f) => !done.has(f));
-const files = [...tex, ...mod];
+const files = [...tex, ...mod, ...bil];
 for (const f of files) if (!existsSync(join(OUT, f))) { console.error(`fehlt: ${f}`); process.exit(2); }
-console.log(`${letzte.size} Items, ${files.length} Dateien hochzuladen (${done.size} schon oben, ${(files.reduce((s, f) => s + statSync(join(OUT, f)).size, 0) / 1048576).toFixed(0)} MB)${DRY ? ' — Probe, nichts wird gesendet' : ''}`);
+console.log(`${letzte.size} Items, ${bildVon.size ? `${bildVon.size} Vorschaubilder, ` : ''}${files.length} Dateien hochzuladen (${done.size} schon oben, ${(files.reduce((s, f) => s + statSync(join(OUT, f)).size, 0) / 1048576).toFixed(0)} MB)${DRY ? ' — Probe, nichts wird gesendet' : ''}`);
 if (DRY) process.exit(0);
 let n = 0, bytes = 0, bad = 0;
 const t0 = Date.now();
@@ -130,5 +144,6 @@ const bereit = mod.filter((f) => [...bilderVon.get(f)].every((b) => done.has(b))
 const zurueck = mod.length - bereit.length;
 if (zurueck) console.log(`${zurueck} Modelle zurückgestellt: nicht alle ihre Bilder sind oben (nächster Lauf versucht es erneut)`);
 await welle(bereit);
+await welle([...bil]);
 console.log(`fertig: ${n} hochgeladen (${(bytes / 1048576).toFixed(0)} MB), ${bad} fehlgeschlagen${zurueck ? `, ${zurueck} Modelle zurückgestellt` : ''}`);
 process.exit(bad || zurueck ? 1 : 0);

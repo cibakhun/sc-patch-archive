@@ -302,13 +302,14 @@ export const CHECKS = [
   {
     // Neuzugang (22.11.2026): Items in 3D, derselbe STAGING-Schalter am
     // Artefakt, aber in beiden Bauten mit eigener Aussage — darum ohne
-    // nurMitHangar. Kein env-Feld: nur dist/ und src/data/item-3d.json.
+    // nurMitHangar. Kein env-Feld: nur dist/, src/data/item-3d.json und
+    // src/data/item-bild.json.
     id: 'verify:item3d',
     npm: 'verify:item3d',
     script: 'scripts/verify-item3d.mjs',
     rail: 'A',
     checks:
-      '„In 3D ansehen“ steht genau im Vorschau-Bau: live keine Seite mit 3D-Dialog oder Modell-Ablage; in der Vorschau eine wohlgeformte Modell-Liste (Dateiname = Id des Items oder eine fruehere, die nginx/umzuege.conf auf das Item umleitet), auf jeder Item-Seite (EN und DE) eines gelisteten Items genau ein Dialog mit genau dieser Datei und auf keiner anderen, Blueprint-Seiten genau mit dem Modell ihres Ergebnis-Items (data-bp-item) oder ohne Dialog, Betrachter und Umgebungslicht in dist/; die Items-Werkbank (EN und DE) mit genau einem Dialog ohne festes Modell, der wie ihre Seiten-Einstellung auf die Modell-Liste dist/hangar-item3d.json zeigt (Kennung passt zum Inhalt, Inhalt = src/data/item-3d.json mit der Ablage des Baus), der Dialog der Werkbank mit der Auswahl (data-i3d-wahl), keine andere Seite mit Liste, live keine Liste; Klinken fuer Item-Seiten, Blueprint-Seiten mit Ergebnis-Item und Modelle',
+      '„In 3D ansehen“ steht genau im Vorschau-Bau: live keine Seite mit 3D-Dialog oder Modell-Ablage; in der Vorschau eine wohlgeformte Modell-Liste (Dateiname = Id des Items oder eine fruehere, die nginx/umzuege.conf auf das Item umleitet), auf jeder Item-Seite (EN und DE) eines gelisteten Items genau ein Dialog mit genau dieser Datei und auf keiner anderen, Blueprint-Seiten genau mit dem Modell ihres Ergebnis-Items (data-bp-item) oder ohne Dialog, Betrachter und Umgebungslicht in dist/; die Items-Werkbank (EN und DE) mit genau einem Dialog ohne festes Modell, der wie ihre Seiten-Einstellung auf die Modell-Liste dist/hangar-item3d.json zeigt (Kennung passt zum Inhalt, Inhalt = src/data/item-3d.json mit der Ablage des Baus), der Dialog der Werkbank mit der Auswahl (data-i3d-wahl), keine andere Seite mit Liste, live keine Liste; die Liste traegt die Vorschaubilder der Karten (bilder: Ordner und Items mit Modell ohne Bild) genau wie aus src/data/item-bild.json folgt, item-bild.json wohlgeformt (kein Stamm zugleich mit Bild und benannt leer), Items ohne Bild (ausser benannt leer: gerendert ohne sichtbares Pixel) und veraltete Staemme als WARNUNG; Klinken fuer Item-Seiten, Blueprint-Seiten mit Ergebnis-Item, Modelle und Items mit Vorschaubild',
     // [2] seit IA C8 (24.11.2026): ein Modell darf die fruehere Id seines
     // Items im Dateinamen tragen, wenn nginx/umzuege.conf genau diese Adresse
     // auf das Item umleitet (6 nach dem Zusammenlegen, z. B. lynx-legs ->
@@ -343,6 +344,14 @@ export const CHECKS = [
     // der Code-Analyse auf #490, wie verify:sprachweiche): auskommentiert
     // und hinter </dialog> verschoben je 2 FEHLER [6], exit 1; ein
     // Kommentar mit </dialog> vor dem Container bleibt gruen.
+    // [7] seit dem 03.12.2026 (Vorschaubilder auf den Karten der Werkbank).
+    // VORGEFUEHRT ROT im Vorschau-Bau derselben Lieferung: mit der Probe-
+    // Liste von 12 Bildern -> 1 FEHLER [7] („12 Items mit Vorschaubild,
+    // Klinke 6000“); in dist/hangar-item3d.json einen Eintrag aus
+    // bilder.ohne gestrichen -> FEHLER [7] („bilder.ohne weicht ab … 1
+    // fehlen“, dazu [6] Kennung je Sprache); dazu bilder.ordner auf "../x/"
+    // -> zusaetzlich FEHLER [7] („bilder.ordner "../x/", erwartet "b1/"“);
+    // je exit 1, zurueckgespielt, wieder nur die Klinke rot.
   },
   {
     // Neuzugang (24.11.2026): Items in 3D, die Modelle selbst. Anlass: ein

@@ -15,6 +15,7 @@
 // Ablage, etwa einen lokalen Ordner unter dist/.
 import { createHash } from 'node:crypto';
 import DATA from '../data/item-3d.json';
+import BILD from '../data/item-bild.json';
 import { HAS_HANGAR } from './seo';
 
 // Je Item [Datei, KB]. JSON-Importe kennen keine Tupel, darum ohne Umwandlung
@@ -44,11 +45,35 @@ export function item3dFor(id: string | null | undefined): Item3d | null {
 /** Wie viele Items ein Modell haben (für Selbstauskünfte). */
 export const ITEM3D_ANZAHL = Object.keys(items).length;
 
+// Vorschaubilder der Item-Karten (Krisz 03.12.2026: „ein kleines bildchen …
+// damit man die items gleich aus der liste erkennt“): je Modell ein
+// Standbild unter ITEM3D_BASE + ordner + <stamm>.webp, stamm = Modelldatei
+// ohne m/ und .glb. src/data/item-bild.json nennt die Stämme, deren Bild
+// hochgeladen ist (scripts/item3d/bilder.mjs). Die Werkbank bekommt nur den
+// Ordner und die Ausnahmen: Items mit Modell, aber ohne Bild (etwa nach
+// einem neuen Backlauf, bevor die Bilder nachgerendert sind). Die zeigen
+// weiter ihr Kategorie-Zeichen.
+const STAMM = /^m\/(.+)\.glb$/;
+/** Stamm einer Modelldatei (m/<stamm>.glb) oder null. */
+export function stammVon(datei: string): string | null {
+  return STAMM.exec(datei)?.[1] ?? null;
+}
+const mitBild = new Set<string>(BILD.stamme);
+/** Items mit Modell, aber ohne Vorschaubild (sortiert). */
+export const ITEM3D_OHNE_BILD: string[] = Object.keys(items)
+  .filter((id) => !mitBild.has(stammVon(String(items[id][0])) ?? ''))
+  .sort();
+/** Wie viele Items ein Vorschaubild haben (für Selbstauskünfte). */
+export const ITEM3D_BILDER = Object.keys(items).length - ITEM3D_OHNE_BILD.length;
+const bilder = ITEM3D_BILDER > 0 ? { ordner: BILD.ordner, ohne: ITEM3D_OHNE_BILD } : null;
+
 /** Die ganze Liste für die Items-Werkbank, die ihr Modell erst kennt, wenn
  *  man ein Item wählt: Ablage dieses Baus und je Item [Datei, KB], wie in
- *  src/data/item-3d.json. Ausgeliefert als /hangar-item3d.json, nur im
- *  Vorschau-Bau (src/hangar-routes/, scripts/lib/hangar-switch.mjs). */
-export const ITEM3D_LISTE_JSON = JSON.stringify({ base: ITEM3D_BASE, items });
+ *  src/data/item-3d.json, dazu die Vorschaubilder der Karten (bilder: Ordner
+ *  und Items ohne Bild; fehlt, solange es keine gibt). Ausgeliefert als
+ *  /hangar-item3d.json, nur im Vorschau-Bau (src/hangar-routes/,
+ *  scripts/lib/hangar-switch.mjs). */
+export const ITEM3D_LISTE_JSON = JSON.stringify(bilder ? { base: ITEM3D_BASE, items, bilder } : { base: ITEM3D_BASE, items });
 
 /** Adresse der Liste mit Inhaltskennung (darf lange im Zwischenspeicher
  *  bleiben), oder null im Live-Bau: dort gibt es keine Liste. */

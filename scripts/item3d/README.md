@@ -11,6 +11,7 @@ Speicher (`base` in `src/data/item-3d.json`), nicht im Repo.
 | `batch.mjs` | Massenlauf über die Backliste, Arbeiter parallel, Bauprotokoll `<out>/manifest.jsonl`; `--zensus <datei>` zählt nur Merkmale, ohne zu backen |
 | `upload.mjs` | neue Dateien in den Speicher laden (Zugang aus einer lokalen `r2.env`, nie im Repo) |
 | `manifest.mjs` | aus dem Bauprotokoll die Liste der Seite und den Befundbericht schreiben |
+| `bilder.mjs` | je Modell ein Vorschaubild für die Karten der Items-Werkbank rendern; mit `--schreibe` die Liste `src/data/item-bild.json` |
 | `../lib/item3d-merkmale.mjs` | **die Tabelle**: was der Bäcker an einem Material kennt |
 
 ## Der ganze Katalog, keine Hand-Listen
@@ -128,7 +129,30 @@ node scripts\item3d\batch.mjs --p4k <Data.p4k> --list liste.json --out <out>
 node scripts\item3d\upload.mjs <out> --env <r2.env>
 node scripts\item3d\manifest.mjs <out> src\data\item-3d.json --liste liste.json --env <r2.env>
 npm run verify:item3d-befunde
+# Vorschaubilder der Karten für neue oder geänderte Modelle (eigener Ordner):
+node scripts\item3d\bilder.mjs <bilder-out> --quelle <out> --parallel 6
+node scripts\item3d\upload.mjs <bilder-out> --env <r2.env>
+node scripts\item3d\bilder.mjs <bilder-out> --schreibe src\data\item-bild.json --env <r2.env>
 ```
+
+## Vorschaubilder der Karten
+
+Seit dem 03.12.2026 trägt jede Karte der Items-Werkbank, deren Item ein
+Modell hat, oben rechts ein kleines Standbild davon (Krisz: „damit man die
+items gleich aus der liste erkennt“). `bilder.mjs` rendert es in Chromium
+mit Software-WebGL und derselben Bühne wie „In 3D ansehen“ (Licht, Lage,
+erster Blick aus `assets/hangar-item3d.js`), ohne Hintergrund, auf die
+sichtbaren Pixel zugeschnitten, 192 Pixel, WebP; lange flache Teile
+(Geschütze, Gewehre) stehen schräg. Das Bild heißt wie sein Modell
+(`b<Fassung>/<stamm>.webp`, der Stamm trägt die Inhaltskennung des Modells),
+darum braucht es keine eigene Kennung; ändert sich, wie gerendert wird,
+steigt `BILD_FASSUNG` und mit ihr der Ordner. Ein neuer Backlauf ohne neue
+Bilder bricht nichts: die neuen Modelle stehen in der Liste der Werkbank
+unter `bilder.ohne` und zeigen ihr Kategorie-Zeichen, und `verify:item3d`
+[7] meldet sie als WARNUNG, bis die drei Schritte oben gelaufen sind.
+Zeigt ein Modell gerendert kein einziges Pixel (etwa nur Glas), schreibt
+`--schreibe` seinen Stamm unter `leer`: die Karte behält ihr Zeichen, und
+das Tor zählt es nicht als fehlendes Bild.
 
 Eine geänderte Tabelle ändert den Eingabe-Hash jedes Items, und der nächste
 Lauf backt neu. Jede Zeile des Bauprotokolls trägt die Kennung der Tabelle,

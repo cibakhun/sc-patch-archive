@@ -837,6 +837,45 @@
     return out + esc(t.slice(pos));
   }
 
+  // Vorschaubild der Karte (nur Vorschau-Bau): ein Standbild des 3D-Modells
+  // oben rechts, damit man das Item schon in der Liste erkennt (Krisz
+  // 03.12.2026). Welche Items eins haben, sagt die Modell-Liste (bilder:
+  // Ordner und Items ohne Bild, src/lib/item3d.ts); sie laedt darum gleich
+  // mit dem Katalog. Items ohne Bild behalten nur ihr Kategorie-Zeichen.
+  // Das Bild kommt aus der Modell-Ablage, die nur an VerseBase-Seiten
+  // ausliefert: crossorigin schickt dafuer die Herkunft mit. Laedt ein Bild
+  // nicht, faellt die Karte still auf das Zeichen zurueck.
+  var BILDER = null;
+  function bildVon(it) { return (BILDER && BILDER[it.id]) || null; }
+  function bildHtml(url) {
+    return '<img class="wz-k__bild" src="' + esc(url) + '" alt="" width="84" height="84" loading="lazy" decoding="async" crossorigin="anonymous" draggable="false">';
+  }
+  // Kam die Liste erst nach dem ersten Zeichnen, bekommen die schon
+  // gezeichneten Karten ihr Bild nachgereicht.
+  function bilderNachtragen() {
+    if (!BILDER) return;
+    el.gitter.classList.add('mit-bildern');
+    Array.prototype.forEach.call(el.gitter.querySelectorAll('.wz-k[data-id]:not(.has-bild)'), function (k) {
+      var url = BILDER[k.getAttribute('data-id')];
+      if (!url) return;
+      k.classList.add('has-bild');
+      k.insertAdjacentHTML('afterbegin', bildHtml(url));
+    });
+  }
+  // Fehler steigen nicht auf; im Einfangen sieht sie das Gitter trotzdem.
+  // Das Item verliert sein Bild fuer diesen Besuch, damit das naechste
+  // Zeichnen (Suche, Filter) nicht wieder ein kaputtes Bild setzt.
+  el.gitter.addEventListener('error', function (e) {
+    var b = e.target;
+    if (!b || !b.classList || !b.classList.contains('wz-k__bild')) return;
+    var k = b.closest('.wz-k');
+    if (k) {
+      k.classList.remove('has-bild');
+      if (BILDER) delete BILDER[k.getAttribute('data-id')];
+    }
+    b.remove();
+  }, true);
+
   function kachel(it) {
     var g = it.game;
     var pfad = '<span>' + esc(it._gr ? it._gr.n : it._root) + '</span>';
@@ -881,7 +920,9 @@
       ort = '<span class="wz-k__ort is-still"><span>' + esc(tr('noSourceData', 'Kein Fundort bekannt')) + '</span></span>';
     }
     var sel = S.item === it.id ? ' is-sel' : '';
-    return '<article class="wz-k' + sel + '" data-id="' + esc(it.id) + '" style="--kc:' + it._kc + '"' + (it._page ? '' : ' tabindex="0" role="button"') + '>' +
+    var bild = bildVon(it);
+    return '<article class="wz-k' + sel + (bild ? ' has-bild' : '') + '" data-id="' + esc(it.id) + '" style="--kc:' + it._kc + '"' + (it._page ? '' : ' tabindex="0" role="button"') + '>' +
+      (bild ? bildHtml(bild) : '') +
       '<div class="wz-k__kopf"><span class="wz-z" data-g="' + it._g + '" aria-hidden="true"></span><span class="wz-k__pfad">' + pfad + '</span>' + wert + '</div>' +
       '<h3 class="wz-k__name">' + name + '</h3>' +
       (meta.length ? '<p class="wz-k__meta">' + esc(meta.join(' · ')) + '</p>' : '') +
@@ -2091,9 +2132,9 @@
   // einmal in der Seite (Item3dDialog.astro) und zeigt nacheinander das
   // jeweils gewaehlte Item; der Betrachter (assets/hangar-item3d.js) laedt
   // erst beim ersten Oeffnen. Welche Items ein Modell haben, sagt die Liste
-  // (C.i3dListe); sie laedt mit dem ersten geoeffneten Item, und der Knopf
-  // erscheint im Blatt, sobald sie da ist. Scheitert der Abruf, versucht es
-  // das naechste Item neu.
+  // (C.i3dListe); sie laedt mit dem Katalog (sie traegt auch die
+  // Vorschaubilder der Karten), und der Knopf erscheint im Blatt, sobald sie
+  // da ist. Scheitert der Abruf, versucht es das naechste Item neu.
   var I3D_DLG = C.i3dListe ? document.querySelector('dialog[data-i3d]') : null;
   var I3D = null, i3dLaeuft = null, i3dBetrachter = null;
   function ladeI3d() {
@@ -2113,6 +2154,18 @@
           if (Array.isArray(e) && typeof e[0] === 'string' && e[0]) m[id] = { url: basis + e[0], kb: Number(e[1]) || 0 };
         });
         I3D = m;
+        // Vorschaubilder: je Modell <ordner><stamm>.webp, ausser den genannten.
+        var b = l && l.bilder;
+        if (b && typeof b.ordner === 'string' && /^[a-z0-9]+\/$/.test(b.ordner)) {
+          var ohne = karte(), bm = karte();
+          (Array.isArray(b.ohne) ? b.ohne : []).forEach(function (id) { ohne[id] = 1; });
+          Object.keys(items).forEach(function (id) {
+            var st = /^m\/([a-z0-9][a-z0-9.-]*)\.glb$/.exec(String(items[id] && items[id][0]));
+            if (st && !ohne[id]) bm[id] = basis + b.ordner + st[1] + '.webp';
+          });
+          BILDER = bm;
+          bilderNachtragen();
+        }
       })
       .catch(function () { i3dLaeuft = null; });
     return i3dLaeuft;
@@ -2983,6 +3036,7 @@
   function ladeKatalog() {
     ladeFehler = false;
     el.gitter.setAttribute('aria-busy', 'true');
+    ladeI3d();
     // Der Suchkern laedt neben dem Katalog, der aber hoechstens SUCHE_FRIST
     // auf ihn wartet; fehlt er, sucht die Werkbank nach Teilstuecken wie
     // zuvor, kommt er spaeter, greift er dann (ladeSuche).
