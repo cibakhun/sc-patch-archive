@@ -24,10 +24,12 @@ import { ausfuehrungen, schadensarten, werteKennung, schiffeJeKlasse, schiffeVon
 import { herstellerOrdnen, kopfHersteller, kopierteKoepfe } from './lib/hersteller-ordnung.mjs';
 import { primaerFeuerart, feuerart, abdrueckende, schadenJeSchuss, dpsAus } from './lib/waffen-feuer.mjs';
 import { nichtSpieler } from './lib/record-art.mjs';
+import { waffenKategorie, waffenKlasse, istWerkzeug } from './lib/waffen-klasse.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const OUT = resolve(__dirname, '..', 'assets', 'items-gamefiles.json');
 const GESCHWISTER_NACHWEIS = resolve(__dirname, '..', 'src', 'data', 'item-geschwister.json');
+const WAFFEN_NACHWEIS = resolve(__dirname, '..', 'src', 'data', 'waffen-klassen.json');
 const argv = process.argv.slice(2);
 const argOf = (f) => { const i = argv.indexOf(f); return i >= 0 ? argv[i + 1] : null; };
 const DEBUG = argv.includes('--debug');
@@ -201,7 +203,11 @@ for (const r of ECD) { const b = basename(norm(r.fileName), '.xml').toLowerCase(
 
 // ---- Typ-Allowlist + Kategorie-Mapping (Site-Taxonomie beibehalten) ----
 const TYPE_CAT = {
-  WeaponPersonal: (s) => s === 'Knife' ? 'Weapons / Melee' : s === 'Grenade' ? 'Weapons / Grenades' : s === 'Gadget' ? 'Utility / Gadgets' : 'Weapons',
+  // Handwaffen: die Art (Pistole, Gewehr, Schrotflinte …) steht nicht im
+  // SubType, sondern im Tag-Baum des Records — Pass 2 ruft dafuer
+  // waffenKategorie(SubType, Tags) auf (scripts/lib/waffen-klasse.mjs). Diese
+  // Zeile ist nur der Rueckfall ohne Tags.
+  WeaponPersonal: (s) => waffenKategorie(s, []),
   Grenade: () => 'Weapons / Grenades',
   WeaponMining: () => 'Utility / Mining Tools',
   WeaponAttachment: (s) => s && s !== 'UNDEFINED' ? `Attachment / ${s}` : 'Attachment',
@@ -632,6 +638,8 @@ const identityCandidates = [];
 // gibt, bekommt keinen Hinweis „keine Werte-Übersicht".
 const junkIdentityCandidates = [];
 const junkNames = new Set();
+// Namen der Serien-Flugcontroller (unten uebersprungen) — fuer `etiketten`
+const serienControllerNamen = new Map();
 const PLACEHOLDER_NAME = /PLACEHOLDER|<=|=>/;
 for (const r of ECD) {
   const f = norm(r.fileName);
@@ -660,7 +668,7 @@ for (const r of ECD) {
   }
   if (!nameEn) { noName++; continue; }
   // Serien-Flugcontroller der Schiffe: kein Item, siehe TYPE_CAT.FlightController
-  if (att.Type === 'FlightController' && !FLIGHT_BLADE.test(nameEn)) { stockController++; continue; }
+  if (att.Type === 'FlightController' && !FLIGHT_BLADE.test(nameEn)) { stockController++; serienControllerNamen.set(nameEn.toLowerCase().trim(), nameEn.trim()); continue; }
   // Tags hängen am Record-Wurzelknoten, sind also schon im flachen Read dabei.
   candidates.push({ r, f, att, nameEn, tagPaths: TAGS.pathsOf(shallow.tags) });
 }
@@ -676,7 +684,9 @@ for (const c of candidates) {
   const depth = NEED_DEEP.has(att.Type) ? 14 : 8;
   let deep; try { deep = db.readRecord(r, { maxDepth: depth, typed: true }); } catch { deep = null; }
   const catFn = TYPE_CAT[att.Type];
-  const category = (typeof catFn === 'function' ? catFn(att.SubType) : catFn) || 'Other';
+  const category = att.Type === 'WeaponPersonal'
+    ? waffenKategorie(att.SubType, tagPaths)
+    : (typeof catFn === 'function' ? catFn(att.SubType) : catFn) || 'Other';
   const manRec = herstellerRec(att.Manufacturer);
   const volMicro = num(findKey(att, 'inventoryOccupancyVolume') && att.inventoryOccupancyVolume?.microSCU);
   const stats = deep ? extractStats(att.Type, deep) : {};
@@ -954,6 +964,25 @@ const armorParts = items
   .filter((i) => /^Char_Armor_/.test(i.gameType) && !/PLACEHOLDER|<=/.test(i.name))
   .map((i) => ({ key: i.id, name: i.name, gameType: i.gameType, file: i.file.replace(/\.xml$/i, ''), tagPaths: i._tags || [], manufacturer: i.manufacturer }));
 const { sets, setIdByKey, conflicts, helmZuordnung, helmStrittig, stats: setStats } = resolveArmorSets(armorParts, SHORT_SETS);
+// Nachweis der Waffenart je Handwaffe (verify:waffenarten; Schiene A hat
+// keine Spieldateien): welcher Tag die Kategorie entschieden hat. Bewusst
+// VOR dem Loeschen der Tags und nach dem Dedupe, also je Katalog-Eintrag.
+const waffenNachweis = [];
+for (const it of items) {
+  if (it.gameType !== 'WeaponPersonal') continue;
+  const { tag, treffer } = waffenKlasse(it._tags);
+  waffenNachweis.push(clean({
+    guid: it.id,
+    name: it.name,
+    groesse: it.subType ?? null,
+    kategorie: it.category,
+    tag,
+    werkzeug: istWerkzeug(it._tags) || null,
+    // nur, wenn KEINE oder MEHRERE Arten passen (dann bleibt „Weapons")
+    arten: !tag && !istWerkzeug(it._tags) && !['Knife', 'Grenade', 'Gadget'].includes(it.subType) ? treffer.map((k) => k.kategorie) : null,
+  }));
+}
+
 for (const it of items) {
   const sid = setIdByKey.get(it.id);
   if (sid) it.setId = sid;
@@ -1034,6 +1063,44 @@ const junkOnlyNames = [...junkNames].filter((k) => !byName.has(k) && !identityBy
 const identityByType = {};
 for (const it of identity) identityByType[it.gameType] = (identityByType[it.gameType] || 0) + 1;
 
+// =========================================================
+//  Etiketten: Namen, die KEIN eigener Gegenstand sind (03.12.2026)
+// =========================================================
+// build-universal-db.mjs nimmt jeden `item_Name…`-Text der global.ini als
+// Katalog-Namen. Manche davon nennt das Spiel nur als Etikett eines Records,
+// der hier schon unter seinem Spielnamen steht, oder als Namen eines Records,
+// der bewusst kein Item ist. Ohne diese Liste standen sie als leere Eintraege
+// im Katalog, einsortiert nur nach ihrem Namen — 138 davon unter „Waffen":
+//   kurz  — `item_Name<Record>_short`: die Kurzform eines Items
+//           („A03 AKM Sniper Rifle" = A03 Akuma Sniper Rifle)
+//   alt   — `item_Name<Record>`, der Record heisst heute anders
+//           („Aegis Avenger - Noise Launcher" = Aegis Gladius - Noise Launcher)
+//   serie — Name eines Serien-Flugcontrollers (oben uebersprungen)
+// Der Record wird ueber seinen Dateinamen gefunden, den der Schluessel traegt
+// (item_NameAEGS_Avenger_CML_Chaff -> aegs_avenger_cml_chaff.xml). Ein Text,
+// den ein anderer Record als eigenen Namen fuehrt, ist nie ein Etikett.
+const itemNachRecord = new Map();
+for (const it of items) {
+  const ids = [it.id, ...(it.guidAliases || []), ...(it.variants || []).flatMap((v) => [v.guid, ...(v.guidAliases || [])])];
+  for (const g of ids) if (g) itemNachRecord.set(g, it.name);
+}
+const etiketten = new Map();
+const eigenerName = (k) => byName.has(k) || identityByName.has(k);
+for (const [key, roh] of EN) {
+  if (!/^item_?name/.test(key)) continue;
+  const text = String(roh || '').trim();
+  const k = text.toLowerCase();
+  if (!text || BAD_LOC.test(text) || PLACEHOLDER_NAME.test(text) || etiketten.has(k) || eigenerName(k)) continue;
+  const kurz = /_short$/.test(key);
+  const rec = byBasename.get(key.replace(/^item_?name_?/, '').replace(/_short$/, ''));
+  const item = rec ? itemNachRecord.get(rec.id) : null;
+  if (item && item.toLowerCase() !== k) etiketten.set(k, { name: text, art: kurz ? 'kurz' : 'alt', item });
+}
+for (const [k, name] of serienControllerNamen) if (!eigenerName(k) && !etiketten.has(k)) etiketten.set(k, { name, art: 'serie' });
+const etikettenListe = [...etiketten.values()].sort((a, b) => a.name.localeCompare(b.name, 'en'));
+const etikettenJeArt = {};
+for (const e of etikettenListe) etikettenJeArt[e.art] = (etikettenJeArt[e.art] || 0) + 1;
+
 // Zählungen
 const byCat = {};
 for (const it of items) { const root = it.category.split('/')[0].trim(); byCat[root] = (byCat[root] || 0) + 1; }
@@ -1082,6 +1149,9 @@ const payload = {
     identityFromSideFiles: identity.filter((i) => i.nebenDatei).length,
     identityByType,
     junkOnlyNames: junkOnlyNames.length,
+    etiketten: etikettenJeArt,
+    waffen: waffenNachweis.length,
+    waffenOhneArt: waffenNachweis.filter((w) => w.arten).length,
   },
   // Namen mit mehreren Records EINES Gegenstands (Protokoll, liest niemand)
   collapsed,
@@ -1097,6 +1167,10 @@ const payload = {
   // Kleingeschriebene Namen, die das Spiel nur in Neben-Dateien fuehrt
   // (isJunk oben) — fuer build-universal-db: diese Namen gibt es im Spiel.
   junkOnlyNames,
+  // Namen aus der global.ini, die kein eigener Gegenstand sind (Kurzform,
+  // alter Name eines Records, Serien-Flugcontroller) — build-universal-db
+  // nimmt sie nicht als Katalog-Eintrag (siehe oben).
+  etiketten: etikettenListe,
   // Je Hersteller-Record der eine Name nach der Regel (ohne Lack-Logos) —
   // build-universal-db bildet damit den Hersteller eines Schiffs auf den
   // Namen ab, den der Katalog fuehrt (Lackierungen).
@@ -1113,5 +1187,15 @@ writeFileSync(GESCHWISTER_NACHWEIS, JSON.stringify({
   gruppen: geschwisterNachweis,
 }, null, 0).replace(/\{"name"/g, '\n{"name"') + '\n');
 console.log(`Nachweis: ${geschwisterNachweis.length} Namensgruppen -> ${GESCHWISTER_NACHWEIS}`);
+// Nachweis fuer verify:waffenarten (eingecheckt): je Handwaffe der Tag, der
+// ihre Art entschieden hat — eine Zeile je Waffe, damit ein Datenlauf im Diff
+// zeigt, welche Waffe ihre Art gewechselt hat.
+writeFileSync(WAFFEN_NACHWEIS, JSON.stringify({
+  generator: 'scripts/datamine-items.mjs',
+  patch: patchLabel,
+  regel: 'scripts/lib/waffen-klasse.mjs',
+  waffen: waffenNachweis,
+}, null, 0).replace(/\{"guid"/g, '\n{"guid"') + '\n');
+console.log(`Nachweis: ${waffenNachweis.length} Handwaffen (${waffenNachweis.filter((w) => w.arten).length} ohne eindeutige Art) -> ${WAFFEN_NACHWEIS}`);
 console.log(JSON.stringify(payload.counts, null, 1));
 console.log(`Fertig in ${Date.now() - t0}ms`);

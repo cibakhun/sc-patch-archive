@@ -125,7 +125,11 @@ const isPlaceholder = (name) => !name || PLACEHOLDER.test(name) || name.startsWi
 const CAT_RULES = [
   [/\b(helmet|undersuit|armor|armour|backpack|torso|visor|balaclava|mask)\b/i, 'Armour'],
   [/\b(jacket|pants|shirt|t-shirt|shoes|sneakers?|boots?|hat|cap|beanie|glasses|sunglasses|vest|slacks|skirt|dress|sweater|hoodie|jumpsuit|flightsuit|gloves?)\b/i, 'Clothing'],
-  [/\b(rifle|pistol|shotgun|smg|lmg|sniper|launcher|railgun|knife|dagger|blade|sword|grenade|crossbow)\b/i, 'Weapons'],
+  // Keine Regel fuer „Weapons“ (03.12.2026): ob etwas eine Waffe ist und
+  // welche Art, sagt nur der Waffen-Record des Spiels (scripts/lib/waffen-
+  // klasse.mjs). Die Namensregel hatte 138 Eintraege ohne Record zu Waffen
+  // gemacht, darunter „Vanduul Blade Cooler“ (wegen „Blade“), „Pistol Ammo
+  // Box“ und „Gallant Rifle Red Dot Sight“.
   [/\b(magazine|scope|sight|suppressor|compensator|barrel|underbarrel|foregrip)\b/i, 'Attachment'],
   [/\b(ammo|ammunition)\b/i, 'Ammo'],
   [/\b(cooler|power ?plant|quantum (drive|enforcement)|shield generator|radar|mining (laser|head|module)|tractor beam|salvage|thruster|missile|torpedo|turret|gimbal|fuel (tank|intake|pod)|nozzle|scanner module)\b/i, 'Vehiclegear'],
@@ -201,10 +205,14 @@ let gameRows = 0, gameStats = 0, gameSets = [];
 let gameIdentity = null, gameJunkNames = null;
 // Herstellerverzeichnis des Datenlaufs (ein Name je Record, 29.11.2026)
 let gameHersteller = null;
+// Namen aus der global.ini, die das Spiel nur als Etikett eines anderen
+// Records fuehrt (Kurzform, alter Name, Serien-Flugcontroller; datamine-items.mjs)
+let gameEtiketten = null;
 {
   const gameDb = readJson(gameDbPath);
   gameSets = gameDb.sets || [];
   if (Array.isArray(gameDb.hersteller)) gameHersteller = gameDb.hersteller;
+  if (Array.isArray(gameDb.etiketten)) gameEtiketten = new Map(gameDb.etiketten.map((x) => [x.name.toLowerCase().trim(), x]));
   if (Array.isArray(gameDb.identity) && Array.isArray(gameDb.junkOnlyNames)) {
     gameIdentity = gameDb.identity;
     gameJunkNames = new Set(gameDb.junkOnlyNames);
@@ -298,6 +306,8 @@ for (const v of vehicles) {
 //    und werden übersprungen, zur Sicherheit zusätzlich per Wert-Länge.
 //    GLOBAL_INI_TEXT ist oben bereits Pflicht-geladen (lauter Abbruch sonst).
 let catalogAdded = 0, catalogSkipped = 0;
+const etikettSkipped = {};
+if (!gameEtiketten) console.warn('⚠ items-gamefiles.json ohne etiketten (aelterer Datenlauf) — Kurzformen und alte Namen landen als leere Eintraege im Katalog. npm run datamine:items neu laufen lassen.');
 {
   const seen = new Set();
   for (const line of GLOBAL_INI_TEXT.split(/\r?\n/)) {
@@ -331,11 +341,16 @@ let catalogAdded = 0, catalogSkipped = 0;
     if (seen.has(k)) continue;
     seen.add(k);
     if (byName.has(k)) continue; // echte Quelle gewinnt
+    // Etikett eines Records, der schon unter seinem Spielnamen im Katalog
+    // steht (oder bewusst keiner ist): kein eigener Eintrag (03.12.2026)
+    const etikett = gameEtiketten?.get(val.toLowerCase()) ?? gameEtiketten?.get(k);
+    if (etikett) { etikettSkipped[etikett.art] = (etikettSkipped[etikett.art] || 0) + 1; continue; }
     const e = entry(val);
     setCategory(e, isCommodity ? 'Commodity' : inferCategory(val), 2);
     catalogAdded++;
   }
 }
+console.log(`Katalog-Namen: ${catalogAdded} aufgenommen, ${Object.values(etikettSkipped).reduce((a, b) => a + b, 0)} als Etikett eines anderen Records uebersprungen ${JSON.stringify(etikettSkipped)}`);
 
 // =========================================================
 //  Dedupe je Item (identische obtain-Zeilen), sortieren, schreiben
@@ -490,6 +505,8 @@ const counts = {
   uexRows, snapFallbackRows, lootRows, vehicleRows,
   catalogOnly: items.filter((i) => !i.obtain.length).length,
   catalogSkippedPlaceholders: catalogSkipped,
+  // Etiketten anderer Records (Kurzform, alter Name, Serien-Flugcontroller)
+  catalogSkippedLabels: etikettSkipped,
   // Bereinigung: widerlegte Loot-Angaben (siehe EXCLUSIVE_LABEL oben)
   purgedLootRows, purgedGuides, exclusiveRows,
   armorSets: gameSets.length,

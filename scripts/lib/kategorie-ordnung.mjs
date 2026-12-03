@@ -54,7 +54,9 @@ export const SONSTIGES_REGELN = [
   { re: /\bLegs\b/, kategorie: 'Armour / Legs', anlass: 'Ruestungsbeine' },
   { re: /\bCore\b/, kategorie: 'Armour / Core', anlass: 'Ruestungsoberkoerper' },
   { re: /\b(Goggles|Apron|Monocle)\b/, kategorie: 'Clothing', anlass: 'Kleidung' },
-  { re: /\bFlashbang$/, kategorie: 'Weapons / Grenades', anlass: 'Blendgranate' },
+  // Keine Waffen nach dem Namen (03.12.2026): Waffe und Waffenart sagt nur
+  // der Waffen-Record des Spiels (scripts/lib/waffen-klasse.mjs). Die Regel
+  // „Flashbang -> Granaten“ traf einen einzigen Namen ohne Record.
   { re: /^Stor\*All\b/, kategorie: 'Utility / Containers', anlass: 'Aufbewahrung' },
 
   // --- Zugang und Missionsgegenstaende ---
