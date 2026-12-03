@@ -62,6 +62,8 @@ export const STAT_FELDER = {
   // weitere Feuermodi: fuehrt CL 13220821 bei keinem Item; die Gegenprobe kennt
   // dafuer noch keine Erwartung und meldet jeden Wert als unbelegt (FEHLER)
   modes: S(false),
+  // Halter: Plaetze fuer Raketen, Torpedos, Bomben je Groesse und Art (Ports des Halters)
+  ordnance: S(),
   // Raketen, Bomben
   armTime: S(false), igniteTime: S(false), lockRange: S(false), lockRangeMin: S(false), lockTime: S(false), lockAngle: S(false),
   // Bauteile

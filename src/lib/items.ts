@@ -67,6 +67,18 @@ export interface DamageMap {
  */
 export type ResistMap = { [K in keyof DamageMap]?: number | [number, number] };
 
+/**
+ * Plaetze eines Halters fuer Raketen, Torpedos oder Bomben: je Gruppe gleicher
+ * Groesse und Art (aus den Ports des Halters, 03.12.2026). sizeMin nur, wo ein
+ * Platz eine Spanne nimmt (S1–S3).
+ */
+export interface OrdnanceGroup {
+  count: number;
+  sizeMin?: number;
+  size: number;
+  kinds: ('bomb' | 'missile' | 'torpedo' | 'groundMissile')[];
+}
+
 export interface ItemStats {
   /** Schaden je Schuss: je Geschoss x Kugeln x Schadensfaktor (29.11.2026) */
   damage?: DamageMap;
@@ -81,6 +93,8 @@ export interface ItemStats {
   fireRate?: number;
   dps?: number;
   magazine?: number;
+  /** Halter: Plaetze fuer Raketen, Torpedos, Bomben (z. B. 8 × S1) */
+  ordnance?: OrdnanceGroup[];
   shieldHp?: number;
   regen?: number;
   driveSpeed?: number;

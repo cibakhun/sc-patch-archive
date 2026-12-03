@@ -140,13 +140,17 @@ const KOPF_IMMER = 'I?tem Type|Manufacturer|Size|Grade|Class|Type|Damage Reducti
   + '|Gegenstand|Gegenstandstyp|Hersteller|Größe|Stufe|Klasse|Art|Schadensreduktion|Schadensreduzierung|Temperatureignung|Temperaturtoleranz|Temperaturbewertung'
   + '|Strahlenschutz|Strahlungsschutz|Strahlungsabbaurate|Strahlungsreinigungsrate|Strahlungswert|NDW|Nährwert|Effekte?';
 // Nur dann entfernt, wenn die Seite den Wert selbst zeigt (sonst bleibt der Spieltext die einzige Angabe)
-const KOPF_WENN = { fireRate: 'Rate Of Fire|Fire Rate|Feuerrate', magazine: 'Magazine Size|Magazingröße|Rockets|Raketen', storageScu: 'Carrying Capacity|Tragekapazität' };
+// Halter: „Missiles: 4xS5“, „Torpedoes: 12xS3“, „Torpedo: 7xS10“ (DE „Raketen: 4xS5“,
+// „Torpedos: 12 (Gr. 3)“) stehen als Plaetze daneben; der Kopf widerspricht dem
+// Record teils (Sabre Firebird: Kopf 12xS3, Record 24 Plaetze), s. ordnance unten.
+const KOPF_WENN = { fireRate: 'Rate Of Fire|Fire Rate|Feuerrate', magazine: 'Magazine Size|Magazingröße|Rockets|Raketen', storageScu: 'Carrying Capacity|Tragekapazität', ordnance: 'Missiles?|Torpedo(?:es|s)?|Bombs?|Raketen|Bomben' };
 const kopfMuster = (stats) => new RegExp('^\\s*(?:' + [KOPF_IMMER, ...Object.entries(KOPF_WENN).filter(([k]) => stats?.[k] != null).map(([, v]) => v)].join('|') + ')\\s*:', 'i');
 const KOPFZEILE = /^\s*[^:\n]{1,40}?:\s*\S/;
 // Hinweis vor dem Kopf („ATTACHMENTS SOLD SEPARATELY!", 39 Texte): bleibt stehen, der Kopf darunter zaehlt
 const KOPF_NOTIZ = /^[A-ZÄÖÜ0-9][A-ZÄÖÜ0-9 !,.'’&-]{2,60}$/;
-// Kopfzeile ohne Doppelpunkt („Hersteller Lightning Power Ltd.", DuraJet DE), nur vor einer weiteren Kopfzeile
-const KOPF_OHNE_DP = /^\s*(?:Manufacturer|Hersteller)\s+\S[^:]{0,60}$/;
+// Kopfzeile ohne Doppelpunkt („Hersteller Lightning Power Ltd.", DuraJet DE), nur vor einer weiteren Kopfzeile;
+// ebenso „Größe 3" (MSD-341 und MSD-423 DE, vor „Raketen: 4 (Gr. 1)"; die Groesse zeigt die Seite selbst)
+const KOPF_OHNE_DP = /^\s*(?:(?:Manufacturer|Hersteller)\s+\S[^:]{0,60}|(?:Size|Größe)\s+S?\d+\s*)$/;
 function stripHeader(s, stats = null) {
   if (!s) return null;
   const weg = kopfMuster(stats);
@@ -421,6 +425,47 @@ function containerMicroScu(ref) {
   return out;
 }
 
+// ---- Halter: Plaetze fuer Raketen, Torpedos und Bomben ----
+// Krisz 03.12.2026: „bei bomb racks könnte noch dabei stehen wie viele bombs da
+// reinkönnen … es sollte grundsätzlich dabei stehen". Quelle sind die Ports des
+// Halters (SItemPortContainerComponentParams.Ports), dieselben, an die das
+// Spiel die Munition haengt (scripts/datamine-missile-racks.mjs zaehlt sie so
+// fuer die Layout-Werkstatt). Ein Port zaehlt, wenn er Missile oder Bomb
+// aufnimmt; die Klappe der Polaris-Torpedohalter (AttachedPart) nicht. Je
+// Gruppe gleicher Groesse und Art: { count, sizeMin? (nur bei Spanne), size, kinds }.
+// Ein Port mit unbekannter Art oder ohne Groesse laesst den ganzen Halter ohne
+// Angabe; dann meldet verify:item-spieldaten die Luecke, statt dass die Seite
+// eine halbe Zahl zeigt.
+const HALTER = new Set(['MissileLauncher', 'BombLauncher', 'GroundVehicleMissileLauncher']);
+const MUNITIONS_ART = { Missile: 'missile', Torpedo: 'torpedo', GroundVehicleMissile: 'groundMissile' };
+const halterOffen = [];
+function halterPlaetze(deep) {
+  const ports = first(deep, /^SItemPortContainerComponentParams$/)?.Ports;
+  if (!Array.isArray(ports)) return null;
+  const gruppen = new Map();
+  for (const p of ports) {
+    const typen = (p?.Types || []).filter((t) => t?.Type === 'Missile' || t?.Type === 'Bomb');
+    if (!typen.length) continue;
+    const arten = new Set();
+    let offen = null;
+    for (const t of typen) {
+      if (t.Type === 'Bomb') { arten.add('bomb'); continue; }
+      const unter = (t.SubTypes || []).filter((x) => x && x !== 'UNDEFINED');
+      if (!unter.length) offen = 'Missile ohne Untertyp';
+      for (const x of unter) { if (MUNITIONS_ART[x]) arten.add(MUNITIONS_ART[x]); else offen = `Missile.${x}`; }
+    }
+    const lo = num(p.MinSize), hi = num(p.MaxSize);
+    if (!offen && !(hi >= 1 && (lo == null || (lo >= 1 && lo <= hi)))) offen = `Groesse ${lo}–${hi}`;
+    if (offen) { halterOffen.push(`${p?.Name ?? '?'}: ${offen}`); return null; }
+    const g = { count: 0, ...(lo != null && lo < hi ? { sizeMin: lo } : {}), size: hi, kinds: [...arten].sort() };
+    const k = JSON.stringify([g.sizeMin ?? null, g.size, g.kinds]);
+    if (!gruppen.has(k)) gruppen.set(k, g);
+    gruppen.get(k).count++;
+  }
+  if (!gruppen.size) return null;
+  return [...gruppen.values()].sort((a, b) => a.size - b.size || (a.sizeMin ?? a.size) - (b.sizeMin ?? b.size) || a.kinds.join('+').localeCompare(b.kinds.join('+')));
+}
+
 // ---- typ-spezifische Stats ----
 function extractStats(type, deep) {
   const s = {};
@@ -525,6 +570,7 @@ function extractStats(type, deep) {
     const ang = p?.maxAngularVelocity;
     if (p) Object.assign(s, clean({ scmSpeed: round(num(p.scmSpeed)), maxSpeed: round(num(p.maxSpeed)), boostForward: round(num(p.boostSpeedForward)), pitch: round(num(ang?.x)), yaw: round(num(ang?.z)), roll: round(num(ang?.y)) }));
   }
+  if (HALTER.has(type)) { const o = halterPlaetze(deep); if (o) s.ordnance = o; }
   if (RESOURCE_TYPES.has(type)) resourceStats(s, deep);
   // Stauraum auch ausserhalb von Ruestung und Kleidung (Kisten, Geschenkbox):
   // jedes Item mit eigenem Inventar traegt seine Kapazitaet
@@ -732,6 +778,11 @@ for (const c of candidates) {
   });
 }
 if (DEBUG) console.log(`Pass2: ${built.length} gebaut · ${Date.now() - t0}ms`);
+{
+  const halter = built.filter((it) => HALTER.has(it.gameType));
+  const mit = halter.filter((it) => it.stats?.ordnance);
+  console.log(`Halter: ${halter.length} Records, ${mit.length} mit Plaetzen (Raketen/Torpedos/Bomben), ${halter.length - mit.length} ohne (Kappen, Klingen)${halterOffen.length ? ` — WARNUNG ${halterOffen.length} Port(s) unbekannter Art oder Groesse, Halter ohne Angabe: ${halterOffen.slice(0, 5).join('; ')}` : ''}`);
+}
 
 
 // =========================================================
@@ -749,10 +800,16 @@ if (DEBUG) console.log(`Pass2: ${built.length} gebaut · ${Date.now() - t0}ms`);
 // Kopierte Texte zuerst: gleichnamige, gleich grosse Items mit wortgleichem
 // Text, aber anderem Record und anderen Werten (der Firestorm-Werfer „Jericho
 // XL“ traegt den Text des Hurston-Werfers) — ihr Kopf belegt nichts.
+// Die Plaetze der Halter zaehlen dabei nicht als Wert (03.12.2026): Behring
+// fertigt die MSD-Halter in Fassungen je Schiff mit anderer Bestueckung (die
+// MSD-442 der Redeemer hat 8 Plaetze, die der Nomad 4), alle mit dem Text
+// „Manufacturer: Behring“. Mit den Plaetzen galt der Kopf aller Fassungen
+// als kopiert, und die Nomad-Fassung wechselte zu Consolidated Outland.
+const ohnePlaetze = (st) => { if (!st?.ordnance) return st ?? null; const { ordnance: _o, ...rest } = st; return rest; };
 const kopiert = kopierteKoepfe(built.map((it) => ({
   name: it.name, size: it.size, rec: it._manRec,
   text: it._kopf ? `${it._kopf}|${it.desc ?? ''}` : null,
-  werte: JSON.stringify(it.stats ?? null),
+  werte: JSON.stringify(ohnePlaetze(it.stats)),
 })));
 const kopiertNamen = new Set();
 for (const i of kopiert) { if (built[i]._kopf) kopiertNamen.add(built[i].name); built[i]._kopf = null; }
@@ -836,7 +893,10 @@ const SCHIFFE = schiffeJeKlasse(
 // sprang so auf einen Record mit 120 SCU Volumen).
 // Ebenso die Werte der Nachrechnung vom 29.11.2026 (Kugeln, geladener Schuss,
 // Explosion, Stauraum): ohne sie sprang „BR-2 Shotgun" auf einen Referenz-Record.
-const DETAIL_KEYS = new Set(['speed', 'lifetime', 'range', 'heatPerShot', 'overheatTemperature', 'coolingPerSecond', 'overheatFixTime', 'spreadMin', 'spreadMax', 'ammoLoad', 'regenPerSec', 'regenCooldown', 'modes', 'powerDraw', 'em', 'ir', 'lockRange', 'lockRangeMin', 'lockTime', 'lockAngle', 'absorb', 'spoolTime', 'pellets', 'chargeTime', 'damageCharged', 'explosionDamage', 'blastRadius', 'storageScu']);
+// Und die Plaetze der Halter (03.12.2026): Halter und Abdeckkappe gleichen
+// Namens (MSD-683 an der Talon) trennt die Werte-Regel in zwei Ausfuehrungen,
+// der Vertreter des Namens bleibt derselbe wie vorher.
+const DETAIL_KEYS = new Set(['speed', 'lifetime', 'range', 'heatPerShot', 'overheatTemperature', 'coolingPerSecond', 'overheatFixTime', 'spreadMin', 'spreadMax', 'ammoLoad', 'regenPerSec', 'regenCooldown', 'modes', 'powerDraw', 'em', 'ir', 'lockRange', 'lockRangeMin', 'lockTime', 'lockAngle', 'absorb', 'spoolTime', 'pellets', 'chargeTime', 'damageCharged', 'explosionDamage', 'blastRadius', 'storageScu', 'ordnance']);
 // `lifetime` führten Raketen schon vorher, `resist` die Rüstungen — dort zählen sie weiter.
 const isDetail = (k, it) => (k === 'lifetime' ? it.gameType === 'WeaponGun' : k === 'resist' ? it.gameType === 'Shield' : DETAIL_KEYS.has(k));
 const scoreKeys = (it) => (it.stats ? Object.keys(it.stats).filter((k) => !isDetail(k, it)).length : 0);

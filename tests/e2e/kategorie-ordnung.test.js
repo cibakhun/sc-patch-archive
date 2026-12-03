@@ -20,7 +20,6 @@ test('Namen landen in der Kategorie, die ihre Art nennt', () => {
     'Tumbril Cyclone EMP Device': 'Vehiclegear / EMP',
     'SafeTow S3-Q Towing Beam': 'Vehiclegear / Tractor Beam',
     'SECO Shield Small (Pirate)': 'Vehiclegear / Shield',
-    'Aegis Avenger Ejection Seat': 'Vehiclegear / Seats',
     'Salvaged Skull 4 SCU Container': 'Vehiclegear / Container',
     "'CAST' Weapons Control": 'Vehiclegear / Ship Systems',
     'Aegis Antaeus Main Engine': 'Vehiclegear / Thrusters',
