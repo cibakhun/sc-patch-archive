@@ -178,6 +178,12 @@
          Achsen des Monitors nach (gedreht, geneigt). Eine Halle aus
          HALL_LEIT, die der Bau nicht ausliefert, nennt es beim Namen,
          statt zu reissen; dass keine verloren geht, haelt die Klinke.
+         Seit dem 03.12.2026 ist es dort der kleine Monitor an der
+         Fensterbank, der in den Raum sieht (wer davor sitzt, schaut in
+         die Halle), und er ist nur an zwei Ecken gefast: Das Tor sieht an
+         jeder Ecke nach, ob das Glas dort so eckig, gefast oder rund ist,
+         wie HALL_LEIT.schirm.ecke sagt (das Bild des Terminals traegt
+         dieselben Ecken, leitGlass).
          Die ausgelieferte Einrichtung der Halle
          (die Datei, die die Seite der Buehne nennt: hg-stage,
          opts.hall.furniture) traegt die Monitore des Pults in der
@@ -424,6 +430,40 @@
         „nennt 5.821 Items, ihre Seite /de/items.html im Titel 9518“); die
         Kachel Missionen mit 1,367 auf der englischen ([3] „im Titel 1366“)
    Die Meldungen stehen in der PR der vierten Runde.
+
+   VORGEFUEHRT ROT (03.12.2026, Terminal auf dem Monitor an der
+   Fensterbank, Ecken je einzeln, nach dem Review von PR #524 auf der
+   Diagonale jeder Ecke vermessen), zehn Eingriffe an einer Kopie von
+   dist/assets/hangar-viewer.js, jeder fuer sich, alle rot; unveraendert
+   gruen mit „20 Ecken (hoechstens 1.7 mm neben HALL_LEIT, erlaubt 3 mm)“:
+     ba HALL_LEIT.util-lrgtop.schirm.ecke vertauscht ([0, 0.038, 0,
+        0.032]: „oben rechts beginnt das Glas auf der Diagonale 19.3 mm
+        von den Kanten, HALL_LEIT nennt eckig (0.0 mm); das Glas passt zu
+        3.9 cm Fase oder 6.6 cm Rundung; oben links … 0.0 mm …, HALL_LEIT
+        nennt 3.8 cm Fase (19.0 mm); das Glas passt zu eckig …“); eine
+        Fase fuer alle vier (0.038: „oben links … HALL_LEIT nennt 3.8 cm
+        Fase (19.0 mm); das Glas passt zu eckig; unten rechts …“); nur
+        drei Ecken („passt nicht zu einem Glas von 0.5317 × 0.3907 m“)
+     bb util-xltop alle Ecken eckig („oben rechts … 19.4 mm …; unten
+        links … 16.4 mm …, HALL_LEIT nennt eckig“); revelyork-single
+        eckig statt 4,9 cm rund (alle vier Ecken „… 12.8 mm …, HALL_LEIT
+        nennt eckig (0.0 mm); das Glas passt zu 2.6 cm Fase oder 4.4 cm
+        Rundung“: die Messung traegt auch runde Ecken)
+     bc util-smltop ohne dreh: [5] „der Abstand 0.35 bis 1.5 m stellt die
+        Kamera bei (-4.83, 19.04, -31.76) … hinter der Rueckwand“ und [8]
+        „traegt die Halle kein um 0° gedrehtes, um -30° geneigtes Glas“
+     bd Mass und Form (CodeRabbit: 0,060 statt 0,038 blieb gruen; cubic
+        und CodeRabbit: Fase und Rundung waren nicht zu unterscheiden):
+        util-lrgtop oben rechts 0.060 („oben rechts beginnt das Glas auf
+        der Diagonale 19.3 mm von den Kanten, HALL_LEIT nennt 6.0 cm Fase
+        (30.0 mm); das Glas passt zu 3.9 cm Fase oder 6.6 cm Rundung“)
+        und 0.045 („… HALL_LEIT nennt 4.5 cm Fase (22.5 mm) …“);
+        util-lrgtop ohne fase („… HALL_LEIT nennt 3.8 cm Rundung (11.1
+        mm) …; unten links … 3.2 cm Rundung (9.4 mm)“); revelyork-single
+        mit fase (alle vier Ecken „… 12.8 mm …, HALL_LEIT nennt 4.9 cm
+        Fase (24.5 mm); das Glas passt zu 2.6 cm Fase oder 4.4 cm
+        Rundung“)
+   Die Meldungen stehen in der PR „Leitstand: Bildschirm zur Halle“ (#524).
 
      node scripts/verify-hangar-orte.mjs
    ============================================================ */
@@ -1538,7 +1578,8 @@ say(`    ${rahmen} von ${RAHMEN.length} Werten offen fuer die eigene Seite`);
 
 /* ---------- [8] Monitor im Modell ---------- */
 say('[8] Monitor: Glas im ausgelieferten Modell, wo HALL_LEIT es nennt; Marke der Blende, wo der Monitor sie zeigt');
-let glasHallen = 0, glasFlaeche = 0, glasDreiecke = 0, glasFern = 0;
+let glasHallen = 0, glasFlaeche = 0, glasDreiecke = 0, glasFern = 0, glasEcken = 0, eckAb = 0;
+const ECKE_TOL = 0.003; // m auf der Diagonale einer Ecke: Fase und Rundung gleicher Groesse liegen dort 0,21 e auseinander (6,6 mm bei 3,2 cm)
 const glasOhne = [];
 if (viewer?.HALL_LEIT) {
   const { NodeIO } = await import('@gltf-transform/core');
@@ -1613,7 +1654,7 @@ if (viewer?.HALL_LEIT) {
     const { X, Y, Z } = viewer.leitAchsen(S), M = [S.x + ab[0], S.y + ab[1], S.z + ab[2]];
     const lokal = (p) => { const q = [p[0] - M[0], p[1] - M[1], p[2] - M[2]]; return [q[0] * X[0] + q[1] * X[1] + q[2] * X[2], q[0] * Y[0] + q[1] * Y[1] + q[2] * Y[2], q[0] * Z[0] + q[1] * Z[1] + q[2] * Z[2]]; };
     let fl = 0, n = 0;
-    const r = { u: [Infinity, -Infinity], v: [Infinity, -Infinity] };
+    const r = { u: [Infinity, -Infinity], v: [Infinity, -Infinity] }, flach = [];
     for (const [a, b, c] of tri) {
       const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
       const nx = u[1] * w[2] - u[2] * w[1], ny = u[2] * w[0] - u[0] * w[2], nz = u[0] * w[1] - u[1] * w[0], len = Math.hypot(nx, ny, nz);
@@ -1622,7 +1663,7 @@ if (viewer?.HALL_LEIT) {
       if (q.some((p) => Math.abs(p[2]) > TOL)) continue;
       const mu = (q[0][0] + q[1][0] + q[2][0]) / 3, mv = (q[0][1] + q[1][1] + q[2][1]) / 3;
       if (Math.abs(mu) > S.b / 2 + 2 * TOL || Math.abs(mv) > S.h / 2 + 2 * TOL) continue;
-      fl += len / 2; n++;
+      fl += len / 2; n++; flach.push(q);
       for (const p of q) { r.u[0] = Math.min(r.u[0], p[0]); r.u[1] = Math.max(r.u[1], p[0]); r.v[0] = Math.min(r.v[0], p[1]); r.v[1] = Math.max(r.v[1], p[1]); }
     }
     const wohin = S.dreh || S.neig ? `um ${S.dreh ?? 0}° gedrehtes, um ${S.neig ?? 0}° geneigtes` : 'nach Sueden gewandtes';
@@ -1630,7 +1671,36 @@ if (viewer?.HALL_LEIT) {
     const kanten = [[r.u[0], -S.b / 2], [r.u[1], S.b / 2], [r.v[0], -S.h / 2], [r.v[1], S.h / 2]];
     if (kanten.some(([ist, sollK]) => Math.abs(ist - sollK) > TOL)) { fail(`[8] ${id}: das Glas des Monitors reicht im Modell quer von ${r.u[0].toFixed(3)} bis ${r.u[1].toFixed(3)} und am Glas hinauf von ${r.v[0].toFixed(3)} bis ${r.v[1].toFixed(3)} (m um die Mitte, die HALL_LEIT.${id}.schirm nennt), dort steht ${(-S.b / 2).toFixed(3)} bis ${(S.b / 2).toFixed(3)} und ${(-S.h / 2).toFixed(3)} bis ${(S.h / 2).toFixed(3)} — das Bild des Terminals laege neben dem Glas`); continue; }
     if (!(fl >= 0.97 * S.b * S.h && fl <= 1.01 * S.b * S.h)) { fail(`[8] ${id}: das Glas misst im Modell ${fl.toFixed(3)} m², HALL_LEIT.${id}.schirm nennt ${S.b} × ${S.h} m (${(S.b * S.h).toFixed(3)} m²) — die Flaeche ist nicht mehr eine geschlossene Scheibe`); continue; }
-    if (!(S.ecke >= 0 && S.ecke <= Math.min(S.b, S.h) / 4)) { fail(`[8] HALL_LEIT.${id}.schirm.ecke ${S.ecke} m passt nicht zu einem Glas von ${S.b} × ${S.h} m`); continue; }
+    // Ecken: eine Rundung fuer alle oder je Ecke [oben rechts, oben links, unten links, unten rechts]
+    // (der Monitor an der Fensterbank ist nur an zwei Ecken gefast). Das Bild des Terminals
+    // traegt dieselben Ecken (leitGlass); stimmen sie nicht, bliebe an einer Ecke ein Dreieck des
+    // Spielglases stehen und an der anderen ragte das Bild ueber den Rahmen. Gemessen je Ecke auf
+    // ihrer Diagonale: wie weit von beiden Kanten das Glas beginnt (durch Halbieren gesucht). Eine
+    // eckige Ecke beginnt bei 0, die Kante einer Fase e kreuzt die Diagonale bei e/2, ein
+    // Viertelkreis e bei 0,29 e; so trennt der Punkt Form und Mass (Review PR #524: zuerst nur
+    // „eckig oder nicht“, dann Fase gegen Rundung, cubic und CodeRabbit). Erlaubt ECKE_TOL: Das
+    // Modell nennt Millimeter, die Kanten seines Glases stehen bis 1,1 mm neben b und h (XL).
+    const ecken = Array.isArray(S.ecke) ? S.ecke : [S.ecke, S.ecke, S.ecke, S.ecke];
+    if (ecken.length !== 4 || !ecken.every((e) => e >= 0 && e <= Math.min(S.b, S.h) / 4)) { fail(`[8] HALL_LEIT.${id}.schirm.ecke ${JSON.stringify(S.ecke)} passt nicht zu einem Glas von ${S.b} × ${S.h} m (eine Rundung oder vier, je hoechstens ein Viertel der kurzen Seite)`); continue; }
+    const imGlas = (u, v) => flach.some(([a, b, c]) => {
+      const d1 = (u - b[0]) * (a[1] - b[1]) - (a[0] - b[0]) * (v - b[1]), d2 = (u - c[0]) * (b[1] - c[1]) - (b[0] - c[0]) * (v - c[1]), d3 = (u - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (v - a[1]);
+      return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
+    });
+    const ECKE = [['oben rechts', 1, 1], ['oben links', -1, 1], ['unten links', -1, -1], ['unten rechts', 1, -1]];
+    const mm = (t) => `${(t * 1000).toFixed(1)} mm`, RUND = 1 - Math.SQRT1_2;
+    const eckFehler = ECKE.map(([name, su, sv], i) => {
+      const e = ecken[i], soll = !e ? 0 : S.fase ? e / 2 : RUND * e;
+      const bei = (t) => imGlas(su * (S.b / 2 - t), sv * (S.h / 2 - t));
+      let lo = 0, hi = Math.min(S.b, S.h) / 4;
+      if (!bei(hi)) return `${name} fehlt dem Glas die ganze Ecke`;
+      for (let k = 0; k < 30; k++) { const m = (lo + hi) / 2; if (bei(m)) hi = m; else lo = m; }
+      eckAb = Math.max(eckAb, Math.abs(hi - soll));
+      if (Math.abs(hi - soll) <= ECKE_TOL) return null;
+      const passt = hi <= ECKE_TOL ? 'eckig' : `${(2 * hi * 100).toFixed(1)} cm Fase oder ${(hi / RUND * 100).toFixed(1)} cm Rundung`;
+      return `${name} beginnt das Glas auf der Diagonale ${mm(hi)} von den Kanten, HALL_LEIT nennt ${e ? `${(e * 100).toFixed(1)} cm ${S.fase ? 'Fase' : 'Rundung'}` : 'eckig'} (${mm(soll)}); das Glas passt zu ${passt}`;
+    }).filter(Boolean);
+    if (eckFehler.length) { fail(`[8] ${id}: die Ecken des Glases stimmen nicht mit HALL_LEIT.${id}.schirm.ecke: ${eckFehler.join('; ')} — das Bild des Terminals liesse dort Glas des Spiels stehen oder ragte ueber den Rahmen`); continue; }
+    glasEcken += 4;
     glasHallen++; glasFlaeche += fl; glasDreiecke += n; glasFern = Math.max(glasFern, fern);
   }
   // Die Blende beginnt mit der Marke an der Stelle, an der der Monitor sie in Ruhe zeigt
@@ -1644,7 +1714,7 @@ if (viewer?.HALL_LEIT) {
   }
 }
 if (glasHallen < MIN_GLAS_HALLEN) fail(`[8] nur ${glasHallen} Halle(n) mit nachgemessenem Monitor, Klinke ${MIN_GLAS_HALLEN}`);
-say(`    ${glasHallen} Halle(n) nachgemessen (Klinke ${MIN_GLAS_HALLEN}): ${glasDreiecke} Dreiecke Glas, ${glasFlaeche.toFixed(3)} m², Monitore hoechstens ${(glasFern * 1000).toFixed(0)} mm neben HALL_LEIT.bank (erlaubt 30 mm)${glasOhne.length ? `; NICHT nachgemessen, weil dieser Bau die Halle nicht ausliefert: ${glasOhne.join(', ')}` : ''}`);
+say(`    ${glasHallen} Halle(n) nachgemessen (Klinke ${MIN_GLAS_HALLEN}): ${glasDreiecke} Dreiecke Glas, ${glasFlaeche.toFixed(3)} m², ${glasEcken} Ecken (hoechstens ${(eckAb * 1000).toFixed(1)} mm neben HALL_LEIT, erlaubt ${ECKE_TOL * 1000} mm), Monitore hoechstens ${(glasFern * 1000).toFixed(0)} mm neben HALL_LEIT.bank (erlaubt 30 mm)${glasOhne.length ? `; NICHT nachgemessen, weil dieser Bau die Halle nicht ausliefert: ${glasOhne.join(', ')}` : ''}`);
 
 if (fehler.length) {
   console.error(`\nverify-hangar-orte: ${fehler.length} FEHLER`);
