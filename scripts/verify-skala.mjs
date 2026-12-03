@@ -153,7 +153,11 @@ console.log(`  gelesen: ${dateien} Dateien, ${stuecke} Stilblöcke, ${deklaratio
   ];
   // Direkt: parseFloat(getComputedStyle(x).getPropertyValue('--v')), auch über
   // einen Empfänger (cs.getPropertyValue, el.style.getPropertyValue).
-  const re = /\bparse(?:Float|Int)\(\s*(?:[\w$.]+(?:\s*\(\s*[^()]*\))?\s*\.\s*)*getPropertyValue\(\s*['"](--[\w-]+)['"]/g;
+  // Jedes Glied der Kette ist ein Name ohne Punkt, wahlweise mit Aufruf, und
+  // endet auf genau einen Punkt: so gibt es nur eine Zerlegung, und der
+  // Ausdruck läuft auch auf langen Ketten linear (vorher [\w$.]+ … \. und
+  // damit exponentiell viele Aufteilungen von a.b.c.).
+  const re = /\bparse(?:Float|Int)\(\s*(?:[\w$]+(?:\s*\([^()]*\))?\s*\.\s*)*getPropertyValue\(\s*['"](--[\w-]+)['"]/g;
   // Über eine Variable: const roh = ….getPropertyValue('--v'); … parseFloat(roh)
   const zuweisung = /\b(?:const|let|var)\s+([\w$]+)\s*=\s*[^;\n]*?getPropertyValue\(\s*['"](--[\w-]+)['"]/g;
   const lese = /getPropertyValue\(\s*['"](--[\w-]+)['"]/g;
@@ -166,7 +170,8 @@ console.log(`  gelesen: ${dateien} Dateien, ${stuecke} Stilblöcke, ${deklaratio
     while ((m = re.exec(t))) if (skalaVars.has(m[1])) befunde.push(`${relative(ROOT, f)}:${zeileVon(t, m.index)}  ${m[0]}…`);
     while ((m = zuweisung.exec(t))) {
       if (!skalaVars.has(m[2])) continue;
-      const nutz = new RegExp(`\\bparse(?:Float|Int)\\(\\s*${m[1].replace(/\$/g, '\\$')}\\s*[,)]`, 'g');
+      const name = m[1].replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
+      const nutz = new RegExp(`\\bparse(?:Float|Int)\\(\\s*${name}\\s*[,)]`, 'g');
       let n;
       while ((n = nutz.exec(t))) befunde.push(`${relative(ROOT, f)}:${zeileVon(t, n.index)}  ${n[0]} (${m[1]} aus ${m[2]})`);
     }
