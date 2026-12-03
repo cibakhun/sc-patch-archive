@@ -31,6 +31,23 @@
         und Deklarationen es gelesen hat und wie viele Maße mitwachsen; es
         reißt, wenn es weniger sieht als die Klinke (leerlaufender Leser).
 
+   VORGEFUEHRT ROT (03.12.2026), jede Zusicherung einmal, danach
+   zurückgesetzt:
+     [1] `.rot-demo { width: 240px; }` in Attribution.astro:
+         Ist: 1 — src/components/Attribution.astro:52  width: … 240px …
+         → calc(240rem / 18) oder /* skala: Anlass *\/
+     [2] `width: calc(240rem / 18) /* skala: früher 240 px *\/` und
+         `margin: 4px /* skala: *\/` dort:
+         Ist: 3 Ausnahmen, 2 Leichen — width „früher 240 px" (0 px-Werte),
+         margin „(kein Anlass)"
+     [3] missions-app.js las --nav-h wieder mit parseFloat:
+         Ist: 1 — assets/missions-app.js:443  parseFloat(getComputedStyle(
+         document.documentElement).getPropertyValue("--nav-h"…
+     [4] Leser blind gemacht (<style> in cssStuecke zu <stil verschrieben):
+         gelesen 19 Dateien, 13 618 Deklarationen, 1 594 mitwachsend;
+         Ist: 19 / 13618 / 1594 unter der Klinke
+     jeweils „ROT: [n] — verify:skala", Ausgang 1.
+
        node scripts/verify-skala.mjs
    ============================================================ */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
