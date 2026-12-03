@@ -44,8 +44,11 @@
    Seite die lokale Datei statt der ausgelieferten (mehrfach möglich).
    So misst man eine Änderung an Viewer oder Crew-Modul gegen staging,
    bevor sie gebaut ist: einmal ohne, einmal mit, abwechselnd.
+   Lädt die Seite einen Pfad nie, warnt der Bericht (dann ist die
+   ausgelieferte Datei gemessen); --json nennt Pfad, Datei und wie oft
+   sie geladen wurde (ersetzt).
    ============================================================ */
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, statSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { gzipSync } from 'node:zlib';
 import { chromium, devices } from 'playwright-core';
@@ -64,7 +67,7 @@ const W = Number(flag('--w', '1920')), H = Number(flag('--h', '970'));
 const JSON_OUT = flag('--json', null), SHOT = flag('--shot', null);
 const TOP = Number(flag('--top', '15'));
 const ERSETZE = argv.flatMap((a, i) => (a === '--ersetze' ? [argv[i + 1] ?? ''] : [])).map((s) => [s.slice(0, s.indexOf('=')), s.slice(s.indexOf('=') + 1)]);
-for (const [pfad, datei] of ERSETZE) if (!/^\/[\w./-]+$/.test(pfad) || !existsSync(datei)) { console.error(`\n--ersetze ${pfad}=${datei}: Pfad der Seite (/…) und eine vorhandene Datei noetig\n`); process.exit(2); }
+for (const [pfad, datei] of ERSETZE) if (!/^\/[\w./-]+$/.test(pfad) || !existsSync(datei) || !statSync(datei).isFile()) { console.error(`\n--ersetze ${pfad}=${datei}: Pfad der Seite (/…) und eine vorhandene Datei noetig\n`); process.exit(2); }
 if (SHIP && !/^[a-z0-9][a-z0-9-]{0,63}$/.test(SHIP)) { console.error(`\n--ship ${SHIP}: keine Schiffskennung\n`); process.exit(2); }
 if (!['hoch', 'mittel', 'niedrig', 'auto'].includes(GRAFIK)) { console.error(`\n--grafik ${GRAFIK}: hoch, mittel, niedrig oder auto\n`); process.exit(2); }
 
@@ -272,7 +275,9 @@ const ctx = await browser.newContext(TELEFON
   ? { viewport: tel.viewport, deviceScaleFactor: tel.deviceScaleFactor, isMobile: true, hasTouch: true, userAgent: tel.userAgent, bypassCSP: true }
   : { viewport: { width: W, height: H }, deviceScaleFactor: 1, bypassCSP: true });
 const page = await ctx.newPage();
-for (const [pfad, datei] of ERSETZE) await page.route((u) => u.pathname === pfad, (route) => route.fulfill({ path: datei, contentType: 'text/javascript; charset=utf-8', headers: { 'cache-control': 'no-store' } }));
+// je Pfad, wie oft die Seite die lokale Datei bekam: 0 heißt, gemessen ist die ausgelieferte
+const ERSETZT = new Map(ERSETZE.map(([pfad]) => [pfad, 0]));
+for (const [pfad, datei] of ERSETZE) await page.route((u) => u.pathname === pfad, (route) => (ERSETZT.set(pfad, ERSETZT.get(pfad) + 1), route.fulfill({ path: datei, contentType: 'text/javascript; charset=utf-8', headers: { 'cache-control': 'no-store' } })));
 if (HEADED) await page.bringToFront();
 const GPU_NAME = TELEFON ? 'Apple GPU' : 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 Direct3D11 vs_5_0 ps_5_0)';
 await page.addInitScript(vorSeite, { soft: SOFT, gpu: GPU_NAME });
@@ -433,5 +438,6 @@ console.log('\n── Arbeitsspeicher');
 console.log(`   JS-Heap ${MB(metr.JSHeapUsedSize)} MB belegt (${MB(metr.JSHeapTotalSize)} MB reserviert), ${metr.Nodes} DOM-Knoten`);
 console.log('\n── Meldungen des Viewers');
 for (const l of logs.filter((x) => /Leistungsstufe|Crew:|Crew steht:|Texturen je|Bilder nach dem Hochladen|Bild nach der Freigabe|Geometrie nach dem Hochladen|Geometrie nach der Freigabe|FEHLER/.test(x))) console.log(`   ${l}`);
+for (const [pfad, n] of ERSETZT) if (!n) console.log(`\n⚠ --ersetze ${pfad}: die Seite hat diesen Pfad nie geladen, gemessen ist die ausgelieferte Datei`);
 console.log('');
-if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify({ url, soft: SOFT, fenster: HEADED, telefon: TELEFON, netz: NETZ, netzwerk: { anfragen: allN, bytes: all, gepackt: gzAll, bisBild: vor, gruppen: Object.fromEntries(rows) }, zeit: { dcl: nav.dcl, bild: reveal, ruhe: ruheDa ? ruhe * 1000 : null, offen, langVor: sum(lang.vor), langNach: sum(lang.nach), langMax: Math.max(max(lang.vor), max(lang.nach)) }, grafik: { gesamt: ges, texturen: sp.texBytes, zwischenbilder: sp.rbBytes, geometrie: sp.bufBytes, leinwand: sp.leinwand, vram: vramBytes, tex: sp.tex, rb: sp.rb, programme: sp.progs }, bild: { stand, dreh }, heap: metr.JSHeapUsedSize, logs }, null, 1));
+if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify({ url, soft: SOFT, fenster: HEADED, telefon: TELEFON, netz: NETZ, ersetzt: ERSETZE.map(([pfad, datei]) => ({ pfad, datei, geladen: ERSETZT.get(pfad) })), netzwerk: { anfragen: allN, bytes: all, gepackt: gzAll, bisBild: vor, gruppen: Object.fromEntries(rows) }, zeit: { dcl: nav.dcl, bild: reveal, ruhe: ruheDa ? ruhe * 1000 : null, offen, langVor: sum(lang.vor), langNach: sum(lang.nach), langMax: Math.max(max(lang.vor), max(lang.nach)) }, grafik: { gesamt: ges, texturen: sp.texBytes, zwischenbilder: sp.rbBytes, geometrie: sp.bufBytes, leinwand: sp.leinwand, vram: vramBytes, tex: sp.tex, rb: sp.rb, programme: sp.progs }, bild: { stand, dreh }, heap: metr.JSHeapUsedSize, logs }, null, 1));

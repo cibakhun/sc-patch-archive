@@ -161,9 +161,9 @@
        Der Block ist der, den die Bühne nimmt (crewSzenen); jeder Platz
        liegt in einer Zone der Deko oder an der Zufahrt, mit Standort,
        Blickpunkt und Abläufen, die das ausgelieferte Crew-Modul kennt
-       (SZENE_ARBEIT, die Schlüssel von WORK); je Stufe ergeben Schiff und Szenen,
-       wie das Modul teilt, so viele Figuren, wie CREW_ZAHL verspricht,
-       und keine Stufe hat mehr als die darüber. Je Platz: nicht im Feld
+       (SZENE_ARBEIT, die Schlüssel von WORK); je Stufe stehen, wie das
+       Modul teilt, so viele Figuren insgesamt und an den Szenen, wie
+       CREW_ZAHL verspricht, und keine Stufe hat mehr als die darüber. Je Platz: nicht im Feld
        des Aufzugs (sonst führe die Figur mit hinab), nicht in der Halle,
        Boden darunter, nicht in einem Stück der Deko, 1 m zu jeder anderen
        Figur; in einer Zone am Blickpunkt ein Stück dieser Zone, an der
@@ -1013,6 +1013,14 @@
        Object.keys(WORK), sie konnte nur noch fälschlich reißen (ein
        Eintrag in WORK anders geschrieben als „name: (“); die Probe je
        Platz („arbeit nennt …“) bleibt.
+       Nach dem Review von #517 (cubic: nur die Summe je Stufe war
+       geprüft) vergleicht das Tor auch die Zahl an den Szenen: die Zone
+       munition-ost auf die hohe Stufe gelegt, „[10] util-lrgtop: auf
+       der Stufe mittel verspricht CREW_ZAHL 10 Figuren, davon 4 an den
+       Szenen; die Halle bietet auf dieser Stufe 3 Plaetze, so stuenden
+       7 am Schiff und 3 an den Szenen …“; die Fassung davor meldete
+       dort nur „[5] util-lrgtop: 58 Stuecke auf der mittleren Stufe,
+       Klinke 84“, [10] blieb grün.
    KONTROLLE, bleibt grün: das Gehäuse
    comms_screenroom_large_screens_1_mtl_plastic_black_02 hell (0.9). Die
    erste Fassung zählte jedes Material mit „screen“ im Namen und meldete
@@ -2266,7 +2274,7 @@ for (const [id, liste] of Object.entries(SZENEN ?? {})) {
     if (fremd.length) bruch(`${wer}: ${fremd.join(', ')} prueft dieses Tor nicht — erst das Tor erweitern, dann stellen`);
   }
   if (!heil) continue;
-  // Je Stufe: Figuren insgesamt, wie das ausgelieferte Crew-Modul sie teilt (crewTeilung). Welche Zonen eine Stufe
+  // Je Stufe: Figuren insgesamt und an den Szenen, wie das ausgelieferte Crew-Modul sie teilt (crewTeilung). Welche Zonen eine Stufe
   // stellt, sagt der Viewer (dekoSteht: hohe Zonen nur auf hoch, auf niedrig und am Telefon keine Deko); die
   // Zufahrt steht immer
   const zoneVon = (s) => zonen.find((z) => z.name === s.zone);
@@ -2276,7 +2284,8 @@ for (const [id, liste] of Object.entries(SZENEN ?? {})) {
   if (zahlGut && teilen) for (const k of STUFEN_CREW) {
     const t = teilen(ZAHL[k].alle, ZAHL[k].szenen, frei[k]);
     proStufe.push(`${k} ${t.schiff} + ${t.szenen}`);
-    if (t.schiff + t.szenen !== ZAHL[k].alle) fail(`${tag}: auf der Stufe ${k} verspricht CREW_ZAHL ${ZAHL[k].alle} Figuren, davon ${ZAHL[k].szenen} an den Szenen; die Halle bietet auf dieser Stufe ${frei[k]} Plaetze, so stuenden ${t.schiff} am Schiff und ${t.szenen} an den Szenen — Plaetze dazu oder CREW_ZAHL anpassen`);
+    // beide Zahlen: faellt ein Platz weg, schoebe crewTeilung die Figur ans Schiff, und die Summe stimmte weiter
+    if (t.schiff + t.szenen !== ZAHL[k].alle || t.szenen !== ZAHL[k].szenen) fail(`${tag}: auf der Stufe ${k} verspricht CREW_ZAHL ${ZAHL[k].alle} Figuren, davon ${ZAHL[k].szenen} an den Szenen; die Halle bietet auf dieser Stufe ${frei[k]} Plaetze, so stuenden ${t.schiff} am Schiff und ${t.szenen} an den Szenen — Plaetze dazu oder CREW_ZAHL anpassen`);
   }
   // Lage im Modellraum: Zone mit der Rechnung des Viewers (szenePunkte), Zufahrt in Hallenmetern plus Ursprung der Halle
   const A = AUFZUG.get(id), doc = DOCS.get(id), Og = typeof viewer?.hallOrigin === 'function' ? viewer.hallOrigin(H.hall) : null;

@@ -391,6 +391,8 @@
         beim Bedienen sprang von 56 auf 83 Bilder je Sekunde); dieselbe
         mit kurzen Bildern; 60 Hz mit jedem Bild gezeichnet (Startwert
         bleibt); 144 Hz mit jedem sechsten. Jede Schaetzung auf 0,05 ms.
+        Die Selbstauskunft zaehlt nur Folgen, die gelaufen sind (Review
+        von #517: fehlte schirmTakt, stand dort trotzdem „4 von 4“).
 
    VORGEFUEHRT ROT (die Meldungen stehen in den Commit-Botschaften, ab ev
    in Klammern hinter der Vorfuehrung):
@@ -987,6 +989,9 @@
         nach einem gezeichneten Bild wieder mit (wie vor dem
         03.12.2026): „240 Hz …: 12.00 ms statt 6.00 ms“, 3 von 4
         Folgen stimmen                                              -> [29]
+    fu  dist/assets/hangar-viewer.js: schirmTakt umbenannt: „[29] der
+        ausgelieferte Viewer nennt schirmTakt nicht mehr …“, Ist „0 von
+        4 stimmen, 0 Aufrufe“ (vor dem Review von #517: „4 von 4“)  -> [29]
 
      node scripts/verify-hangar.mjs            Tor
      node scripts/verify-hangar.mjs --report   nur Ist-Werte, kein Urteil
@@ -4367,7 +4372,7 @@ say('\n[29] Takt des Schirms: Abstaende nach einem gezeichneten Bild zaehlen nic
     { name: '144 Hz, jedes sechste Bild gezeichnet (Leerlauf)', takt: 1000 / 144, jedes: 6, bild: 1000 / 144, soll: 1000 / 144 },
   ];
   const falsch = [];
-  let aufrufe = 0;
+  let aufrufe = 0, gelaufen = 0;
   if (mod && typeof mod.schirmTakt !== 'function') fail('[29] der ausgelieferte Viewer nennt schirmTakt nicht mehr: wie die Buehne den Takt des Schirms schaetzt, laesst sich nicht pruefen');
   else if (mod) for (const f of FOLGEN) {
     const t = mod.schirmTakt();
@@ -4378,11 +4383,12 @@ say('\n[29] Takt des Schirms: Abstaende nach einem gezeichneten Bild zaehlen nic
       if (zeichnet) t.gezeichnet();
       ts += zeichnet ? f.bild : f.takt;
     }
+    gelaufen++;
     if (!(Math.abs(t.ms - f.soll) < 0.05)) falsch.push(`${f.name}: ${t.ms.toFixed(2)} ms statt ${f.soll.toFixed(2)} ms`);
   }
-  sollIst(`${FOLGEN.length} Folgen, jede Schaetzung auf 0,05 ms`, `${FOLGEN.length - falsch.length} von ${FOLGEN.length} stimmen, ${aufrufe} Aufrufe`);
+  sollIst(`${FOLGEN.length} Folgen, jede Schaetzung auf 0,05 ms`, `${gelaufen - falsch.length} von ${FOLGEN.length} stimmen, ${aufrufe} Aufrufe`);
   for (const x of falsch) fail(`[29] Takt des Schirms: ${x} — zaehlt ein Abstand nach einem gezeichneten Bild mit, kippt die Schaetzung zwischen einem und zwei Takten, und der Deckel beim Bedienen springt; zaehlt keiner, bleibt der Startwert (schirmTakt in assets/hangar-viewer.js)`);
-  ist.taktFolgen = FOLGEN.length - falsch.length;
+  ist.taktFolgen = gelaufen - falsch.length;
 }
 
 say('\n[Selbstauskunft]');
