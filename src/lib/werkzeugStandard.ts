@@ -334,7 +334,12 @@ button.wz-tag:hover{background:color-mix(in srgb,var(--akz) 20%,transparent);col
   .wzb-haupt:hover::after{transform:translateX(330%) skewX(-14deg);transition:transform .65s cubic-bezier(.45,0,.3,1)}
 }
 .wzb-neben{display:inline-flex;align-items:center;gap:.6rem;flex:1 1 11rem;min-height:2.4rem;padding:.3rem .8rem .3rem .9rem;border:1px solid var(--hl2);border-radius:8px;background:none;color:var(--tx);font-size:var(--fs-5);font-weight:700;line-height:1.25;text-align:left;text-decoration:none;transition:color var(--dur-fast) var(--ease-ui),border-color var(--dur-fast) var(--ease-ui),background-color var(--dur-fast) var(--ease-ui)}
-.wzb-neben > span{min-width:0;margin-right:auto}
+/* Nur die Textzeile schiebt nach rechts, nicht die Zeichen davor und
+   dahinter (span.wi): sonst teilten sich bis zu vier automatische
+   Raender den freien Platz, und der Pfeil stand je nach Textlaenge
+   irgendwo im Knopf (Krisz 03.12.2026: „nicht an der seite, nicht in
+   der mitte“). So steht er immer buendig rechts. */
+.wzb-neben > span:not(.wi){min-width:0;margin-right:auto}
 .wzb-neben .wi{color:var(--mu)}
 .wzb-neben .wi--arrow{margin-left:auto;color:var(--akz);transition:transform var(--dur-base) var(--out)}
 .wzb-neben:hover{border-color:color-mix(in srgb,var(--akz) 70%,transparent);background:color-mix(in srgb,var(--akz) 10%,transparent);color:var(--akz)}
