@@ -109,6 +109,8 @@ export const ITEM_UI = {
     statPitch: 'Nicken', statYaw: 'Gieren', statRoll: 'Rollen',
     dmgPhysical: 'Physisch', dmgEnergy: 'Energie', dmgDistortion: 'Distortion',
     dmgThermal: 'Thermisch', dmgBio: 'Biochem', dmgStun: 'Betäubung',
+    statTracking: 'Verfolgungssignal', trkInfrared: 'Infrarot', trkElectromagnetic: 'Elektromagnetisch', trkCrossSection: 'Radarquerschnitt',
+    trkKurzInfrared: 'IR', trkKurzElectromagnetic: 'EM', trkKurzCrossSection: 'CS',
 
     /* -- Detailseite -- */
     openPage: 'Detailseite öffnen',
@@ -317,6 +319,8 @@ export const ITEM_UI = {
     statPitch: 'Pitch', statYaw: 'Yaw', statRoll: 'Roll',
     dmgPhysical: 'Physical', dmgEnergy: 'Energy', dmgDistortion: 'Distortion',
     dmgThermal: 'Thermal', dmgBio: 'Biochem', dmgStun: 'Stun',
+    statTracking: 'Tracking signal', trkInfrared: 'Infrared', trkElectromagnetic: 'Electromagnetic', trkCrossSection: 'Cross Section',
+    trkKurzInfrared: 'IR', trkKurzElectromagnetic: 'EM', trkKurzCrossSection: 'CS',
 
     /* -- detail page -- */
     openPage: 'Open detail page',

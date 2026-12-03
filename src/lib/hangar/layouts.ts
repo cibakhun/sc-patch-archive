@@ -267,17 +267,22 @@ function typeOf(it: StockItem, stock: LayoutItem | undefined, pilot = false): { 
   }
 }
 
-/** Verfolgungssignal aus der englischen Beschreibung ("Tracking Signal: Infrared"); i, e, c oder null. */
-function tracking(desc: string | undefined): 'i' | 'e' | 'c' | null {
-  const m = /Tracking Signal:\s*([^\n]+)/i.exec(desc ?? '')?.[1] ?? '';
-  return /^inf/i.test(m) ? 'i' : /^electro/i.test(m) ? 'e' : /^cross/i.test(m) ? 'c' : null;
+/**
+ * Verfolgungssignal aus dem Record (stats.tracking, targetingParams.trackingSignalType);
+ * i, e, c oder null. Bis 03.12.2026 las der Hangar die Zeile „Tracking Signal:"
+ * der Beschreibung; die steht nicht mehr im Text, seit die Seite den Wert
+ * strukturiert zeigt, und bei Thunderbolt III-G widersprach sie dem Record.
+ */
+function tracking(s: ItemStats): 'i' | 'e' | 'c' | null {
+  const t = s.tracking;
+  return t === 'Infrared' ? 'i' : t === 'Electromagnetic' ? 'e' : t === 'CrossSection' ? 'c' : null;
 }
 
 /** Schaden aller Kanaele zusammen, wie der Kennwert der Bucht (bay.ts totalDamage). */
 const totalDamage = (s: ItemStats): number => Object.values(s.damage ?? {}).reduce((a, b) => a + (typeof b === 'number' && b > 0 ? b : 0), 0);
 
 /** Der Kennwert der Werkstatt und die Zahlen fuer spaeter, je Art. */
-function figures(type: LayoutType, s: ItemStats, it: Item): { f: number | 0; x: Record<string, number | string> } {
+function figures(type: LayoutType, s: ItemStats): { f: number | 0; x: Record<string, number | string> } {
   const x: Record<string, number | string> = {};
   const put = (k: string, v: unknown) => { if (typeof v === 'number' && Number.isFinite(v)) x[k] = r1(v); };
   // Kleine Werte (Hitze je Schuss, Streuung) brauchen zwei Stellen.
@@ -293,7 +298,7 @@ function figures(type: LayoutType, s: ItemStats, it: Item): { f: number | 0; x: 
   }
   switch (type) {
     case 'missile': case 'torpedo': case 'gmissile': case 'bomb': {
-      const trk = tracking(it.game?.desc);
+      const trk = tracking(s);
       if (trk) x.trk = trk;
       put('blast', s.blastRadius);
       put('arm', s.armTime);
@@ -409,7 +414,7 @@ function build(): LayoutData {
       // Gleiter (PIN, Radix, Frost-Star SL); sie passen nur in Slots der
       // Groesse 0. Waffen und Raketen der Groesse 0 kennt kein Slot.
       if (typeof v.size !== 'number' || v.size < minSize(type) || !v.stats) continue;
-      const { f, x } = figures(type, v.stats, it);
+      const { f, x } = figures(type, v.stats);
       // Bordwaffen ohne eindeutige DPS (x.offen) bleiben in der Werkstatt:
       // sie sitzen ab Werk an Schiffen (Singe, Sledge, WAR …), ihr Kennwert
       // ist 0 und die Anzeige sagt „–" (assets/hangar-layouts.js figOffen)

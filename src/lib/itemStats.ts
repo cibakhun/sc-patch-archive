@@ -276,6 +276,9 @@ export function statRows(s: ItemStats | null | undefined, lang: Locale): Row[] {
   const n = (v: number) => num(v, lang);
   const out: Row[] = [];
 
+  // Verfolgungssignal zuerst: bei Raketen die Angabe, nach der man waehlt
+  // (Krisz 03.12.2026), mit dem Wort des Spiels
+  if (s.tracking) out.push([t('statTracking'), t(`trk${s.tracking}` as ItemUIKey)]);
   if (s.damage) {
     const d = formatDamage(s.damage, lang);
     if (d) out.push([t('statDamage'), d]);

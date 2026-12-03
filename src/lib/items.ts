@@ -67,6 +67,10 @@ export interface DamageMap {
  */
 export type ResistMap = { [K in keyof DamageMap]?: number | [number, number] };
 
+/** Verfolgungssignal einer gelenkten Rakete: Waerme, EM-Abstrahlung oder Radarquerschnitt. */
+export type TrackingSignal = 'Infrared' | 'Electromagnetic' | 'CrossSection';
+export const TRACKING_SIGNALE: readonly TrackingSignal[] = ['Infrared', 'Electromagnetic', 'CrossSection'];
+
 export interface ItemStats {
   /** Schaden je Schuss: je Geschoss x Kugeln x Schadensfaktor (29.11.2026) */
   damage?: DamageMap;
@@ -78,6 +82,11 @@ export interface ItemStats {
   explosionDamage?: DamageMap;
   resist?: ResistMap;
   blastRadius?: number;
+  /**
+   * Verfolgungssignal gelenkter Raketen und Torpedos, wie das Spiel es fuehrt
+   * (targetingParams.trackingSignalType). Ungelenkte und Bomben tragen keins.
+   */
+  tracking?: TrackingSignal;
   fireRate?: number;
   dps?: number;
   magazine?: number;
