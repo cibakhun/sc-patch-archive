@@ -39,9 +39,10 @@
 //   ihrer Belegung, und die Himmelskoerper folgen der Variante: entsteht ein Item
 //   nur an einem Teil der Platzierungen, steht es unter "<Belegung>#<kennung>"
 //   mit genau deren Koerpern. Die Tags der Entity selbst zaehlen nicht
-//   (ignoreAttachableTagsForTaggedConfigs an looseSubConfigBase der
-//   Platzierung; fehlt die Marke, waehlt diese Platzierung nichts:
-//   meta.counts.platzierungenOhneMarke).
+//   (ignoreAttachableTagsForTaggedConfigs, ein Feld der MultiConfig selbst,
+//   SubHarvestableMultiConfig; die Platzierung nennt nur multiConfigRef.
+//   4.10.3: alle 104 MultiConfigs mit Varianten tragen sie. Fehlt sie, waehlt
+//   keine Platzierung dieser Belegung etwas: meta.counts.platzierungenOhneMarke).
 //   Beispiel: LootContents.ShipWeapon/ShipMissiles und LootSize.S5/S9 traegt
 //   kein Spawnpunkt, die Varianten „Ship Weapon S1-S6" und „S1-S9 Ship Missile"
 //   waehlt das Spiel also nie. Spawnpunkte stehen in zwei Formen im socpak:
@@ -287,8 +288,14 @@ const kante = (a, b, bed = null) => {
 };
 const varianten = new Map(); // MultiConfig id -> [{ name, tags:[tag] }]
 const mitGrund = new Map(); // MultiConfig id mit Varianten -> hat defaultConfig
+// MultiConfig id mit Varianten -> ignoreAttachableTagsForTaggedConfigs gesetzt.
+// Ohne die Marke zaehlten bei der Wahl einer Variante auch die Tags der Entity
+// selbst; das ist nicht ausgewertet (Abschnitt 8: dann waehlt sie nichts).
+const mitMarke = new Map();
 function variantenVon(owner, o) {
   if (varianten.has(owner)) throw new Error(`${kurz(byId.get(owner))}: zwei Variantenlisten unter einer Belegung — die Spawnpunkte waeren nicht eindeutig zuzuordnen`);
+  const marke = o.ignoreAttachableTagsForTaggedConfigs;
+  mitMarke.set(owner, marke === true || marke === 1 || /^(1|true)$/i.test(String(marke ?? '')));
   varianten.set(owner, o.taggedConfigs.map((tc) => {
     const tl = tc?.tagList;
     if (tl && tl.__type !== 'HarvestableTagListTagEditor') throw new Error(`${kurz(byId.get(owner))}: Variante „${tc?.name}" nennt ihre Tags als ${tl.__type} — dieser Vergleich ist nicht nachgemessen`);
@@ -442,10 +449,7 @@ function harvestableEntity(x) {
   walk(x);
   if (!base) return null;
   const g = base.attr.multiConfigRef ?? base.attr.subConfigRef ?? null;
-  // Ohne ignoreAttachableTagsForTaggedConfigs zaehlten bei der Wahl einer
-  // Variante auch die Tags der Entity selbst; das ist nicht ausgewertet.
-  const marke = String(base.attr.ignoreAttachableTagsForTaggedConfigs ?? '').toLowerCase();
-  return { cry: String(x.attr.EntityCryGUID || '').toLowerCase(), ziel: g ? zielGuid.get(g.toLowerCase()) ?? null : null, oc, marke: marke === '1' || marke === 'true' };
+  return { cry: String(x.attr.EntityCryGUID || '').toLowerCase(), ziel: g ? zielGuid.get(g.toLowerCase()) ?? null : null, oc };
 }
 
 const socs = p4k.entries(/objectcontainers[\\/].*\.socpak$/i);
@@ -468,7 +472,7 @@ const umzaeunt = (pfad, oc) => { if (!zaun.has(pfad)) zaun.set(pfad, new Set());
 // Eine Entity, deren objectContainer nicht gelesen ist: jedes Kind-socpak,
 // das ihr Text nennt, bleibt fuer die umschliessende Platzierung umzaeunt.
 const kinderUmzaeunen = (pfad, text) => { for (const m of text.matchAll(KINDRX)) { const k = normPfad(m[0]); if (k !== pfad) umzaeunt(pfad, k); } };
-const plaetze = [];          // { soc, ziel, oc: [socpakPfad], marke, fuellt?, nr? } je Harvestable-Entity mit bekannter Belegung
+const plaetze = [];          // { soc, ziel, oc: [socpakPfad], fuellt?, nr? } je Harvestable-Entity mit bekannter Belegung
 let dateien = 0, fehler = 0, i = 0, entities = 0, ohneZiel = 0, punkteN = 0, ausKlasse = 0, ohneContainer = 0;
 const fehlerOrte = []; // die ersten unlesbaren socpaks/Dateien fuer die Abbruchmeldung
 const fehlerBei = (wo) => { fehler++; if (fehlerOrte.length < 5) fehlerOrte.push(wo); };
@@ -518,7 +522,7 @@ for (const e of socs) {
           // Kein objectContainer gelesen (etwa unter einer verschachtelten
           // Entity): jedes Kind-socpak, das die Datei nennt, umzaeunen.
           if (!h.oc.length) { ohneContainer++; kinderUmzaeunen(pfad, s); }
-          if (h.ziel) plaetze.push({ soc: pfad, ziel: h.ziel, oc: h.oc, marke: h.marke }); else ohneZiel++;
+          if (h.ziel) plaetze.push({ soc: pfad, ziel: h.ziel, oc: h.oc }); else ohneZiel++;
         }
       } else entxmlOhne.push(s);
       for (const m of s.matchAll(KLASSERX)) { const id = zielKlasse.get(m[1].toLowerCase()); if (id) treffer(id, pfad); }
@@ -615,7 +619,7 @@ for (const p of plaetze) {
   const vs = varianten.get(p.ziel);
   if (!vs) continue;
   if (!wahl.has(p.ziel)) wahl.set(p.ziel, { varianten: new Set(), grund: false });
-  if (!p.marke) { p.fuellt = { varianten: new Set(), grund: false }; ohneMarkeN++; continue; }
+  if (!mitMarke.get(p.ziel)) { p.fuellt = { varianten: new Set(), grund: false }; ohneMarkeN++; continue; }
   const { gewaehlt, ohneTreffer, gleichstand, uneinig, unlesbar, uneinigNach } = waehleVarianten(vs, p.oc.flatMap((oc) => punkteUnter(oc)));
   gleichstandN += gleichstand;
   uneinigN += uneinig;
