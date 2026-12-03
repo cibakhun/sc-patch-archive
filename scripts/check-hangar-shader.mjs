@@ -417,21 +417,36 @@
    die Buehne sie der Crew im Browser uebergibt (szenenWelt mit der Id der
    Halle und der Gruppe der Zufahrt), nur dieser Lauf. Der Viewer meldet
    bei jeder Aenderung "[hangar] Crew steht: N am Schiff, M an den Szenen
-   der Halle <id> (P Plätze)" (crewMeldung); es zaehlt die letzte Zeile,
-   nach --wechsel die der neuen Buehne. Gewertet: die Zeile ist da, nennt
-   die Halle, die steht, N mindestens 8, M mindestens die Klinke crew der
-   Halle (KLINKE_FEST); eine Halle ohne diese Klinke hat keine Plaetze,
-   meldet ihre Buehne doch Figuren dort, ist der Lauf rot. Anlass: Das
-   zweite Review fand, dass ohne realHall.id still 8 statt 14 Figuren
-   stuenden und kein Tor es saehe.
+   der Halle <id> (P Plätze), größte Abweichung vom Platz A m"
+   (crewMeldung); es zaehlt die letzte Zeile, nach --wechsel die der neuen
+   Buehne. N und M zaehlen die sichtbaren Figuren selbst, A ist der
+   groesste Abstand einer Figur an einer Szene von ihrem Platz, gerechnet
+   ohne szenenWelt (CREW_SZENEN mit szenePunkte und hallOrigin, die Figur
+   ueber hallRoot in Hallenmetern). Gewertet: die Zeile ist da, nennt die
+   Halle, die steht, N mindestens 8, A hoechstens 0,05 m, M mindestens
+   die Klinke crew der Halle (KLINKE_FEST); eine Halle ohne diese Klinke
+   hat keine Plaetze, meldet ihre Buehne doch Figuren dort, ist der Lauf
+   rot. Anlass: Das zweite Review fand, dass ohne realHall.id still 8
+   statt 14 Figuren stuenden, das dritte, dass die Zeile nur die Rechnung
+   zaehlte, nicht die Figuren; beides saehe sonst kein Tor.
+   Grenzen (am Code bei crewMeldung): gemessen im Moment nach layout und
+   setCount; was danach mit einer Figur geschieht, ob der Platz frei ist
+   (verify:hangar-hallen [10]) und wie sie dasteht (WINDOWS #197), misst
+   die Zeile nicht.
    Vorgefuehrt rot (03.12.2026, je ein Lauf mit --ship anvl-carrack, je
    1 FEHLER): im ausgelieferten Viewer id: h.id aus realHall gestrichen:
    „die Crew meldet die Halle —, es steht util-lrgtop: die Buehne gab der
    Crew ihre Plaetze ohne die Id dieser Halle (crewPlaces, realHall.id),
    ihre Plaetze an den Szenen fehlen dann“; in einer Kopie des Skripts die
    Klinke crew auf 7: „an den Szenen der Halle util-lrgtop stehen 6
-   Figuren, Klinke 7: …“. Ohne Eingriff: „Crew steht: 8 am Schiff, 6 an
-   den Szenen der Halle util-lrgtop (6 Plätze)“.
+   Figuren, Klinke 7: …“. Nach dem dritten Review (je 1 FEHLER): in
+   szenenWelt das applyMatrix4 der Zonenplaetze gestrichen: „eine Figur
+   an den Szenen der Halle util-lrgtop steht nicht auf ihrem Platz
+   (größte Abweichung vom Platz 133.17 m, erlaubt 0.05 m) …“; im
+   ausgelieferten Crew-Modul die Sichtbarkeit in layout gestrichen: „an
+   den Szenen der Halle util-lrgtop stehen 0 Figuren, Klinke 6 …“.
+   Ohne Eingriff: „Crew steht: 8 am Schiff, 6 an den Szenen der Halle
+   util-lrgtop (6 Plätze), größte Abweichung vom Platz 0.00 m“.
 
      node scripts/check-hangar-shader.mjs --base http://localhost:4321
      node scripts/check-hangar-shader.mjs --base … --ship anvl-carrack
@@ -1043,18 +1058,22 @@ function szenenUrteil(zeile, k, halle, wo) {
 }
 
 // CREW einer Halle fester Groesse in der hohen Stufe (Zeile "[hangar] Crew steht: N am Schiff, M an den Szenen der
-// Halle <id> (P Plätze)", crewMeldung im Viewer, neu bei jeder Aenderung; es zaehlt die letzte): am Schiff
-// CREW_AM_SCHIFF, an den Szenen die Klinke crew der Halle (ohne Klinke keine). Wo die Plaetze liegen, prueft
-// verify:hangar-hallen [10] am Modell; ob die Buehne sie der Crew uebergibt (szenenWelt, crewPlaces), meldet nur sie.
-const CREW_AM_SCHIFF = 8;
+// Halle <id> (P Plätze), größte Abweichung vom Platz A m", crewMeldung im Viewer, neu bei jeder Aenderung; es zaehlt
+// die letzte): N und M zaehlen die sichtbaren Figuren selbst, A ist der groesste Abstand einer Figur an einer Szene
+// von ihrem Platz (CREW_SZENEN mit szenePunkte und hallOrigin, ohne szenenWelt). Am Schiff CREW_AM_SCHIFF, an den
+// Szenen die Klinke crew der Halle (ohne Klinke keine), A hoechstens CREW_ABWEICHUNG. Ob die Plaetze frei sind, prueft
+// verify:hangar-hallen [10] am Modell; ob die Figuren dort stehen, nur dieser Lauf.
+const CREW_AM_SCHIFF = 8, CREW_ABWEICHUNG = 0.05;
 function crewUrteil(zeile, k, halle, wo) {
   const m = zeile ? /^\[hangar\] Crew steht: (\d+) am Schiff, (\d+) an den Szenen der Halle (\S+)/.exec(zeile) : null;
   const vorn = wo ? `${wo}: ` : '', soll = k.crew ?? 0, schiff = m ? Number(m[1]) : NaN, sz = m ? Number(m[2]) : NaN;
-  console.log(`  Crew${wo ? ` ${wo}` : ''}: ${zeile ? zeile.slice(9, 200) : 'keine Zeile'} (Klinke ${CREW_AM_SCHIFF} am Schiff, ${soll} an den Szenen)`);
+  const abw = Number(/, größte Abweichung vom Platz ([\d.]+) m$/.exec(zeile ?? '')?.[1] ?? NaN);
+  console.log(`  Crew${wo ? ` ${wo}` : ''}: ${zeile ? zeile.slice(9, 200) : 'keine Zeile'} (Klinke ${CREW_AM_SCHIFF} am Schiff, ${soll} an den Szenen, Abweichung hoechstens ${CREW_ABWEICHUNG} m)`);
   if (!m) fehler.push(`${vorn}der Viewer meldet keine Zeile "[hangar] Crew steht: N am Schiff, M an den Szenen der Halle <id>": ob die Crew in der Halle ${halle} steht (Klinke ${CREW_AM_SCHIFF} am Schiff, ${soll} an den Szenen), ist ungeprueft (crewMeldung im Viewer; die Crew mit Skelett kommt mit opts.crew.module der Seite)`);
   else if (m[3] !== halle) fehler.push(`${vorn}die Crew meldet die Halle ${m[3]}, es steht ${halle}: die Buehne gab der Crew ihre Plaetze ohne die Id dieser Halle (crewPlaces, realHall.id), ihre Plaetze an den Szenen fehlen dann`);
   else if (schiff < CREW_AM_SCHIFF) fehler.push(`${vorn}am Schiff stehen ${schiff} Figuren, in der hohen Stufe ${CREW_AM_SCHIFF} (CREW_ZAHL.hoch im Viewer, crewTeilung im Crew-Modul)`);
-  else if (sz < soll) fehler.push(`${vorn}an den Szenen der Halle ${halle} stehen ${sz} Figuren, Klinke ${soll}: die Buehne gab der Crew weniger Plaetze (szenenWelt: Zone nicht gebaut, Zufahrt fehlt) oder CREW_ZAHL.hoch nennt weniger`);
+  else if (sz > 0 && !(abw <= CREW_ABWEICHUNG)) fehler.push(`${vorn}eine Figur an den Szenen der Halle ${halle} steht nicht auf ihrem Platz (${zeile.slice(zeile.indexOf('größte Abweichung'))}, erlaubt ${CREW_ABWEICHUNG} m): szenenWelt legt die Plaetze anders als CREW_SZENEN mit szenePunkte und hallOrigin, oder das Crew-Modul stellt die Figur nicht dorthin (szeneAn)`);
+  else if (sz < soll) fehler.push(`${vorn}an den Szenen der Halle ${halle} stehen ${sz} Figuren, Klinke ${soll}: die Buehne gab der Crew weniger Plaetze (szenenWelt: Zone nicht gebaut, Zufahrt fehlt), CREW_ZAHL.hoch nennt weniger, oder das Crew-Modul zeigt die Figuren dort nicht (Sichtbarkeit in layout und setCount)`);
   else if (k.crew === undefined && sz > 0) fehler.push(`${vorn}an den Szenen der Halle ${halle} stehen ${sz} Figuren, die Halle hat keine Klinke crew (KLINKE_FEST): fielen sie wieder weg, bliebe dieser Lauf gruen`);
 }
 

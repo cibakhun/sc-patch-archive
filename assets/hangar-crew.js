@@ -888,6 +888,8 @@ export async function crewRig(gltf, { reduceMotion = false, seed = 7 } = {}) {
     meshes: npcs.map((n) => n.mesh),
     layout, update, setCount, setShadows,
     info: () => ({ count: amSchiff(), szenen: anSzenen(), plaetze: szenen.length, shadows: castOn, clips: clips.size, variants: nVar, plan: built ? { work: built.work.length, gear: built.gear.length, open: built.open.length, bow: !!built.bow } : null }),
+    // für die Zeile des Viewers (crewMeldung): die sichtbaren Figuren, je mit dem Platz ihrer Szene
+    stehen: () => npcs.filter((n) => n.root.visible).map((n) => ({ szene: n.szene, platz: n.szene && n.job?.szene ? n.job.name : null, root: n.root })),
     // für Prüfungen: was jede Figur gerade tut
     debug: (i) => { const n = npcs[i]; return { job: n.job, step: n.step, steps: n.steps, cur: n.curName, roots: n.rootActs.map((r) => [r.name, r.mode, r.k, r.last]), yaw: n.yaw, p: n.root.position.toArray() }; },
     state: () => npcs.filter((n) => active(n)).map((n) => ({ szene: n.szene, job: n.job?.kind ?? null, at: n.job?.name ?? null, clip: n.curName ?? null, x: +n.root.position.x.toFixed(2), z: +n.root.position.z.toFixed(2), yaw: +n.yaw.toFixed(2), walking: !!n.path })),

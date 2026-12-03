@@ -5831,13 +5831,22 @@ function buildLife(scene, reduceMotion, withStage = true) {
     });
     crewMeldung();
   }
-  // Wie die Crew steht, als eine Zeile, neu sobald sich Teilung oder Halle
-  // ändern (check:hangar-shader hält sie gegen die Klinke crew der Halle):
-  // die Teilung steht erst mit den Plätzen der Halle fest, nicht beim Laden
-  let crewZeile = '';
+  // Wie die Crew steht, als eine Zeile, neu sobald sie sich ändert
+  // (check:hangar-shader hält sie gegen die Klinke crew der Halle).
+  // VERTRAG: Gezählt werden die sichtbaren Figuren selbst, am Schiff und an
+  // einer Szene; für jede an einer Szene misst platzMass (initHangar) den
+  // Abstand ihrer Lage von ihrem Platz, ohne szenenWelt gerechnet. Gemessen
+  // wird im Moment nach layout und setCount. GRENZEN: was danach mit einer
+  // Figur geschieht (Weg, Animation), ob der Platz frei ist
+  // (verify:hangar-hallen [10]) und wie sie dasteht (Sichturteil, WINDOWS
+  // #197), misst die Zeile nicht.
+  let crewZeile = '', platzMass = null;
   function crewMeldung() {
     if (!rig) return;
-    const ri = rig.info(), z = `[hangar] Crew steht: ${ri.count} am Schiff, ${ri.szenen} an den Szenen der Halle ${places?.halle ?? '—'} (${ri.plaetze} Plätze)`;
+    const st = rig.stehen(), schiff = st.filter((f) => !f.szene).length, an = st.filter((f) => f.szene);
+    // eine Figur an einer Szene ohne Platz oder ohne Mass zählt als unbekannt
+    const ab = an.length ? Math.max(...an.map((f) => (f.platz && platzMass ? platzMass(places?.halle, f.platz, f.root) : Infinity))) : null;
+    const z = `[hangar] Crew steht: ${schiff} am Schiff, ${an.length} an den Szenen der Halle ${places?.halle ?? '—'} (${rig.info().plaetze} Plätze), größte Abweichung vom Platz ${ab === null ? '—' : Number.isFinite(ab) ? `${ab.toFixed(2)} m` : 'unbekannt'}`;
     if (z !== crewZeile) console.info((crewZeile = z));
   }
   // Die echte Figur als EIN Mesh je Arbeiter: Die Gelenke des Gerüsts sind
@@ -6009,7 +6018,7 @@ function buildLife(scene, reduceMotion, withStage = true) {
     blocks = rs.map(([x0, x1, z0, z1]) => ({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, ex: (x1 - x0) / 2, ez: (z1 - z0) / 2 }));
   }
 
-  return { layout, update, root, setCrew, showCrew, crewMeshes: () => crewMeshes, addStage, setShadows, setCount, isRigged: () => rigged, setBlocks, useRig, rig: () => rig };
+  return { layout, update, root, setCrew, showCrew, crewMeshes: () => crewMeshes, addStage, setShadows, setCount, isRigged: () => rigged, setBlocks, useRig, rig: () => rig, setPlatzMass: (f) => { platzMass = f; } };
 }
 
 // Gelenke des Arbeitergerüsts in der Folge der Knochen (worker(), rigCrew())
@@ -11482,6 +11491,27 @@ mat3 dienstTbn( vec3 q0, vec3 q1, vec2 st0, vec2 st1, vec3 N ) {
   // nicht gebaut hat oder deren Zufahrt fehlt (wohin diese Figuren gehen,
   // sagt crewTeilung im Crew-Modul).
   const szV = new THREE.Vector3(), szB = new THREE.Vector3();
+  // Gegenrechnung für die Zeile der Crew (crewMeldung in buildLife): Abstand
+  // einer Figur an einer Szene von ihrem Platz, ohne szenenWelt. Der Platz
+  // aus CREW_SZENEN mit szenePunkte in Hallenmetern (Zone: Modell minus
+  // hallOrigin, Boden der Halle bei 0; Zufahrt: schon Hallenmeter), die
+  // Figur über hallRoot zurück in Hallenmeter. Ohne Platz, Zone oder
+  // Ursprung der Halle: Infinity.
+  const pmV = new THREE.Vector3();
+  life.setPlatzMass((halle, name, root) => {
+    const s = crewSzenen(halle).find((q) => q.name === name), O = realHall?.origin;
+    if (!s || !O || halle !== realHall.id) return Infinity;
+    let soll;
+    if (s.zone) {
+      const zn = WORK_DEKO_FEST[halle]?.zonen?.find((z) => z.name === s.zone);
+      if (!zn) return Infinity;
+      const P = szenePunkte(zn, s);
+      soll = [P.at[0] - O[0], P.boden ?? 0, P.at[1] - O[2]];
+    } else soll = [s.at[0], 0, s.at[1]];
+    root.getWorldPosition(pmV);
+    hallRoot.worldToLocal(pmV);
+    return Math.hypot(pmV.x - soll[0], pmV.y - soll[1], pmV.z - soll[2]);
+  });
   function szenenWelt(k = hallRoot.scale.x, gd = grow.d) {
     const liste = crewSzenen(realHall?.id), out = [];
     if (!liste.length) return out;
@@ -12915,7 +12945,7 @@ void main() {
       const mats = new Set();
       model.traverse((n) => { if (n.isMesh) for (const m of [].concat(n.material)) mats.add(m); });
       for (const m of werk?.hallMats ?? []) mats.add(m);
-      realHall = { id: h.id, group: hallRoot, model, room: h.room, spot: o, mats, floorY, furniture, lift: lift?.group ?? null, liftL: lift ? F : null, shaft, dienst, deko, werk, fest,
+      realHall = { id: h.id, group: hallRoot, model, room: h.room, spot: o, origin: O, mats, floorY, furniture, lift: lift?.group ?? null, liftL: lift ? F : null, shaft, dienst, deko, werk, fest,
         grow: gsL ? { s: gsL, org: new THREE.Vector3(o[0], floorY, o[2]), cut: hallCut.value.clone(), door: hallDoor.value.clone(), werkG: hallWerkG.value.clone(), list: [] } : null };
       if (realHall.grow) { growBoundsInit(); growApply(grow.d); }
       leitBuild();
