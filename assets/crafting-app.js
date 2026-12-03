@@ -318,9 +318,18 @@
     renderPlanner();
     // Deep-Link (Suche „Herstellen“, Item-Kopf, Item Finder): ?bp=<Blueprint-
     // Name> öffnet direkt das Modal (rezeptAusAdresse).
+    // Von einer anderen Seite hereingesprungen (Items-Werkbank „Im Crafting
+    // oeffnen“, Missionen, Suche): dieses erste Rezept bekommt am Telefon
+    // keinen eigenen Verlaufseintrag. Sonst fuehrte das Zurueck des Geraets
+    // (und der Pfeil zur Herkunft) nur in die Rezeptliste statt dorthin,
+    // woher man kam (Krisz 03.12.2026: „komme ich zwar auf die items seite
+    // aber nicht zum item“). Ohne Herkunft (geteilter Link) bleibt es beim
+    // Eintrag, dann schliesst Zurueck das Rezept wie bisher.
     try {
+      wbOhneEintrag = vonAndererSeite();
       if (rezeptAusAdresse() && WB) wbInsBild();
     } catch (e) {}
+    wbOhneEintrag = false;
     if (pendingBpName) { openModalByName(pendingBpName); pendingBpName = null; }
   }).catch(function () {
     // DB unerreichbar: der Zerlege-Rechner kann Seltenheit nicht garantieren —
@@ -1458,6 +1467,15 @@
   // popstate kommt, legt Oeffnen keinen Eintrag an (er laege sonst auf dem
   // alten Rezept-Eintrag, und das Zurueck landete wieder darin).
   var wbGeschoben = false, wbZurueck = false, wbZurueckTimer = 0;
+  // wbOhneEintrag: das Rezept aus der Adresse beim Laden, mit Herkunft von
+  // einer anderen Seite dieser Site (siehe Laden der Rezeptdatei).
+  var wbOhneEintrag = false;
+  function vonAndererSeite() {
+    try {
+      var ref = new URL(document.referrer);
+      return ref.origin === location.origin && ref.pathname !== location.pathname;
+    } catch (e) { return false; }
+  }
   function wbEintrag() {
     if (!WB || wbGeschoben || wbZurueck || !window.history || !history.pushState) return;
     try {
@@ -1467,7 +1485,7 @@
       // Schliessen auf die Liste darunter zurueckgeht. Neu angelegt wird nur
       // am Telefon.
       if (st && st.wbRezept) { wbGeschoben = true; return; }
-      if (wbMitte()) return;
+      if (wbMitte() || wbOhneEintrag) return;
       var q = new URLSearchParams(location.search);
       if (q.has('bp') || q.has('bpi')) {
         q['delete']('bp'); q['delete']('bpi');
