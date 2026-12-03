@@ -15201,7 +15201,11 @@ void main() {
   // zeigt (wake). Die volle Schärfe kehrt schon beim Überfahren zurück, also
   // bevor jemand zieht: Das Umstellen legt die Zielbilder neu an (längstes
   // Bild dabei 21 ms, so lang wie die üblichen Ausreißer).
-  const IDLE_MS = 2000, IDLE_SCALE = 0.75, REST_MS = 20000, REST_EASE = 1500;
+  // IDLE_MS bis 03.12.2026 2 s: Das weichere Bild kam schon, während man
+  // noch hinsah (Krisz: „momentan ist ja iwi 1-2 sec und es schaltet um.
+  // ich möchte dass es erst nach so 10 sec umschaltet“). Kosten: bis zu 8 s
+  // mehr volle Schärfe im 24er-Takt je Pause, danach wie bisher.
+  const IDLE_MS = 10000, IDLE_SCALE = 0.75, REST_MS = 20000, REST_EASE = 1500;
   function applyPixels() {
     renderer.setPixelRatio(pixelRatio * pixelScale);
     composer?.setPixelRatio(pixelRatio * pixelScale);

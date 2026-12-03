@@ -238,7 +238,7 @@ const erklaert = [];
 const ZAEHLER_HOST = /stats\.verse-base\.com/;
 
 const fehler = [];
-let refineryGast = 0, refineryVergleich = 0, miningFundorte = 0, miningHandy = 0, aufrufe = 0, geprueftePunkte = 0, erwarteteCsp = 0, hiddenGeprueft = 0, syncAnzeigen = 0, schubladen = 0, fussBreiten = 0, fussEng = 0, fussNeben = 0, probenLaeufe = 0, probenAntworten = 0, probenRahmen = 0, probenEingespielt = 0, leitKnoepfe = 0, stilblaetter = 0, stilDokumente = 0, stilGehoert = 0, stilRahmen = 0, cspGehoertGesamt = 0, cspSpaetGesamt = 0;
+let refineryGast = 0, refineryVergleich = 0, nebenPfeile = 0, miningFundorte = 0, miningHandy = 0, aufrufe = 0, geprueftePunkte = 0, erwarteteCsp = 0, hiddenGeprueft = 0, syncAnzeigen = 0, schubladen = 0, fussBreiten = 0, fussEng = 0, itemsFenster = 0, itemsRollen = 0, fussNeben = 0, probenLaeufe = 0, probenAntworten = 0, probenRahmen = 0, probenEingespielt = 0, leitKnoepfe = 0, stilblaetter = 0, stilDokumente = 0, stilGehoert = 0, stilRahmen = 0, cspGehoertGesamt = 0, cspSpaetGesamt = 0;
 
 /* ---------- Was „sichtbar“ heisst ----------
    EINE Bestimmung fuer die Frage „sieht man das?“, damit keine Probe ihre
@@ -375,6 +375,51 @@ async function probeItems(page) {
   const treffer = await page.locator('#wz-gitter .wz-k').count();
   if (nachher === vorher) return `Suche "arrow" aenderte den Ergebniszaehler nicht (${vorher})`;
   if (!treffer) return 'Suche "arrow" ergab 0 gerenderte Treffer';
+  return probeNebenPfeile(page);
+}
+
+/* ---------- Pfeile der Nebenknoepfe im Blatt der Items-Werkbank ----------
+   Krisz 03.12.2026 zu „View in 3D“, „View set“ und „Open in crafting“: „die
+   pfeile sind iwi einfach an inem random ort, nicht an der seite, nicht in
+   der mitte“. Die Regel fuer die Textzeile (.wzb-neben > span) traf auch die
+   Zeichen davor und dahinter (span.wi); der freie Platz verteilte sich auf
+   bis zu vier automatische Raender, und der Pfeil stand je nach Textlaenge
+   irgendwo. Gemessen wird am Ergebnis, nicht an der Regel: ueber den Reiter
+   Sets in das erste Set, von dort in sein erstes Teil, dessen Blatt immer
+   „Set ansehen“ (Zeichen, Text, Pfeil) traegt. Jeder sichtbare Nebenknopf
+   im Blatt, der mit einem Zeichen endet, muss es buendig am Innenrand
+   tragen. Selbstauskunft: nebenPfeile zaehlt die gemessenen Knoepfe. */
+async function probeNebenPfeile(page) {
+  await page.fill('#wz-q', '');
+  await page.click('#wz-tab-sets');
+  const satz = page.locator('#wz-gitter .wz-k[data-satz]').first();
+  try { await satz.waitFor({ state: 'visible', timeout: 10000 }); } catch { return 'Reiter Sets: keine Set-Kachel im Gitter, die Pfeile der Nebenknoepfe blieben ungemessen'; }
+  await satz.click();
+  const teil = page.locator('#wz-blatt .wzb-zeile[data-oeffne]').first();
+  try { await teil.waitFor({ state: 'visible', timeout: 10000 }); } catch { return 'Blatt eines Sets: kein Teil zum Oeffnen, die Pfeile der Nebenknoepfe blieben ungemessen'; }
+  await teil.click();
+  try { await page.locator('#wzb-akt [data-satz]').waitFor({ state: 'visible', timeout: 10000 }); } catch { return 'Blatt eines Set-Teils: kein Knopf „Set ansehen“, die Pfeile der Nebenknoepfe blieben ungemessen'; }
+  // Was spaeter kommt (Herstellen, 3D), steht nach kurzer Zeit im Blatt.
+  // Der Zeiger geht aus dem Blatt: ueber einem Knopf ruckt sein Pfeil
+  // gewollt 3 px nach rechts.
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(800);
+  const m = await mitSichtbar(page, (_, da) => {
+    const schief = [];
+    let n = 0;
+    for (const k of document.querySelectorAll('#wz-blatt .wzb-neben')) {
+      const z = k.lastElementChild;
+      if (!da(k) || !z || !z.classList.contains('wi')) continue;
+      const r = k.getBoundingClientRect(), s = getComputedStyle(k);
+      const luecke = r.right - parseFloat(s.borderRightWidth) - parseFloat(s.paddingRight) - z.getBoundingClientRect().right;
+      n++;
+      if (Math.abs(luecke) > 1.5) schief.push(`„${k.textContent.trim()}“ ${Math.round(luecke)} px vor dem Rand`);
+    }
+    return { n, schief };
+  });
+  nebenPfeile += m.n;
+  if (!m.n) return 'Blatt eines Set-Teils: kein sichtbarer Nebenknopf mit Zeichen am Ende gemessen';
+  if (m.schief.length) return `Nebenknoepfe im Blatt: das Zeichen am Ende steht nicht buendig rechts (${m.schief.join(', ')})`;
   return null;
 }
 
@@ -1040,6 +1085,72 @@ const SYNC_BREITEN = [360, 1280];
 const TERM_PROBE_KASTEN = { l: 96, t: 110, r: 1176, b: 650 };
 // Breiten des Monitors im Bild, an denen die Leiste angemeldet keinen Bereich abschneiden darf (23.11.2026: vom schmalsten Kasten 840 px bis 1324 px, dem Monitor bei 1600 x 900)
 const TERM_LEISTE_BREITEN = [560, 700, 760, 1000, 1080, 1240, 1324];
+// Kaesten, in denen die Items-Werkbank im Fenster steht (probeItemsImFenster): der der Probe
+// (Seite 1184 x 546 px, drei Spalten) und der kleinste, den leitFit und termFrame ergeben (1024 x 600
+// mit offener Schiffsauswahl: Bild 676 x 402, Seite 901 x 490 px, zwei Spalten mit Gruppenchips)
+const TERM_ITEMS_KAESTEN = [TERM_PROBE_KASTEN, { l: 96, t: 110, r: 772, b: 512 }];
+
+/* Die Items-Werkbank im Fenster des Terminals (Krisz 03.12.2026: „in der
+   halle im control room, auf der items seite die seite an sich nicht
+   scrollen kann nur die einzelne listen, und achte drauf dass nichts
+   abgeschnitten ist“). Das Fenster ist fast nie 720 px hoch, die Grenze,
+   ab der die Seite am Schreibtisch steht; vorher rollte sie dort als Ganzes
+   (7.581 px bei 1454 x 681), und Leiste und Blatt endeten unter dem Rand.
+   Je Kasten: die Seite ragt nicht unter das Fenster, Liste, Leiste und
+   Blatt enden darin, die Liste rollt fuer sich, und Leiste und Blatt
+   rollen fuer sich bis ganz unten, wo ihr Inhalt hoeher ist als sie (cubic,
+   PR #522), Impressum und Datenschutz
+   stehen sichtbar in der Fusszeile. Danach steht der Kasten der Probe
+   wieder. */
+async function probeItemsImFenster(page, warte, wo) {
+  for (const kasten of TERM_ITEMS_KAESTEN) {
+    await page.evaluate((k) => window.__term.place(k), kasten);
+    if (!(await warte(() => {
+      const d = document.getElementById('hgx-term-frame').contentDocument;
+      return !!d?.querySelector('.wz-seite--fest #wz-gitter .wz-k:not(.wz-k--leer)');
+    }, 30000))) return `${wo}: die Items-Werkbank im Fenster zeigt nach 30 s keine Karten`;
+    // Die Werkbank misst nach dem neuen Kasten im naechsten Bild nach (resize, messen)
+    await page.waitForTimeout(500);
+    const m = await page.evaluate(() => {
+      const f = document.getElementById('hgx-term-frame'), w = f.contentWindow, d = f.contentDocument, H = w.innerHeight;
+      const unten = (s) => { const e = d.querySelector(s); const r = e?.getBoundingClientRect(); return r && r.height > 0 ? Math.round(r.bottom) : null; };
+      const imBild = (s) => { const e = d.querySelector(s); const r = e?.getBoundingClientRect(); return !!r && r.height > 0 && r.top >= 0 && r.bottom <= H + 0.5 && w.getComputedStyle(e).visibility !== 'hidden'; };
+      // Jeder sichtbare Kasten, dessen Inhalt hoeher ist als er selbst, muss fuer sich rollen
+      // und bis ganz unten reichen (cubic, PR #522: Leiste und Blatt nicht nur die Liste);
+      // passt der Inhalt hinein, verlangt die Probe keinen Ueberlauf
+      const kaesten = { Liste: '#wz-gitter', Leiste: '.wz-rail', Blatt: '.wz-blatt__box' };
+      const rollen = Object.entries(kaesten).map(([n, s]) => {
+        const e = d.querySelector(s);
+        if (!e || e.getBoundingClientRect().height <= 0) return null;
+        const mehr = e.scrollHeight - e.clientHeight, oy = w.getComputedStyle(e).overflowY, vorher = e.scrollTop;
+        e.scrollTop = e.scrollHeight;
+        const reicht = e.scrollTop;
+        e.scrollTop = vorher;
+        return { n, mehr, oy, reicht, rollt: /^(auto|scroll)$/.test(oy) && mehr > 1 && reicht >= mehr - 1 };
+      }).filter(Boolean);
+      return {
+        fenster: `${w.innerWidth} x ${H}`, H, ueber: d.documentElement.scrollHeight - H,
+        unten: Object.entries(kaesten).map(([n, s]) => [n, unten(s)]).filter(([, b]) => b !== null),
+        rollen,
+        fehlt: [['Impressum', '/impressum.html'], ['Datenschutz', '/datenschutz.html']].filter(([, p]) => !imBild(`.wz-fuss a[href$="${p}"]`)).map(([n]) => n),
+      };
+    });
+    const hier = `${wo}, Items-Werkbank im Fenster ${m.fenster} px`;
+    if (m.ueber > 1) return `${hier}: die Seite ragt ${m.ueber} px unter das Fenster (sie rollt als Ganzes oder ist unten abgeschnitten) — im Leitstand sollen nur Liste, Leiste und Blatt rollen`;
+    const raus = m.unten.filter(([, b]) => b > m.H + 1);
+    if (raus.length) return `${hier}: ${raus.map(([n, b]) => `${n} endet bei ${b} px`).join(', ')}, unter dem Rand des Fensters — abgeschnitten`;
+    if (!m.unten.some(([n]) => n === 'Liste')) return `${hier}: die Liste (#wz-gitter) ist nicht zu sehen`;
+    const liste = m.rollen.find((r) => r.n === 'Liste');
+    if (!liste?.rollt) return `${hier}: die Liste rollt nicht fuer sich (overflow-y ${liste?.oy ?? '?'}, ${liste?.mehr ?? '?'} px Ueberlauf, gerollt bis ${liste?.reicht ?? '?'} px) — die Karten unter dem Rand waeren unerreichbar`;
+    const fest = m.rollen.filter((r) => r.mehr > 1 && !r.rollt);
+    if (fest.length) return `${hier}: ${fest.map((r) => `${r.n}: ${r.mehr} px Inhalt unter dem Rand, aber ${/^(auto|scroll)$/.test(r.oy) ? `rollt nur bis ${r.reicht} px` : `rollt nicht fuer sich (overflow-y ${r.oy})`}`).join('; ')} — der Rest waere unerreichbar`;
+    if (m.fehlt.length) return `${hier}: ${m.fehlt.join(' und ')} steht nicht sichtbar in der Fusszeile (.wz-fuss)`;
+    itemsFenster++;
+    itemsRollen += m.rollen.filter((r) => r.n !== 'Liste' && r.rollt).length;
+  }
+  await page.evaluate((k) => window.__term.place(k), TERM_PROBE_KASTEN);
+  return null;
+}
 
 /* Anmeldung am Terminal (14.11.2026, Krisz: „son user anmeldung kurz loadin
    animation beim bildschirm also wenn man sich davor hockt, und dann soll
@@ -1511,6 +1622,10 @@ async function probeTerminal(page) {
     return h;
   });
   if (anker !== '#probe') return `${wo}: „In eigenem Tab öffnen“ folgt einer Adresse nicht, die die Seite im Fenster ohne Neuladen aendert (Anker „${anker}“ statt „#probe“)`;
+
+  // 2b · die Items-Werkbank steht im Fenster, nur ihre Listen rollen
+  const itemsFest = await probeItemsImFenster(page, warte, wo);
+  if (itemsFest) return itemsFest;
 
   // 2a · eine schlanke Datenseite (Kopfleiste .dp-bar, Suche ueber
   // data-scs-boot) im Fenster. Keine Seite der Leiste ist mehr eine; die
@@ -4090,6 +4205,16 @@ if (seiten.some((x) => x.id === 'refinery')) {
   if (refineryVergleich < REFINERY_GAST_SOLL && !fehler.some((f) => f.includes('Refinery-Vergleich') || f.includes('Refinery: der Vergleich') || f.includes('Refinery als Gast')))
     fehler.push(`Refinery-Vergleich: nur ${refineryVergleich} von ${REFINERY_GAST_SOLL} Vergleichen durchgerechnet — leerlaufende Probe? Ursache klaeren, nicht die Untergrenze senken`);
 }
+// Pfeile der Nebenknoepfe im Blatt der Items-Werkbank: je Sprache
+// mindestens „Set ansehen“. Weniger heisst, die Probe kam nicht ins Blatt.
+const NEBEN_PFEILE_SOLL = 2;
+if (seiten.some((x) => x.id === 'items')) {
+  console.log(`  Items-Werkbank: ${nebenPfeile} Nebenknoepfe auf ihren Pfeil am rechten Rand gemessen   Untergrenze: ${NEBEN_PFEILE_SOLL}`);
+  // Bricht die Probe vorher ab (eigener Befund unter items/…), kam sie nie
+  // ins Blatt; das steht dann schon dort und nicht noch einmal hier.
+  if (nebenPfeile < NEBEN_PFEILE_SOLL && !fehler.some((f) => f.startsWith('items/')))
+    fehler.push(`Items-Werkbank: nur ${nebenPfeile} Nebenknoepfe gemessen, Untergrenze ${NEBEN_PFEILE_SOLL} — leerlaufende Probe? Ursache klaeren, nicht die Untergrenze senken`);
+}
 // Fundorte-Umschalter und Gast-Vorlagen (F01, 9.3): je Sprache ein Weg.
 const MINING_FUNDORTE_SOLL = 2;
 if (mitMining) {
@@ -4100,6 +4225,13 @@ if (mitMining) {
 if (mitMining && miningHandy < MINING_HANDY_SOLL && !fehler.some((f) => f.includes('Mining-Werkbank am Telefon')))
   fehler.push(`Mining-Werkbank am Telefon: nur ${miningHandy} von ${MINING_HANDY_SOLL} Messungen der Signaturen-Spalte — leerlaufende Probe? Ursache klaeren, nicht die Untergrenze senken`);
 if (seiten.some((x) => x.id === 'hangar-layout')) console.log(`  Fussleiste des Hangars: ${fussBreiten} Breiten gemessen, an ${fussEng} wichen Namen den Zeichen (Untergrenze ${FUSS_MIN_ENG} je Sprache), an ${fussNeben} rueckte sie neben die Zeichen der Buehne (Untergrenze 1 je Sprache)`);
+if (seiten.some((x) => x.id === 'hangar-layout')) {
+  console.log(`  Items-Werkbank im Fenster des Terminals: ${itemsFenster} Kaesten gemessen, ohne Seitenrollen und Anschnitt   Untergrenze: ${TERM_ITEMS_KAESTEN.length}; Leiste oder Blatt mit Ueberlauf bis unten gerollt: ${itemsRollen}   Untergrenze: ${TERM_ITEMS_KAESTEN.length}`);
+  if (itemsFenster < TERM_ITEMS_KAESTEN.length && !fehler.some((f) => f.includes('Terminal')))
+    fehler.push(`Terminal: die Items-Werkbank im Fenster wurde nur in ${itemsFenster} Kaesten gemessen, Untergrenze ${TERM_ITEMS_KAESTEN.length} — leerlaufende Probe? Ursache klaeren, nicht die Untergrenze senken`);
+  if (itemsFenster >= TERM_ITEMS_KAESTEN.length && itemsRollen < TERM_ITEMS_KAESTEN.length && !fehler.some((f) => f.includes('Terminal')))
+    fehler.push(`Terminal: in der Items-Werkbank im Fenster rollten nur ${itemsRollen} Mal Leiste oder Blatt mit Ueberlauf bis unten, Untergrenze ${TERM_ITEMS_KAESTEN.length} (das Blatt ist in jedem Kasten hoeher als das Fenster) — misst die Probe noch? Ursache klaeren, nicht die Untergrenze senken`);
+}
 if (seiten.some((x) => x.id === 'hangar-layout')) console.log(`  Leitstand: ${leitKnoepfe} Bedienelemente in der Tab-Reihenfolge auf ihren Platz im Bild geprueft (Untergrenze ${LEIT_MIN_KNOEPFE} je Sprache)`);
 if (probenLaeufe) console.log(`  Proben: ${probenLaeufe} gefahren, dabei ${probenAntworten} Antworten eigener Ressourcen mitgelesen, ${probenRahmen} davon aus Seiten in einem Rahmen; ${probenEingespielt} Fehlantwort(en) hat eine Probe selbst eingespielt, wie am Szenario erklaert (nicht gewertet)`);
 console.log(`  [8] Stilblaetter: ${stilGehoert} beim Laden gehoert, ${stilRahmen} davon in Seiten in einem Rahmen; am Ende ${stilblaetter} mit lesbarem Blatt in ${stilDokumente} Dokumenten   Untergrenze beider Zaehler: eines je Seitenaufruf (${aufrufe})`);

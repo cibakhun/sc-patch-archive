@@ -802,12 +802,13 @@ herstellerKorrekturen.sort((a, b) => a.rec.localeCompare(b.rec));
 // leihen (record-art.mjs); `counts.wertAbweichend` zaehlt Ausfuehrungen, in
 // denen trotzdem Spieler-Records verschiedene Werte tragen (Soll 0).
 // Je Ausfuehrung stehen die Schiffe, die einen ihrer Records ab Werk tragen
-// (`schiffe`, aus src/data/ship-loadouts.json); daran unterscheidet die Seite
+// (`schiffe`, aus src/data/ship-loadouts.json und ship-klassen.json); daran unterscheidet die Seite
 // gleich grosse Ausfuehrungen eines Herstellers.
 const JUNK_FILE = /_pob_|_hologram|_generic/i;
 const SCHIFFE = schiffeJeKlasse(
   JSON.parse(readFileSync(resolve(__dirname, '..', 'src', 'data', 'ship-loadouts.json'), 'utf8')),
   JSON.parse(readFileSync(resolve(__dirname, '..', 'src', 'data', 'vehicles.json'), 'utf8')),
+  JSON.parse(readFileSync(resolve(__dirname, '..', 'src', 'data', 'ship-klassen.json'), 'utf8')),
 );
 // Die Werte-Erweiterung (Flugbahn, Hitze, Strom, Signaturen …) zählt hier nicht mit:
 // sie würde sonst bei Gleichstand einen anderen Repräsentanten wählen (GVSR Repeater
@@ -952,13 +953,27 @@ if (wertAbweichend)
 const armorParts = items
   .filter((i) => /^Char_Armor_/.test(i.gameType) && !/PLACEHOLDER|<=/.test(i.name))
   .map((i) => ({ key: i.id, name: i.name, gameType: i.gameType, file: i.file.replace(/\.xml$/i, ''), tagPaths: i._tags || [], manufacturer: i.manufacturer }));
-const { sets, setIdByKey, conflicts, stats: setStats } = resolveArmorSets(armorParts, SHORT_SETS);
+const { sets, setIdByKey, conflicts, helmZuordnung, helmStrittig, stats: setStats } = resolveArmorSets(armorParts, SHORT_SETS);
 for (const it of items) {
   const sid = setIdByKey.get(it.id);
   if (sid) it.setId = sid;
   delete it._tags;
   delete it._manRec;
   delete it._kopf;
+}
+
+// Helme mit eigenem Namen, die ihrem Set nach Stamm und Farbnummer zugeordnet
+// wurden (Schritt 2a in lib/armor-sets.mjs): sichtbar im Log, damit ein Patch,
+// der eine neue Helm-Reihe in einen Stamm legt, beim naechsten Lauf auffaellt.
+if (helmZuordnung.length) {
+  console.log(`\n${helmZuordnung.length} Helm-Reihen ihrem Set zugeordnet (Stamm + Farbnummer):`);
+  for (const z of helmZuordnung) console.log(`   „${z.helm}" -> ${z.set} · ${z.teile} Teile · ${z.stamm ?? 'ohne Stamm, nach Name'} · Belege ${z.belege}`);
+}
+// Mehrere Helm-Reihen eines Stamms zeigen auf dasselbe Set: keine geht hinein,
+// sie bleiben eigene Sets. Hier entscheidet ein Mensch, welche dazugehoert.
+if (helmStrittig.length) {
+  console.log(`\n⚠ ${helmStrittig.length} Helm-Reihen strittig (mehrere Reihen fuer ein Set, keine zugeordnet):`);
+  for (const z of helmStrittig) console.log(`   „${z.helm}" -> ${z.set}? · ${z.stamm}`);
 }
 
 // Tag-vs-`_short`-Widersprüche sind Datenfehler bei CIG. Sie gehören ins Log,

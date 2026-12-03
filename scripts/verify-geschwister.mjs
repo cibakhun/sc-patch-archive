@@ -43,14 +43,27 @@
          weggefallene Richtigstellungen: WARNUNG (ansehen)
      [5] Seiten (dist/, EN und DE): jede Ausfuehrung einer Item-Seite hat
          ihre eigene Ueberschrift, keine zwei sind gleich
+     [6] Serienbelegung: jedes Bauteil, das ein Schiff ab Werk traegt
+         (src/data/ship-klassen.json) und das der Nachweis als Bauteil
+         fuehrt (Waffe, Rakete, Tank, Werfer, Kraftwerk …), steht in der
+         Belegung des Schiffs (src/data/ship-loadouts.json). Sonst fehlt es
+         auf Schiffsseite und im Hangar, und die Summen stimmen nicht:
+         03.12.2026 die Cutter Rambler (zwei „Internal Tank“ im Dach zu
+         einem verschmolzen) und die Liberator (Decoy-Werfer als Einbau
+         aussortiert), beide in scripts/datamine-ship-loadouts.mjs
 
    Seit dem 03.12.2026 trennt die Regel auch nach Werten: ein Spieler-Record
    mit anderen Kennzahlen ist eine eigene Ausfuehrung (PyroBurst Scattergun
    der Sabre Comet, Panzerung je Schiff). Der Nachweis traegt dafuer je
    Record die Kurzform seiner Werte (`werte`); [2] haelt dazu je Ausfuehrung
    die Schiffe, die sie ab Werk tragen (`schiffe`, gegen
-   src/data/ship-loadouts.json), [3] nennt die PyroBurst und die Bulldog der
-   ATLS als Zeugen.
+   src/data/ship-loadouts.json und src/data/ship-klassen.json), [3] nennt die
+   PyroBurst und die Bulldog der ATLS als Zeugen. ship-klassen.json fuehrt
+   auch Panzerung, Tuerme und Halter, die ship-loadouts.json auslaesst; Zeuge
+   dafuer ist „350r Ship Armor“ (drei Panzerungen, je ein Schiff). Die
+   Tuerkanonen (Lafetten unter scitem/weaponmounts/) bezeugt die GT-210 in
+   ihrer Fassung „Mounted“: ab Werk an vier Schiffen und dort in der Belegung
+   als bemannter Turm.
 
    Selbstauskunft: Namensgruppen, Namen mit mehreren Ausfuehrungen, davon
    gleich grosse, Record-Ids, Seiten; Klinken. Kein git, kein Netz, kein
@@ -92,6 +105,23 @@ const MIN_NACH_WERTEN = 221;
 // Seiten mit Varianten-Tabelle, EN + DE (03.12.2026: Interner Tank, Fernturm,
 // Turm, Joker-Defcon-Stoerwerfer — je zwei Sprachen)
 const MIN_TABELLEN = 8;
+// Ausfuehrungen mit Schiffen ab Werk (03.12.2026: 193 nur aus
+// ship-loadouts.json, 333 mit ship-klassen.json: Panzerung, Tuerme, Halter,
+// Lebenserhaltung, Werkzeugarme; 334 mit den Tuerkanonen)
+const MIN_MIT_SCHIFF = 334;
+// [6] Bauteile ab Werk, deren Klasse der Nachweis kennt (03.12.2026: 1034,
+// mit den Tuerkanonen von Asgard, Valkyrie, Cutlass Steel und Starlancer TAC 1038)
+const MIN_BAUTEILE = 1038;
+// Kategorien des Nachweises, die ship-loadouts.json als Bauteil fuehrt
+// (REAL in scripts/datamine-ship-loadouts.mjs). Traeger und Einbauten
+// (Tuerme, Halter, Panzerung, Lebenserhaltung, Werkzeugarme, Module) stehen
+// nur in ship-klassen.json.
+const BAUTEIL = new Set([
+  'Vehiclegear / Weapons / Guns', 'Vehiclegear / Weapons / Missiles', 'Vehiclegear / Weapons / Rockets',
+  'Vehiclegear / Powerplant', 'Vehiclegear / Shield', 'Vehiclegear / Cooler', 'Vehiclegear / Radar',
+  'Vehiclegear / Countermeasures', 'Vehiclegear / EMP', 'Vehiclegear / Quantum Fuel Tank',
+  'Vehiclegear / Hydrogen Fuel Tank', 'Utility / Mining Tools',
+]);
 
 // Richtiggestellte Hersteller-Records, wie sie der Datenlauf vom 29.11.2026
 // fand (Regel in scripts/lib/hersteller-ordnung.mjs, Liste im Nachweis unter
@@ -119,6 +149,7 @@ const FELDER = ['guid', 'datei', 'kategorie', 'groesse', 'grade', 'klasse', 'her
 const SCHIFFE = schiffeJeKlasse(
   JSON.parse(readFileSync(resolve(ROOT, 'src', 'data', 'ship-loadouts.json'), 'utf8')),
   JSON.parse(readFileSync(resolve(ROOT, 'src', 'data', 'vehicles.json'), 'utf8')),
+  JSON.parse(readFileSync(resolve(ROOT, 'src', 'data', 'ship-klassen.json'), 'utf8')),
 );
 
 const fehler = [];
@@ -200,12 +231,13 @@ function pruefeKatalog(db, name) {
       if (!gleicheMenge(new Set(v.guidAliases ?? []), soll)) anders(`Ausfuehrung ${stamm(a.vertreter.file)}: guidAliases ${(v.guidAliases ?? []).length} statt ${soll.size}`);
       if (v.cls && v.cls !== stamm(a.vertreter.file)) anders(`Ausfuehrung ${v.guid}: cls ${v.cls} statt ${stamm(a.vertreter.file)}`);
       const schiffe = schiffeVon(a.recs, SCHIFFE);
-      if (JSON.stringify(v.schiffe ?? null) !== JSON.stringify(schiffe)) anders(`Ausfuehrung ${stamm(a.vertreter.file)}: Schiffe ${JSON.stringify(v.schiffe ?? null)} statt ${JSON.stringify(schiffe)} (src/data/ship-loadouts.json)`);
+      if (JSON.stringify(v.schiffe ?? null) !== JSON.stringify(schiffe)) anders(`Ausfuehrung ${stamm(a.vertreter.file)}: Schiffe ${JSON.stringify(v.schiffe ?? null)} statt ${JSON.stringify(schiffe)} (src/data/ship-loadouts.json, src/data/ship-klassen.json)`);
       if (schiffe) mitSchiff++;
       ids += 1 + soll.size;
     }
   }
-  console.log(`    ${name}: ${verglichen} Namen verglichen, ${ids} Record-Ids zugeordnet, ${mitSchiff} Ausfuehrungen mit Schiffen ab Werk, ${fehlt} nicht im Katalog (Platzhalter, Stuempfe)   abweichend — Soll: 0   Ist: ${abw.length}`);
+  console.log(`    ${name}: ${verglichen} Namen verglichen, ${ids} Record-Ids zugeordnet, ${mitSchiff} Ausfuehrungen mit Schiffen ab Werk (Klinke ${MIN_MIT_SCHIFF}), ${fehlt} nicht im Katalog (Platzhalter, Stuempfe)   abweichend — Soll: 0   Ist: ${abw.length}`);
+  if (mitSchiff < MIN_MIT_SCHIFF) fehler.push(`[2] ${name}: nur ${mitSchiff} Ausfuehrungen mit Schiffen ab Werk (Klinke ${MIN_MIT_SCHIFF}) — fehlt src/data/ship-klassen.json, oder passt die Record-Klasse nicht mehr (schiffeJeKlasse in scripts/lib/item-ausfuehrung.mjs)?`);
   if (verglichen < MIN_VERGLICHEN) fehler.push(`[2] ${name}: nur ${verglichen} Namen im Katalog gefunden (Klinke ${MIN_VERGLICHEN}) — Katalog leer oder Namen geaendert?`);
   if (abw.length) fehler.push(`[2] ${name}: ${abw.length} Name(n) weichen von der Regel ab — datamine:items und sync:items neu laufen lassen: ${liste(abw)}`);
   return byName;
@@ -248,6 +280,35 @@ zeuge('PyroBurst Scattergun: die Fassung der Sabre Comet (70 Schuss/min) als eig
 const bulldog = ausfMit('CF-117 Bulldog Repeater', 'klwe_laserrepeater_s1_atls');
 zeuge('CF-117 Bulldog Repeater: die Fassung der ATLS IKTI als eigene Ausfuehrung',
   (v('CF-117 Bulldog Repeater')?.variants?.length ?? 0) >= 2 && !!bulldog?.schiffe?.some((s) => /ATLS/.test(s)));
+const panzerung = (cls) => ausfMit('350r Ship Armor', cls)?.schiffe ?? [];
+zeuge('350r Ship Armor: drei Panzerungen, jede mit ihrem Schiff ab Werk (600i, 890 Jump, 350r; src/data/ship-klassen.json)',
+  (v('350r Ship Armor')?.variants?.length ?? 0) === 3 && panzerung('armr_orig_600i').includes('600i')
+  && panzerung('armr_orig_890j').join() === '890 Jump' && panzerung('armr_orig_350r').join() === '350r');
+// Tuerkanonen (03.12.2026): die Lafette unter scitem/weaponmounts/ ist ein
+// Traeger, ihre Kanone kommt aus der eigenen Standardbelegung und steht als
+// bemannter Turm in der Belegung (itemCat, turretKind in
+// scripts/datamine-ship-loadouts.mjs). Vorher fehlten 11 Kanonen auf 4 Schiffen.
+// Alle 11 Ports, nicht Stichproben: [6] vergleicht je Schiff nur, OB die
+// Klasse in der Belegung steht, und faende vier verlorene Kanonen der Cutlass
+// Steel nicht (cubic auf #525).
+const belegungAnfang = JSON.parse(readFileSync(resolve(ROOT, 'src', 'data', 'ship-loadouts.json'), 'utf8')).ships ?? {};
+const TUERKANONE = 'gats_ballisticgatling_mounted_s1_drak_cutlass_steel';
+const TUERPORTS = [
+  'anvl-asgard hardpoint_turret_door_left', 'anvl-asgard hardpoint_turret_door_right',
+  'anvl-valkyrie hardpoint_turret_door_left', 'anvl-valkyrie hardpoint_turret_door_right',
+  'drak-cutlass-steel hardpoint_mountedgun_left_01', 'drak-cutlass-steel hardpoint_mountedgun_left_02',
+  'drak-cutlass-steel hardpoint_mountedgun_rear', 'drak-cutlass-steel hardpoint_mountedgun_right_01',
+  'drak-cutlass-steel hardpoint_mountedgun_right_02',
+  'misc-starlancer-tac hardpoint_mountedgun_left', 'misc-starlancer-tac hardpoint_mountedgun_right',
+];
+const tuerIst = Object.entries(belegungAnfang).flatMap(([id, ports]) => Object.entries(ports)
+  .filter(([, teile]) => teile.some((x) => String(x.cls ?? '').toLowerCase() === TUERKANONE
+    && x.cat === 'weapon' && x.carrier === 'turret' && x.turretKind === 'manned' && x.count === 1))
+  .map(([port]) => `${id} ${port}`));
+const gt210 = ausfMit('YellowJacket GT-210 Gatling', 'gats_ballisticgatling_mounted_s1');
+zeuge(`YellowJacket GT-210 Gatling: die Tuerkanone („Mounted“) ab Werk an Asgard, Cutlass Steel, Starlancer TAC und Valkyrie, an genau ${TUERPORTS.length} Ports als bemannter Turm in der Belegung (itemCat in scripts/datamine-ship-loadouts.mjs)`,
+  gleicheMenge(new Set(gt210?.schiffe ?? []), new Set(['Asgard', 'Cutlass Steel', 'MISC Starlancer TAC', 'Valkyrie']))
+  && tuerIst.length === TUERPORTS.length && gleicheMenge(new Set(tuerIst), new Set(TUERPORTS)));
 // Hangar (nur wo das Artefakt ihn traegt, hangarImArtefakt): ein Serienteil
 // zeigt die Werte SEINER Ausfuehrung (ueber die Record-Klasse, bay.ts), und
 // zwei gleichnamige Teile verschiedener Ausfuehrung stehen in zwei Zeilen
@@ -341,6 +402,28 @@ if (!existsSync(resolve(DIST, 'items'))) fehler.push('[5] dist/items fehlt — e
 if (seitenFehler.length) fehler.push(`[5] ${seitenFehler.length} Seite(n) ohne eindeutige Ueberschrift je Ausfuehrung — variantHeads() in src/lib/itemStats.ts: ${liste(seitenFehler)}`);
 for (const [l, ks] of Object.entries(jerichoKoepfe))
   if (!ks.some((x) => x.includes('Firestorm')) || !ks.some((x) => x.includes('Hurston'))) fehler.push(`[5] jericho-xl (${l}) nennt nicht beide Hersteller: ${ks.join(' | ')}`);
+
+// [6]
+console.log('\n[6] Serienbelegung: jedes Bauteil ab Werk steht in der Belegung des Schiffs');
+{
+  const belegung = JSON.parse(readFileSync(resolve(ROOT, 'src', 'data', 'ship-loadouts.json'), 'utf8')).ships ?? {};
+  const klassen = JSON.parse(readFileSync(resolve(ROOT, 'src', 'data', 'ship-klassen.json'), 'utf8')).ships ?? {};
+  const kategorie = new Map();
+  for (const g of gruppen) for (const r of g.recs) kategorie.set(stamm(r.file), r.category);
+  let geprueft = 0;
+  const fehlend = [];
+  for (const [id, liste] of Object.entries(klassen)) {
+    const drin = new Set(Object.values(belegung[id] ?? {}).flat().map((t) => String(t?.cls ?? '').toLowerCase()));
+    for (const cls of liste) {
+      if (!BAUTEIL.has(kategorie.get(cls))) continue;
+      geprueft++;
+      if (!drin.has(cls)) fehlend.push(`${id}: ${cls} (${kategorie.get(cls)})`);
+    }
+  }
+  console.log(`    ${Object.keys(klassen).length} Schiffe, ${geprueft} Bauteile ab Werk mit bekannter Klasse (Klinke ${MIN_BAUTEILE})   nicht in der Belegung — Soll: 0   Ist: ${fehlend.length}`);
+  if (geprueft < MIN_BAUTEILE) fehler.push(`[6] nur ${geprueft} Bauteile ab Werk geprueft (Klinke ${MIN_BAUTEILE}) — fehlt src/data/ship-klassen.json, oder fuehrt der Nachweis die Kategorie nicht mehr?`);
+  if (fehlend.length) fehler.push(`[6] ${fehlend.length} Bauteil(e) traegt das Schiff ab Werk, die Belegung nennt sie nicht — gleichnamige Teile verschmolzen oder als Einbau aussortiert (extractLoadout/itemCat in scripts/datamine-ship-loadouts.mjs), danach datamine:loadouts und datamine:vehicles: ${liste(fehlend)}`);
+}
 
 for (const w of warnungen) console.warn(`  WARNUNG ${w}`);
 if (fehler.length) {

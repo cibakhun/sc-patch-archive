@@ -2925,7 +2925,7 @@
       "insExpediteMin": 4.3,
       "insExpediteCost": 9430,
       "pilotDps": 3273.6,
-      "turretDps": 1635.8,
+      "turretDps": 2039,
       "fixedWeapons": [
         {
           "name": "CF-337 Panther Repeater",
@@ -2958,13 +2958,24 @@
           "count": 2,
           "cls": "KLWE_LaserRepeater_S4",
           "dps": 817.9
+        },
+        {
+          "name": "YellowJacket GT-210 Gatling",
+          "size": 1,
+          "count": 2,
+          "cls": "GATS_BallisticGatling_Mounted_S1_DRAK_Cutlass_Steel",
+          "dps": 201.6
         }
       ],
       "turrets": [
         {
           "label": "Bemannte Türme",
-          "stations": 1,
+          "stations": 3,
           "sizes": [
+            {
+              "size": 1,
+              "count": 2
+            },
             {
               "size": 4,
               "count": 2
@@ -2976,10 +2987,16 @@
               "size": 4,
               "count": 2,
               "dps": 817.9
+            },
+            {
+              "name": "YellowJacket GT-210 Gatling",
+              "size": 1,
+              "count": 2,
+              "dps": 201.6
             }
           ],
           "payloadTypes": [],
-          "dps": 1635.8
+          "dps": 2039
         }
       ],
       "missileCount": 16,
@@ -8361,7 +8378,7 @@
       "insExpediteMin": 4,
       "insExpediteCost": 7051,
       "pilotDps": 3454,
-      "turretDps": 1091.2,
+      "turretDps": 2099.2,
       "fixedWeapons": [
         {
           "name": "CF-227 Badger Repeater",
@@ -8408,13 +8425,24 @@
           "count": 2,
           "cls": "KLWE_LaserRepeater_S3",
           "dps": 545.6
+        },
+        {
+          "name": "YellowJacket GT-210 Gatling",
+          "size": 1,
+          "count": 5,
+          "cls": "GATS_BallisticGatling_Mounted_S1_DRAK_Cutlass_Steel",
+          "dps": 201.6
         }
       ],
       "turrets": [
         {
           "label": "Bemannte Türme",
-          "stations": 1,
+          "stations": 6,
           "sizes": [
+            {
+              "size": 1,
+              "count": 5
+            },
             {
               "size": 3,
               "count": 2
@@ -8426,10 +8454,16 @@
               "size": 3,
               "count": 2,
               "dps": 545.6
+            },
+            {
+              "name": "YellowJacket GT-210 Gatling",
+              "size": 1,
+              "count": 5,
+              "dps": 201.6
             }
           ],
           "payloadTypes": [],
-          "dps": 1091.2
+          "dps": 2099.2
         }
       ],
       "missileCount": 16,
@@ -8653,9 +8687,9 @@
       "shieldHp": 2160,
       "qtSpeedMs": 263040000,
       "qtSpoolS": 4.800000190734863,
-      "qtRangeM": 136054420155,
-      "qtFuel": 0.8,
-      "h2Fuel": 3.4,
+      "qtRangeM": 289115642830,
+      "qtFuel": 1.7,
+      "h2Fuel": 2.5,
       "oreSCU": null,
       "cargoSCU": 2,
       "insClaimMin": 1.3,
@@ -19393,7 +19427,7 @@
       "insExpediteMin": 3.3,
       "insExpediteCost": 7190,
       "pilotDps": 4102,
-      "turretDps": 8181.2,
+      "turretDps": 8584.4,
       "fixedWeapons": [
         {
           "name": "M6A Cannon",
@@ -19424,13 +19458,24 @@
           "count": 4,
           "cls": "KLWE_LaserRepeater_S5",
           "dps": 1227.4
+        },
+        {
+          "name": "YellowJacket GT-210 Gatling",
+          "size": 1,
+          "count": 2,
+          "cls": "GATS_BallisticGatling_Mounted_S1_DRAK_Cutlass_Steel",
+          "dps": 201.6
         }
       ],
       "turrets": [
         {
           "label": "Bemannte Türme",
-          "stations": 2,
+          "stations": 4,
           "sizes": [
+            {
+              "size": 1,
+              "count": 2
+            },
             {
               "size": 5,
               "count": 4
@@ -19442,10 +19487,16 @@
               "size": 5,
               "count": 4,
               "dps": 1227.4
+            },
+            {
+              "name": "YellowJacket GT-210 Gatling",
+              "size": 1,
+              "count": 2,
+              "dps": 201.6
             }
           ],
           "payloadTypes": [],
-          "dps": 4909.6
+          "dps": 5312.8
         },
         {
           "label": "Ferngesteuerte Türme",
@@ -28536,7 +28587,7 @@
       "insExpediteMin": 5,
       "insExpediteCost": 11910,
       "pilotDps": 1091.2,
-      "turretDps": 3818.2,
+      "turretDps": 4221.4,
       "fixedWeapons": [
         {
           "name": "CF-337 Panther Repeater",
@@ -28572,13 +28623,24 @@
           "count": 4,
           "cls": "KLWE_LaserRepeater_S3",
           "dps": 545.6
+        },
+        {
+          "name": "YellowJacket GT-210 Gatling",
+          "size": 1,
+          "count": 2,
+          "cls": "GATS_BallisticGatling_Mounted_S1_DRAK_Cutlass_Steel",
+          "dps": 201.6
         }
       ],
       "turrets": [
         {
           "label": "Bemannte Türme",
-          "stations": 2,
+          "stations": 4,
           "sizes": [
+            {
+              "size": 1,
+              "count": 2
+            },
             {
               "size": 3,
               "count": 4
@@ -28590,10 +28652,16 @@
               "size": 3,
               "count": 4,
               "dps": 545.6
+            },
+            {
+              "name": "YellowJacket GT-210 Gatling",
+              "size": 1,
+              "count": 2,
+              "dps": 201.6
             }
           ],
           "payloadTypes": [],
-          "dps": 2182.4
+          "dps": 2585.6
         },
         {
           "label": "Ferngesteuerte Türme",
@@ -31036,7 +31104,7 @@
           "count": 8
         }
       ],
-      "cmLaunchers": 2,
+      "cmLaunchers": 4,
       "components": {
         "powerPlants": [
           {

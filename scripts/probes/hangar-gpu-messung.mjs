@@ -272,13 +272,18 @@ const box = await page.evaluate(() => {
   const r = c.getBoundingClientRect();
   return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, h: r.height };
 });
-// Einmal über die Bühne: Der Viewer zählt Leerlauf (ab 2 s, weicheres Bild)
-// und Ruhe (ab 20 s, kein Bild) ab der letzten Zeigerbewegung über ihr.
+// Einmal über die Bühne: Der Viewer zählt Leerlauf (ab 10 s, weicheres Bild;
+// bis 03.12.2026 ab 2 s) und Ruhe (ab 20 s, kein Bild) ab der letzten
+// Zeigerbewegung über ihr. Gemessen wird der Leerlauf erst, wenn das weichere
+// Bild steht (IDLE_MS in assets/hangar-viewer.js plus 0,5 s), und höchstens
+// 9 s lang: Ab 20 s läuft der Umlauf aus, das wäre schon die Ruhe.
 await page.mouse.move(box.x, box.y);
 await page.mouse.move(box.x + 20, box.y + 10);
 await page.mouse.move(5, 5);
 const idleFrom = Date.now();
-await page.waitForTimeout(3000);
+const IDLE_SECS = Math.min(SECS, 9);
+if (IDLE_SECS < SECS) console.log(`Leerlauf nur ${IDLE_SECS} s gemessen (zwischen weicherem Bild ab 10 s und Ruhe ab 20 s)`);
+await page.waitForTimeout(10500);
 const out = [];
 // --profile: CPU-Profil des Leerlaufs, Eigenzeit je Funktion (wo die Bildzeit der CPU hingeht)
 if (argv.includes('--profile')) {
@@ -286,7 +291,7 @@ if (argv.includes('--profile')) {
   await cdp.send('Profiler.enable');
   await cdp.send('Profiler.setSamplingInterval', { interval: 200 });
   await cdp.send('Profiler.start');
-  await page.waitForTimeout(SECS * 1000);
+  await page.waitForTimeout(IDLE_SECS * 1000);
   const { profile } = await cdp.send('Profiler.stop');
   const dt = new Map();
   for (let i = 0; i < profile.samples.length; i++) dt.set(profile.samples[i], (dt.get(profile.samples[i]) || 0) + (profile.timeDeltas[i] || 0));
@@ -301,7 +306,7 @@ if (argv.includes('--profile')) {
     byFile.set(file, (byFile.get(file) || 0) + us);
     if (!/^\((idle|program|garbage collector)\)$/.test(f.functionName)) all += us;
   }
-  const ms = (us) => (us / 1000 / SECS).toFixed(1).padStart(7);
+  const ms = (us) => (us / 1000 / IDLE_SECS).toFixed(1).padStart(7);
   console.log(`\n── CPU-Profil Leerlauf: ${ms(all)} ms je Sekunde im Skript`);
   console.log('  ms/s   Datei');
   for (const [k, us] of [...byFile].sort((a, b) => b[1] - a[1]).slice(0, 8)) console.log(`${ms(us)}   ${k}`);
@@ -310,7 +315,7 @@ if (argv.includes('--profile')) {
   await browser.close();
   process.exit(0);
 }
-out.push(await measure('Leerlauf (Umlauf, Crew)', () => page.waitForTimeout(SECS * 1000)));
+out.push(await measure('Leerlauf (Umlauf, Crew)', () => page.waitForTimeout(IDLE_SECS * 1000)));
 // --rest: dazu die Ruhe, ab 23 s nach der letzten Zeigerbewegung über der Bühne
 if (argv.includes('--rest')) {
   await page.waitForTimeout(Math.max(0, idleFrom + 23000 - Date.now()));
