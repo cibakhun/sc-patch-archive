@@ -12,8 +12,9 @@
 
 import type { Locale } from '../i18n/ui';
 import { itemT, type ItemUIKey } from '../i18n/itemText';
-import { hasGradeSemantics, hasMeaningfulGrade, num, sizeLabel, type DamageMap, type Item, type ItemStats, type ItemVariant, type ResistMap } from './items';
+import { hasGradeSemantics, hasMeaningfulGrade, num, sizeLabel, type BergbauWirkung, type DamageMap, type Item, type ItemStats, type ItemVariant, type ResistMap } from './items';
 import { blattName } from './itemKategorien';
+import { WIRKUNGEN } from '../../scripts/lib/bergbau-wirkung.mjs';
 
 export type Row = [label: string, value: string];
 
@@ -329,8 +330,25 @@ export function statRows(s: ItemStats | null | undefined, lang: Locale): Row[] {
   // µSCU-genau wie das Volumen-Chip (0,0105 SCU = 10.500 µSCU), nicht auf drei Stellen gerundet
   if (s.storageScu) out.push([t('statStorage'), `${num(s.storageScu, lang, 6)} SCU`]);
   if (s.lifetime) out.push([t('statLifetime'), `${n(s.lifetime)} s`]);
+  // Bergbau-Module und -Gadgets: jede Wirkung mit Vorzeichen, in der Folge von
+  // WIRKUNGEN (scripts/lib/bergbau-wirkung.mjs); additiv ohne Einheit
+  const berg = s.bergbau, bergPlus = s.bergbauPlus;
+  if (berg || bergPlus) {
+    for (const w of WIRKUNGEN) {
+      const v = berg?.[w.k as BergbauWirkung], p = bergPlus?.[w.k as BergbauWirkung];
+      if (v != null) out.push([t(w.zeile as ItemUIKey), `${vorzeichen(v, lang)} %`]);
+      if (p != null) out.push([t(w.zeile as ItemUIKey), vorzeichen(p, lang)]);
+    }
+  }
+  if (s.modDuration) out.push([t('statModDuration'), `${n(s.modDuration)} s`]);
+  if (s.modUses) out.push([t('statModUses'), n(s.modUses)]);
   if (s.health) out.push([t('statHealth'), n(s.health)]);
   return out;
+}
+
+/** Bergbau-Wirkung mit Vorzeichen („+15", „−15,5"), wie die Werkbank (wirkWert). */
+export function vorzeichen(v: number, lang: Locale): string {
+  return `${v > 0 ? '+' : '\u2212'}${num(Math.abs(v), lang)}`;
 }
 
 /** Schluessel-Wert fuer Karten-Badge und Meta-Description. */

@@ -16,6 +16,9 @@ import { katalogName } from './item-namen-aliase.mjs';
 import { nichtSpieler } from './record-art.mjs';
 import { herstellerSchluessel } from './hersteller-ordnung.mjs';
 import { WERTE_STELLEN, WERTE_OHNE } from './item-ausfuehrung.mjs';
+// Nur die Richtung (welches Vorzeichen hilft) als Regel, die hier gegen die
+// Spieltexte gehalten wird; die Werte rechnet bergbauSoll() unten selbst.
+import { WIRKUNG } from './bergbau-wirkung.mjs';
 
 /* ---------------- kleine Helfer ---------------- */
 const findeTypen = (o, rx, hits = []) => {
@@ -59,6 +62,26 @@ const KOPF_WEGLASSBAR = new Set([
   'raketen', 'effekte', 'ndw',
 ]);
 const kopfSchluessel = (z) => { const m = /^\s*([^:\n]{1,40}?)\s*:/.exec(z); return m ? m[1].trim().toLowerCase() : null; };
+// Bergbau-Module und -Gadgets: Kopfzeilen, deren Wert die Seite unter
+// stats.bergbau / bergbauPlus / modDuration / modUses zeigt. Weglassbar nur,
+// wenn das Item diesen Wert auch fuehrt. Gezaehlt am Rohauszug von 13220821:
+// 14 Schluessel in den Texten von 32 Modulen und Gadgets, keiner sonst.
+const KOPF_BERGBAU_WERT = {
+  'mining laser power': 'laserPower', 'extraction laser power': 'extractionPower',
+  'optimal charge window size': 'chargeWindow', 'optimal charge window rate': 'chargeRate', 'optimal charge rate': 'chargeRate',
+  'catastrophic charge rate': 'overcharge', resistance: 'resistance', 'laser instability': 'instability', instability: 'instability',
+  'shatter damage': 'shatter', 'inert material level': 'inert', 'cluster modifier': 'cluster',
+  duration: '=modDuration', uses: '=modUses',
+};
+const bergbauGezeigt = (schl, st) => {
+  const k = schl && KOPF_BERGBAU_WERT[schl];
+  if (!k || !st) return false;
+  return k.startsWith('=') ? st[k.slice(1)] != null : st.bergbau?.[k] != null || st.bergbauPlus?.[k] != null;
+};
+// Zahlen der „Schluessel: Zahl"-Zeilen eines Texts, als Kennung (sortiert)
+const kopfZahlKennung = (t) => (roh2text(t) || '').split('\n')
+  .map((z) => /^\s*[^:\n]{2,40}:\s*([+\-\u2212\u2013]?)\s*(\d+(?:[.,]\d+)?)/.exec(z)).filter(Boolean)
+  .map((m) => (m[1] && m[1] !== '+' ? '-' : '') + m[2].replace(',', '.')).sort().join('|');
 // Herstellerzeile ohne Doppelpunkt („Hersteller Lightning Power Ltd.") und
 // Hinweis in Grossbuchstaben („ATTACHMENTS SOLD SEPARATELY!") gehoeren zum Kopf
 const KOPF_OHNE_DP = /^(?:Manufacturer|Hersteller)\s+\S[^:]{0,60}$/;
@@ -367,9 +390,86 @@ function erwartung(c, gameType) {
       if (sp && (zahl(sp.min) || zahl(sp.max))) { s.spreadMin = zahl(sp.min); s.spreadMax = zahl(sp.max); }
     }
   }
+  // Bergbau-Module und -Gadgets
+  const am = c.komp(/^EntityComponentAttachableModifierParams$/);
+  if (am && /^(MiningModifier|Gadget)$/.test(gameType || '')) Object.assign(s, bergbauSoll(am));
   for (const [kk, v] of Object.entries(s)) if (v == null) delete s[kk];
   e.stats = s;
   return e;
+}
+/**
+ * Wirkung eines Bergbau-Moduls oder -Gadgets, unabhaengig von
+ * scripts/lib/bergbau-wirkung.mjs gerechnet: Schadensfaktor der Feuerart 0
+ * (Bergbaulaser) und 1 (Abbaustrahl) in Prozent, Felder des
+ * MiningLaserModifier (multiplikativ in Prozent, additiv getrennt), Filter
+ * gegen inertes Material als dessen Abnahme. Aktive Module mit Wirkung: Dauer
+ * (gleich in allen Modifikatoren) und Einsaetze.
+ */
+const LASER_FELD = {
+  laserInstability: 'instability', optimalChargeWindowSizeModifier: 'chargeWindow', resistanceModifier: 'resistance',
+  shatterdamageModifier: 'shatter', clusterFactorModifier: 'cluster', optimalChargeWindowRateModifier: 'chargeRate',
+  catastrophicChargeWindowRateModifier: 'overcharge',
+};
+function bergbauSoll(am) {
+  const prozent = {}, additiv = {}, dauern = [];
+  for (const m of (am.modifiers || []).filter(Boolean)) {
+    if (m.__type === 'ItemWeaponBeamVFXParams') continue;
+    const lt = zahl(m.modifierLifetime?.lifetime);
+    if (lt != null) dauern.push(lt);
+    if (m.__type === 'ItemWeaponModifiersParams') {
+      const f = zahl(m.weaponModifier?.weaponStats?.damageMultiplier);
+      const ziel = m.fireActionIndex === 0 ? 'laserPower' : m.fireActionIndex === 1 ? 'extractionPower' : null;
+      if (ziel && f != null && Math.abs(f - 1) > 1e-6) prozent[ziel] = (f - 1) * 100;
+    } else if (/^Item(Mining|MineableRock)ModifierParams$/.test(m.__type || '')) {
+      for (const [feld, ziel] of Object.entries(LASER_FELD)) {
+        const x = m.MiningLaserModifier?.[feld];
+        const v = zahl(x?.value);
+        if (v == null || v === 0) continue;
+        if (x.__type === 'FloatModifierAdditive') additiv[ziel] = v;
+        else if (x.__type === 'FloatModifierMultiplicative') prozent[ziel] = v;
+      }
+    } else if (m.__type === 'MiningFilterItemModifierParams') {
+      const v = zahl(m.filterParams?.filterModifier?.value);
+      if (v) prozent.inert = -v;
+    }
+  }
+  const out = {};
+  if (Object.keys(prozent).length) out.bergbau = prozent;
+  if (Object.keys(additiv).length) out.bergbauPlus = additiv;
+  if (am.activationMethod === 'ActivateOnDemand' && (out.bergbau || out.bergbauPlus)) {
+    if (dauern.length && dauern.every((d) => d === dauern[0]) && dauern[0] > 0) out.modDuration = dauern[0];
+    if (zahl(am.charges) > 0) out.modUses = am.charges;
+  }
+  return out;
+}
+/**
+ * Richtung jeder Wirkung gegen den Spieltext: Die englische Beschreibung
+ * nennt im ersten Block mit Wirkzeilen die Vorteile, im zweiten die
+ * Nachteile (Leerzeile dazwischen). Je Wirkzeile: hilft der Wert laut
+ * WIRKUNG (scripts/lib/bergbau-wirkung.mjs) genau dann, wenn er im ersten
+ * Block steht? Gibt je Zeile { zeile, stimmt } zurueck.
+ */
+export function bergbauRichtung(descEn, stats) {
+  const out = [];
+  const bloecke = (roh2text(descEn) || '').split(/\n\s*\n/);
+  let wirkBlock = 0;
+  for (const b of bloecke) {
+    const zeilen = b.split('\n').map((z) => z.trim()).filter(Boolean);
+    if (!zeilen.length) continue;
+    if (!zeilen.every((z) => KOPFFORM.test(z))) break;
+    let hat = false;
+    for (const z of zeilen) {
+      const k = KOPF_BERGBAU_WERT[kopfSchluessel(z)];
+      if (!k || k.startsWith('=')) continue;
+      hat = true;
+      const v = stats?.bergbau?.[k] ?? stats?.bergbauPlus?.[k];
+      const w = WIRKUNG[k];
+      const hilft = typeof v === 'number' && !!w && v * w.richtung > 0;
+      out.push({ zeile: z, stimmt: typeof v === 'number' && hilft === (wirkBlock === 0) });
+    }
+    if (hat) wirkBlock++;
+  }
+  return out;
 }
 function findeWert(o, key) {
   let r;
@@ -449,7 +549,11 @@ export function pruefeFelder(katalog, roh, { nurFelder = null } = {}) {
     // Beschreibung: jede Zeile, die die Seite zeigt, steht so im Spieltext
     const kopfStats = [g.stats, ...(g.variants || []).map((v) => v?.stats)].filter(Boolean);
     const nurKopf = (t) => !(t || '').split('\n').some((z) => z.trim() && !KOPF_DOPPELT.test(z) && !KOPF_WENN_WERT.some(([k, rx]) => kopfStats.some((st) => st[k] != null) && rx.test(z)));
-    for (const [feld, ist, soll0] of [['desc', g.desc, e.descEn], ['descDe', g.descDe, e.descDe]]) {
+    // Bergbau: Nennt der deutsche Kopf andere Zahlen als der englische, ist der
+    // deutsche Text veraltet und gehoert nicht auf die Seite (sie zeigt dann den englischen)
+    const istBergbau = kopfStats.some((st) => st.bergbau || st.bergbauPlus);
+    const deVeraltet = istBergbau && e.descDe && kopfZahlKennung(e.descDe) && kopfZahlKennung(e.descDe) !== kopfZahlKennung(e.descEn);
+    for (const [feld, ist, soll0] of [['desc', g.desc, e.descEn], ['descDe', g.descDe, deVeraltet ? null : e.descDe]]) {
       // Ein Spieltext nur aus Kopfzeilen, deren Werte die Seite zeigt, bleibt leer (RSI Skylark)
       const soll = soll0 && !ist && nurKopf(soll0) ? null : soll0;
       if (!ist && !soll) continue;
@@ -468,7 +572,7 @@ export function pruefeFelder(katalog, roh, { nurFelder = null } = {}) {
       const erste = sollZeilen.findIndex((z) => istZeilen.has(z));
       const kopfEnde = sollZeilen.findIndex((z) => !KOPFFORM.test(z) && !KOPF_OHNE_DP.test(z) && !KOPF_HINWEIS.test(z));
       const imKopf = (i) => kopfEnde < 0 || i < kopfEnde;
-      const fehlt = sollZeilen.filter((z, i) => !istZeilen.has(z) && !(imKopf(i) && (KOPF_WEGLASSBAR.has(kopfSchluessel(z)) || KOPF_OHNE_DP.test(z))));
+      const fehlt = sollZeilen.filter((z, i) => !istZeilen.has(z) && !(imKopf(i) && (KOPF_WEGLASSBAR.has(kopfSchluessel(z)) || KOPF_OHNE_DP.test(z) || kopfStats.some((st) => bergbauGezeigt(kopfSchluessel(z), st)))));
       if (fremd.length) melde(feld, it, fremd[0].slice(0, 80), '(nicht im Spieltext)', 'abweichend');
       else if (erste < 0 || fehlt.length) melde(feld, it, '(Zeile fehlt)', (fehlt[0] ?? sollZeilen[0]).slice(0, 80), 'abweichend');
       else f.gleich++;
@@ -476,9 +580,18 @@ export function pruefeFelder(katalog, roh, { nurFelder = null } = {}) {
       const dk = F(`${feld}:kopf`);
       dk.geprueft++;
       const stats = g.stats || {};
-      const doppelt = ist.split('\n').find((z) => KOPF_DOPPELT.test(z) || KOPF_WENN_WERT.some(([k, rx]) => stats[k] != null && rx.test(z)));
+      const doppelt = ist.split('\n').find((z) => KOPF_DOPPELT.test(z) || KOPF_WENN_WERT.some(([k, rx]) => stats[k] != null && rx.test(z)) || (KOPFFORM.test(z) && bergbauGezeigt(kopfSchluessel(z), stats)));
       if (doppelt) dk.abweichend.push({ item: it.name, ist: doppelt.slice(0, 80), soll: '(Wert steht strukturiert daneben)' });
       else dk.gleich++;
+    }
+    // Bergbau: Richtung jeder Wirkung gegen die Vorteil-/Nachteil-Bloecke des Spieltexts
+    if (istBergbau) {
+      const r = F('bergbau:richtung');
+      for (const x of bergbauRichtung(c.x.descEn, g.stats)) {
+        r.geprueft++;
+        if (x.stimmt) r.gleich++;
+        else r.abweichend.push({ item: it.name, ist: x.zeile.slice(0, 80), soll: '(Richtung laut WIRKUNGEN passt nicht zum Block im Spieltext)' });
+      }
     }
     // Naehrwert und Effekte: Quelle ist der Kopf des Spieltexts
     if (!g.ohneWerte) {

@@ -1543,6 +1543,36 @@ export const CHECKS = [
       'die Items-Werkbank beantwortet fuer jedes Item mit Datenblatt beider Sprachen, was das gebaute Blatt beantwortet: dieselben Bezugswege, dieselbe Zahl Missionen zum Bauplan, dieselben Schiffe ab Werk (Namen, mehrfache mehrfach, jedes verlinkt), dieselben aehnlichen Items in derselben Reihenfolge, dieselben gleichnamigen Items, derselbe Set-Preis-Text, gleich viele Wege in die Werkzeuge, der Fahrzeug-Hinweis, dieselbe Preisspanne, je Bezugszeile (gepaart ueber ihren Ort) dasselbe Sternsystem, ein Ort mit zwei Systemen auf einem Blatt als eigener FEHLER, und dieselben technischen Daten (Bezeichnung und Wert in Folge, Varianten eingeschlossen); kein Blatt der Werkbank (jedes Item, jedes Set) verlinkt ein Item-, Schiffs-, Missions- oder Bauplan-Datenblatt, eine Kategorieliste oder ein Verzeichnis, gleich wie das href zitiert ist und aufgeloest gegen die Werkbank-Seite; jedes Item-Blatt der Werkbank traegt „Falschen Wert melden“; /items-wege.json passt zum Katalog; Klinken je Sprache fuer Items, Blaetter, Wege, Missionen, ab Werk, aehnliche, Set-Preise, Werkzeuge, Fahrzeuge, Spannen, Systemzeilen, Werte-Blaetter, Wertezeilen und Sets',
   },
   {
+    // Neuzugang 03.12.2026 (Krisz: „bei mining modules, sollte noch eine
+    // filter option geben wofür die da sind. zb Rieger module ist für laser
+    // power, oder focus module für optimal charge window size etc. dann gibts
+    // noch module für extraction laser power“). Die Werte haelt
+    // verify:item-spieldaten gegen den Record (wert:bergbau, bergbau:richtung);
+    // hier, was davon ausgeliefert wird. Kein git, kein Netz; Kindprozess
+    // nur esbuilds Dienst beim Buendeln (Pruefstand, wie verify:werkbank-items).
+    // Vorgefuehrt rot (03.12.2026, Live-Bau dieses Zweigs, dist/ danach per
+    // Sicherung zurueck, cmp gleich):
+    // (a) im ausgelieferten items-werkbank.js die Filterzeile fuer S.wk
+    // entfernt und im ausgelieferten Katalog Rieger laserPower +15 -> -15:
+    // 25 FEHLER, u. a. „[2] Rieger Module steht nicht unter „laserPower““,
+    // je Sprache und Wirkung „[3] … Karten, die die Wirkung nicht
+    // verbessern — … (+286)“, „[3] en: nur 57 Karten im Filter geprueft,
+    // Klinke 58“ und „[4] en/items/rieger-module.html: Wertezeilen [Mining
+    // laser power=+15 % | …], erwartet [Mining laser power=−15 % | …]“.
+    // (b) nur die Sortierung umgedreht: 20 FEHLER, je Sprache und Wirkung
+    // „[3] … nicht nach Staerke sortiert (overrun-module +2 % vor
+    // clearcut-module +15 %)“.
+    // (c) Rieger bekommt einen deutschen Text mit Zahlen im Kopf zurueck:
+    // 1 FEHLER „[1] Rieger Module: die deutsche Beschreibung nennt im Kopf
+    // Zahlen (-5, 10)“. Exit 1 jedes Mal; gruen am echten Bau.
+    id: 'verify:bergbau-wirkung',
+    npm: 'verify:bergbau-wirkung',
+    script: 'scripts/verify-bergbau-wirkung.mjs',
+    rail: 'A',
+    checks:
+      'die Wirkungen der Bergbau-Module und -Gadgets (scripts/lib/bergbau-wirkung.mjs) im ausgelieferten Katalog: nur bekannte Schluessel mit Zahlen ungleich 0, Wirkdauer und Verwendungen nur neben einer Wirkung, kein Bergbau-Modul ohne Wirkung ausser benannt (Zombie-Waechter), keine deutsche Beschreibung mit Zahlen im Kopf; Krisz\' Beispiele als Anker (Rieger: Bergbaulaser, Focus: Aufladungsfenster, Vaux: Abbaustrahl); die Werkbank beider Sprachen traegt Wirkungen, Richtungen und Labels und die Filtergruppe mit Hilfe und Messmarke, und im Pruefstand zeigt jeder Chip der ausgelieferten Werkbank mit dem ausgelieferten Katalog genau die Items, die die Wirkung verbessern, das Staerkste zuerst, mit deren Wert in der Marke und je Wirkung einer Marke auf der Karte (Vorteile zuerst); die Datenblaetter nennen jede Wirkung mit Label und Vorzeichen, Wirkdauer und Verwendungen; Klinken fuer Items mit Wirkung, Module, Gadgets, Wirkungen, gepruefte Karten und Datenblaetter',
+  },
+  {
     // Neuzugang 27.11.2026 (Krisz: „können wir bei items dieses smart search
     // was wir bei den schiffen schon haben in der hangar?“). Schiffsfinder
     // und Items-Werkbank teilen seitdem den Suchkern assets/smart-suche.js:

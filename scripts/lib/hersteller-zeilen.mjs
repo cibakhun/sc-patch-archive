@@ -18,21 +18,35 @@
 // build-universal-db.mjs wendet die Regel beim Bau an,
 // verify:bezugswege [5] prueft, dass der Katalog auf ihrem Stand ist.
 //
+// Bergbau-Module und -Gadgets (03.12.2026): Ihr Kopf nennt die Wirkungen
+// („Mining Laser Power: 135%", „Resistance: -30%"), Wirkdauer und Einsaetze.
+// Auch dort hinkt der Text: OptiMax „Resistance: -30%" gegen -25 in den
+// Spieldaten, Torrent III „Optimal Charge Rate: +40%" gegen +45. Die Seite
+// zeigt die Werte aus scripts/lib/bergbau-wirkung.mjs; die Zeilen fallen weg.
+//
 // Keine Abhaengigkeiten, kein Netz: laeuft im Datenlauf und im Tor.
 
-/** Kopfzeilen, die einen gemessenen Wert doppeln: Kennzahl -> Zeilenmuster. */
+import { KOPF_BERGBAU } from './bergbau-wirkung.mjs';
+
+/** Kopfzeilen, die einen gemessenen Wert doppeln: Kennzahl(en) -> Zeilenmuster. */
 export const DOPPELTE_KOPFZEILEN = [
   { wert: 'fireRate', muster: /^\s*(?:Rate of Fire|Feuerrate)\s*:/i },
   // Raketenkapseln: Der Kopf nennt die Haelfte der Munition im Record
   // (Yebira I „Rockets: 3xS3", maxAmmoCount 6; alle acht Kapseln, 29.11.2026)
   { wert: 'magazine', muster: /^\s*(?:Magazine Size|Battery Size|Rockets|Raketen|Magazingr(?:ö|oe)(?:ß|ss)e|Batteriegr(?:ö|oe)(?:ß|ss)e)\s*:/i },
+  // Wirkung in Prozent (bergbau.x) oder additiv (bergbauPlus.x)
+  ...KOPF_BERGBAU.map((r) => ({ wert: r.plus ? [r.wert, r.plus] : r.wert, muster: r.muster })),
 ];
+
+/** Wert unter einem Pfad wie 'fireRate' oder 'bergbau.laserPower'. */
+const unter = (stats, pfad) => pfad.split('.').reduce((o, k) => (o && typeof o === 'object' ? o[k] : undefined), stats);
 
 /** Steht dieser Wert als Kennzahl am Item (oben oder in einer Ausfuehrung)? */
 export function gemessen(game, wert) {
   if (!game) return false;
-  if (game.stats && game.stats[wert]) return true;
-  return Array.isArray(game.variants) && game.variants.some((v) => v && v.stats && v.stats[wert]);
+  if (Array.isArray(wert)) return wert.some((w) => gemessen(game, w));
+  if (game.stats && unter(game.stats, wert)) return true;
+  return Array.isArray(game.variants) && game.variants.some((v) => v && v.stats && unter(v.stats, wert));
 }
 
 /** Die Regeln, die fuer dieses Item greifen. */

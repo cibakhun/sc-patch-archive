@@ -1437,3 +1437,98 @@ describe('Was sonst nur das Datenblatt wusste', () => {
     ]);
   });
 });
+
+// Bergbau-Wirkung (Krisz 03.12.2026: „sollte noch eine filter option geben
+// wofür die da sind … Rieger module ist für laser power, oder focus module für
+// optimal charge window size … dann gibts noch module für extraction laser
+// power“). Werte wie im Katalog (scripts/lib/bergbau-wirkung.mjs).
+function bergbauDb() {
+  const db = makeDb();
+  const modul = (id, name, stats) => ({ id, name, category: 'Other', obtain: [{ kind: 'shop', loc: 'Live Fire Weapons - Area 18', price: 100 }], game: { gameType: 'MiningModifier', stats: { health: 200, ...stats } } });
+  db.items.push(
+    modul('rieger-module', 'Rieger Module', { bergbau: { laserPower: 15, chargeWindow: -10 } }),
+    modul('focus-module', 'Focus Module', { bergbau: { laserPower: -15, chargeWindow: 30 } }),
+    modul('vaux-module', 'Vaux Module', { bergbau: { extractionPower: 15, chargeRate: -20 } }),
+    modul('surge-module', 'Surge Module', { bergbau: { laserPower: 50, resistance: -15.5, instability: 10 }, modDuration: 15, modUses: 7 }),
+    modul('roc-module', 'ROC Module', { bergbauPlus: { chargeRate: 20 } }),
+  );
+  return db;
+}
+
+describe('Bergbau-Wirkung', () => {
+  test('101. Ohne Bergbau-Items bleibt die Gruppe „Wirkung“ verborgen', async () => {
+    const s = await seite();
+    assert.ok(s.$('#wz-f-wk'), 'Gruppe Wirkung fehlt in der gebauten Seite');
+    assert.strictEqual(s.$('#wz-f-wk').closest('.wz-fg').hidden, true);
+    assert.strictEqual(s.$('#wz-f-wk').getAttribute('data-ev-filter'), 'merkmal');
+  });
+
+  test('102. Je Wirkung ein Chip mit Anzahl; wer mehrere Vorteile hat, zaehlt unter jedem', async () => {
+    const s = await seite({ db: bergbauDb() });
+    assert.strictEqual(s.$('#wz-f-wk').closest('.wz-fg').hidden, false);
+    const chips = [...s.doc.querySelectorAll('#wz-f-wk .wz-f[data-wk]')].map((b) => `${b.getAttribute('data-wk')}=${(b.querySelector('em') || {}).textContent ?? ''}`);
+    // Folge wie WIRKUNGEN; Nachteile (Focus: Laser −15) zaehlen nicht
+    assert.deepStrictEqual(chips, ['alle=', 'laserPower=2', 'extractionPower=1', 'chargeWindow=1', 'chargeRate=1', 'resistance=1']);
+    assert.strictEqual(s.filter('wk', 'laserPower').textContent.replace(/\d+$/, '').trim(), s.T.minFilter_laserPower);
+  });
+
+  test('103. „Stärkerer Bergbaulaser“: nur was ihn verbessert, das Stärkste zuerst, die Marke zeigt den Wert', async () => {
+    const s = await seite({ db: bergbauDb() });
+    await s.klick(s.filter('wk', 'laserPower'));
+    assert.deepStrictEqual(s.namen(), ['Surge Module', 'Rieger Module']);
+    assert.strictEqual(s.kachel('surge-module').querySelector('.wz-k__wert').textContent, '+50 %');
+    assert.match(s.adressen.at(-1), /[?&]wirkung=laserPower\b/);
+    // Der Chip oben nimmt den Filter wieder heraus
+    const weg = s.doc.querySelector('#wz-aktiv [data-weg="wk"]');
+    assert.ok(weg, 'kein Chip fuer die Wirkung');
+    assert.strictEqual(weg.textContent, s.T.minFilter_laserPower);
+    await s.klick(weg);
+    assert.strictEqual(s.kacheln().length, ALLE + 5);
+  });
+
+  test('104. Abbaustrahl und Ladefenster: Vaux und Focus, wie Krisz sie nennt', async () => {
+    const s = await seite({ db: bergbauDb() });
+    await s.klick(s.filter('wk', 'extractionPower'));
+    assert.deepStrictEqual(s.namen(), ['Vaux Module']);
+    await s.klick(s.filter('wk', 'chargeWindow'));
+    assert.deepStrictEqual(s.namen(), ['Focus Module']);
+    // additiv (ROC, ohne Einheit) steht hinter den Prozentwerten, Nachteil (Vaux −20) gar nicht
+    await s.klick(s.filter('wk', 'chargeRate'));
+    assert.deepStrictEqual(s.namen(), ['ROC Module']);
+    assert.strictEqual(s.kachel('roc-module').querySelector('.wz-k__wert').textContent, '+20');
+  });
+
+  test('105. ?wirkung= wird gelesen, Unsinn ignoriert; „Zurücksetzen“ nimmt sie heraus', async () => {
+    const s = await seite({ db: bergbauDb(), query: '?wirkung=resistance' });
+    assert.deepStrictEqual(s.namen(), ['Surge Module']);
+    await s.klick(s.$('#wz-f-reset'));
+    assert.strictEqual(s.kacheln().length, ALLE + 5);
+    const u = await seite({ db: bergbauDb(), query: '?wirkung=quatsch' });
+    assert.strictEqual(u.kacheln().length, ALLE + 5);
+    assert.deepStrictEqual(u.p.fehler, []);
+  });
+
+  test('106. Karte: Vorteile vor Nachteilen, Farbe und Urteil als Text', async () => {
+    const s = await seite({ db: bergbauDb() });
+    const marken = [...s.kachel('surge-module').querySelectorAll('.wz-wirk')];
+    assert.deepStrictEqual(marken.map((m) => m.className.replace('wz-tag wz-wirk ', '')), ['is-besser', 'is-besser', 'is-schlechter']);
+    assert.deepStrictEqual(marken.map((m) => m.firstChild.textContent), [
+      `${s.T.minKurz_laserPower} +50 %`, `${s.T.minKurz_resistance} −15,5 %`, `${s.T.minKurz_instability} +10 %`,
+    ]);
+    assert.strictEqual(marken[2].querySelector('.wz-sr').textContent, ` (${s.W.wirkSchlechter})`);
+    const en = await seite({ db: bergbauDb(), sprache: 'en' });
+    assert.strictEqual(en.kachel('surge-module').querySelector('.wz-wirk').firstChild.textContent, `${en.T.minKurz_laserPower} +50 %`);
+  });
+
+  test('107. Technische Daten: jede Wirkung mit Vorzeichen, Wirkdauer und Verwendungen, wie das Datenblatt', async () => {
+    const s = await seite({ db: bergbauDb() });
+    await s.klick(s.kachel('surge-module'));
+    const zeilen = [...s.blatt().querySelectorAll('.wzb-wert')].map((z) => `${z.children[0].textContent}=${z.children[1].textContent}`);
+    assert.deepStrictEqual(zeilen, [
+      'Bergbaulaser-Leistung=+50 %', 'Widerstand=−15,5 %', 'Instabilität=+10 %', 'Wirkdauer=15 s', 'Verwendungen=7', 'Bauteil-HP=200',
+    ]);
+    await s.klick(s.kachel('roc-module'));
+    const roc = [...s.blatt().querySelectorAll('.wzb-wert')].map((z) => `${z.children[0].textContent}=${z.children[1].textContent}`);
+    assert.deepStrictEqual(roc, ['Optimale Aufladungsrate=+20', 'Bauteil-HP=200']);
+  });
+});

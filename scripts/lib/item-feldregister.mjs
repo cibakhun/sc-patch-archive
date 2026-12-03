@@ -75,6 +75,9 @@ export const STAT_FELDER = {
   tempMin: S(), tempMax: S(), radiation: S(), storageScu: S(),
   // Essen, Trinken
   ndr: { quelle: 'spieltext', anzeige: true }, effects: { quelle: 'spieltext', anzeige: true },
+  // Bergbau-Module und -Gadgets (03.12.2026, scripts/lib/bergbau-wirkung.mjs):
+  // Wirkung in Prozent bzw. additiv je Wirkung, Wirkdauer und Einsaetze aktiver Module
+  bergbau: S(), bergbauPlus: S(), modDuration: S(), modUses: S(),
 };
 
 /** Felder je Ausfuehrung (game.variants[]) */

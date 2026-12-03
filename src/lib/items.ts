@@ -109,8 +109,20 @@ export interface ItemStats {
   pitch?: number;
   yaw?: number;
   roll?: number;
+  /* Bergbau-Module und -Gadgets (scripts/lib/bergbau-wirkung.mjs): Wirkung je
+     Schluessel in Prozent gegenueber dem Grundwert (+15 = 15 % mehr) */
+  bergbau?: Partial<Record<BergbauWirkung, number>>;
+  /** additive Wirkung ohne belegte Einheit (ROC-Modul: optimale Aufladungsrate +20) */
+  bergbauPlus?: Partial<Record<BergbauWirkung, number>>;
+  /** aktive Module: Wirkdauer je Einsatz in Sekunden */
+  modDuration?: number;
+  /** aktive Module: Zahl der Einsaetze */
+  modUses?: number;
   [k: string]: unknown;
 }
+
+export type BergbauWirkung = 'laserPower' | 'extractionPower' | 'chargeWindow' | 'chargeRate' | 'resistance'
+  | 'instability' | 'overcharge' | 'shatter' | 'inert' | 'cluster';
 
 /**
  * Eine von mehreren Ausführungen, die sich einen Anzeigenamen teilen — ein

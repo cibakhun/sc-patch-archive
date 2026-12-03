@@ -24,6 +24,7 @@ import { ausfuehrungen, schadensarten, werteKennung, schiffeJeKlasse, schiffeVon
 import { herstellerOrdnen, kopfHersteller, kopierteKoepfe } from './lib/hersteller-ordnung.mjs';
 import { primaerFeuerart, feuerart, abdrueckende, schadenJeSchuss, dpsAus } from './lib/waffen-feuer.mjs';
 import { nichtSpieler } from './lib/record-art.mjs';
+import { bergbauAus, KOPF_BERGBAU, uebersetzungVeraltet } from './lib/bergbau-wirkung.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const OUT = resolve(__dirname, '..', 'assets', 'items-gamefiles.json');
@@ -140,7 +141,14 @@ const KOPF_IMMER = 'I?tem Type|Manufacturer|Size|Grade|Class|Type|Damage Reducti
   + '|Strahlenschutz|Strahlungsschutz|Strahlungsabbaurate|Strahlungsreinigungsrate|Strahlungswert|NDW|Nährwert|Effekte?';
 // Nur dann entfernt, wenn die Seite den Wert selbst zeigt (sonst bleibt der Spieltext die einzige Angabe)
 const KOPF_WENN = { fireRate: 'Rate Of Fire|Fire Rate|Feuerrate', magazine: 'Magazine Size|Magazingröße|Rockets|Raketen', storageScu: 'Carrying Capacity|Tragekapazität' };
-const kopfMuster = (stats) => new RegExp('^\\s*(?:' + [KOPF_IMMER, ...Object.entries(KOPF_WENN).filter(([k]) => stats?.[k] != null).map(([, v]) => v)].join('|') + ')\\s*:', 'i');
+// Bergbau-Module und -Gadgets: Wirkung, Wirkdauer, Einsaetze (scripts/lib/bergbau-wirkung.mjs)
+const unterPfad = (o, pfad) => pfad.split('.').reduce((x, k) => (x && typeof x === 'object' ? x[k] : undefined), o);
+const kopfBergbau = (stats) => KOPF_BERGBAU.filter((r) => [r.wert, r.plus].some((p) => p && unterPfad(stats, p) != null)).map((r) => r.muster);
+const kopfMuster = (stats) => {
+  const grund = new RegExp('^\\s*(?:' + [KOPF_IMMER, ...Object.entries(KOPF_WENN).filter(([k]) => stats?.[k] != null).map(([, v]) => v)].join('|') + ')\\s*:', 'i');
+  const berg = stats ? kopfBergbau(stats) : [];
+  return berg.length ? { test: (l) => grund.test(l) || berg.some((rx) => rx.test(l)) } : grund;
+};
 const KOPFZEILE = /^\s*[^:\n]{1,40}?:\s*\S/;
 // Hinweis vor dem Kopf („ATTACHMENTS SOLD SEPARATELY!", 39 Texte): bleibt stehen, der Kopf darunter zaehlt
 const KOPF_NOTIZ = /^[A-ZÄÖÜ0-9][A-ZÄÖÜ0-9 !,.'’&-]{2,60}$/;
@@ -509,6 +517,14 @@ function extractStats(type, deep) {
     if (type === 'WeaponGun') gunStats(s, deep);
   } else if (type === 'WeaponPersonal' || type === 'WeaponMining') {
     weaponStats(s, deep, /* direct */ false);
+  } else if (type === 'MiningModifier' || type === 'Gadget') {
+    // Bergbau-Module und -Gadgets: Wirkung auf Laser und Gestein (Krisz 03.12.2026)
+    const mod = first(deep, /^EntityComponentAttachableModifierParams$/);
+    if (mod) {
+      const w = bergbauAus(mod);
+      if (w.offen.length) console.warn(`  WARNUNG Bergbau-Wirkung offen (${type}): ${w.offen.join('; ')} — Lesart in scripts/lib/bergbau-wirkung.mjs nachtragen`);
+      Object.assign(s, clean({ bergbau: w.bergbau, bergbauPlus: w.bergbauPlus, modDuration: w.modDuration, modUses: w.modUses }));
+    }
   } else if (type === 'FlightController') {
     // Flugblatt: dieselben Flugwerte wie auf dem Schiffsblatt
     // (datamine-vehicles.mjs liest den Serien-Controller genauso).
@@ -669,7 +685,7 @@ if (DEBUG) console.log(`Pass1: ${candidates.length} Kandidaten (scanned ${scanne
 // =========================================================
 //  Pass 2: Deep-Read + Stats
 // =========================================================
-const NEED_DEEP = new Set(['WeaponPersonal', 'WeaponMining', 'WeaponGun', 'Turret', 'WeaponDefensive', 'MissileLauncher', 'Missile', 'Bomb', 'FuelTank', 'QuantumFuelTank', 'ExternalFuelTank', 'EMP', 'QuantumInterdictionGenerator', 'Radar', 'FlightController', ...RESOURCE_TYPES]);
+const NEED_DEEP = new Set(['MiningModifier', 'Gadget', 'WeaponPersonal', 'WeaponMining', 'WeaponGun', 'Turret', 'WeaponDefensive', 'MissileLauncher', 'Missile', 'Bomb', 'FuelTank', 'QuantumFuelTank', 'ExternalFuelTank', 'EMP', 'QuantumInterdictionGenerator', 'Radar', 'FlightController', ...RESOURCE_TYPES]);
 const built = [];
 for (const c of candidates) {
   const { r, f, att, nameEn, tagPaths } = c;
@@ -689,7 +705,8 @@ for (const c of candidates) {
     name: nameEn,
     nameDe: locDe(att.Localization?.Name) || null,
     desc: stripHeader(descRaw, stats),
-    descDe: stripHeader(cleanDesc(locDe(att.Localization?.Description)), stats),
+    // Bergbau: der deutsche Kopf nennt andere Zahlen als der englische -> veraltet, die Seite zeigt den englischen
+    descDe: (stats.bergbau || stats.bergbauPlus) && uebersetzungVeraltet(descRaw, cleanDesc(locDe(att.Localization?.Description))) ? null : stripHeader(cleanDesc(locDe(att.Localization?.Description)), stats),
     category,
     gameType: att.Type,
     subType: att.SubType && att.SubType !== 'UNDEFINED' ? att.SubType : null,
@@ -815,7 +832,8 @@ const SCHIFFE = schiffeJeKlasse(
 // sprang so auf einen Record mit 120 SCU Volumen).
 // Ebenso die Werte der Nachrechnung vom 29.11.2026 (Kugeln, geladener Schuss,
 // Explosion, Stauraum): ohne sie sprang „BR-2 Shotgun" auf einen Referenz-Record.
-const DETAIL_KEYS = new Set(['speed', 'lifetime', 'range', 'heatPerShot', 'overheatTemperature', 'coolingPerSecond', 'overheatFixTime', 'spreadMin', 'spreadMax', 'ammoLoad', 'regenPerSec', 'regenCooldown', 'modes', 'powerDraw', 'em', 'ir', 'lockRange', 'lockRangeMin', 'lockTime', 'lockAngle', 'absorb', 'spoolTime', 'pellets', 'chargeTime', 'damageCharged', 'explosionDamage', 'blastRadius', 'storageScu']);
+// Und die Bergbau-Wirkungen (03.12.2026): sie kamen nach der Wahl der Vertreter dazu.
+const DETAIL_KEYS = new Set(['speed', 'lifetime', 'range', 'heatPerShot', 'overheatTemperature', 'coolingPerSecond', 'overheatFixTime', 'spreadMin', 'spreadMax', 'ammoLoad', 'regenPerSec', 'regenCooldown', 'modes', 'powerDraw', 'em', 'ir', 'lockRange', 'lockRangeMin', 'lockTime', 'lockAngle', 'absorb', 'spoolTime', 'pellets', 'chargeTime', 'damageCharged', 'explosionDamage', 'blastRadius', 'storageScu', 'bergbau', 'bergbauPlus', 'modDuration', 'modUses']);
 // `lifetime` führten Raketen schon vorher, `resist` die Rüstungen — dort zählen sie weiter.
 const isDetail = (k, it) => (k === 'lifetime' ? it.gameType === 'WeaponGun' : k === 'resist' ? it.gameType === 'Shield' : DETAIL_KEYS.has(k));
 const scoreKeys = (it) => (it.stats ? Object.keys(it.stats).filter((k) => !isDetail(k, it)).length : 0);
