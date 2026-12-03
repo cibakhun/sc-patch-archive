@@ -130,12 +130,14 @@ if (existsSync(resolve(DIST, 'items'))) {
       if (!existsSync(f)) continue;
       seiten++;
       const html = readFileSync(f, 'utf8');
-      const m = /data-laden-ausf[^>]*>[^<]*<b[^>]*>([^<]*)<\/b>/.exec(html);
+      // Die Zeile nennt jede Ausfuehrung in einem eigenen <b data-laden-kopf>:
+      // ein Kopf darf selbst „ / “ tragen (Schiffe „325a / Arrow +27“).
+      const m = /<p[^>]*data-laden-ausf[^>]*>([\s\S]*?)<\/p>/.exec(html);
       if (!n && m) seitenFehler.push(`/${p}items/${it.id}.html nennt Ausfuehrungen der Laeden, aber keine traegt die Marke`);
       if (n && !m) seitenFehler.push(`/${p}items/${it.id}.html nennt die Ausfuehrung der Laeden nicht (${n} Marke(n))`);
       if (n && m) {
         mitZeile++;
-        const namen = m[1].split(' / ').filter(Boolean).length;
+        const namen = (m[1].match(/<b[^>]*data-laden-kopf[^>]*>[^<]+<\/b>/g) ?? []).length;
         if (namen !== n) seitenFehler.push(`/${p}items/${it.id}.html nennt ${namen} Ausfuehrung(en) der Laeden, Marken: ${n}`);
       }
     }

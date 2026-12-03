@@ -11,10 +11,12 @@
 // Kategorie zur Art im Spiel (AttachDef.Type) passt. Die Tabelle unten ist aus
 // dem Katalog vom 03.12.2026 gemessen: jede Kategorie mit den Arten, die ihre
 // Items im Spiel tragen. Mit der Art je Ausfuehrung passen alle 2825 Namen der
-// Preisquelle; fuenf binden ihre Laeden an einzelne Ausfuehrungen: RN-7s (die
+// Preisquelle; sechs binden ihre Laeden an einzelne Ausfuehrungen: RN-7s (die
 // Duese), „Concept Shirt" und „Concept Shirt Red" (Hemd, nicht die Jacke
-// gleichen Namens), „M2C "Swarm"" (der Turm, nicht das Geschuetz) und
-// „MSD-313 Missile Rack" (der Raketenwerfer, nicht die Bombenwerfer).
+// gleichen Namens), „M2C "Swarm"" (der Turm, nicht das Geschuetz),
+// „MSD-313 Missile Rack" (der Raketenwerfer, nicht die Bombenwerfer) und
+// „MSD-322 Missile Rack" (das Gestell am Schiff, nicht der Werfer eines
+// Bodenfahrzeugs).
 // AUSNAHMEN ist deshalb leer; eine Ausnahme greift nur, wenn keine Art
 // regulaer passt.
 //

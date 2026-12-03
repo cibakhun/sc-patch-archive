@@ -1862,7 +1862,7 @@
     var vs = (it.game && it.game.variants) || [];
     if (vs.some(function (v) { return v.laden; })) {
       var kk = variantKoepfe(it, vs);
-      preisZeile = '<p class="wzb-preise" data-laden-ausf>' + esc(bw('ladenAusf')) + ' <b>' + esc(vs.map(function (v, i) { return v.laden ? kk[i] : null; }).filter(Boolean).join(' / ')) + '</b></p>' + preisZeile;
+      preisZeile = '<p class="wzb-preise" data-laden-ausf>' + esc(bw('ladenAusf')) + ' ' + vs.map(function (v, i) { return v.laden ? '<b data-laden-kopf>' + esc(kk[i]) + '</b>' : null; }).filter(Boolean).join(' / ') + '</p>' + preisZeile;
     }
 
     if (kaufGruppen(it).length && it._p != null) {
