@@ -230,7 +230,9 @@ for (const [rel, db] of kataloge) {
 /* ---- [4] Seitenleiste im Artefakt ---- */
 console.log('\n[4] Seitenleiste der Items-Werkbank');
 // weiches Trennzeichen der Leiste (trennbar in src/lib/itemKategorien.ts) zaehlt nicht zum Namen
-const entities = (s) => s.replace(/\u00AD|&shy;|&#173;|&#xad;/gi, '').replace(/&amp;/g, '&').replace(/&#39;|&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+// Ein Durchgang: \u201E&amp;lt;\u201C wird zu \u201E&lt;\u201C, nicht doppelt zu \u201E<\u201C.
+const ENTITAET = { shy: '', '#173': '', '#xad': '', amp: '&', '#39': "'", '#x27': "'", quot: '"', lt: '<', gt: '>' };
+const entities = (s) => s.replace(/\u00AD/g, '').replace(/&(shy|#173|#xad|amp|#39|#x27|quot|lt|gt);/gi, (_, e) => ENTITAET[e.toLowerCase()]);
 let leistenEintraege = 0;
 for (const [lang, datei] of [['en', 'items.html'], ['de', 'de/items.html']]) {
   const p = resolve(DIST, datei);
