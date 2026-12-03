@@ -19,8 +19,10 @@
 //   2. Zeile OHNE Kennung: genau ein Item mit diesem Namen (ueber die
 //      Namens-Aliase des Katalogs), das nicht mehrere Ausfuehrungen traegt —
 //      sonst bliebe offen, fuer welche Groesse der Preis gilt.
-//   3. Trifft eine Kennung nur EINE Ausfuehrung einer Seite mit mehreren
-//      Ausfuehrungen, gilt der Preis nicht fuer die Seite: verworfen.
+//   3. Trifft eine Kennung eine Seite mit mehreren Ausfuehrungen, gilt der
+//      Preis nur fuer EINE davon, nicht fuer die Seite: verworfen. Das gilt
+//      auch fuer die Kennung der Seite selbst — sie ist immer eine der
+//      Ausfuehrungen (gemessen 03.12.2026: 86 von 86 Seiten; cubic #530).
 //   4. Fuehren zwei UEX-Eintraege (id_item) auf dasselbe Item, gewinnt der
 //      ueber die Kennung; zwei gleichrangige: das Item bekommt keinen Preis.
 //   5. Nur Items, die kein Shop im Spiel fuehrt (keine Bezugszeile shop oder
@@ -92,10 +94,10 @@ export function marktZuordnung(items, markt) {
   items.forEach((it) => {
     const g = it.game || {};
     const mehrere = (g.variants?.length ?? 0) > 1;
-    const add = (id, ausfuehrung) => { const u = uexUuid(id); if (u && !perGuid.has(u)) perGuid.set(u, { it, ausfuehrung: ausfuehrung && mehrere }); };
-    add(g.guid, false);
-    for (const a of g.guidAliases ?? []) add(a, false);
-    for (const v of g.variants ?? []) { add(v.guid, true); for (const a of v.guidAliases ?? []) add(a, true); }
+    const add = (id) => { const u = uexUuid(id); if (u && !perGuid.has(u)) perGuid.set(u, { it, ausfuehrung: mehrere }); };
+    add(g.guid);
+    for (const a of g.guidAliases ?? []) add(a);
+    for (const v of g.variants ?? []) { add(v.guid); for (const a of v.guidAliases ?? []) add(a); }
     const n = marktName(it.name);
     perName.set(n, [...(perName.get(n) ?? []), it]);
   });

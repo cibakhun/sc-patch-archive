@@ -24,14 +24,15 @@
    [4] Datenblaetter: genau die Items mit Spielerpreis zeigen die Karte
        „Spielermarkt“ (data-weg="spielermarkt"); sie nennt die UEX-Item-
        Nummer, die Ueberschrift ist Ø der Hauptstufe im Zahlenformat der
-       Sprache, die Zahl der Angebote stimmt, die anderen Stufen stehen mit
-       Ø und Angeboten darunter, der Link fuehrt auf die Angebote bei UEX.
+       Sprache, die Zahl der Angebote stimmt (Attribut und sichtbarer Text
+       samt Stufenname), die anderen Stufen stehen mit Name, Ø und Angeboten
+       darunter, der Link fuehrt auf die Angebote bei UEX.
    [5] Items-Werkbank: /items-wege.json traegt mk genau fuer diese Items, in
        Katalog-Reihenfolge, mit UEX-Nummer und jeder Stufe [Stufe, Angebote, Ø].
 
    Selbstauskunft und Klinken: druckt Zeilen, Treffer je Weg (Kennung, Name),
    verworfene Zeilen je Grund, Items mit Spielerpreis, gepruefte Blaetter und
-   Wege-Eintraege; reisst unter MIN_ITEMS (gemessen 03.12.2026: 991).
+   Wege-Eintraege; reisst unter MIN_ITEMS (gemessen 03.12.2026: 988).
    Verzug von UEX ist nie FEHLER (Grundsatz 3): ein alter Stand steht mit
    Datum auf der Seite.
 
@@ -50,8 +51,8 @@ const DIST = argv.includes('--dist') ? resolve(argv[argv.indexOf('--dist') + 1])
 if (!existsSync(DIST)) { console.error(`verify:uex-markt: ${DIST} fehlt — erst npm run build.`); process.exit(2); }
 
 // Klinken (Grundsatz 5): nur nach oben; nach unten nur per Commit mit Ursache.
-// Gemessen 03.12.2026 (UEX-Stand 2026-12-03T18:09Z, Katalog 4.10.3): 991
-// Items mit Spielerpreis, davon 936 mit Datenblatt. Knapp darunter: ein
+// Gemessen 03.12.2026 (UEX-Stand 2026-12-03T18:09Z, Katalog 4.10.3): 988
+// Items mit Spielerpreis, davon 933 mit Datenblatt. Knapp darunter: ein
 // neuer Abruf darf ein paar Items verlieren, die keiner mehr anbietet.
 const MIN_ITEMS = 950;
 const MIN_BLAETTER = 900;
@@ -83,6 +84,9 @@ for (const z of zeilen) {
   stufenJeItem.add(k);
 }
 if (kaputt > 5) fail.push(`[1] … und ${kaputt - 5} weitere unvollstaendige Zeilen`);
+const zl = markt.zaehler ?? {};
+if (zl.behalten !== zeilen.length || zl.geliefert !== zl.gefiltert + zl.behalten + zl.verworfen)
+  fail.push(`[1] zaehler ${JSON.stringify(zl)} geht nicht auf (geliefert = gefiltert + behalten + verworfen, behalten = ${zeilen.length} Zeilen)`);
 const ware = Array.isArray(markt.ware) ? markt.ware : null;
 if (!ware || !ware.every((n, i) => Number.isInteger(n) && n > 0 && (i === 0 || n > ware[i - 1])))
   fail.push(`[1] ware ${JSON.stringify(markt.ware)?.slice(0, 60)} ist keine aufsteigende Liste von UEX-Nummern (scripts/fetch-uex-markt.mjs)`);
@@ -115,7 +119,16 @@ console.log(`[3] Ladenpreis daneben: ${mitShop} (Soll 0)   Waren mit Spielerprei
 /* [4] Datenblaetter */
 const NF = { de: 'de-DE', en: 'en-US' };
 const preis = (n, lang) => `Ø ${n.toLocaleString(NF[lang])} aUEC`;
-const text = (s) => s.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&#38;/g, '&').replace(/\s+/g, ' ').trim();
+// Was die Karte ueber die Angebote sagt, hier unabhaengig von
+// src/i18n/bezugswegeText.ts festgehalten: nur die Attribute zu pruefen
+// liesse einen falschen sichtbaren Text durch (cubic #530).
+const ANGEBOTE = {
+  de: { 0: 'kein aktuelles Angebot, Schnitt der letzten 30 Tage', 1: '1 aktuelles Angebot', n: '{n} aktuelle Angebote' },
+  en: { 0: 'no current offer, average of the last 30 days', 1: '1 current offer', n: '{n} current offers' },
+};
+const angebote = (n, lang) => ANGEBOTE[lang][n] ?? ANGEBOTE[lang].n.replace('{n}', n.toLocaleString(NF[lang]));
+// Ein Durchgang fuer beide Formen: nacheinander ersetzt, wuerde aus &amp;#38; ein & (CodeQL, doppelt entschluesselt).
+const text = (s) => s.replace(/<[^>]+>/g, ' ').replace(/&(?:amp|#38);/g, '&').replace(/\s+/g, ' ').trim();
 // Ganzes <li> samt verschachtelter Listen (die anderen Stufen stehen in einem
 // inneren <ul>), ab dem ersten <li> mit dem Merkmal.
 function liBlock(html, merkmal) {
@@ -150,10 +163,13 @@ for (const lang of ['en', 'de']) {
     const h = hauptStufe(e);
     const kopf = /<strong class="bw-haupt" data-markt-stufe="(\d+)"[^>]*>([\s\S]*?)<\/strong>/.exec(k);
     if (!kopf || Number(kopf[1]) !== h.stufe || text(kopf[2]) !== preis(h.schnitt, lang)) fail.push(`[4] ${rel}: Ueberschrift ${kopf ? `Stufe ${kopf[1]} „${text(kopf[2])}“` : 'fehlt'}, Soll Stufe ${h.stufe} „${preis(h.schnitt, lang)}“`);
-    const ang = /<span class="bw-neben" data-markt-angebote="(\d+)"/.exec(k)?.[1];
-    if (Number(ang) !== h.angebote) fail.push(`[4] ${rel}: ${ang} Angebote in der Ueberschrift, Soll ${h.angebote}`);
-    const andere = [...k.matchAll(/<li data-markt-stufe="(\d+)" data-markt-angebote="(\d+)"[^>]*>([\s\S]*?)<\/li>/g)].map((m) => `${m[1]}/${m[2]}/${text(m[3]).split(' · ')[1] ?? ''}`).join('|');
-    const andereSoll = e.stufen.filter((s) => s.stufe !== h.stufe).map((s) => `${s.stufe}/${s.angebote}/${preis(s.schnitt, lang)}`).join('|');
+    const neben = /<span class="bw-neben" data-markt-angebote="(\d+)"[^>]*>([\s\S]*?)<\/span>/.exec(k);
+    if (Number(neben?.[1]) !== h.angebote) fail.push(`[4] ${rel}: ${neben?.[1]} Angebote in der Ueberschrift, Soll ${h.angebote}`);
+    // Sichtbar: Stufe (nur bei mehreren), Angebote, dann der Stand.
+    const nebenSoll = `${e.stufen.length > 1 ? `${UEX_STUFEN[h.stufe]} · ` : ''}${angebote(h.angebote, lang)} · `;
+    if (!neben || !text(neben[2]).startsWith(nebenSoll)) fail.push(`[4] ${rel}: unter der Ueberschrift „${neben ? text(neben[2]) : '—'}“, Soll beginnt mit „${nebenSoll}“`);
+    const andere = [...k.matchAll(/<li data-markt-stufe="(\d+)" data-markt-angebote="(\d+)"[^>]*>([\s\S]*?)<\/li>/g)].map((m) => `${m[1]}/${m[2]}/${text(m[3])}`).join('|');
+    const andereSoll = e.stufen.filter((s) => s.stufe !== h.stufe).map((s) => `${s.stufe}/${s.angebote}/${UEX_STUFEN[s.stufe]} · ${preis(s.schnitt, lang)} · ${angebote(s.angebote, lang)}`).join('|');
     if (andere !== andereSoll) fail.push(`[4] ${rel}: andere Stufen [${andere}], Soll [${andereSoll}]`);
     const link = /<a class="bw-link" href="([^"]+)"/.exec(k)?.[1]?.replace(/&amp;|&#38;/g, '&');
     if (link !== uexMarktLink(e.idItem)) fail.push(`[4] ${rel}: Link ${link}, Soll ${uexMarktLink(e.idItem)}`);

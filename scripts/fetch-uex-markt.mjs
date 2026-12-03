@@ -89,10 +89,11 @@ const out = {
   spielversion: [...versionen.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null,
   filter: 'operation=sell, currency=UEC, unit=unit',
   spalten: SPALTEN,
-  zaehler: { geliefert: body.data.length, behalten: zeilen.length, verworfen },
+  // geliefert = gefiltert (andere operation/currency/unit) + behalten + verworfen
+  zaehler: { geliefert: body.data.length, gefiltert: body.data.length - zeilen.length - verworfen, behalten: zeilen.length, verworfen },
   ware: [...ware].sort((a, b) => a - b),
   zeilen,
 };
 writeFileSync(OUT, JSON.stringify(out, null, 0).replace(/\],\[/g, '],\n[') + '\n');
 console.log(`OK: ${OUT}`);
-console.log(`  Stand ${out.stand} · Spielversion ${out.spielversion} · ${zeilen.length} Zeilen behalten (von ${body.data.length}, ${verworfen} unvollstaendig) · ${out.ware.length} Waren (auch je SCU angeboten)`);
+console.log(`  Stand ${out.stand} · Spielversion ${out.spielversion} · ${zeilen.length} Zeilen behalten (von ${body.data.length}: ${out.zaehler.gefiltert} andere Art/Waehrung/Einheit, ${verworfen} unvollstaendig) · ${out.ware.length} Waren (auch je SCU angeboten)`);

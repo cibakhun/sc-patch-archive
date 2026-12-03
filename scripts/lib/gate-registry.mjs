@@ -1563,14 +1563,21 @@ export const CHECKS = [
     // [5] mk fuer agricium, aluminum … „Soll null“; Exit 1. (d) Regel 6 aus
     // scripts/lib/uex-markt.mjs genommen: 49 FEHLER [3] „Spielerpreis fuer
     // eine Ware (Kategorie Commodity, UEX 5848)“ …; Exit 1; Datei per
-    // Sicherung zurueck. Am echten Bau: 991 Items mit Spielerpreis, 936
-    // Blaetter je Sprache mit Karte.
+    // Sicherung zurueck. Nach Review #530 (cubic) dreimal: (e) Tor gegen den
+    // Bau von davor, Regel 3 auch fuer die Kennung der Seite: 12 FEHLER, [4]
+    // und [5] fuer adp-mk4-core-justified, antium-core-jet, slayer-cannon;
+    // (f) dist/de/items/ace-interceptor-helmet.html mit „54 aktuelle
+    // Angebote“ und „Q900–949“ statt „Q950–1000“: 2 FEHLER [4] „unter der
+    // Ueberschrift … Soll beginnt mit …“ und „andere Stufen …“; (g) zaehler
+    // gefiltert 745 statt 746: 1 FEHLER [1] „zaehler … geht nicht auf“; je
+    // Exit 1, Dateien per Sicherung zurueck. Am echten Bau: 988 Items mit
+    // Spielerpreis.
     id: 'verify:uex-markt',
     npm: 'verify:uex-markt',
     script: 'scripts/verify-uex-markt.mjs',
     rail: 'A',
     checks:
-      'die Spielermarkt-Preise von UEX (src/data/uex-markt.json) sind vollstaendig (Stand als ISO-Zeitpunkt, Spalten wie die Regel, jede Zeile mit UEX-Nummer, Kennung oder null, Name, Stufe 0–7, Angeboten und drei Durchschnitten, keine Stufe doppelt); die Umrechnung Record-Id -> UEX-Kennung trifft das gemessene Paar; kein Item mit Spielerpreis hat eine Shop- oder Haendlerzeile oder ist eine Ware (Kategorie Commodity, oder ein UEX-Eintrag, den Spieler auch je SCU/cSCU anbieten); jedes Datenblatt beider Sprachen zeigt die Karte „Spielermarkt“ genau dann, wenn die Regel einen Spielerpreis kennt, mit UEX-Nummer, Ø der Hauptstufe im Zahlenformat der Sprache, Zahl der Angebote, den anderen Stufen und dem Link auf die Angebote bei UEX; /items-wege.json beider Sprachen traegt mk genau fuer diese Items; Klinken fuer Items mit Spielerpreis und Datenblaetter mit Karte',
+      'die Spielermarkt-Preise von UEX (src/data/uex-markt.json) sind vollstaendig (Stand als ISO-Zeitpunkt, Spalten wie die Regel, jede Zeile mit UEX-Nummer, Kennung oder null, Name, Stufe 0–7, Angeboten und drei Durchschnitten, keine Stufe doppelt); die Umrechnung Record-Id -> UEX-Kennung trifft das gemessene Paar; kein Item mit Spielerpreis hat eine Shop- oder Haendlerzeile oder ist eine Ware (Kategorie Commodity, oder ein UEX-Eintrag, den Spieler auch je SCU/cSCU anbieten); jedes Datenblatt beider Sprachen zeigt die Karte „Spielermarkt“ genau dann, wenn die Regel einen Spielerpreis kennt, mit UEX-Nummer, Ø der Hauptstufe im Zahlenformat der Sprache, Zahl der Angebote (Attribut und sichtbarer Text samt Stufenname), den anderen Stufen (Name, Ø, Angebote) und dem Link auf die Angebote bei UEX; /items-wege.json beider Sprachen traegt mk genau fuer diese Items; Klinken fuer Items mit Spielerpreis und Datenblaetter mit Karte',
   },
   {
     // Neuzugang 27.11.2026 (Krisz: „können wir bei items dieses smart search
