@@ -233,7 +233,8 @@ const katalogGuids = new Set(katalog.items.flatMap((it) => [it.game?.guid, ...(i
 let halterGelesen = 0;
 const halterUnlesbar = [];
 for (const [guid, x] of Object.entries(roh.items)) {
-  if (!katalogGuids.has(guid)) continue;
+  // null: Record fehlt im Spiel, das meldet [2] (cubic auf #529)
+  if (!x || !katalogGuids.has(guid)) continue;
   const komp = (rx) => (x.komponenten || []).find((k) => rx.test(k.__type || '')) || null;
   if (!HALTER_TYP.test(komp(/^SAttachableComponentParams$/)?.AttachDef?.Type || '')) continue;
   const pc = komp(/^SItemPortContainerComponentParams$/);
