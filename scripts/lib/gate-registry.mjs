@@ -175,6 +175,14 @@ export const CHECKS = [
       'Spaltenrezepte koennen unter ihre eigene Mindestbreite schrumpfen (minmax(min(x,100%),…)) und jede eigenstaendige Seite unter public/ traegt eigene Mobilregeln — beides gemessene Ursachen abgeschnittener Seiten auf 320px',
   },
   {
+    id: 'verify:skala',
+    npm: 'verify:skala',
+    script: 'scripts/verify-skala.mjs',
+    rail: 'A',
+    checks:
+      'Grossbild: Platz-, Abstands- und Schriftmasse stehen als calc(Nrem / 18) und wachsen ab 1921 px mit der Wurzelschrift; kein px-Rest ab 3 px, benannte Ausnahmen ohne Leichen, Skripte lesen mitwachsende Stilvariablen ueber cssPx statt parseFloat (Krisz 03.12.2026: auf 2560 px war alles zu klein)',
+  },
+  {
     id: 'verify:sprachpaar-css',
     npm: 'verify:sprachpaar-css',
     script: 'scripts/verify-sprachpaar-css.mjs',
@@ -1822,7 +1830,7 @@ export const CHECKS = [
     script: 'scripts/browser-smoke.mjs',
     rail: 'C',
     checks:
-      'die Leitseiten in einem echten Browser: keine JS-Ausnahme, keine eigene Ressource >= 400, kein CSP-Verstoss (alle drei auch nach dem Aufbau der Seite, waehrend der Proben und in Seiten in einem Rahmen), jedes eigene Stilblatt geladen (auch in Seiten, die eine Probe im Rahmen wieder verlaesst), Leitelement wirklich sichtbar, kein waagerechter Ueberlauf, und die Werkzeuge filtern wirklich',
+      'die Leitseiten in einem echten Browser: keine JS-Ausnahme, keine eigene Ressource >= 400, kein CSP-Verstoss (alle drei auch nach dem Aufbau der Seite, waehrend der Proben und in Seiten in einem Rahmen), jedes eigene Stilblatt geladen (auch in Seiten, die eine Probe im Rahmen wieder verlaesst), Leitelement wirklich sichtbar, kein waagerechter Ueberlauf, und die Werkzeuge filtern wirklich; dazu Grossbild: ab 1921 px waechst die Wurzelschrift, Kopfleiste und Logo-Zeichen wachsen im selben Verhaeltnis mit, kein Ueberlauf bis 3840 x 2160',
     env:
       'Netz: laedt die Seiten ueber http gegen das Ziel aus --base/SMOKE_BASE und holt vorab dessen robots.txt per fetch(), um Vorschau- von Live-Build zu unterscheiden. Braucht ausserdem einen laufenden Server UND einen installierten Browser — beides gibt es im Build-Container (node:22-alpine) nicht, deshalb Schiene C statt A. Laeuft im Workflow gegen den frisch gebauten Container (vor dem Push), lokal gegen astro preview oder eine URL. FREMDE Hosts werden abgebrochen und nicht gewertet: CI hat keinen verlaesslichen Weg ins Netz, und der Ausfall eines Dritten ist kein Fehler dieser Seite.',
   },

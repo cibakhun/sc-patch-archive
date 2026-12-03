@@ -41,10 +41,10 @@ const mitFundortSpiel = db.items.some((i) => i.fund != null);
 ---
 <style is:inline>
 /* Seitenfarben wie bisher der Finder: Violett und Bernstein. */
-:root{--bg:#0d0c14;--bg-2:#14121c;--surface:#17151f;--surface-2:#1e1b29;--accent:#A78BFA;--accent-2:#FFB84D;--hot:#A78BFA;--text:#eef1f5;--muted:#9d9cb0;--line:rgba(167,139,250,.22);--line-soft:rgba(238,241,245,.10);--glow:0 0 44px rgba(167,139,250,.28);--ink:#0d0c14;--maxw:1240px;}
+:root{--bg:#0d0c14;--bg-2:#14121c;--surface:#17151f;--surface-2:#1e1b29;--accent:#A78BFA;--accent-2:#FFB84D;--hot:#A78BFA;--text:#eef1f5;--muted:#9d9cb0;--line:rgba(167,139,250,.22);--line-soft:rgba(238,241,245,.10);--glow:0 0 44px rgba(167,139,250,.28);--ink:#0d0c14;--maxw:calc(1240rem / 18);}
 body{background:var(--bg)}
 /* Das Werkzeug ist die Seite: Freiraum unter der festen Kopfleiste an <main>. */
-.wz-seite{padding-top:calc(var(--nav-h,68px) + .5rem)}
+.wz-seite{padding-top:calc(var(--nav-h,calc(68rem / 18)) + .5rem)}
 .hero.wz-sr{position:absolute;width:1px;height:1px;min-height:0;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
 /* Unter dem Werkzeug, auf dessen Kanten. Ab 900 px zwei Spalten: links
    Zeile, Kennzahlen und Verzeichnisse, rechts die Hinweise; der Datenstand

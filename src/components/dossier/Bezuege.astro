@@ -68,7 +68,7 @@ const rest = eintraege.length - sichtbar.length;
     display: inline-flex;
     align-items: center;
     gap: 0.45rem;
-    min-height: 36px;
+    min-height: calc(36rem / 18);
     padding: 0.3rem 0.85rem;
     border: 1px solid color-mix(in srgb, var(--accent, #2dd4ff) 45%, transparent);
     border-radius: 999px;
@@ -103,7 +103,7 @@ const rest = eintraege.length - sichtbar.length;
   @media (max-width: 820px) {
     .bz__a,
     .bz__mehr {
-      min-height: 44px;
+      min-height: calc(44rem / 18);
     }
   }
 </style>

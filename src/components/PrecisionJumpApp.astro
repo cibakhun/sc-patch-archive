@@ -296,7 +296,7 @@ const CLIENT = {
      einzigen Inhaltslink — 178 Einstiege, drei gingen weiter. Zwei Karten
      direkt unter dem Ergebnis: was im Halo liegt (Mining-Werkbank mit dem
      Fundort vorgewaehlt) und wohin danach (Refinery). */
-  .pj-next { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: .6rem; margin: 0 0 1.4rem; }
+  .pj-next { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240rem / 18, 100%), 1fr)); gap: .6rem; margin: 0 0 1.4rem; }
   .pj-next__a { display: flex; align-items: center; justify-content: space-between; gap: .8rem;
     padding: .75rem 1rem; border: 1px solid var(--line); border-radius: 4px; background: var(--surface);
     color: var(--muted); text-decoration: none; font-size: var(--fs-8); line-height: 1.4; }
@@ -336,12 +336,12 @@ const CLIENT = {
   }
   .pj-select:focus { border-color: var(--accent-2); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-2) 20%, transparent); }
   .pj-swap {
-    width: 46px; height: 46px; align-self: end; background: transparent; border: 1px solid var(--line);
+    width: calc(46rem / 18); height: calc(46rem / 18); align-self: end; background: transparent; border: 1px solid var(--line);
     color: var(--accent-2); font-size: var(--fs-12); border-radius: 2px; cursor: pointer; transition: all var(--dur-fast) var(--ease-ui);
   }
   .pj-swap:hover { border-color: var(--accent-2); box-shadow: 0 0 14px color-mix(in srgb, var(--accent-2) 30%, transparent); }
   .pj-readout {
-    min-height: 46px; background: var(--bg); border: 1px solid var(--line); border-bottom: 2px solid var(--accent-2);
+    min-height: calc(46rem / 18); background: var(--bg); border: 1px solid var(--line); border-bottom: 2px solid var(--accent-2);
     border-radius: 2px; padding: .45rem .8rem; display: flex; flex-direction: column; justify-content: center;
   }
   .pj-readout b { font-family: var(--font-display); font-weight: 800; font-size: var(--fs-10); color: var(--accent-2); line-height: 1.15; }
@@ -443,7 +443,7 @@ const CLIENT = {
   .pj-card__val.pj-warn { color: var(--accent); }
   .pj-card__val.pj-bad {color:color-mix(in srgb, var(--hot) 80%, var(--text)); }
   .pj-card__sub { font-family: var(--font-ui); font-size: var(--fs-4); color: var(--muted); margin-top: .3rem; line-height: 1.45; }
-  .pj-bar { height: 3px; background: var(--line); margin-top: .6rem; border-radius: 2px; overflow: hidden; }
+  .pj-bar { height: calc(3rem / 18); background: var(--line); margin-top: .6rem; border-radius: 2px; overflow: hidden; }
   .pj-bar__f { display: block; height: 100%; }
   .pj-bar__f.pj-ok { background: #3ddc84; }
   .pj-bar__f.pj-warn { background: var(--accent); }
@@ -498,7 +498,7 @@ const CLIENT = {
   .pj-dens--medium-low { color: var(--accent-2); border-color: color-mix(in srgb, var(--accent-2) 40%, var(--line)); }
 
   /* ---- Info cards ---- */
-  .pj-info { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px,100%), 1fr)); gap: 1px; background: var(--line); margin-top: 1rem; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+  .pj-info { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240rem / 18,100%), 1fr)); gap: 1px; background: var(--line); margin-top: 1rem; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
   .pj-infocard { background: var(--surface); padding: 1.1rem 1.2rem; }
   .pj-infocard--credit { border-top: 2px solid var(--accent); }
   .pj-infocard__ttl { font-family: var(--font-ui); font-weight: 700; letter-spacing: var(--ls-12); text-transform: uppercase; font-size: var(--fs-3); color: var(--accent-2); margin-bottom: .55rem; }
@@ -672,7 +672,7 @@ const CLIENT = {
   .pj-map { padding: 0; margin-top: .4rem; }
   /* Keine viewport-relative Hoehe: svh loest in eingebetteten Ansichten mit
      gemeldeter Viewporthoehe 0 zu 0 auf und faltet die Karte zusammen. */
-  .pj-map__frame { aspect-ratio: 16 / 10; max-height: 720px; width: 100%;
+  .pj-map__frame { aspect-ratio: 16 / 10; max-height: calc(720rem / 18); width: 100%;
                    border-radius: 0; border: 0;
                    border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
   /* Beschriftung UNTER die Karte: darueber schob sie das Bild nach unten. */
@@ -695,18 +695,18 @@ const CLIENT = {
   .pj-trigger__sub { order: 3; flex: 1 1 22ch; }
   .pj-copy { order: 4; margin-top: 0; }
 
-  .ax__track { position: relative; height: 74px; }
+  .ax__track { position: relative; height: calc(74rem / 18); }
   .ax__track::before { content: ''; position: absolute; left: 0; right: 0; top: 50%;
     height: 1px; background: var(--line); }
-  .ax__zone { position: absolute; top: 50%; transform: translateY(-50%); height: 30px;
+  .ax__zone { position: absolute; top: 50%; transform: translateY(-50%); height: calc(30rem / 18);
     background: color-mix(in srgb, var(--accent) 15%, transparent);
     border-left: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
     border-right: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
-  .ax__zlbl { position: absolute; top: calc(50% + 22px); transform: translateX(-50%);
+  .ax__zlbl { position: absolute; top: calc(50% + 22rem / 18); transform: translateX(-50%);
     font-size: var(--fs-6); font-weight: 400; color: var(--muted); white-space: nowrap; }
   .ax__mark { position: absolute; top: 50%; transform: translate(-50%, -50%);
-    width: 2px; height: 52px; background: var(--accent); }
-  .ax__val { position: absolute; top: -6px; transform: translateX(-50%);
+    width: 2px; height: calc(52rem / 18); background: var(--accent); }
+  .ax__val { position: absolute; top: calc(-6rem / 18); transform: translateX(-50%);
     font-family: var(--font-display); font-size: clamp(1.5rem, 3vw, 2.4rem); font-weight: 900;
     color: var(--accent); white-space: nowrap; font-variant-numeric: tabular-nums;
     letter-spacing: var(--ls-2); }
@@ -726,7 +726,7 @@ const CLIENT = {
   }
   @media (max-width: 620px) {
     .pj-route { grid-template-columns: 1fr; }
-    .pj-swap { width: 100%; height: 42px; }
+    .pj-swap { width: 100%; height: calc(42rem / 18); }
     .pj-band { grid-template-columns: 1fr; }
     .pj-stats { grid-template-columns: 1fr; }
     .pj-coords__grid { grid-template-columns: 1fr; }

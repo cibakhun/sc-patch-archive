@@ -129,7 +129,7 @@ const sigFmt = (n: number) => n.toLocaleString(de ? 'de-DE' : 'en-US', { minimum
   --accent:#2dd4ff;--accent-2:#6ea8ff;--gold:#d4af37;
   --text:#e8eefc;--muted:#8a99b8;--line:rgba(110,168,255,.16);
   --font-display:'Orbitron',sans-serif;--font-ui:'Rajdhani',sans-serif;--font-body:'Barlow',system-ui,sans-serif;
-  --maxw:1440px;
+  --maxw:calc(1440rem / 18);
 }
 
 
@@ -171,7 +171,7 @@ a{color:inherit;text-decoration:none}
 .sdb__heroin{position:relative;z-index:3;max-width:calc(var(--maxw) + var(--vb-breit,0px));margin:0 auto;width:100%}
 .sdb__eyebrow{font-family:var(--font-ui);font-weight:700;font-size:var(--fs-6);letter-spacing:var(--ls-19);text-transform:uppercase;
   color:var(--accent);display:flex;align-items:center;gap:.6rem;margin-bottom:.5rem;text-shadow:0 2px 10px var(--shadow-color)}
-.sdb__eyebrow::before{content:"";width:26px;height:1px;background:linear-gradient(90deg,var(--accent),transparent)}
+.sdb__eyebrow::before{content:"";width:calc(26rem / 18);height:1px;background:linear-gradient(90deg,var(--accent),transparent)}
 .sdb__hangar{display:inline-flex;align-items:center;gap:.4rem;margin-top:.7rem;font-family:var(--font-ui);font-weight:700;font-size:var(--fs-7);color:var(--accent);text-decoration:none;border:1px solid var(--line);border-radius:4px;padding:.4rem .8rem}
 .sdb__hangar:hover,.sdb__hangar:focus-visible{border-color:var(--accent)}
 /* Titelgrad auf Werkzeug-Mass: 4,6rem war ein Plakat, nicht eine Kopfzeile. */
@@ -193,19 +193,19 @@ a{color:inherit;text-decoration:none}
 /* ---------- Filter-Konsole ---------- */
 .sdb__filter{display:flex;flex-wrap:wrap;gap:.6rem;align-items:flex-end;margin:0 0 1.4rem;padding:.9rem 1rem;
   border:1px solid var(--line);background:linear-gradient(160deg,var(--surface),var(--bg-2));position:relative}
-.sdb__filter::before{content:"";position:absolute;top:-1px;left:-1px;width:14px;height:14px;
+.sdb__filter::before{content:"";position:absolute;top:-1px;left:-1px;width:calc(14rem / 18);height:calc(14rem / 18);
   border-top:2px solid var(--accent);border-left:2px solid var(--accent)}
-.sdb__filter::after{content:"";position:absolute;bottom:-1px;right:-1px;width:14px;height:14px;
+.sdb__filter::after{content:"";position:absolute;bottom:-1px;right:-1px;width:calc(14rem / 18);height:calc(14rem / 18);
   border-bottom:2px solid var(--accent);border-right:2px solid var(--accent)}
 .sdb__filter input,.sdb__filter select{background:var(--veil);border:1px solid var(--line);color:var(--text);
-  font-family:var(--font-ui);font-weight:600;font-size:var(--fs-9);padding:.5rem .7rem;min-width:150px}
+  font-family:var(--font-ui);font-weight:600;font-size:var(--fs-9);padding:.5rem .7rem;min-width:calc(150rem / 18)}
 .sdb__filter input{width:100%}
 /* Feld mit sichtbarer Beschriftung darueber (HE B30), Schrift wie die
    Kennzeilen der Karten (.fcard__stat dt). */
 .sdb__f{display:flex;flex-direction:column;gap:.22rem;min-width:0}
 .sdb__f label{font-family:var(--font-ui);font-weight:700;font-size:var(--fs-3);letter-spacing:var(--ls-12);text-transform:uppercase;
   color:var(--muted);line-height:1.2;white-space:nowrap}
-.sdb__f--q{flex:1;min-width:220px}
+.sdb__f--q{flex:1;min-width:calc(220rem / 18)}
 .sdb__f select:disabled{opacity:.6;cursor:not-allowed}
 .sdb__filter input::placeholder{color:var(--muted);opacity:.7}
 .sdb__filter select:focus,.sdb__filter input:focus{border-color:var(--accent);outline:none}
@@ -213,7 +213,7 @@ a{color:inherit;text-decoration:none}
   text-transform:uppercase;color:var(--accent);white-space:nowrap}
 
 /* ---------- Flotten-Grid ---------- */
-.sdb__fleet{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:1.1rem}
+.sdb__fleet{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270rem / 18),1fr));gap:1.1rem}
 .sdb__empty-reset{margin-left:.35rem;padding:.35rem .7rem;border:1px solid var(--accent);background:transparent;color:var(--accent);
   font:inherit;cursor:pointer}
 .sdb__empty-reset:hover,.sdb__empty-reset:focus-visible{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--text);outline:none}
@@ -225,10 +225,10 @@ a{color:inherit;text-decoration:none}
 .fcard:hover{transform:translateY(-4px);border-color:color-mix(in srgb,var(--accent) 55%,transparent);
   box-shadow:0 12px 34px color-mix(in srgb,var(--accent) 16%,transparent)}
 /* HUD-Klammern (nur beim Hover/Fokus sichtbar) */
-.fcard::before,.fcard::after{content:"";position:absolute;width:16px;height:16px;z-index:3;pointer-events:none;
+.fcard::before,.fcard::after{content:"";position:absolute;width:calc(16rem / 18);height:calc(16rem / 18);z-index:3;pointer-events:none;
   opacity:0;transition:opacity var(--dur-base) var(--ease-ui)}
-.fcard::before{top:6px;left:6px;border-top:2px solid var(--accent);border-left:2px solid var(--accent)}
-.fcard::after{bottom:6px;right:6px;border-bottom:2px solid var(--accent);border-right:2px solid var(--accent)}
+.fcard::before{top:calc(6rem / 18);left:calc(6rem / 18);border-top:2px solid var(--accent);border-left:2px solid var(--accent)}
+.fcard::after{bottom:calc(6rem / 18);right:calc(6rem / 18);border-bottom:2px solid var(--accent);border-right:2px solid var(--accent)}
 .fcard:hover::before,.fcard:hover::after,.fcard:focus-within::before,.fcard:focus-within::after{opacity:.9}
 
 .fcard__media{position:relative;aspect-ratio:16/10;background:radial-gradient(120% 120% at 70% 0,rgba(45,212,255,.1),transparent 60%),linear-gradient(135deg,var(--veil-2),#141c30);overflow:hidden}
@@ -245,7 +245,7 @@ a{color:inherit;text-decoration:none}
 /* Ecken-Marker über dem Bild */
 .fcard__status{position:absolute;top:.55rem;left:.6rem;z-index:2;display:inline-flex;align-items:center;gap:.34rem;
   font-family:var(--font-ui);font-weight:700;font-size:var(--fs-3);letter-spacing:var(--ls-11);text-transform:uppercase;color:var(--muted);background:var(--veil-2);border:1px solid var(--line);padding:.14rem .42rem;backdrop-filter:blur(3px)}
-.fcard__dot{width:6px;height:6px;border-radius:50%;background:var(--muted);box-shadow:0 0 6px currentColor}
+.fcard__dot{width:calc(6rem / 18);height:calc(6rem / 18);border-radius:50%;background:var(--muted);box-shadow:0 0 6px currentColor}
 .fcard__status.fr{color:#5ad19a}
 /* currentColor statt der Farbe ein zweites Mal hinzuschreiben: der Punkt erbt
    sein color von .fcard__status.fr (#5ad19a). Die Regel darunter benutzt
@@ -385,7 +385,7 @@ a{color:inherit;text-decoration:none}
     background:var(--accent);color:var(--bg);font-size:var(--fs-4);font-weight:800;border-radius:999px}
   /* z 9650 wie die Schubladen der Werkbank: ueber der Site-Nav (9600). */
   .sdb__mehr{display:flex;flex-direction:column;gap:.75rem;position:fixed;top:0;left:0;bottom:0;z-index:9650;
-    width:min(340px,88vw);padding:0 1rem;background:var(--bg-2);border-right:1px solid var(--line);
+    width:min(340rem / 18,88vw);padding:0 1rem;background:var(--bg-2);border-right:1px solid var(--line);
     overflow-y:auto;overscroll-behavior:contain;transform:translateX(-102%);visibility:hidden;
     transition:transform var(--dur-slow) var(--ease-ui),visibility 0s linear var(--dur-slow)}
   .sdb__mehr.is-open{transform:none;visibility:visible;transition:transform var(--dur-slow) var(--ease-ui)}
@@ -442,7 +442,7 @@ a{color:inherit;text-decoration:none}
 .sv-x:hover,.sv-x:focus-visible{border-color:var(--accent);color:var(--text);outline:none}
 body.has-sv-tray .sdb__fleet{padding-bottom:5.5rem}
 
-.sv-dlg{width:min(1000px,calc(100% - 2rem));max-width:none;max-height:calc(100dvh - 2rem);margin:1rem auto;padding:0;overflow:hidden;
+.sv-dlg{width:min(1000rem / 18,calc(100% - 2rem));max-width:none;max-height:calc(100dvh - 2rem);margin:1rem auto;padding:0;overflow:hidden;
   border:1px solid var(--line);background:var(--bg-2);color:var(--text)}
 .sv-dlg[open]{display:flex;flex-direction:column}
 .sv-dlg::backdrop{background:rgba(0,0,0,.78)}

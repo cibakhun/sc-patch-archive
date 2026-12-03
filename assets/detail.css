@@ -28,7 +28,7 @@
   --glow:0 0 44px rgba(127,178,217,.30);
   --ink:#08090d;                       /* near-black for on-accent text */
   --font-display:'Orbitron',sans-serif;--font-ui:'Rajdhani',sans-serif;--font-body:'Barlow',system-ui,sans-serif;
-  --maxw:1180px;
+  --maxw:calc(1180rem / 18);
 }
 
 *{box-sizing:border-box;margin:0;padding:0}
@@ -39,7 +39,7 @@ a{color:inherit;text-decoration:none}
 ::selection{background:var(--accent);color:var(--ink)}
 :focus-visible{outline:2px solid var(--accent-2);outline-offset:3px}
 [data-lb]:focus-visible,[data-info]:focus-visible{outline:2px solid var(--accent-2);outline-offset:3px}
-.skip{position:absolute;left:-999px;top:0;z-index:9300;background:var(--accent);color:var(--ink);padding:.6rem 1rem;font-family:var(--font-ui);font-weight:700}.skip:focus{left:0}
+.skip{position:absolute;left:calc(-999rem / 18);top:0;z-index:9300;background:var(--accent);color:var(--ink);padding:.6rem 1rem;font-family:var(--font-ui);font-weight:700}.skip:focus{left:0}
 
 /* ---- Ambient overlays (match patch pages) ----
    D-01 (Phase 3, Plan 1): das Zeilenraster ist HIER RAUS — es zog nach
@@ -61,7 +61,7 @@ body::after{content:"";position:fixed;inset:0;z-index:9000;pointer-events:none;b
 /* ---- Shared section frame ---- */
 section{position:relative;padding:clamp(3rem,7vw,5.5rem) clamp(1.25rem,5vw,4rem)}
 .wrap{max-width:var(--maxw);margin:0 auto}
-.wrap--wide{max-width:1400px}
+.wrap--wide{max-width:calc(1400rem / 18)}
 /* flex-wrap + min-width:0 + anywhere: gemessen 30.08.2026 bei 320px auf
    /de/topics/4-5-0-engineering.html und /de/topics/wikelo-emporium.html ragte
    die h2 dieser Zeile 40 px ueber den rechten Rand — deutsche Komposita in
@@ -196,12 +196,12 @@ html:not([data-fx="on"]) #embers { display: none; }
    ARCHETYPE 4 — EDITORIAL  (asymmetric, overlapping offset card)
    Big image, text panel overlaps its corner. Magazine feel.
    ============================================================ */
-.editorial{position:relative;max-width:1400px;margin:0 auto;padding-inline:clamp(1.25rem,5vw,4rem)}
-.editorial__img{position:relative;width:min(100%,1080px);aspect-ratio:16/8;overflow:hidden;border-radius:10px;border:1px solid var(--line)}
+.editorial{position:relative;max-width:calc(1400rem / 18);margin:0 auto;padding-inline:clamp(1.25rem,5vw,4rem)}
+.editorial__img{position:relative;width:min(100%,1080rem / 18);aspect-ratio:16/8;overflow:hidden;border-radius:10px;border:1px solid var(--line)}
 .editorial__img::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:repeating-linear-gradient(0deg,var(--scanline) 0 1px,transparent 1px 3px);opacity:var(--ambient-opacity)}
 .editorial__img img,.editorial__img .m{width:100%;height:100%;object-fit:cover;background-size:cover;background-position:center}
 .editorial--rev .editorial__img{margin-left:auto}
-.editorial__card{position:relative;z-index:2;margin-top:-9%;width:min(92%,560px);background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(8px);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;padding:1.8rem 1.8rem}
+.editorial__card{position:relative;z-index:2;margin-top:-9%;width:min(92%,560rem / 18);background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(8px);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;padding:1.8rem 1.8rem}
 .editorial--rev .editorial__card{margin-left:auto;border-left:1px solid var(--line);border-right:3px solid var(--accent)}
 .editorial__card h3{font-family:var(--font-display);font-weight:800;font-size:clamp(1.3rem,2.4vw,1.9rem);margin-bottom:.6rem;color:var(--text)}
 .editorial__card p{color:var(--muted)}
@@ -210,7 +210,7 @@ html:not([data-fx="on"]) #embers { display: none; }
 /* ============================================================
    ARCHETYPE 5 — STAT STRIP  (full-width big numbers, no boxes)
    ============================================================ */
-.statstrip{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.statstrip{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160rem / 18,100%),1fr));gap:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .statstrip .s{padding:clamp(1.6rem,3vw,2.6rem) 1.4rem;border-right:1px solid var(--line-soft);text-align:center}
 .statstrip .s:last-child{border-right:0}
 .statstrip .n{font-family:var(--font-display);font-weight:900;font-size:clamp(2rem,5vw,3.4rem);color:var(--accent);line-height:1;hyphens:auto;overflow-wrap:break-word}
@@ -230,10 +230,10 @@ html:not([data-fx="on"]) #embers { display: none; }
    ARCHETYPE 7 — FLOW  (connected horizontal step sequence)
    Numbered nodes on a line — process without boxy cards.
    ============================================================ */
-.flow{position:relative;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:1.4rem}
-.flow::before{content:"";position:absolute;top:26px;left:6%;right:6%;height:2px;background:linear-gradient(90deg,transparent,var(--line) 12%,var(--line) 88%,transparent);z-index:0}
+.flow{position:relative;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190rem / 18,100%),1fr));gap:1.4rem}
+.flow::before{content:"";position:absolute;top:calc(26rem / 18);left:6%;right:6%;height:2px;background:linear-gradient(90deg,transparent,var(--line) 12%,var(--line) 88%,transparent);z-index:0}
 .flow .node{position:relative;z-index:1;text-align:center;padding:0 .4rem}
-.flow .node .dot{width:54px;height:54px;margin:0 auto 1rem;border-radius:50%;display:grid;place-items:center;font-family:var(--font-display);font-weight:900;font-size:var(--fs-13);color:var(--ink);background:var(--accent);box-shadow:0 0 0 6px var(--bg)}
+.flow .node .dot{width:calc(54rem / 18);height:calc(54rem / 18);margin:0 auto 1rem;border-radius:50%;display:grid;place-items:center;font-family:var(--font-display);font-weight:900;font-size:var(--fs-13);color:var(--ink);background:var(--accent);box-shadow:0 0 0 6px var(--bg)}
 .flow .node h3{font-family:var(--font-ui);font-weight:700;font-size:var(--fs-11);margin-bottom:.35rem}
 .flow .node p{color:var(--muted);font-size:var(--fs-9)}
 
@@ -241,7 +241,7 @@ html:not([data-fx="on"]) #embers { display: none; }
    ARCHETYPE 8 — FEATURE LIST  (sticky media + scrolling list)
    ============================================================ */
 .sticky{display:grid;grid-template-columns:1fr 1fr;gap:clamp(1.5rem,4vw,3.5rem);align-items:start}
-.sticky__media{position:sticky;top:90px;aspect-ratio:4/5;border-radius:10px;overflow:hidden;border:1px solid var(--line);box-shadow:var(--glow)}
+.sticky__media{position:sticky;top:calc(90rem / 18);aspect-ratio:4/5;border-radius:10px;overflow:hidden;border:1px solid var(--line);box-shadow:var(--glow)}
 .sticky__media::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:repeating-linear-gradient(0deg,var(--scanline) 0 1px,transparent 1px 3px);opacity:var(--ambient-opacity)}
 .sticky__media img,.sticky__media .m{width:100%;height:100%;object-fit:cover;background-size:cover;background-position:center}
 .sticky__list{display:grid;gap:1rem}
@@ -265,12 +265,12 @@ html:not([data-fx="on"]) #embers { display: none; }
 .versus li{display:flex;gap:.7rem;color:var(--text);font-size:var(--fs-10)}
 .versus .side.a li::before{content:"⚠";color:color-mix(in srgb,var(--hot) 70%,var(--text))}
 .versus .side.b li::before{content:"★";color:var(--accent-2)}
-.versus .vs{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:3;font-family:var(--font-display);font-weight:900;font-size:var(--fs-14);color:var(--ink);background:var(--accent);width:58px;height:58px;border-radius:50%;display:grid;place-items:center;box-shadow:0 0 0 8px var(--bg)}
+.versus .vs{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:3;font-family:var(--font-display);font-weight:900;font-size:var(--fs-14);color:var(--ink);background:var(--accent);width:calc(58rem / 18);height:calc(58rem / 18);border-radius:50%;display:grid;place-items:center;box-shadow:0 0 0 8px var(--bg)}
 
 /* ============================================================
    ARCHETYPE 10 — SPECS  (editorial key/value table for ships)
    ============================================================ */
-.specs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:0;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.specs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180rem / 18,100%),1fr));gap:0;border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .specs .row{padding:1.3rem 1.4rem;border-right:1px solid var(--line-soft);border-bottom:1px solid var(--line-soft);background:var(--surface)}
 .specs .k{font-family:var(--font-ui);text-transform:uppercase;letter-spacing:var(--ls-12);font-size:var(--fs-4);color:var(--muted)}
 .specs .v{font-family:var(--font-display);font-weight:800;font-size:var(--fs-13);color:var(--accent);margin-top:.35rem}
@@ -279,7 +279,7 @@ html:not([data-fx="on"]) #embers { display: none; }
    ARCHETYPE 11 — GALLERY  (mixed masonry: framed + full-bleed)
    .gtile.full = no frame, image breathes (Onyx style).
    ============================================================ */
-.gallery{display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:170px;gap:.7rem}
+.gallery{display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:calc(170rem / 18);gap:.7rem}
 @media(max-width:820px){.gallery{grid-template-columns:repeat(2,1fr)}}
 .gtile{position:relative;margin:0;overflow:hidden;border-radius:10px;border:1px solid var(--line);cursor:pointer}
 .gtile.full{border:0;border-radius:12px}
@@ -293,7 +293,7 @@ html:not([data-fx="on"]) #embers { display: none; }
    das Lupensymbol unter das neue Zeilenraster, der exakte Fehler, den diese Phase
    ueberall sonst behebt. */
 .gtile figcaption{position:absolute;left:0;right:0;bottom:0;z-index:2;padding:.6rem .75rem;font-family:var(--font-ui);font-weight:600;font-size:var(--fs-6);color:var(--on-media);text-shadow:0 1px 4px var(--on-media-shadow);background:linear-gradient(0deg,var(--scrim-6),transparent)}
-.gtile .zoomic{position:absolute;top:.6rem;right:.6rem;z-index:2;width:32px;height:32px;border-radius:50%;background:var(--scrim-4);border:1px solid var(--line);display:grid;place-items:center;color:var(--on-media);opacity:.55;transition:opacity var(--dur-base) var(--ease-ui),background var(--dur-base) var(--ease-ui)}
+.gtile .zoomic{position:absolute;top:.6rem;right:.6rem;z-index:2;width:calc(32rem / 18);height:calc(32rem / 18);border-radius:50%;background:var(--scrim-4);border:1px solid var(--line);display:grid;place-items:center;color:var(--on-media);opacity:.55;transition:opacity var(--dur-base) var(--ease-ui),background var(--dur-base) var(--ease-ui)}
 .gtile:hover .zoomic{opacity:1;background:var(--accent);color:var(--ink)}
 .w2{grid-column:span 2}.h2{grid-row:span 2}.b2{grid-column:span 2;grid-row:span 2}
 @media(max-width:820px){.b2{grid-column:span 2}.h2{grid-row:span 1}}
@@ -303,9 +303,9 @@ html:not([data-fx="on"]) #embers { display: none; }
 .video::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:repeating-linear-gradient(0deg,var(--scanline) 0 1px,transparent 1px 3px);opacity:var(--ambient-opacity)}
 .video::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,var(--scrim-4),transparent 55%);pointer-events:none}
 .video iframe{position:absolute;inset:0;width:100%;height:100%;border:0;z-index:3}
-.video .play{position:absolute;inset:0;margin:auto;width:80px;height:80px;z-index:2;border:0;border-radius:50%;background:var(--scrim-4);color:var(--on-media);font-size:var(--fs-15);cursor:pointer;display:grid;place-items:center;transition:transform var(--dur-base) var(--ease-ui),background var(--dur-base) var(--ease-ui)}
+.video .play{position:absolute;inset:0;margin:auto;width:calc(80rem / 18);height:calc(80rem / 18);z-index:2;border:0;border-radius:50%;background:var(--scrim-4);color:var(--on-media);font-size:var(--fs-15);cursor:pointer;display:grid;place-items:center;transition:transform var(--dur-base) var(--ease-ui),background var(--dur-base) var(--ease-ui)}
 .video:hover .play{transform:scale(1.12);background:var(--accent);color:var(--ink)}
-.video .vlbl{position:absolute;left:14px;bottom:12px;z-index:2;font-family:var(--font-ui);font-weight:700;color:var(--on-media);text-shadow:0 1px 8px var(--on-media-shadow)}
+.video .vlbl{position:absolute;left:calc(14rem / 18);bottom:calc(12rem / 18);z-index:2;font-family:var(--font-ui);font-weight:700;color:var(--on-media);text-shadow:0 1px 8px var(--on-media-shadow)}
 .src{margin-top:.9rem;font-size:var(--fs-6);color:var(--muted)}.src a{color:var(--accent);border-bottom:1px solid var(--line)}
 
 /* ---- Lore quote ---- */
@@ -317,7 +317,7 @@ html:not([data-fx="on"]) #embers { display: none; }
    ============================================================ */
 footer{border-top:1px solid var(--line);background:var(--bg-2);padding:clamp(2.5rem,6vw,4rem) clamp(1.25rem,5vw,4rem) 3rem}
 .foot-nav{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;max-width:var(--maxw);margin:0 auto 1.6rem}
-.foot-nav a{flex:1;min-width:220px;border:1px solid var(--line);border-radius:8px;padding:1.1rem 1.3rem;background:var(--surface);transition:border-color var(--dur-base) var(--ease-ui),transform var(--dur-base) var(--ease-ui)}
+.foot-nav a{flex:1;min-width:calc(220rem / 18);border:1px solid var(--line);border-radius:8px;padding:1.1rem 1.3rem;background:var(--surface);transition:border-color var(--dur-base) var(--ease-ui),transform var(--dur-base) var(--ease-ui)}
 .foot-nav a:hover{border-color:var(--accent);transform:translateY(-2px)}
 .foot-nav .dir{font-family:var(--font-ui);text-transform:uppercase;letter-spacing:var(--ls-14);font-size:var(--fs-4);color:var(--muted)}
 .foot-nav .ttl{font-family:var(--font-display);font-weight:700;font-size:var(--fs-10);margin-top:.3rem}
@@ -329,10 +329,10 @@ footer{border-top:1px solid var(--line);background:var(--bg-2);padding:clamp(2.5
 /* Die Lightbox zeigt Fotos — ihr Hintergrund ist dunkel, sonst blendet
    eine helle Fläche rund um ein dunkles Bild. */
 .lb{position:fixed;inset:0;z-index:9500;display:none;align-items:center;justify-content:center;background:var(--lb-backdrop);backdrop-filter:blur(5px);padding:3vh 3vw}
-.lb.open{display:flex}.lb__body{position:relative;max-width:1180px;width:100%}
+.lb.open{display:flex}.lb__body{position:relative;max-width:calc(1180rem / 18);width:100%}
 .lb__body img{display:block;width:100%;height:auto;max-height:88vh;object-fit:contain;border:1px solid var(--line);border-radius:8px}
 .lb__body .ratio{position:relative;aspect-ratio:16/9}.lb__body .ratio iframe{position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:8px}
-.lb__x{position:absolute;top:-3.4rem;right:0;background:none;border:1px solid var(--line);color:var(--on-media);width:46px;height:46px;border-radius:50%;font-size:var(--fs-12);cursor:pointer;transition:background var(--dur-base) var(--ease-ui),color var(--dur-base) var(--ease-ui)}
+.lb__x{position:absolute;top:-3.4rem;right:0;background:none;border:1px solid var(--line);color:var(--on-media);width:calc(46rem / 18);height:calc(46rem / 18);border-radius:50%;font-size:var(--fs-12);cursor:pointer;transition:background var(--dur-base) var(--ease-ui),color var(--dur-base) var(--ease-ui)}
 .lb__x:hover{background:var(--accent);color:var(--ink)}
 
 /* ============================================================
@@ -361,7 +361,7 @@ footer{border-top:1px solid var(--line);background:var(--bg-2);padding:clamp(2.5
 .hero .tags,.hero__play{animation:heroIn 1s .3s cubic-bezier(.16,.84,.34,1) both}
 @keyframes heroIn{from{opacity:0;transform:translateY(40px) scale(.97);filter:blur(8px)}to{opacity:1;transform:none;filter:none}}
 .hero__play{display:inline-flex;align-items:center;gap:.8rem;margin-top:1.5rem;cursor:pointer;font-family:var(--font-ui);font-weight:700;letter-spacing:var(--ls-10);text-transform:uppercase;font-size:var(--fs-6);color:var(--text)}
-.hero__play .pbtn{width:54px;height:54px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:var(--ink);font-size:var(--fs-11);animation:pulse 2.6s infinite}
+.hero__play .pbtn{width:calc(54rem / 18);height:calc(54rem / 18);border-radius:50%;display:grid;place-items:center;background:var(--accent);color:var(--ink);font-size:var(--fs-11);animation:pulse 2.6s infinite}
 .hero__play:hover .pbtn{transform:scale(1.08)}
 @keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 55%,transparent)}70%{box-shadow:0 0 0 22px transparent}100%{box-shadow:0 0 0 0 transparent}}
 

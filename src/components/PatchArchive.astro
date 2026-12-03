@@ -151,7 +151,7 @@ const eraStart = a.eras[0] ? `:root{--era:${a.eras[0].accent};--era-2:${a.eras[0
         The cadence of the voyage (the dense 4.8 cluster, the 2025 summer gaps)
         is legible before any entry is read. */}
     <nav class="ribbon" aria-label={t('arch.ribbon.aria')}>
-      <div class="ribbon__scroll" style={`--plot-min:${ribbonMin}px`}>
+      <div class="ribbon__scroll" style={`--plot-min:calc(${ribbonMin}rem / 18)`}>
       <div class="ribbon__plot">
         {/* Numeral and data-chapter both come from era.chapter — the
             CHRONOLOGICAL number, which is what the chapter heading below prints

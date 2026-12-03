@@ -162,14 +162,14 @@ const sizeOf = (sets: { id: string }[]) => {
      (.as-jump) funktionieren weiter: der Browser rendert das Ziel beim
      Ansprung. */
   .as-mfr {
-    --as-k0: 145px; --as-k1: 69px; --as-k2: 80px; --as-k3: 9px;
+    --as-k0: calc(145rem / 18); --as-k1: calc(69rem / 18); --as-k2: calc(80rem / 18); --as-k3: calc(9rem / 18);
     content-visibility: auto;
     contain-intrinsic-size: auto calc(var(--as-k0) + var(--as-s, 6) * var(--as-k1) + var(--as-l, 30) * var(--as-k2) + var(--as-i, 60) * var(--as-k3));
   }
-  @media (max-width: 1099px) { .as-mfr { --as-k0: 169px; --as-k1: 78px; --as-k2: 75px; --as-k3: 11px; } }
-  @media (max-width: 820px) { .as-mfr { --as-k0: 340px; --as-k1: 31px; --as-k2: 128px; --as-k3: 22px; } }
-  @media (max-width: 649px) { .as-mfr { --as-k0: 340px; --as-k1: 138px; --as-k2: 77px; --as-k3: 36px; } }
-  @media (max-width: 420px) { .as-mfr { --as-k0: 180px; --as-k1: 185px; --as-k2: 28px; --as-k3: 55px; } }
+  @media (max-width: 1099px) { .as-mfr { --as-k0: calc(169rem / 18); --as-k1: calc(78rem / 18); --as-k2: calc(75rem / 18); --as-k3: calc(11rem / 18); } }
+  @media (max-width: 820px) { .as-mfr { --as-k0: calc(340rem / 18); --as-k1: calc(31rem / 18); --as-k2: calc(128rem / 18); --as-k3: calc(22rem / 18); } }
+  @media (max-width: 649px) { .as-mfr { --as-k0: calc(340rem / 18); --as-k1: calc(138rem / 18); --as-k2: calc(77rem / 18); --as-k3: calc(36rem / 18); } }
+  @media (max-width: 420px) { .as-mfr { --as-k0: calc(180rem / 18); --as-k1: calc(185rem / 18); --as-k2: calc(28rem / 18); --as-k3: calc(55rem / 18); } }
 
   /* Set-Karte: dieselbe Konsole wie die Kategorie-Karten, eine Stufe ruhiger. */
   .as-set {
@@ -181,7 +181,7 @@ const sizeOf = (sets: { id: string }[]) => {
     margin: 0 0 .7rem;
   }
   .as-set::after {
-    content: ''; position: absolute; top: -1px; right: -1px; width: 12px; height: 12px;
+    content: ''; position: absolute; top: -1px; right: -1px; width: calc(12rem / 18); height: calc(12rem / 18);
     border-top: 2px solid var(--dp-rail); border-right: 2px solid var(--dp-rail);
   }
   .as-set:target { border-left-color: var(--tone-1); background: linear-gradient(180deg, var(--dp-tint), transparent 60%); }
@@ -237,7 +237,7 @@ const sizeOf = (sets: { id: string }[]) => {
     font-style: normal; color: currentColor; opacity: .95;
   }
   .as-rar::before {
-    content: ''; width: 5px; height: 5px; flex: none;
+    content: ''; width: calc(5rem / 18); height: calc(5rem / 18); flex: none;
     background: currentColor; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
   }
   .as-rar--uncommon { color: var(--rar-uncommon); }
@@ -279,8 +279,8 @@ const sizeOf = (sets: { id: string }[]) => {
   @media (max-width: 820px) {
     /* 44-px-Fingerkuppe: Name und Zahl mittig statt oben in der Kachel
        (an der Grundlinie ausgerichtet sassen sie am oberen Rand). */
-    .as-jump a { min-height: 44px; align-items: center; }
-    .as-parts li { min-height: 34px; }
+    .as-jump a { min-height: calc(44rem / 18); align-items: center; }
+    .as-parts li { min-height: calc(34rem / 18); }
   }
 </style>
 
