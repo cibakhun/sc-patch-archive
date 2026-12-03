@@ -83,10 +83,12 @@ if (!existsSync(DIST)) { console.error(`verify:werkbank-items: ${DIST} fehlt —
  * 26.11.2026 gibt es keine gleichnamigen Item-Seiten mehr (0 = 0 wird trotzdem
  * verglichen, sobald wieder welche entstehen). */
 const KLINKE = {
-  // 03.12.2026 von 9.400 gesenkt: 150 leere Namens-Eintraege (Kurz- und Altnamen
-  // vorhandener Items aus global.ini, ohne Daten und ohne Seite) sind keine
-  // eigenen Katalog-Eintraege mehr (datamine-items.mjs, etiketten).
-  items: 9250, // Items im Katalog der Werkbank (9.312)
+  // 03.12.2026 von 9.400 gesenkt, zwei Ursachen am selben Tag: 74 Sitz-Namen
+  // ohne Gegenstand im Spiel gingen (scripts/lib/katalog-namensreste.mjs), und
+  // 150 leere Namens-Eintraege (Kurz- und Altnamen vorhandener Items aus
+  // global.ini, ohne Daten und ohne Seite) sind keine eigenen Katalog-Eintraege
+  // mehr (datamine-items.mjs, etiketten).
+  items: 9180, // Items im Katalog der Werkbank (9.238)
   blaetter: 5700, // davon mit Datenblatt, verglichen (5.783)
   wege: 5550, // Blaetter mit mindestens einem Weg (5.645)
   missionen: 660, // Blaetter mit Missionen zum Bauplan (686)
