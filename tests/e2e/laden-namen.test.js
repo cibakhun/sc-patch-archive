@@ -40,6 +40,26 @@ test('Laden-Ausnahmen: keine offen (die Art je Ausfuehrung loest beide frueheren
   assert.deepStrictEqual(ladenZuordnung('M2C "Swarm"', 'Vehiclegear / Weapons / Turrets', g).ausf, [1]);
 });
 
+test('Laden-Ausnahme greift nur, wo keine Art regulaer passt (Review #535)', () => {
+  LADEN_AUSNAHMEN['Probe'] = { kategorie: 'Vehiclegear / Docking Collars', art: 'ToolArm', anlass: 'Test' };
+  try {
+    // keine Art passt regulaer: die Ausnahme bindet an die genannte Art
+    assert.deepStrictEqual(ladenZuordnung('Probe', 'Vehiclegear / Docking Collars', { gameType: 'ToolArm' }),
+      { pruefbar: true, passt: true, ausf: null, ausnahme: true });
+    const g = { gameType: 'WeaponGun', variants: [{ size: 1 }, { size: 2, gameType: 'ToolArm' }] };
+    assert.deepStrictEqual(ladenZuordnung('Probe', 'Vehiclegear / Docking Collars', g),
+      { pruefbar: true, passt: true, ausf: [1], ausnahme: true });
+    // passt eine Art regulaer, bleibt die Ausnahme aus dem Spiel
+    assert.deepStrictEqual(ladenZuordnung('Probe', 'Vehiclegear / Docking Collars', { ...rn7s }),
+      { pruefbar: true, passt: true, ausf: [0], ausnahme: false });
+    // andere Kategorie: die Ausnahme gilt nicht
+    assert.strictEqual(ladenZuordnung('Probe', 'Vehiclegear / Weapons / Guns', { gameType: 'ToolArm' }).passt, false);
+  } finally {
+    delete LADEN_AUSNAHMEN['Probe'];
+  }
+  assert.deepStrictEqual(LADEN_AUSNAHMEN, {});
+});
+
 test('Namen: geliehene Aufschriften sind kein Item-Name', () => {
   assert.strictEqual(namensHerkunft('@medbed_heal', 'Treat Injuries'), 'geliehen');
   assert.strictEqual(namensHerkunft('@itemport_body_itemport', 'Body'), 'geliehen');
