@@ -68,7 +68,11 @@
    --uebernehmen: legt jede kodierte Fassung, deren Karte ein Schiff unter
    public/hangar/ships/ jetzt als Farbe trägt, nach public/hangar/ktx-gross/,
    schreibt die Liste public/hangar/ktx-gross.json und räumt Fassungen weg,
-   deren Karte kein Schiff mehr trägt. Nach jedem Neubau eines Schiffs
+   deren Karte kein Schiff mehr trägt oder deren neuer Befund sie verwirft.
+   Kennt der Arbeitsordner eine Karte nicht (kein Befund, nicht kodiert,
+   etwa nach einem Teilbau mit --nur in einem neuen Ordner), bleibt ihre
+   Fassung in public/, solange sie zur Karte passt (Review von #510: vorher
+   räumte ein Teilbau die Fassungen aller übrigen Schiffe weg). Nach jedem Neubau eines Schiffs
    gehören --zuordnen (setzt fort: neue Karten), --kodieren und
    --uebernehmen dazu, sonst meldet verify:hangar-ktx [10] Zombies oder
    reißt die Klinke der Abdeckung.
@@ -335,18 +339,33 @@ if (SCHRITT[0] === '--zuordnen') {
   mkdirSync(ZIEL, { recursive: true });
   const nehmen = [], grund = {};
   const nicht = (w) => { grund[w] = (grund[w] || 0) + 1; };
+  const passt = (k, m, ab) => !!k && BAUTEN.includes(k.kv.HGbau) && k.kv.HGart === 'c' && Math.max(k.breite, k.hoehe) === KANTE && k.breite * m.height === k.hoehe * m.width
+    && !(k.super === 2 && !uastcBegruendet(k.kv)) && Number.isFinite(ab) && ab >= GROSS_MIN_DB;
+  // Weiß der Arbeitsordner zu einer Karte nichts (kein Befund, nicht kodiert:
+  // etwa ein Teilbau mit --nur in einem neuen Ordner), bleibt ihre Fassung
+  // in public/, wenn sie noch passt. Weggeräumt wird nur, was kein Schiff mehr
+  // trägt oder ein neuer Befund verwirft (Review von #510).
+  let behalten = 0;
+  const alte = (id, m) => {
+    const f = join(ZIEL, `${id}.ktx2`);
+    if (!existsSync(f)) return null;
+    const buf = readFileSync(f), k = ktxKopf(buf);
+    return passt(k, m, k ? psnrWert(k.kv.HGabgleich) : null) ? buf : null;
+  };
   for (const [id, b] of inv.bilder) {
     if (b.art !== 'c' || ![...b.in].some((f) => f.startsWith('ships/'))) continue;
     const r = erg.get(id), f = join(AUS, 'ktx', `${id}.ktx2`);
     const m = await sharp(b.lies()).metadata(), e = Math.max(m.width, m.height);
     if (e !== 1024 && e !== 512) { nicht(`Karte mit ${e < 512 ? 'unter 512' : e} px`); continue; }
-    if (!r) { nicht('ohne Befund (erst --zuordnen)'); continue; }
+    if (!r || (r.status === 'ok' && !existsSync(f))) {
+      const alt = alte(id, m);
+      if (alt) { nehmen.push([id, alt]); behalten++; continue; }
+      nicht(!r ? 'ohne Befund (erst --zuordnen)' : 'nicht kodiert (erst --kodieren)'); continue;
+    }
     if (r.status !== 'ok') { nicht(r.status); continue; }
-    if (!existsSync(f)) { nicht('nicht kodiert (erst --kodieren)'); continue; }
     const buf = readFileSync(f), k = ktxKopf(buf);
     const ab = Number(r.psnr0);
-    if (!k || !BAUTEN.includes(k.kv.HGbau) || k.kv.HGart !== 'c' || Math.max(k.breite, k.hoehe) !== KANTE || k.breite * m.height !== k.hoehe * m.width
-      || (k.super === 2 && !uastcBegruendet(k.kv)) || !Number.isFinite(ab) || ab < GROSS_MIN_DB) { nicht('Fassung passt nicht zur Karte (neu --zuordnen und --kodieren)'); continue; }
+    if (!passt(k, m, ab)) { nicht('Fassung passt nicht zur Karte (neu --zuordnen und --kodieren)'); continue; }
     const neu = ktxMitKv(buf, { HGabgleich: psnrText(ab) });
     if (!Number.isFinite(psnrWert(ktxKopf(neu).kv.HGabgleich))) { nicht('HGabgleich unlesbar'); continue; }
     nehmen.push([id, neu]);
@@ -364,7 +383,7 @@ if (SCHRITT[0] === '--zuordnen') {
   const liste = JSON.stringify({ kante: KANTE, ids: nehmen.map(([id]) => id) }) + '\n';
   const fl = join(HANGAR, KTX_GROSS_LISTE);
   if (!existsSync(fl) || readFileSync(fl, 'utf8') !== liste) schreib(fl, liste);
-  console.log(`Übernommen: ${nehmen.length} Fassungen (${geschrieben} neu geschrieben, ${gleich} unverändert, ${weg} weggeräumt), ${mb(bytes)} MB in public/hangar/${KTX_GROSS_ORDNER}/`);
+  console.log(`Übernommen: ${nehmen.length} Fassungen (${geschrieben} neu geschrieben, ${gleich} unverändert, davon ${behalten} ohne Eintrag im Arbeitsordner behalten, ${weg} weggeräumt), ${mb(bytes)} MB in public/hangar/${KTX_GROSS_ORDNER}/`);
   console.log(`Farbkarten der Schiffe ohne Fassung: ${Object.entries(grund).sort((a, b) => b[1] - a[1]).map(([w, n]) => `${w} ${n}`).join(', ') || 'keine'}`);
 }
 console.log(`fertig in ${((Date.now() - t0) / 60000).toFixed(1)} min`);

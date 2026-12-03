@@ -9167,9 +9167,8 @@ export async function initHangar(container, opts = {}) {
   if (KTX_AN) ktxStart();
   // Schärfere Schiffskarten (Paket Q4 der zweiten Leistungsrunde; Krisz
   // 29.11.2026 „Ja, alle Schiffe“): Jede Farb- und Leuchtkarte eines Schiffs
-  // mit 1.024 px (bei den Schiffen aus der Viertelstufe auch 512 px) hat
-  // eine Fassung mit 2.048 px aus der vollen Stufe des Spiels,
-  // /hangar/ktx-gross/<kennung>.ktx2, gebaut wie die Farbzwillinge (Bau
+  // mit 1.024 px (bei einigen großen Schiffen auch 512 px) hat eine Fassung
+  // mit 2.048 px, /hangar/ktx-gross/<kennung>.ktx2, gebaut wie die Farbzwillinge (Bau
   // und Regeln in scripts/lib/hangar-ktx.mjs, verify:hangar-ktx [10]); die
   // Kennungen stehen in der Liste opts.gross. Das Schiff steht zuerst mit
   // seinen Zwillingen, die scharfen Karten kommen danach (scharf unten).
@@ -9184,7 +9183,8 @@ export async function initHangar(container, opts = {}) {
   const scharfIds = () => (scharfListe ??= lebt(fetch(opts.gross, { credentials: 'same-origin' }))
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`Antwort ${r.status}`))))
     .then((l) => new Set(Array.isArray(l?.ids) ? l.ids.filter((x) => /^[0-9a-f]{16}$/.test(x)) : []))
-    .catch((e) => { console.info(`[hangar] Schärfere Karten aus: die Liste lädt nicht (${e?.message ?? e})`); return new Set(); }));
+    // ein Fehlschlag gilt nur diesem Auftrag: das nächste Schiff fragt neu (Review von #510)
+    .catch((e) => { console.info(`[hangar] Schärfere Karten aus: die Liste lädt nicht (${e?.message ?? e})`); scharfListe = null; return new Set(); }));
   // Der laufende Auftrag (scharf unten) hat ein eigenes Abbruchsignal: Ein
   // neues Schiff (showShip) oder der Fall aus der hohen Stufe (stepDown)
   // bricht seine Abrufe sofort ab, nicht erst, wenn scharfLaden zurückkommt;
@@ -14233,7 +14233,7 @@ void main() {
     // nächste Schiff übernommen ist; sonst holte er Karten, während jenes
     // lädt. Die Ruhezeit beginnt erst, wenn c still steht, die Auffahrt
     // allein dauert länger (Review von #510).
-    const my = token, gilt = () => current === c && token === my && !tot;
+    const my = token, gilt = () => current === c && token === my && level === 'hoch' && !tot;
     const takt = () => {
       if (!gilt()) return;
       if (!scharfSteht(c)) { setTimeout(takt, 250); return; }

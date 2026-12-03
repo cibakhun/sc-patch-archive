@@ -119,7 +119,8 @@
          1.024 oder 512 px (sonst Zombie: nach einem Neubau raeumt
          build-hangar-ktx-gross --uebernehmen sie weg). Sie ist eine
          lesbare KTX2-Datei im Basis-Format mit 2.048 px an der laengeren
-         Kante, im Seitenverhaeltnis der Karte, mit voller Mip-Kette, Art c
+         Kante, im Seitenverhaeltnis der Karte, mit voller Mip-Kette (jede
+         Stufe hinter Kopf, Stufenliste, DFD, KVD und SGD), Art c
          und einem gueltigen Rezept, als UASTC nur mit Anlass (HGpsnr wie
          [3]), und HGabgleich belegt ab GROSS_MIN_DB, dass sie verkleinert
          die Karte trifft. Klinken MIN_GROSS (Liste) und MIN_GROSS_1024
@@ -240,6 +241,11 @@
          showShip ohne scharfHalt                       -> [10]
      g25 (Review von cubic zu #510) dist/de/hangar.html
          entfernt                                       -> [10]
+     g26 (viertes Review von #510) in einer Fassung in
+         dist/ die Stufe 0 auf Offset 80 gelegt         -> [10]
+     g27 im Viewer in dist/ scharfNach in adopt
+         gestrichen                                     -> [10]
+     g28 im Viewer in dist/ gilt() ohne die Stufe       -> [10]
    NICHT ERFASST [9]: die WebP-Qualitaet in den Bildern selbst. Die
    Quellen von Idris-M, Idris-P, Perseus und Constellation Mk5 Centaurus
    tragen hoechstens 512 px; einen Rueckfall auf die Stufe mit 512 px und
@@ -747,6 +753,8 @@ say('[10] Schärfere Schiffskarten (2.048 px, nach dem Stehen)');
       : k.breite * mass[1] !== k.hoehe * mass[0] ? `${k.breite} x ${k.hoehe}, die Karte ist ${mass[0]} x ${mass[1]}: anderes Seitenverhältnis, also ein anderes Bild`
       : k.stufen !== stufenVon(k.breite, k.hoehe) ? `${k.stufen} Mip-Stufen, erwartet ${stufenVon(k.breite, k.hoehe)}`
       : k.ebenen.some((x) => x.len < 1) ? 'eine Mip-Stufe ist leer'
+      // Kopf, Stufenliste, DFD, KVD und SGD stehen vor den Stufen (ktxMitKv); eine Stufe darin trüge kein Bild (Review von #510)
+      : k.ebenen.some((x) => x.off < Math.max(80 + 24 * k.stufen, k.dfdOff + k.dfdLen, k.kvdOff + k.kvdLen, k.sgdOff + k.sgdLen)) ? 'eine Mip-Stufe beginnt vor dem Ende von Kopf, Stufenliste, DFD, KVD oder SGD'
       : !BAUTEN.includes(k.kv.HGbau) ? `Rezept ${k.kv.HGbau ?? 'fehlt'}, gültig sind ${BAUTEN.join(', ')}: der Viewer verwürfe sie`
       : k.kv.HGart !== 'c' ? `Art ${k.kv.HGart ?? 'fehlt'} statt c: der Viewer verwürfe sie`
       : ![1, 2].includes(k.super) ? `Superkompression ${k.super}, für Farbe 1 oder 2`
@@ -820,10 +828,11 @@ say('[10] Schärfere Schiffskarten (2.048 px, nach dem Stehen)');
       `${V}: ein neues Schiff, der Fall aus der hohen Stufe, das Aus des Wächters oder das Ende der Bühne bricht die laufenden Abrufe der schärferen Karten nicht mehr ab: bis zu drei alte Karten lüden und wandelten neben dem nächsten Schiff weiter (Review von cubic zu #510)`],
     ['nur am PC, ohne Deckel, mit Zwillingen und Liste', /const SCHARF_AN = !!ktxTwin && !SMALL && !opts\.cap && typeof opts\.gross === 'string';/.test(src),
       `${V}: die schärferen Karten laden auch am Telefon, unter einem Deckel des Wächters oder ohne Zwillinge (Krisz' Ja galt dem PC; ein Telefon trüge den Grafikspeicher nicht)`],
-    ['erst nach dem Stehen, nur in der hohen Stufe', /if \(textured\) scharfNach\(current\);\n  \}/.test(src) && /function scharfNach\(c\) \{\n    if \(!SCHARF_AN \|\| level !== 'hoch' \|\| !c\?\.hull\) return;/.test(src) && /const weiter = \(\) => current === c && token === my && level === 'hoch' && !tot && !ktxWach\.aus;/.test(src),
-      `${V}: die schärferen Karten laden nicht mehr erst nach dem Stehen, auch außerhalb der hohen Stufe, oder laden weiter, wenn ein anderes Schiff gewählt ist (Review von #510: sie liefen sonst neben dessen Laden)`],
-    ['Ruhezeit ab dem Stillstand', /const my = token, gilt = \(\) => current === c && token === my && !tot;/.test(src) && /if \(!scharfSteht\(c\)\) \{ setTimeout\(takt, 250\); return; \}\s*setTimeout\(\(\) => \{ if \(!gilt\(\)\) return; if \(!scharfSteht\(c\)\) \{ takt\(\); return; \} scharf\(c, my\)/.test(src) && /if \(c\.lift\) return !lift\.dur && Math\.abs\(lift\.y\) < 1e-4;/.test(src),
-      `${V}: die Ruhezeit der schärferen Karten beginnt nicht mehr erst, wenn das Schiff still steht (die Auffahrt dauert 2,8 s, die Ruhe 1,5 s: Abruf und Hochladen fielen in die Fahrt, Review von #510)`],
+    // beide Wege, auf denen ein Schiff steht: showShip (textured) und adopt (s.textured), Review von #510
+    ['erst nach dem Stehen, nur in der hohen Stufe', (src.match(/if \((?:s\.)?textured\) scharfNach\(current\);\n  \}/g) || []).length === 2 && /function scharfNach\(c\) \{\n    if \(!SCHARF_AN \|\| level !== 'hoch' \|\| !c\?\.hull\) return;/.test(src) && /const weiter = \(\) => current === c && token === my && level === 'hoch' && !tot && !ktxWach\.aus;/.test(src),
+      `${V}: die schärferen Karten laden nicht mehr erst nach dem Stehen (in showShip und adopt je einmal scharfNach), auch außerhalb der hohen Stufe, oder laden weiter, wenn ein anderes Schiff gewählt ist (Review von #510: sie liefen sonst neben dessen Laden)`],
+    ['Ruhezeit ab dem Stillstand', /const my = token, gilt = \(\) => current === c && token === my && level === 'hoch' && !tot;/.test(src) && /if \(!scharfSteht\(c\)\) \{ setTimeout\(takt, 250\); return; \}\s*setTimeout\(\(\) => \{ if \(!gilt\(\)\) return; if \(!scharfSteht\(c\)\) \{ takt\(\); return; \} scharf\(c, my\)/.test(src) && /if \(c\.lift\) return !lift\.dur && Math\.abs\(lift\.y\) < 1e-4;/.test(src),
+      `${V}: die Ruhezeit der schärferen Karten beginnt nicht mehr erst, wenn das Schiff still steht (die Auffahrt dauert 2,8 s, die Ruhe 1,5 s: Abruf und Hochladen fielen in die Fahrt, Review von #510), oder sie fragt die Stufe nicht (nach einem Abstieg holte sie noch die Liste)`],
     ['Schlüssel vor dem Umwandeln gelesen', /const kv = ktxKv\(buf\);\s*if \(!KTX_BAUTEN\.includes\(kv\.HGbau\) \|\| kv\.HGart !== 'c'\) throw[^\n]*\n\s*stage = 'Umwandeln';\s*const t = await ktxWandle\(L, buf\);/.test(src),
       `${V}: Rezept und Art einer schärferen Karte werden nicht mehr gelesen, bevor der Puffer zum Umwandler geht`],
     ['erst hochgeladen, dann getauscht, alte frei', /for \(const t of neue\) renderer\.initTexture\(t\);\s*await rast\(\);\s*if \(!weiter\(\)\) \{ for \(const t of neue\) t\.dispose\(\); return; \}\s*for \(const \{ m, k \} of wo\) \{ const t = ersatz\.get\(m\[k\]\); if \(t\) m\[k\] = t; \}/.test(src) && /alt\.dispose\(\); \}\s*freeImages\(neue\);/.test(src) && /for \(const t of neue\) noteTexture\(t\);/.test(src),
