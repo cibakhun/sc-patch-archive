@@ -85,7 +85,10 @@ export function feuerart(a) {
     if (!e.length) return { ...leer, art: 'folge', grund: 'leere Folge' };
     const innen = e.map((x) => feuerart(x.weaponAction));
     const k0 = innen[0];
-    const basis = { art: 'folge', kugeln: k0.kugeln, faktor: k0.faktor, laeufe: 1, ...(innen.some((k) => k.uneinheitlich) ? { uneinheitlich: true } : {}) };
+    // Eintraege mit anderen Kugeln, Faktoren oder ohne Geschoss neben einem mit:
+    // welcher Schaden je Schuss gilt, ist offen (uneinheitlich, wie bei Parallel)
+    const gemischt = innen.some((k) => k.uneinheitlich || k.kugeln !== k0.kugeln || k.faktor !== k0.faktor || !!k.ohneWerfer !== !!k0.ohneWerfer);
+    const basis = { art: 'folge', kugeln: k0.kugeln, faktor: k0.faktor, laeufe: 1, ...(k0.ohneWerfer ? { ohneWerfer: true } : {}), ...(gemischt ? { uneinheitlich: true } : {}) };
     if (!innen.every((k) => /einzel|dauer/.test(k.art) && k.rate && k.kugeln === k0.kugeln && k.faktor === k0.faktor)) return { ...basis, rate: null, grund: 'Folge mit Salve, Ladung oder ungleichen Geschossen' };
     if (innen.some((k, i) => (zahl(e[i].repetitions) ?? 1) !== 1)) return { ...basis, rate: null, grund: 'Folge mit Wiederholungen' };
     const abstand = e.map((x) => {

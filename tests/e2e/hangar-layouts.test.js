@@ -14,7 +14,7 @@ import {
   syncLayouts, layoutKey, sessionUid, accountStore, classRank, classStrip, LOWER, figure, mainWeapon, loadoutName, shipShort,
   holoKacheln, platzGruppe,
 } from '../../assets/hangar-layouts.js';
-import { EMPTY_LAYOUT, parseState, serializeState } from '../../assets/hangar-overview.js';
+import { EMPTY_LAYOUT, parseState, serializeState, holoWert } from '../../assets/hangar-overview.js';
 
 // Ein Ausschnitt im Format von /hangar-layouts.json (src/lib/hangar/layouts.ts).
 const items = {
@@ -207,6 +207,13 @@ describe('Werkstatt: passende Teile', () => {
     // die Kacheln der Halle tragen dieselben Marken
     const k = holoKacheln(two, { gun_l: 'rhino' }, { ...singe, ...rhino }, new Set());
     assert.deepEqual(k.dps, { now: 817.88 * 3, stock: 817.88 * 2, offenSerie: 1, offenTausch: true });
+    // ... und die Kachel der Halle zeigt daraus (Kennwert x der Serie, null wenn offen)
+    assert.deepEqual(holoWert(null, k.dps), { wert: Math.round(817.88 * 3), ab: false, d: 0 }, 'offene Serienwaffe ersetzt: die Zahl des Stands');
+    assert.deepEqual(holoWert(1636, groupTotals(two, { gun_r: 'singe' }, { ...singe, ...rhino }).get('pilot')), { wert: null, ab: false, d: 0 }, 'nur offene Waffen: keine Zahl');
+    assert.deepEqual(holoWert(null, { now: 900, stock: 300, offen: 1, offenSerie: 1, offenTausch: true }), { wert: 900, ab: true, d: 0 });
+    assert.deepEqual(holoWert(1000, { now: 1200, stock: 1000, offen: 1, offenTausch: true }), { wert: 1200, ab: true, d: 0 });
+    assert.deepEqual(holoWert(1000, { now: 1200, stock: 1000 }), { wert: 1200, ab: false, d: 200 });
+    assert.deepEqual(holoWert(null, { now: 1200, stock: 1000, offen: 1, offenSerie: 1 }), { wert: null, ab: false, d: 0 }, 'Serie offen, kein Tausch an ihr: keine Zahl');
     assert.equal(feuerOffen(singe.singe), true);
     assert.equal(feuerOffen(rhino.rhino), false);
     assert.equal(feuerOffen(undefined), false);

@@ -592,8 +592,9 @@ function weaponStats(s, deep, direct) {
       if (f.ladeFaktor && f.ladeFaktor !== 1) s.damageCharged = schadenJeSchuss(geschoss, { ...f, faktor: (f.faktor ?? 1) * f.ladeFaktor });
     }
   }
-  if (ammo?.explosion && f.wirft && !f.uneinheitlich) {
-    s.explosionDamage = schadenJeSchuss(ammo.explosion, f);
+  if (ammo?.explosion && f.wirft) {
+    // der Radius kommt aus dem Geschoss und gilt auch bei ungleichen Laeufen
+    if (!f.uneinheitlich) s.explosionDamage = schadenJeSchuss(ammo.explosion, f);
     if (ammo.blast) s.blastRadius = round(ammo.blast);
   }
   // DPS = Schaden je Schuss x Schuss je Sekunde, nur bei eindeutiger Kadenz —

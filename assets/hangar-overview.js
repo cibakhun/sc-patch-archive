@@ -351,6 +351,30 @@ export function figureText(x, row, loc) {
 }
 
 /**
+ * Wert einer Kachel der Halle mit dem Stand der Werkstatt. x ist der
+ * Kennwert in Serie (null, wenn eine Waffe der Serie keine eindeutige DPS
+ * hat), t die Summen aus holoKacheln (hangar-layouts.js). Ohne Tausch an
+ * einer solchen Waffe gilt x plus der Abstand der Summen (d). Beruehrt ein
+ * Tausch eine (offenTausch), gibt es keinen Abstand: der Wert ist die Summe
+ * des Stands, eine Untergrenze (ab), solange der Stand selbst eine traegt,
+ * und ohne Zahl, wenn er nur solche Waffen traegt.
+ *   holoWert(null, { now: 900, stock: 300, offenSerie: 1, offenTausch: true }) -> { wert: 900, ab: false, d: 0 }
+ * @param {number|null} x
+ * @param {{ now: number, stock: number, offen?: number, offenSerie?: number, offenTausch?: true }|null} t
+ * @returns {{ wert: number|null, ab: boolean, d: number }}
+ */
+export function holoWert(x, t) {
+  const fest = Number.isFinite(x);
+  if (t?.offenTausch) {
+    const wert = fest ? x + Math.round(t.now) - Math.round(t.stock) : Math.round(t.now);
+    if (t.offen && !wert) return { wert: null, ab: false, d: 0 };
+    return { wert, ab: !!t.offen, d: 0 };
+  }
+  const d = t && fest ? Math.round(t.now) - Math.round(t.stock) : 0;
+  return { wert: fest ? x + d : null, ab: false, d };
+}
+
+/**
  * Die Klasse eines Schiffs fuer den Rang der Uebersicht: seine erste
  * Unterrolle der Schiffswahl ('kampf:leicht'), mit weniger als min Schiffen
  * seine Groesse, darunter keine (dann steht kein Rang). Klassen kommen aus
@@ -2634,20 +2658,21 @@ export function boot(doc) {
       // dem Abstand zur Serie statt des Rangs, der nur fuer die Serie gilt
       // gezaehlt wie der Kennwert der Kachel (holoTiles in der Werkstatt)
       const t = lo?.tiles?.[k] ?? null;
-      // Traegt der Stand der Werkstatt eine Waffe ohne eindeutige DPS, die die
-      // Serie nicht traegt, ist die Feuerkraft nur eine Untergrenze: „≥“,
-      // ohne Abstand zur Serie (die Serie selbst steht dann ohne Zahl, x null)
-      if (t?.offenTausch && t.offen && Number.isFinite(x)) {
+      // Beruehrt ein Tausch eine Waffe ohne eindeutige DPS, steht die Summe des
+      // Stands ohne Abstand zur Serie: „≥“, solange er selbst eine traegt; ist
+      // die offene Waffe der Serie ersetzt, die Zahl (holoWert)
+      const hw = holoWert(x, t);
+      if (t?.offenTausch) {
         return {
-          label: m[w], value: `≥ ${figureText(x + Math.round(t.now) - Math.round(t.stock), { digits: row.digits, unit: '' }, loc)}`, unit: row.unit,
+          label: m[w], value: `${hw.ab ? '≥ ' : ''}${figureText(hw.wert, { digits: row.digits, unit: '' }, loc)}`, unit: hw.wert == null ? '' : row.unit,
           rank: '', pct: r ? (r.of - r.n + 1) / r.of : 0,
         };
       }
-      const d = t && !t.offenTausch && Number.isFinite(x) ? Math.round(t.now) - Math.round(t.stock) : 0;
+      const d = hw.d;
       if (d) {
         const p = x > 0 ? Math.round((Math.abs(d) / x) * 100) : 0;
         return {
-          label: m[w], value: figureText(x + d, { digits: row.digits, unit: '' }, loc), unit: row.unit,
+          label: m[w], value: figureText(hw.wert, { digits: row.digits, unit: '' }, loc), unit: row.unit,
           rank: `${d > 0 ? '▲' : '▼'} ${p ? `${nf.format(p)} %` : nf.format(Math.abs(d))}`, tone: d > 0 ? 'up' : 'down',
           pct: r ? (r.of - r.n + 1) / r.of : 0,
         };

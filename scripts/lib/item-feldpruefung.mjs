@@ -42,6 +42,24 @@ const roh2text = (s) => (s ? s.replace(/\\n/g, '\n').replace(/\r/g, '').replace(
 
 /** Form einer Kopfzeile „Schluessel: Wert" (wie kopfzeilen unten). */
 const KOPFFORM = /^\s*[A-Za-zÄÖÜäöüß][A-Za-zÄÖÜäöüß .()/-]{0,40}?\s*:/;
+// Kopfzeilen, die die Seite weglassen darf, weil sie den Wert strukturiert
+// zeigt: nur diese Schluessel, und nur im Kopf vor dem ersten Prosasatz.
+// Gezaehlt am Rohauszug von 13220821 (24.535 weggelassene Zeilen, keine mit
+// einem anderen Schluessel); eine Prosazeile mit Doppelpunkt („Note: …")
+// muss auf der Seite stehen (cubic zu PR #516). „tem Type" schreibt das Spiel so.
+const KOPF_WEGLASSBAR = new Set([
+  'item type', 'tem type', 'type', 'manufacturer', 'size', 'class', 'grade', 'temp. rating', 'damage reduction',
+  'radiation protection', 'radiation scrub rate', 'carrying capacity', 'rate of fire', 'magazine size', 'battery size',
+  'rockets', 'effects', 'effect', 'ndr',
+  'gegenstand', 'art', 'hersteller', 'größe', 'klasse', 'stufe', 'temperatureignung', 'schadensreduktion',
+  'strahlenschutz', 'strahlungsabbaurate', 'tragekapazität', 'feuerrate', 'magazingröße', 'batteriegröße',
+  'raketen', 'effekte', 'ndw',
+]);
+const kopfSchluessel = (z) => { const m = /^\s*([^:\n]{1,40}?)\s*:/.exec(z); return m ? m[1].trim().toLowerCase() : null; };
+// Herstellerzeile ohne Doppelpunkt („Hersteller Lightning Power Ltd.") und
+// Hinweis in Grossbuchstaben („ATTACHMENTS SOLD SEPARATELY!") gehoeren zum Kopf
+const KOPF_OHNE_DP = /^(?:Manufacturer|Hersteller)\s+\S[^:]{0,60}$/;
+const KOPF_HINWEIS = /^[A-ZÄÖÜ0-9][A-ZÄÖÜ0-9 !,.'’&-]{2,60}$/;
 /** Kopfzeilen „Schluessel: Wert" der Spielbeschreibung (das, was das Spiel im Inventar zeigt). */
 export function kopfzeilen(text) {
   const out = new Map();
@@ -99,7 +117,8 @@ export function kadenz(a) {
     // Laeufe mit verschiedenen Kugeln oder Faktoren (oder keine einfachen
     // Schuesse): kein eindeutiger Schaden je Schuss
     const ws = teile.map((x) => werfer(x) ?? { kugeln: 1, faktor: 1 });
-    const einheitlich = teile.length > 0 && teile.every((x) => /^Fire(Single|Rapid)$/.test(art(x))) && ws.every((w) => w.kugeln === ws[0].kugeln && w.faktor === ws[0].faktor);
+    // einfache Schuesse auch unter einer Bedingung (wie feuerart in waffen-feuer.mjs)
+    const einheitlich = teile.length > 0 && teile.every((x) => /^(single|rapid)$/.test(kadenz(x).art)) && ws.every((w) => w.kugeln === ws[0].kugeln && w.faktor === ws[0].faktor);
     return { rate: null, art: 'parallel', laeufe: teile.length, ...(einheitlich ? {} : { uneinheitlich: true }) };
   }
   if (t === 'Sequence') {
@@ -107,17 +126,23 @@ export function kadenz(a) {
     if (!e.length) return { rate: null, art: 'folge-leer' };
     const inner = e.map((x) => kadenz(x.weaponAction));
     const sek = e.map((x) => { const d = zahl(x.delay); if (!(d > 0)) return null; return x.unit === 'RPM' ? 60 / d : x.unit === 'Seconds' ? d : null; });
-    const info = { art: 'folge-uneindeutig', modus: a.mode, innen: inner.map((k) => `${k.art}@${k.rate}`), sek, ...(inner.some((k) => k.uneinheitlich) ? { uneinheitlich: true } : {}) };
+    // Eintraege mit anderen Kugeln, Faktoren oder ohne Geschoss neben einem mit: kein eindeutiger Schaden je Schuss
+    const ws = e.map((x) => werfer(x.weaponAction));
+    const gemischt = inner.some((k) => k.uneinheitlich) || ws.some((w) => !w !== !ws[0] || (w && ws[0] && (w.kugeln !== ws[0].kugeln || w.faktor !== ws[0].faktor)));
+    const info = { art: 'folge-uneindeutig', modus: a.mode, innen: inner.map((k) => `${k.art}@${k.rate}`), sek, ...(gemischt ? { uneinheitlich: true } : {}) };
     if (!inner.every((k) => (k.art === 'single' || k.art === 'rapid') && k.rate)) return { rate: null, ...info };
+    // ungleiche Geschosse (Kugeln, Faktor; ohne Werfer zaehlt wie ein Geschoss): keine Kadenz, wie in waffen-feuer.mjs
+    const wk = ws.map((w) => w ?? { kugeln: 1, faktor: 1 });
+    if (wk.some((w) => w.kugeln !== wk[0].kugeln || w.faktor !== wk[0].faktor)) return { rate: null, ...info };
     // Wiederholungen vor der Einzel-Regel: ein Eintrag, der zweimal feuert, hat keine eigene Kadenz
     if (e.some((x) => (zahl(x.repetitions) ?? 1) !== 1)) return { rate: null, ...info };
-    if (e.length === 1 && sek[0] == null) return { rate: inner[0].rate, art: 'folge', eintraege: 1 };
+    if (e.length === 1 && sek[0] == null) return { rate: inner[0].rate, art: 'folge', eintraege: 1, ...(gemischt ? { uneinheitlich: true } : {}) };
     if (a.mode !== 'Looping' || sek.some((v) => v == null)) return { rate: null, ...info };
     let dauer = 0;
     for (const v of sek) dauer += v;
     // Ein Lauf, der in seiner eigenen Kadenz laenger braucht als der Durchlauf: offen
     for (const k of inner) if (60 / k.rate > dauer + 1e-6) return { rate: null, ...info };
-    return { rate: (e.length * 60) / dauer, art: 'folge', eintraege: e.length };
+    return { rate: (e.length * 60) / dauer, art: 'folge', eintraege: e.length, ...(gemischt ? { uneinheitlich: true } : {}) };
   }
   return { rate: null, art: t };
 }
@@ -310,12 +335,14 @@ function erwartung(c, gameType) {
       const mal = w.kugeln * w.faktor * laeufe;
       s.damage = malSchaden(m.treffer, mal);
       if (w.kugeln * laeufe > 1) s.pellets = w.kugeln * laeufe;
-      if (m.explosion) { s.explosionDamage = malSchaden(m.explosion, mal); if (m.radius) s.blastRadius = m.radius; }
+      if (m.explosion) s.explosionDamage = malSchaden(m.explosion, mal);
       if (k.art === 'geladen') {
         if (k.ladezeit) s.chargeTime = k.ladezeit;
         if (k.ladeFaktor && k.ladeFaktor !== 1) s.damageCharged = malSchaden(m.treffer, mal * k.ladeFaktor);
       }
     }
+    // Sprengradius aus dem Geschoss: gilt auch, wo der Schaden je Schuss offen ist
+    if (m.treffer && w && m.explosion && m.radius) s.blastRadius = m.radius;
     if (k.rate) s.fireRate = k.rate;
     if (s.damage && k.rate && !m.explosion) s.dps = summe(s.damage) * k.rate / 60;
     if (mu.magazin) s.magazine = mu.magazin;
@@ -430,11 +457,13 @@ export function pruefeFelder(katalog, roh, { nurFelder = null } = {}) {
       const istZeilen = new Set(ist.split('\n').map((z) => z.trim()).filter(Boolean));
       const fremd = [...istZeilen].filter((z) => !zeilen.has(z));
       // Und andersherum: jede Prosazeile des Spieltexts steht auf der Seite.
-      // Fehlen duerfen nur Kopfzeilen („Schluessel: Wert"), vor der ersten
-      // Zeile, die die Seite zeigt, auch „Manufacturer X" ohne Doppelpunkt
-      // (der Kopf, den der Datenlauf nimmt).
+      // Fehlen duerfen nur Kopfzeilen mit einem Schluessel aus KOPF_WEGLASSBAR
+      // und „Manufacturer X" ohne Doppelpunkt, beide nur im Kopf vor dem
+      // ersten Prosasatz (der Kopf, den der Datenlauf nimmt).
       const erste = sollZeilen.findIndex((z) => istZeilen.has(z));
-      const fehlt = sollZeilen.filter((z, i) => !istZeilen.has(z) && !KOPFFORM.test(z) && !(i < erste && /^(?:Manufacturer|Hersteller)\s+\S[^:]{0,60}$/.test(z)));
+      const kopfEnde = sollZeilen.findIndex((z) => !KOPFFORM.test(z) && !KOPF_OHNE_DP.test(z) && !KOPF_HINWEIS.test(z));
+      const imKopf = (i) => kopfEnde < 0 || i < kopfEnde;
+      const fehlt = sollZeilen.filter((z, i) => !istZeilen.has(z) && !(imKopf(i) && (KOPF_WEGLASSBAR.has(kopfSchluessel(z)) || KOPF_OHNE_DP.test(z))));
       if (fremd.length) melde(feld, it, fremd[0].slice(0, 80), '(nicht im Spieltext)', 'abweichend');
       else if (erste < 0 || fehlt.length) melde(feld, it, '(Zeile fehlt)', (fehlt[0] ?? sollZeilen[0]).slice(0, 80), 'abweichend');
       else f.gleich++;
