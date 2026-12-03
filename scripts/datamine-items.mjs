@@ -12,7 +12,7 @@
 //
 // Aufruf: node scripts/datamine-items.mjs [--p4k <Data.p4k>] [--debug]
 // Ausgabe: assets/items-gamefiles.json
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve, dirname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openP4k, DEFAULT_P4K, clientManifest } from './lib/p4k.mjs';
@@ -20,7 +20,7 @@ import { openDataCore } from './lib/datacore.mjs';
 import { buildTagIndex, leafUnder } from './lib/tags.mjs';
 import { resolveArmorSets, shortNamesByStem } from './lib/armor-sets.mjs';
 import { parseGlobalIni } from './lib/global-ini.mjs';
-import { ausfuehrungen, schadensarten } from './lib/item-ausfuehrung.mjs';
+import { ausfuehrungen, schadensarten, werteKennung, schiffeJeKlasse, schiffeVon } from './lib/item-ausfuehrung.mjs';
 import { herstellerOrdnen, kopfHersteller, kopierteKoepfe } from './lib/hersteller-ordnung.mjs';
 import { primaerFeuerart, feuerart, abdrueckende, schadenJeSchuss, dpsAus } from './lib/waffen-feuer.mjs';
 import { nichtSpieler } from './lib/record-art.mjs';
@@ -571,9 +571,17 @@ function weaponStats(s, deep, direct) {
   // Schaden + Magazingröße
   const ac = first(deep, /SAmmoContainerComponentParams/);
   let ammo = null;
-  if (direct) {
-    ammo = ammoFromRef(ac?.ammoParamsRecord?.__ref);
-    const mag = num(ac?.maxAmmoCount); if (mag) s.magazine = round(mag);
+  // Ein Behaelter ist nur dann das Magazin, wenn er seine Munition nennt
+  // (wie verify:item-spieldaten, scripts/lib/item-feldpruefung.mjs munitionVon):
+  // eigener Behaelter zuerst, bei Handwaffen sonst das Magazin der Belegung.
+  // Bis 03.12.2026 nahm eine Schiffswaffe auch einen Behaelter ohne Munition
+  // (M9A-Fernansicht: „Magazin 276"), eine Handwaffe nie den eigenen
+  // (Multitool mit Ladungsabzug: 100 statt 300). Beides traf nur
+  // Neben-Records, bis die Werte-Trennung sie zu Ausfuehrungen machte.
+  const eigen = ac?.ammoParamsRecord?.__ref ? ac : null;
+  if (direct || eigen) {
+    ammo = ammoFromRef(eigen?.ammoParamsRecord?.__ref);
+    const mag = num(eigen?.maxAmmoCount); if (mag) s.magazine = round(mag);
   } else {
     const m = magazineAmmoRef(deep);
     if (m) { ammo = ammoFromRef(m.ref); if (m.magSize) s.magazine = round(m.magSize); }
@@ -787,9 +795,20 @@ herstellerKorrekturen.sort((a, b) => a.rec.localeCompare(b.rec));
 //    (wenn sie sich unterscheidet), Grade, Hersteller, Kennzahlen stehen je
 //    Ausfuehrung in `variants`, mit eigener Record-Id, Klasse des Records
 //    (`cls`, wie in ship-loadouts.json) und eigenen `guidAliases`.
-// Wertabweichungen INNERHALB einer Ausfuehrung (NPC-, Turm-, Arena-Fassung)
-// werden gezaehlt (`counts.wertAbweichend`), aber nicht getrennt.
+// Seit dem 03.12.2026 trennt die Regel auch nach Werten: ein Spieler-Record
+// mit anderen Kennzahlen (Turm-Fassung, Panzerung je Schiff, die PyroBurst
+// der Sabre Comet) ist eine eigene Ausfuehrung. Uebrig bleiben in einer
+// Ausfuehrung nur Records mit gleichen Werten und solche, die den Namen nur
+// leihen (record-art.mjs); `counts.wertAbweichend` zaehlt Ausfuehrungen, in
+// denen trotzdem Spieler-Records verschiedene Werte tragen (Soll 0).
+// Je Ausfuehrung stehen die Schiffe, die einen ihrer Records ab Werk tragen
+// (`schiffe`, aus src/data/ship-loadouts.json); daran unterscheidet die Seite
+// gleich grosse Ausfuehrungen eines Herstellers.
 const JUNK_FILE = /_pob_|_hologram|_generic/i;
+const SCHIFFE = schiffeJeKlasse(
+  JSON.parse(readFileSync(resolve(__dirname, '..', 'src', 'data', 'ship-loadouts.json'), 'utf8')),
+  JSON.parse(readFileSync(resolve(__dirname, '..', 'src', 'data', 'vehicles.json'), 'utf8')),
+);
 // Die Werte-Erweiterung (Flugbahn, Hitze, Strom, Signaturen …) zählt hier nicht mit:
 // sie würde sonst bei Gleichstand einen anderen Repräsentanten wählen (GVSR Repeater
 // sprang so auf einen Record mit 120 SCU Volumen).
@@ -846,19 +865,20 @@ if (GESCHWISTER_OUT) {
 // als einem Record, was die Regel braucht — ohne Werte, mit Schadensarten.
 const geschwisterNachweis = [];
 const cls = (x) => basename(x.file, '.xml');
-let variantNames = 0, gleicheGroesse = 0, wertAbweichend = 0, aliasIds = 0, draussenIds = 0;
+let variantNames = 0, gleicheGroesse = 0, wertAbweichend = 0, nachWerten = 0, aliasIds = 0, draussenIds = 0;
 const collapsed = [];
 for (const e of byName.values()) {
   if (!e.ausf) continue;
   const { best, ausf, draussen } = e;
   geschwisterNachweis.push({
     name: best.name,
-    recs: e.all.map((x) => [x.id, x.file, x.category, x.size ?? null, x.grade ?? null, x.class ?? null, x.manufacturerCode ?? null, x.manufacturer ?? null, schadensarten(x.stats), score(x), istRequisite(x) ? 1 : 0]),
+    recs: e.all.map((x) => [x.id, x.file, x.category, x.size ?? null, x.grade ?? null, x.class ?? null, x.manufacturerCode ?? null, x.manufacturer ?? null, schadensarten(x.stats), score(x), istRequisite(x) ? 1 : 0, werteKennung(x.stats)]),
   });
   draussenIds += draussen.length;
   for (const a of ausf) {
-    const werte = new Set(a.recs.filter((x) => !istRequisite(x)).map((x) => JSON.stringify(x.stats ?? null)));
+    const werte = new Set(a.recs.filter((x) => !istRequisite(x) && !nichtSpieler(x.file)).map((x) => werteKennung(x.stats)));
     if (werte.size > 1) wertAbweichend++;
+    if (a.nachWerten) nachWerten++;
   }
   if (ausf.length < 2) {
     if (!ausf.length) continue;
@@ -893,6 +913,8 @@ for (const e of byName.values()) {
         // nur, wo die Ausfuehrung ein anderes Teil ist als der Eintrag (Helm/Beine)
         category: v.category !== best.category ? v.category : null,
         stats: v.stats ?? null,
+        // Schiffe, die einen Record dieser Ausfuehrung ab Werk tragen
+        schiffe: schiffeVon(a.recs, SCHIFFE),
         guidAliases: aliases.length ? aliases : null,
       });
     });
@@ -917,8 +939,10 @@ if (variantNames)
   console.log(`${variantNames} Anzeigenamen stehen für mehrere Gegenstände — je Ausführung ein Eintrag in variants (${gleicheGroesse} davon mit gleich großen Ausführungen)`);
 if (collapsed.length)
   console.log(`${collapsed.length} Anzeigenamen fuehren mehrere Records EINES Gegenstands — ${aliasIds} Record-Ids reisen als guidAliases mit, ${draussenIds} Requisiten ohne passende Ausfuehrung bleiben draussen.`);
+if (nachWerten)
+  console.log(`${nachWerten} Ausfuehrungen sind nach Werten abgeteilt (Spieler-Records mit anderen Kennzahlen als der Vertreter).`);
 if (wertAbweichend)
-  console.log(`${wertAbweichend} Ausfuehrungen haben Records mit abweichenden Werten (Sonderfassungen fuer NPC, Tuerme, Arena) — gezeigt wird das Grundteil.`);
+  console.log(`⚠ ${wertAbweichend} Ausfuehrungen fuehren Spieler-Records mit verschiedenen Werten — Regel in scripts/lib/item-ausfuehrung.mjs pruefen.`);
 
 // =========================================================
 //  Rüstungs-Sets (Dreier-Kette, siehe lib/armor-sets.mjs)
@@ -1021,13 +1045,15 @@ const payload = {
     // (vor dem 29.11.2026 still verschmolzen). `collapsedNames`: Namen mit
     // mehreren Records EINES Gegenstands, deren Ids als `guidAliases`
     // mitreisen (`aliasIds`). `draussen`: Requisiten ohne passende
-    // Ausfuehrung. `wertAbweichend`: Ausfuehrungen mit Sonderfassungen
-    // anderer Werte (gezeigt wird das Grundteil).
+    // Ausfuehrung. `nachWerten`: Ausfuehrungen, die nur ihre Werte von einer
+    // anderen trennen (seit 03.12.2026). `wertAbweichend`: Ausfuehrungen, in
+    // denen Spieler-Records trotzdem verschiedene Werte tragen (Soll 0).
     variantNames,
     gleicheGroesse,
     collapsedNames: collapsed.length,
     aliasIds,
     draussen: draussenIds,
+    nachWerten,
     wertAbweichend,
     herstellerKorrigiert: herstellerKorrekturen.length,
     sets: setStats,
@@ -1067,7 +1093,7 @@ console.log(`OK: ${OUT}`);
 writeFileSync(GESCHWISTER_NACHWEIS, JSON.stringify({
   generator: 'scripts/datamine-items.mjs',
   patch: patchLabel,
-  felder: ['guid', 'datei', 'kategorie', 'groesse', 'grade', 'klasse', 'herstellerCode', 'hersteller', 'schaden', 'score', 'requisite'],
+  felder: ['guid', 'datei', 'kategorie', 'groesse', 'grade', 'klasse', 'herstellerCode', 'hersteller', 'schaden', 'score', 'requisite', 'werte'],
   herstellerKorrekturen,
   gruppen: geschwisterNachweis,
 }, null, 0).replace(/\{"name"/g, '\n{"name"') + '\n');

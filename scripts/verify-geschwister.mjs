@@ -42,6 +42,14 @@
      [5] Seiten (dist/, EN und DE): jede Ausfuehrung einer Item-Seite hat
          ihre eigene Ueberschrift, keine zwei sind gleich
 
+   Seit dem 03.12.2026 trennt die Regel auch nach Werten: ein Spieler-Record
+   mit anderen Kennzahlen ist eine eigene Ausfuehrung (PyroBurst Scattergun
+   der Sabre Comet, Panzerung je Schiff). Der Nachweis traegt dafuer je
+   Record die Kurzform seiner Werte (`werte`); [2] haelt dazu je Ausfuehrung
+   die Schiffe, die sie ab Werk tragen (`schiffe`, gegen
+   src/data/ship-loadouts.json), [3] nennt die PyroBurst und die Bulldog der
+   ATLS als Zeugen.
+
    Selbstauskunft: Namensgruppen, Namen mit mehreren Ausfuehrungen, davon
    gleich grosse, Record-Ids, Seiten; Klinken. Kein git, kein Netz, kein
    Kindprozess.
@@ -51,7 +59,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ausfuehrungen, stamm } from './lib/item-ausfuehrung.mjs';
+import { ausfuehrungen, stamm, schiffeJeKlasse, schiffeVon } from './lib/item-ausfuehrung.mjs';
 import { katalogName } from './lib/item-namen-aliase.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -68,10 +76,19 @@ const MIN_GRUPPEN = 316;
 // gleich grosse Ausfuehrungen verschiedener Schiffshersteller (CNOU, GAMA,
 // RSI, DRAK) — der Spieltext nennt fuer alle Behring, die Werte sind gleich:
 // ein Produkt, keine zwei.
-const MIN_MEHRERE = 54;
-const MIN_GLEICH_GROSS = 25;
+// 03.12.2026 (Werte-Trennung): 54 -> 89 und 25 -> 65. Danach 89 -> 87: Records,
+// die den Namen nur leihen (record-art.mjs), eroeffnen keine eigene Ausfuehrung
+// mehr — „Radar“ (radr_s02_fake) und „EE16 (16x Telescopic)“ (die Optik des
+// Fernglases, behr_binoculars_01_fakeoptic) haben nur noch eine.
+const MIN_MEHRERE = 87;
+const MIN_GLEICH_GROSS = 65;
 const MIN_SEITEN = 40;
 const MIN_VERGLICHEN = 315; // Namen der Gruppen, die im Katalog stehen (29.11.2026: 315 von 316, „TEST STRING NAME“ ist Platzhalter)
+// Ausfuehrungen, die nur ihre Werte von einer anderen trennen (03.12.2026: 221)
+const MIN_NACH_WERTEN = 221;
+// Seiten mit Varianten-Tabelle, EN + DE (03.12.2026: Interner Tank, Fernturm,
+// Turm, Joker-Defcon-Stoerwerfer — je zwei Sprachen)
+const MIN_TABELLEN = 8;
 
 // Richtiggestellte Hersteller-Records, wie sie der Datenlauf vom 29.11.2026
 // fand (Regel in scripts/lib/hersteller-ordnung.mjs, Liste im Nachweis unter
@@ -95,7 +112,11 @@ const BEKANNT = {
   HWK: "Hawksworth's",
   KAP: 'Kilgore and Poole',
 };
-const FELDER = ['guid', 'datei', 'kategorie', 'groesse', 'grade', 'klasse', 'herstellerCode', 'hersteller', 'schaden', 'score', 'requisite'];
+const FELDER = ['guid', 'datei', 'kategorie', 'groesse', 'grade', 'klasse', 'herstellerCode', 'hersteller', 'schaden', 'score', 'requisite', 'werte'];
+const SCHIFFE = schiffeJeKlasse(
+  JSON.parse(readFileSync(resolve(ROOT, 'src', 'data', 'ship-loadouts.json'), 'utf8')),
+  JSON.parse(readFileSync(resolve(ROOT, 'src', 'data', 'vehicles.json'), 'utf8')),
+);
 
 const fehler = [];
 const warnungen = [];
@@ -127,6 +148,7 @@ const rec = (r) => {
   return {
     id: o.guid, file: o.datei, category: o.kategorie, size: o.groesse, grade: o.grade, class: o.klasse,
     manufacturerCode: o.herstellerCode, manufacturer: o.hersteller, schaden: o.schaden, score: o.score, requisite: o.requisite === 1,
+    werte: o.werte,
   };
 };
 const gruppen = (nw.gruppen ?? []).map((g) => {
@@ -137,7 +159,10 @@ const gruppen = (nw.gruppen ?? []).map((g) => {
 const mehrere = gruppen.filter((g) => g.ausf.length > 1);
 const gleichGross = mehrere.filter((g) => new Set(g.ausf.map((a) => a.vertreter.size)).size < g.ausf.length);
 const nurRequisiten = gruppen.filter((g) => !g.ausf.length);
+const nachWerten = gruppen.reduce((n, g) => n + g.ausf.filter((a) => a.nachWerten).length, 0);
 console.log(`    Regel: ${mehrere.length} Namen mit mehreren Ausfuehrungen (Klinke ${MIN_MEHRERE}), davon ${gleichGross.length} gleich gross (Klinke ${MIN_GLEICH_GROSS}), ${gruppen.length - mehrere.length - nurRequisiten.length} mit einer, ${nurRequisiten.length} nur Requisiten`);
+console.log(`    nach Werten abgeteilt: ${nachWerten} Ausfuehrungen (Klinke ${MIN_NACH_WERTEN})`);
+if (nachWerten < MIN_NACH_WERTEN) fehler.push(`[1] nur ${nachWerten} Ausfuehrungen nach Werten abgeteilt (Klinke ${MIN_NACH_WERTEN}) — Werte-Trennung in scripts/lib/item-ausfuehrung.mjs gelockert, oder fehlt \`werte\` im Nachweis?`);
 if (mehrere.length < MIN_MEHRERE) fehler.push(`[1] nur ${mehrere.length} Namen mit mehreren Ausfuehrungen (Klinke ${MIN_MEHRERE}) — Regel in scripts/lib/item-ausfuehrung.mjs gelockert?`);
 if (gleichGross.length < MIN_GLEICH_GROSS) fehler.push(`[1] nur ${gleichGross.length} Namen mit gleich grossen Ausfuehrungen (Klinke ${MIN_GLEICH_GROSS}) — Hersteller oder Teil wird nicht mehr verglichen?`);
 
@@ -145,7 +170,7 @@ if (gleichGross.length < MIN_GLEICH_GROSS) fehler.push(`[1] nur ${gleichGross.le
 function pruefeKatalog(db, name) {
   const byName = new Map(db.items.map((i) => [k(i.name), i]));
   const abw = [];
-  let ids = 0, fehlt = 0, verglichen = 0;
+  let ids = 0, fehlt = 0, verglichen = 0, mitSchiff = 0;
   for (const g of gruppen) {
     if (!g.ausf.length) continue;
     const it = byName.get(k(katalogName(g.name)));
@@ -171,10 +196,13 @@ function pruefeKatalog(db, name) {
       const soll = new Set(a.recs.filter((r) => r !== a.vertreter).map((r) => r.id));
       if (!gleicheMenge(new Set(v.guidAliases ?? []), soll)) anders(`Ausfuehrung ${stamm(a.vertreter.file)}: guidAliases ${(v.guidAliases ?? []).length} statt ${soll.size}`);
       if (v.cls && v.cls !== stamm(a.vertreter.file)) anders(`Ausfuehrung ${v.guid}: cls ${v.cls} statt ${stamm(a.vertreter.file)}`);
+      const schiffe = schiffeVon(a.recs, SCHIFFE);
+      if (JSON.stringify(v.schiffe ?? null) !== JSON.stringify(schiffe)) anders(`Ausfuehrung ${stamm(a.vertreter.file)}: Schiffe ${JSON.stringify(v.schiffe ?? null)} statt ${JSON.stringify(schiffe)} (src/data/ship-loadouts.json)`);
+      if (schiffe) mitSchiff++;
       ids += 1 + soll.size;
     }
   }
-  console.log(`    ${name}: ${verglichen} Namen verglichen, ${ids} Record-Ids zugeordnet, ${fehlt} nicht im Katalog (Platzhalter, Stuempfe)   abweichend — Soll: 0   Ist: ${abw.length}`);
+  console.log(`    ${name}: ${verglichen} Namen verglichen, ${ids} Record-Ids zugeordnet, ${mitSchiff} Ausfuehrungen mit Schiffen ab Werk, ${fehlt} nicht im Katalog (Platzhalter, Stuempfe)   abweichend — Soll: 0   Ist: ${abw.length}`);
   if (verglichen < MIN_VERGLICHEN) fehler.push(`[2] ${name}: nur ${verglichen} Namen im Katalog gefunden (Klinke ${MIN_VERGLICHEN}) — Katalog leer oder Namen geaendert?`);
   if (abw.length) fehler.push(`[2] ${name}: ${abw.length} Name(n) weichen von der Regel ab — datamine:items und sync:items neu laufen lassen: ${liste(abw)}`);
   return byName;
@@ -201,13 +229,22 @@ zeuge('ADP-mk4 Core Justified: Helm, Torso und Beine als drei Ausfuehrungen',
   adp?.variants?.length === 3 && gleicheMenge(adpTeile, new Set(['Armour / Helmets', 'Armour / Core', 'Armour / Legs'])));
 const m9a = (v('M9A Cannon')?.variants ?? []).filter((x) => x.size === 7);
 const schadenVon = (x) => Object.keys(x.stats?.damage ?? {}).filter((d) => x.stats.damage[d] > 0).sort().join('+');
+// Seit der Werte-Trennung (03.12.2026) stehen in S7 auch die Fassungen der
+// Idris-M und des Turms; jede traegt genau eine Schadensart.
 zeuge('M9A Cannon S7: Laser (energy) und ballistisch (physical) getrennt',
-  m9a.length === 2 && gleicheMenge(new Set(m9a.map(schadenVon)), new Set(['energy', 'physical'])));
+  m9a.length >= 2 && gleicheMenge(new Set(m9a.map(schadenVon)), new Set(['energy', 'physical'])));
 const grundteilIst = (name, datei) => {
   const g = gruppen.find((x) => k(x.name) === k(name));
   const r = g?.recs.find((x) => x.file === datei);
   return !!r && v(name)?.guid === r.id;
 };
+const ausfMit = (name, cls) => (v(name)?.variants ?? []).find((x) => x.cls === cls);
+const pyro = ausfMit('PyroBurst Scattergun', 'amrs_scattergun_s3');
+zeuge('PyroBurst Scattergun: die Fassung der Sabre Comet (70 Schuss/min) als eigene Ausfuehrung',
+  (v('PyroBurst Scattergun')?.variants?.length ?? 0) >= 2 && pyro?.stats?.fireRate === 70 && !!pyro?.schiffe?.includes('Sabre Comet'));
+const bulldog = ausfMit('CF-117 Bulldog Repeater', 'klwe_laserrepeater_s1_atls');
+zeuge('CF-117 Bulldog Repeater: die Fassung der ATLS IKTI als eigene Ausfuehrung',
+  (v('CF-117 Bulldog Repeater')?.variants?.length ?? 0) >= 2 && !!bulldog?.schiffe?.some((s) => /ATLS/.test(s)));
 zeuge('WowBlast Desperado Toy Pistol Red: Grundteil sasu_pistol_toy_01, nicht die Arena-Fassung (ohne Schaden)',
   grundteilIst('WowBlast Desperado Toy Pistol Red', 'sasu_pistol_toy_01.xml') && !v('WowBlast Desperado Toy Pistol Red')?.stats?.damage);
 zeuge('APX Fire Extinguisher: Grundteil kegr_fire_extinguisher_01, nicht der Zuender',
@@ -247,10 +284,14 @@ if (nHersteller < 20) fehler.push(`[4] nur ${nHersteller} Items mit richtiggeste
 if (existsSync(distKatPfad)) pruefeHersteller(JSON.parse(readFileSync(distKatPfad, 'utf8')), 'dist/assets/');
 
 // [5]
-console.log('\n[5] Seiten: jede Ausfuehrung mit eigener Ueberschrift');
+console.log('\n[5] Seiten: jede Ausfuehrung mit eigener Ueberschrift oder Tabellenzeile');
 const seitenFehler = [];
-let seiten = 0, koepfe = 0;
+let seiten = 0, koepfe = 0, tabellen = 0, tabZeilen = 0;
 const KOPF = /<h3 class="dp-variant-h"[^>]*>([^<]*)<\/h3>/g;
+// Ab VARIANT_TABELLE_AB (src/lib/itemStats.ts) eine Zeile je Ausfuehrung:
+// eindeutig ist dort die ganze Zeile (Kopf, Schiffe, Werte), nicht der Kopf allein
+const ZEILE = /<tr data-variante[^>]*>([\s\S]*?)<\/tr>/g;
+const zeilenText = (s) => s.replace(/<[^>]+>/g, ' | ').replace(/\s+/g, ' ').replace(/(?: \| )+/g, ' | ').trim();
 // Ein Durchgang, damit „&amp;lt;“ nicht zweimal entschluesselt wird.
 const ENTITAET = { '&amp;': '&', '&#39;': "'", '&quot;': '"', '&lt;': '<', '&gt;': '>' };
 const entity = (s) => s.replace(/&(?:amp|#39|quot|lt|gt);/g, (m) => ENTITAET[m]);
@@ -266,7 +307,9 @@ for (const it of katalog.items) {
     const datei = resolve(DIST, `${p}items/${it.id}.html`);
     seiten++;
     const html = readFileSync(datei, 'utf8');
-    const ks = [...html.matchAll(KOPF)].map((m) => entity(m[1]).trim());
+    const zs = [...html.matchAll(ZEILE)].map((m) => entity(zeilenText(m[1])));
+    const ks = [...[...html.matchAll(KOPF)].map((m) => entity(m[1]).trim()), ...zs];
+    if (zs.length) { tabellen++; tabZeilen += zs.length; }
     koepfe += ks.length;
     if (ks.length !== it.game.variants.length) seitenFehler.push(`/${p}items/${it.id}.html: ${ks.length} Ueberschriften fuer ${it.game.variants.length} Ausfuehrungen`);
     const doppelt = ks.filter((x, i) => ks.indexOf(x) !== i);
@@ -274,8 +317,9 @@ for (const it of katalog.items) {
     if (it.id === 'jericho-xl') jerichoKoepfe[p || 'en'] = ks;
   }
 }
-console.log(`    Seiten mit Ausfuehrungen (EN + DE): ${seiten} (Klinke ${MIN_SEITEN * 2}), Ueberschriften: ${koepfe}   doppelt oder fehlend — Soll: 0   Ist: ${seitenFehler.length}`);
+console.log(`    Seiten mit Ausfuehrungen (EN + DE): ${seiten} (Klinke ${MIN_SEITEN * 2}), Ueberschriften und Zeilen: ${koepfe}, davon ${tabZeilen} in ${tabellen} Tabellen (Klinke ${MIN_TABELLEN})   doppelt oder fehlend — Soll: 0   Ist: ${seitenFehler.length}`);
 for (const [l, ks] of Object.entries(jerichoKoepfe)) console.log(`    jericho-xl (${l}): ${ks.join(' | ')}`);
+if (existsSync(resolve(DIST, 'items')) && tabellen < MIN_TABELLEN) fehler.push(`[5] nur ${tabellen} Seiten mit Varianten-Tabelle (Klinke ${MIN_TABELLEN}) — variantTabelle() in src/lib/itemStats.ts abgeschaltet oder Zeilen ohne data-variante?`);
 if (existsSync(resolve(DIST, 'items')) && seiten < MIN_SEITEN * 2) fehler.push(`[5] nur ${seiten} Seiten mit Ausfuehrungen (Klinke ${MIN_SEITEN * 2}) — Abschnitt umbenannt oder Seiten weggefallen?`);
 if (!existsSync(resolve(DIST, 'items'))) fehler.push('[5] dist/items fehlt — erst bauen (npm run build), dann pruefen');
 if (seitenFehler.length) fehler.push(`[5] ${seitenFehler.length} Seite(n) ohne eindeutige Ueberschrift je Ausfuehrung — variantHeads() in src/lib/itemStats.ts: ${liste(seitenFehler)}`);

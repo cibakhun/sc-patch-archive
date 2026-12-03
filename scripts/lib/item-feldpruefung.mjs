@@ -14,6 +14,7 @@
 
 import { katalogName } from './item-namen-aliase.mjs';
 import { nichtSpieler } from './record-art.mjs';
+import { herstellerSchluessel } from './hersteller-ordnung.mjs';
 
 /* ---------------- kleine Helfer ---------------- */
 const findeTypen = (o, rx, hits = []) => {
@@ -537,15 +538,34 @@ export function pruefeFelder(katalog, roh, { nurFelder = null } = {}) {
  * obwohl ein Spieler-Record dahinter steht (vorneFalsch), und Saetze, deren
  * Spieler-Records in einem gezeigten Wert abweichen (abweichend).
  */
+/**
+ * Nennt die Kopfzeile „Manufacturer: …“ den Hersteller, den die Seite zeigt?
+ * Wie Regel (1) in hersteller-ordnung.mjs: ueber Name oder Kuerzel, ohne
+ * Gross/Klein, „&“ = „and“, oder als Wortanfang des Namens („Aegis“ ->
+ * Aegis Dynamics, „RSI“ steht als Kuerzel). Zeigt die Seite keinen
+ * Hersteller, passt keiner.
+ */
+export function herstellerPasst(kopf, name, code) {
+  const k = herstellerSchluessel(kopf);
+  if (!k || !name) return !k && !name;
+  if (k === herstellerSchluessel(name) || (code && k === herstellerSchluessel(code))) return true;
+  const worte = String(name).toLowerCase().replace(/&/g, ' and ').split(/[^a-z0-9]+/).filter(Boolean);
+  for (let i = 1; i <= worte.length; i++) if (worte.slice(0, i).join('') === k) return true;
+  return false;
+}
+
 export function pruefeSammelseiten(katalog, roh) {
-  const out = { seiten: 0, records: 0, ausgenommen: 0, vorneFalsch: [], abweichend: [] };
+  const out = { seiten: 0, records: 0, ausgenommen: 0, mitKlasse: 0, mitHersteller: 0, vorneFalsch: [], abweichend: [] };
   const datei = (gid) => roh.items[gid]?.datei ?? null;
+  // Bekannte Hersteller: jeder Name samt Kuerzel, den der Katalog fuehrt
+  const bekannt = [...new Map(katalog.items.flatMap((it) => [it.game, ...(it.game?.variants ?? [])])
+    .filter((x) => x?.manufacturer).map((x) => [`${x.manufacturer}|${x.manufacturerCode ?? ''}`, [x.manufacturer, x.manufacturerCode ?? null]])).values()];
   for (const it of katalog.items) {
     const g = it.game;
     if (!g) continue;
     const saetze = g.variants?.length
-      ? g.variants.map((v) => ({ name: `${it.name} (S${v.size ?? '?'})`, guid: v.guid, aliase: v.guidAliases, size: v.size, grade: v.grade, stats: v.stats }))
-      : [{ name: it.name, guid: g.guid, aliase: g.guidAliases, size: g.size, grade: g.grade, stats: g.stats }];
+      ? g.variants.map((v) => ({ name: `${it.name} (S${v.size ?? '?'})`, guid: v.guid, aliase: v.guidAliases, size: v.size, grade: v.grade, stats: v.stats, klasse: v.class ?? g.class ?? null, hersteller: v.manufacturer ?? null, code: v.manufacturerCode ?? null }))
+      : [{ name: it.name, guid: g.guid, aliase: g.guidAliases, size: g.size, grade: g.grade, stats: g.stats, klasse: g.class ?? null, hersteller: g.manufacturer ?? null, code: g.manufacturerCode ?? null }];
     for (const v of saetze) {
       if (!v.guid || !v.aliase?.length) continue;
       out.seiten++;
@@ -563,6 +583,20 @@ export function pruefeSammelseiten(katalog, roh) {
         const e = erwartung(c, g.gameType);
         const ab = [];
         if (!vergleiche(v.size ?? null, e.size ?? null)) ab.push('size');
+        // Klasse und Hersteller (cubic 4780007166 auf #516): je Record aus dem
+        // Kopf seines Spieltexts, und nur, wo er sie nennt — der Hersteller-
+        // Record allein ist oft kopiert (scripts/lib/hersteller-ordnung.mjs),
+        // daran haengt ein Vergleich keinen FEHLER. Das Kuerzel
+        // (manufacturerCode) prueft verify:hersteller nach derselben Regel.
+        const kl = e.kopf.has('class') ? e.kopf.get('class').replace(/\u00a0/g, ' ').trim() : null;
+        if (kl) { out.mitKlasse++; if (!vergleiche(v.klasse, kl)) ab.push('class'); }
+        // Ein Kopf, der keinen bekannten Hersteller trifft („Vanduul / Esperia“),
+        // ersetzt nach Regel (2) keinen Record und zaehlt hier nicht.
+        const hk = e.kopf.get('manufacturer')?.trim();
+        if (hk && bekannt.some(([n, cd]) => herstellerPasst(hk, n, cd))) {
+          out.mitHersteller++;
+          if (!herstellerPasst(hk, v.hersteller, v.code)) ab.push('manufacturer');
+        }
         if (!g.ohneWerte) {
           if (!vergleiche(v.grade ?? null, e.grade ?? null)) ab.push('grade');
           const soll = e.stats || {};

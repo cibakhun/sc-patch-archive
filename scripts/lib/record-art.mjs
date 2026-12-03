@@ -25,6 +25,10 @@ export const NICHT_SPIELER = [
   [/_ai_exclusive(?:[_.]|$)/i, 'nur fuer KI'],
   [/_fps_balance(?:[_.]|$)/i, 'Abgleich-Record'],
   [/_ea_elim(?:[_.]|$)/i, 'Record eines Spielmodus (Elimination)'],
+  // Fernansicht der Javelin-Geschuetze (M9A S7/S9): ohne Feuerart, die
+  // ballistische ohne Munitionsart — feuert nicht, eigene Werte zeigte nur
+  // eine eigene Ausfuehrung ohne Kadenz (03.12.2026)
+  [/_lowpoly(?:[_.]|$)/i, 'Fernansicht-Modell ohne Feuerart'],
   // Deko mit geliehenem Namen (dieselben Marken wie JUNK_FILE in scripts/datamine-items.mjs)
   [/_pob_/i, 'Requisite'],
   [/_hologram/i, 'Hologramm'],

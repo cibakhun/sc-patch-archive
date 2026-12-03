@@ -552,8 +552,14 @@ function pruefeTechDaten(pfad, html) {
     const nachher = html.slice(html.indexOf(sek) + sek.length);
     // eine Variante, deren Kopf direkt eine Werteliste mit gefuellter Zeile
     // (Bezeichnung in <b>) folgt; eine leere Liste oder Werte eines anderen
-    // Abschnitts zaehlen nicht
-    if (!/class="dp-variant-h"[^>]*>[^<]*<\/h3>\s*<ul\b[^>]*class="dp-stats"[^>]*>\s*<li\b[^>]*class="dp-stat"[^>]*>\s*<b\b[^>]*>[^<\s]/.test(nachher)) probleme.push('Hinweis „Werte je Variante", aber keine Variante mit Werten');
+    // Abschnitts zaehlen nicht. Ab VARIANT_TABELLE_AB (src/lib/itemStats.ts)
+    // stehen die Varianten als Tabelle: dann die Liste der gemeinsamen Werte
+    // direkt unter ihrer Zeile, oder eine Tabellenzeile mit gefuelltem Wert.
+    const liste = String.raw`\s*<ul\b[^>]*class="dp-stats"[^>]*>\s*<li\b[^>]*class="dp-stat"[^>]*>\s*<b\b[^>]*>[^<\s]`;
+    const mitWerten = new RegExp(String.raw`class="dp-variant-h"[^>]*>[^<]*<\/h3>` + liste).test(nachher) ||
+      new RegExp(String.raw`class="dp-variant-gleich"[^>]*>[^<]*<\/p>` + liste).test(nachher) ||
+      /<tr data-variante[^>]*>(?:(?!<\/tr>)[\s\S])*?<td class="dp-num"[^>]*>[^—<\s]/.test(nachher);
+    if (!mitWerten) probleme.push('Hinweis „Werte je Variante", aber keine Variante mit Werten');
   }
   if (hatNichtImSpiel !== (item?.nichtImSpiel === true)) probleme.push(hatNichtImSpiel ? 'Hinweis „nicht im Spiel", der Katalog markiert es nicht' : 'Katalog: nicht im Spiel, die Seite sagt es nicht');
   if (item?.nichtImSpiel && item.game) probleme.push('Katalog: nicht im Spiel, traegt aber Spieldaten');

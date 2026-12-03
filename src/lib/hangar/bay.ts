@@ -20,6 +20,7 @@ import { formatStat, percentile, shipData, shipFacts, type ShipId, type StatKey 
 import { vSize, vStatus } from '../../i18n/vehicleText';
 import { shipGeometry, type PortName, type StockItem, type Vec3 } from './ports';
 import { isMiningLaser } from '../shipFacts';
+import { ausfuehrungFuerKlasse } from '../ausfuehrungKlasse';
 import { layoutData } from './layouts';
 
 /** Die eine Tab-Liste. Die Seite rendert daraus die Tab-Knoepfe, ShipBay je Tab ein Panel. */
@@ -256,12 +257,15 @@ interface Joined {
   readonly maker: string | null;
 }
 
-function joinItem(name: string, size: number | null): Joined | null {
+function joinItem(name: string, size: number | null, cls: string | null): Joined | null {
   const item = BY_NAME.get(norm(name));
   if (!item) return null;
   const g = item.game;
   if (g?.variants?.length) {
-    const v = g.variants.find((x) => x.size === size);
+    // Die Klasse des Serienteils waehlt die Ausfuehrung (gleich grosse eines
+    // Namens unterscheiden sich auch nur in ihren Werten); sonst die Groesse.
+    const vi = ausfuehrungFuerKlasse(g.variants, cls);
+    const v = vi >= 0 ? g.variants[vi] : g.variants.find((x) => x.size === size);
     return v ? { item, stats: v.stats, grade: v.grade, maker: v.manufacturer } : { item, stats: null, grade: null, maker: null };
   }
   return { item, stats: g?.stats ?? null, grade: g?.grade ?? null, maker: g?.manufacturer ?? null };
@@ -357,13 +361,15 @@ interface Draft {
   readonly size: number | null;
   /** Loadout-Name, null bei unbenannten Teilen. */
   readonly name: string | null;
+  /** Record-Klasse des ersten Teils dieser Zeile (waehlt die Ausfuehrung). */
+  readonly cls: string | null;
   readonly ports: PortName[];
   count: number;
 }
 
 function slotRow(d: Draft, key: string, lang: Locale, t: T): SlotRow {
   const rule = KIND[d.kind];
-  const joined = d.name ? joinItem(d.name, d.size) : null;
+  const joined = d.name ? joinItem(d.name, d.size, d.cls) : null;
   const numbers = rule.join === 'item' ? joined : null;
   const fig = rule.figure && numbers?.stats ? FIGURE[rule.figure].read(numbers.stats) : null;
   const unit = rule.figure ? FIGURE[rule.figure].unit(t) : '';
@@ -438,7 +444,7 @@ export function buildBay(id: ShipId, lang: Locale): Bay {
       const name = it.name && !PLACEHOLDER.test(it.name) ? it.name : null;
       const dk = `${kind}|${name ?? '#' + it.cls}|${it.size ?? ''}`;
       let d = drafts.get(dk);
-      if (!d) drafts.set(dk, (d = { kind, size: it.size, name, ports: [], count: 0 }));
+      if (!d) drafts.set(dk, (d = { kind, size: it.size, name, cls: it.cls ?? null, ports: [], count: 0 }));
       if (!d.ports.includes(port.name)) d.ports.push(port.name);
       d.count += it.count;
       const list = portDrafts.get(port.name) ?? [];

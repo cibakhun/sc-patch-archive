@@ -28,10 +28,22 @@
    Arena-Commander-Fassung (1.200 statt keinem), der Feuerloescher den eines
    Zuenders.
 
+   Seit dem 03.12.2026 gilt zusaetzlich: Ein SPIELER-Record mit anderen
+   Werten ist ein eigener Gegenstand, auch als Ableger. Die Seite zeigte
+   sonst die Werte EINES Records fuer alle (PyroBurst Scattergun: 40 statt
+   70 Schuss/min an der Sabre Comet; CF-117 Bulldog der ATLS IKTI; die
+   Bauteil-HP der Rumpfpanzerung je Schiff). Records, die nur den Namen
+   leihen (scripts/lib/record-art.mjs: Referenz, KI, Schadensmodell …),
+   trennt das nicht ab; sie reisen weiter als Alias mit. Gezaehlt wird, was
+   verify:item-spieldaten [6] vergleicht (WERTE_OHNE bleibt draussen).
+
    Benutzt von scripts/datamine-items.mjs (Dedupe) und
    scripts/verify-geschwister.mjs (Tor, rechnet aus
    src/data/item-geschwister.json nach). EINE Regel, zwei Leser.
    ============================================================ */
+
+import { createHash } from 'node:crypto';
+import { nichtSpieler } from './record-art.mjs';
 
 /** Dateistamm ohne Endung, klein. */
 export const stamm = (file) => String(file || '').replace(/\.xml$/i, '').toLowerCase();
@@ -56,6 +68,57 @@ export const herstellerSchluessel = (r) =>
  */
 export const kennung = (r) =>
   [r.category ?? '-', r.size ?? '-', r.grade ?? '-', r.class ?? '-', r.schaden ?? schadensarten(r.stats)].join('|');
+
+/** Werte, die verify:item-spieldaten [6] nicht je Record vergleicht. */
+export const WERTE_OHNE = new Set(['effects', 'ndr', 'modes']);
+
+const rund = (x) => (typeof x === 'number' ? Math.round(x * 1e6) / 1e6 : x);
+const ordne = (o) => {
+  if (Array.isArray(o)) return o.map(ordne);
+  if (o && typeof o === 'object') return Object.fromEntries(Object.keys(o).sort().map((k) => [k, ordne(o[k])]));
+  return rund(o);
+};
+/**
+ * Die Spielwerte eines Records als Vergleichsschluessel: alle Kennzahlen
+ * ausser WERTE_OHNE, Schluessel sortiert, Zahlen auf sechs Stellen gerundet.
+ * Gleicher Schluessel = die Seite stimmt fuer beide Records.
+ */
+export const werteSchluessel = (stats) =>
+  JSON.stringify(ordne(Object.fromEntries(Object.entries(stats ?? {}).filter(([k]) => !WERTE_OHNE.has(k)))));
+
+/** Kurzform von werteSchluessel fuer den Nachweis (src/data/item-geschwister.json). */
+export const werteKennung = (stats) => createHash('sha1').update(werteSchluessel(stats)).digest('hex').slice(0, 12);
+
+/** Wertesatz eines Records: aus dem Nachweis (`werte`) oder aus seinen Kennzahlen. */
+const werteVon = (r) => r.werte ?? werteKennung(r.stats);
+
+/**
+ * Schiffe je Record-Klasse aus der Serienausstattung (src/data/ship-loadouts.json,
+ * datamine:loadouts) mit den Anzeigenamen aus src/data/vehicles.json.
+ * @returns {Map<string, Set<string>>} Klasse (klein) -> Schiffsnamen
+ */
+export function schiffeJeKlasse(loadouts, vehicles) {
+  const name = new Map((vehicles?.vehicles ?? []).map((v) => [v.id, v.name]));
+  const out = new Map();
+  for (const [id, ports] of Object.entries(loadouts?.ships ?? {})) {
+    for (const teile of Object.values(ports ?? {})) {
+      for (const t of Array.isArray(teile) ? teile : []) {
+        if (typeof t?.cls !== 'string') continue;
+        const k = t.cls.toLowerCase();
+        if (!out.has(k)) out.set(k, new Set());
+        out.get(k).add(name.get(id) ?? id);
+      }
+    }
+  }
+  return out;
+}
+
+/** Schiffe, die einen der Records ab Werk tragen, sortiert; null ohne. */
+export function schiffeVon(recs, jeKlasse) {
+  const s = new Set();
+  for (const r of recs) for (const n of jeKlasse.get(stamm(r.file)) ?? []) s.add(n);
+  return s.size ? [...s].sort((a, b) => a.localeCompare(b, 'en')) : null;
+}
 
 /**
  * Zusaetze, die KEINE Sonderfassung bezeichnen, sondern das Nachfolgemodell:
@@ -97,7 +160,13 @@ export function grundteil(r, geschwister) {
  *          ausf in Reihenfolge ihrer Vertreter (bester zuerst).
  */
 export function ausfuehrungen(recs, score, nurAlias = () => false) {
-  const echt = recs.filter((r) => !nurAlias(r));
+  // Records, die den Namen nur leihen (record-art.mjs), eroeffnen keine eigene
+  // Ausfuehrung, solange es unter dem Namen einen Spieler-Record gibt: sie
+  // haengen sich unten an eine passende an (03.12.2026, EE16 — sonst stand ein
+  // Fernglas-Okular als zweite Ausfuehrung neben dem Zielfernrohr).
+  const spielerDa = recs.some((r) => !nurAlias(r) && !nichtSpieler(r.file));
+  const leihtNur = (r) => spielerDa && !nurAlias(r) && !!nichtSpieler(r.file);
+  const echt = recs.filter((r) => !nurAlias(r) && !leihtNur(r));
   const wurzel = new Map();
   for (const r of echt) {
     let w = r, schritte = 0;
@@ -133,14 +202,49 @@ export function ausfuehrungen(recs, score, nurAlias = () => false) {
     a.vertreter = [...grund].sort((x, y) => score(y) - score(x) || echt.indexOf(x) - echt.indexOf(y))[0];
   }
   ausf.sort((x, y) => score(y.vertreter) - score(x.vertreter) || echt.indexOf(x.vertreter) - echt.indexOf(y.vertreter));
+  // Werte (03.12.2026): Spieler-Records mit anderen Werten als der Vertreter
+  // bilden je Wertesatz eine eigene Ausfuehrung, direkt hinter ihrer —
+  // Reihenfolge und Hangar-Schluessel der bisherigen bleiben so stehen.
+  // Records, die nur den Namen leihen (record-art.mjs), bleiben beim Satz
+  // mit gleichen Werten, sonst beim Vertreter.
+  const geteilt = [];
+  for (const a of ausf) {
+    const vk = werteVon(a.vertreter);
+    const saetze = new Map([[vk, []]]);
+    const leiher = [];
+    for (const r of a.recs) {
+      if (nichtSpieler(r.file)) { leiher.push(r); continue; }
+      const k = werteVon(r);
+      if (!saetze.has(k)) saetze.set(k, []);
+      saetze.get(k).push(r);
+    }
+    for (const r of leiher) (saetze.get(werteVon(r)) ?? saetze.get(vk)).push(r);
+    let erster = true;
+    for (const rs of saetze.values()) {
+      if (erster) { geteilt.push({ ...a, recs: rs }); erster = false; continue; }
+      // Vertreter des abgeteilten Satzes: sein bestes Grundteil, sonst sein bester Ableger
+      const grund = rs.filter((r) => wurzel.get(r) === r);
+      const vertreter = [...(grund.length ? grund : rs)].sort((x, y) => score(y) - score(x) || echt.indexOf(x) - echt.indexOf(y))[0];
+      geteilt.push({ k: a.k, hersteller: a.hersteller, recs: rs, vertreter, nachWerten: true });
+    }
+  }
+  // Namensleiher: an die Ausfuehrung mit gleicher Kennung und gleichen Werten,
+  // sonst gleicher Kennung, sonst an die erste — ihre Record-Id bleibt so dem
+  // Item zugeordnet, ihre Werte zaehlen nirgends.
+  for (const r of recs.filter(leihtNur)) {
+    const h = herstellerSchluessel(r);
+    const passt = geteilt.filter((x) => x.k === kennung(r) && (!h || !x.hersteller || x.hersteller === h));
+    const w = werteVon(r);
+    (passt.find((x) => x.recs.some((y) => werteVon(y) === w)) ?? passt[0] ?? geteilt[0]).recs.push(r);
+  }
   // Requisiten: an die erste Ausfuehrung mit gleicher Kennung, sonst draussen
   const draussen = [];
   for (const r of recs.filter(nurAlias)) {
     const h = herstellerSchluessel(r);
-    const a = ausf.find((x) => x.k === kennung(r) && (!h || !x.hersteller || x.hersteller === h));
+    const a = geteilt.find((x) => x.k === kennung(r) && (!h || !x.hersteller || x.hersteller === h));
     if (a) a.recs.push(r); else draussen.push(r);
   }
-  return { ausf: ausf.map(({ vertreter, recs: rs, hersteller }) => ({ vertreter, recs: rs, hersteller })), draussen };
+  return { ausf: geteilt.map(({ vertreter, recs: rs, hersteller, nachWerten }) => ({ vertreter, recs: rs, hersteller, nachWerten: !!nachWerten })), draussen };
 }
 
 /**
