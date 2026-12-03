@@ -1501,8 +1501,13 @@ describe('Ab Werk statt „Keine Handelsdaten“', () => {
     db.items.push({ id: 'internal-tank', name: 'Internal Tank', category: 'Other', obtain: [{ kind: 'shop', loc: 'Port Olisar - Shop', price: 500 }], werk: ['Aurora MR', 'Avenger Titan'] });
     const s = await seite({ db });
     const k = () => s.kachel('internal-tank');
-    assert.ok(!k().querySelector('.wz-k__ort').hasAttribute('data-ab-werk'), 'ohne Filter: der Shop');
-    assert.ok(!k().querySelector('.wz-k__preis').classList.contains('is-still'), 'ohne Filter: der Preis');
+    const shop = k().querySelector('.wz-k__ort');
+    assert.ok(!shop.hasAttribute('data-ab-werk'), 'ohne Filter: der Shop');
+    assert.strictEqual(shop.querySelector('span:not(.wi)').textContent, shop.getAttribute('title'));
+    assert.match(shop.textContent, /Port Olisar/, 'ohne Filter: der Shop');
+    const preis = k().querySelector('.wz-k__preis');
+    assert.ok(!preis.classList.contains('is-still'), 'ohne Filter: der Preis');
+    assert.match(preis.textContent, /\b500\b/, 'ohne Filter: der Preis');
     await s.klick(s.filter('art', 'stock'));
     assert.strictEqual(k().querySelector('.wz-k__preis').textContent, s.T.kindStock);
     const ort = k().querySelector('.wz-k__ort');
