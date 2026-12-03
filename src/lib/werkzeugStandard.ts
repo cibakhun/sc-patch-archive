@@ -344,6 +344,15 @@ button.wz-tag:hover{background:color-mix(in srgb,var(--akz) 20%,transparent);col
 .wzb-neben .wi--arrow{margin-left:auto;color:var(--akz);transition:transform var(--dur-base) var(--out)}
 .wzb-neben:hover{border-color:color-mix(in srgb,var(--akz) 70%,transparent);background:color-mix(in srgb,var(--akz) 10%,transparent);color:var(--akz)}
 .wzb-neben:hover .wi--arrow{transform:translateX(3px)}
+/* Zweite Zeile im Knopf: wohin er fuehrt (Set-Name und Teilezahl) oder
+   warum er ausgegraut ist. */
+.wzb-neben small{display:block;margin-top:.1rem;font-size:var(--fs-4);font-weight:500;line-height:1.3;color:var(--mu);overflow-wrap:anywhere}
+/* Ausgegraut: den Weg gibt es fuer dieses Item nicht. Der Knopf bleibt
+   stehen, damit man sieht, dass es ihn gibt und warum er hier nicht geht
+   (Krisz 03.12.2026, Crafting ohne Bauplan). */
+.wzb-neben.is-aus{border-style:dashed;color:var(--mu);cursor:not-allowed}
+.wzb-neben.is-aus:hover{border-color:var(--hl2);background:none;color:var(--mu)}
+.wzb-neben.is-aus .wi{opacity:.55}
 .wzb-h{display:flex;align-items:center;gap:.6rem;margin:1.6rem 0 .7rem;padding:0;font-size:var(--fs-2);font-weight:700;letter-spacing:var(--ls-12);text-transform:uppercase;color:var(--tx)}
 .wzb-h::before{content:"";flex:none;width:3px;height:.95rem;border-radius:2px;background:var(--akz)}
 .wzb-h::after{content:"";flex:1;height:1px;background:var(--hl)}
