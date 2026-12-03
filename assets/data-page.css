@@ -967,6 +967,85 @@ html[data-vb-terminal] .dp-bar > .dp-crumbs { margin-top: 0; padding-top: 0; bor
 }
 .dp-variant-h:first-of-type { margin-top: 0.9rem; }
 
+/* Viele Varianten als eine Tabelle (ab VARIANT_TABELLE_AB, src/lib/itemStats.ts):
+   darueber die Werte, die alle gleich tragen; die Zeilenkoepfe sind <th>, sehen
+   aber aus wie Zellen — der Kopf der Tabelle bleibt die einzige Versalienzeile. */
+.dp-variant-gleich {
+  margin: 0.9rem 0 0.5rem;
+  font-size: var(--fs-6);
+  font-weight: 700;
+  letter-spacing: var(--ls-8);
+  text-transform: uppercase;
+  color: var(--accent-2);
+}
+.dp-vartab-wrap { margin-top: 0.9rem; }
+.dp-vartab tbody th {
+  background: none;
+  color: var(--text);
+  font-family: inherit;
+  font-size: var(--fs-8);
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+  border-bottom: 1px solid var(--line-soft);
+  border-left: 2px solid transparent;
+}
+.dp-vartab tbody tr:nth-child(even) th { background: var(--dp-zebra); }
+.dp-vartab tbody tr:hover th { background: var(--dp-tint); border-left-color: var(--tone-1); }
+.dp-vartab tbody tr:last-child th { border-bottom: none; }
+.dp-vartab-schiffe { min-width: 12rem; }
+/* Am Telefon stuende sonst nur die Kopfspalte im Bild und Schiffe und Werte
+   hinter dem Wischen: dort wird jede Zeile eine kurze Karte wie in der
+   Item-Liste (.dp-table--liste) — Kopf oben, Schiffe links, Werte rechts,
+   jede Zelle mit ihrem Spaltennamen (data-th). */
+@media (max-width: 600px) {
+  .dp-vartab-wrap { background-image: none; }
+  .dp-vartab thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .dp-vartab,
+  .dp-vartab tbody { display: block; }
+  .dp-vartab tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.2rem 0.9rem;
+    padding: 0.55rem 0.75rem;
+    border-bottom: 1px solid var(--line-soft);
+    border-left: 2px solid transparent;
+  }
+  .dp-vartab tbody tr:nth-child(even) { background: var(--dp-zebra); }
+  .dp-vartab tbody tr:last-child { border-bottom: none; }
+  .dp-vartab tbody tr:hover { border-left-color: var(--tone-1); }
+  /* td/th statt *: erst so wiegt die Regel so viel wie die Zebra- und
+     Hover-Regeln der Tabelle (.dp-table tbody tr:nth-child(even) td) und
+     gewinnt, weil sie spaeter steht — die Farbe liegt auf der Zeile. */
+  .dp-vartab tbody tr:nth-child(n) > td,
+  .dp-vartab tbody tr:nth-child(n) > th {
+    display: block;
+    padding: 0;
+    border: none;
+    background: none;
+    white-space: normal;
+  }
+  .dp-vartab tbody th { grid-column: 1 / -1; }
+  .dp-vartab-schiffe { grid-column: 1; min-width: 0; }
+  .dp-vartab td.dp-num { grid-column: 2; }
+  .dp-vartab td[data-th]::before {
+    content: attr(data-th);
+    display: block;
+    font-family: var(--font-mono);
+    font-size: var(--fs-2);
+    letter-spacing: var(--ls-8);
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+}
+
 /* ---------- Hinweise ---------- */
 
 .dp-note {

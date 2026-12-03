@@ -131,7 +131,17 @@ const DECKEN = {};
 // Decke den Reststand. Nur nach UNTEN; nach oben nur per Commit mit Ursache.
 // Gezaehlt wird je Satz (Eintrag oder Ausfuehrung, seit #507): 82 am 03.12.2026
 // (4.10.3, CL 13220821); vorher 57 Eintraege ohne Ausfuehrungen. Liste: --sammel.
-const SAMMEL_DECKE = 82;
+// 82 -> 0 (03.12.2026): die Regel trennt Spieler-Records mit anderen Werten
+// in eigene Ausfuehrungen (221 neue), Fernansicht-Modelle („_lowpoly“) leihen
+// den Namen nur (record-art.mjs), und datamine-items nimmt das Magazin wie
+// munitionVon() hier (nur ein Behaelter, der seine Munition nennt).
+const SAMMEL_DECKE = 0;
+// Klasse und Hersteller je Sammel-Record aus dem Kopf des Spieltexts (cubic
+// 4780007166 auf #516); Untergrenzen der Vergleiche je Art (03.12.2026), je
+// eine Klinke, damit der Ausfall einer Art nicht im Zuwachs der anderen
+// verschwindet (cubic 4782179424 auf #518)
+const SAMMEL_KLASSE_MIN = 26;
+const SAMMEL_HERSTELLER_MIN = 174;
 
 // Klinken (Stand 29.11.2026, CL 13220821: 7.116 Records, 91 Felder, 114.906 Pruefungen)
 // pruefungen 110000 -> 108000 (03.12.2026): das Herstellerkuerzel prueft seit #509
@@ -195,9 +205,12 @@ for (const feld of Object.keys(DECKEN)) if (!felder[feld]) fail.push(`[4] Decke 
 // [6] Sammelseiten
 const sammel = pruefeSammelseiten(katalog, roh);
 console.log(`\n[6] Sammelseiten: ${sammel.seiten} Saetze mit weiteren Records, ${sammel.records} Spieler-Records verglichen, ${sammel.ausgenommen} Nicht-Spieler-Records ausgenommen (scripts/lib/record-art.mjs)`);
+console.log(`    Klasse und Hersteller aus dem Kopf des Spieltexts verglichen: ${sammel.mitKlasse} bzw. ${sammel.mitHersteller} Records (Klinken ${SAMMEL_KLASSE_MIN} bzw. ${SAMMEL_HERSTELLER_MIN})`);
 console.log(`    vertreten von einem Nicht-Spieler-Record — Soll: 0   Ist: ${sammel.vorneFalsch.length}`);
 console.log(`    Spieler-Records mit anderen Werten als die Seite — Decke: ${SAMMEL_DECKE}   Ist: ${sammel.abweichend.length}`);
 const sammelZeile = (x) => `${x.item} [${x.vorne} / ${x.records.slice(0, 2).join(', ')}${x.records.length > 2 ? ' …' : ''}: ${x.felder.slice(0, 4).join(', ')}]`;
+if (sammel.mitKlasse < SAMMEL_KLASSE_MIN) fail.push(`[6] nur ${sammel.mitKlasse} Klasse-Vergleiche aus dem Kopf (Klinke ${SAMMEL_KLASSE_MIN}) — liest erwartung() die Kopfzeile „Class“ nicht mehr?`);
+if (sammel.mitHersteller < SAMMEL_HERSTELLER_MIN) fail.push(`[6] nur ${sammel.mitHersteller} Hersteller-Vergleiche aus dem Kopf (Klinke ${SAMMEL_HERSTELLER_MIN}) — liest erwartung() die Kopfzeile „Manufacturer“ nicht mehr, oder trifft bekannterKopfHersteller() keinen?`);
 if (sammel.vorneFalsch.length) fail.push(`[6] ${sammel.vorneFalsch.length} Seite(n) zeigen die Werte eines Records, der kein Spieler-Item ist, obwohl ein Spieler-Record gleichen Namens dahinter steht — in ausfuehrungen() vertreten lassen — ${sammel.vorneFalsch.slice(0, 5).map((x) => `${x.item} (${x.datei}: ${x.grund}; statt ${x.statt})`).join('; ')}`);
 if (sammel.abweichend.length > SAMMEL_DECKE) fail.push(`[6] ${sammel.abweichend.length} Saetze stehen fuer Spieler-Records mit verschiedenen Werten, Decke ${SAMMEL_DECKE} — die Seite stimmt nur fuer einen davon; in ausfuehrungen() trennen — ${sammel.abweichend.slice(0, 6).map(sammelZeile).join('; ')}`);
 else if (sammel.abweichend.length < SAMMEL_DECKE) warn.push(`[6] ${sammel.abweichend.length} Sammelsaetze mit abweichenden Records, Decke ${SAMMEL_DECKE} — Decke auf ${sammel.abweichend.length} senken`);

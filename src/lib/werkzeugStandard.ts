@@ -371,6 +371,16 @@ button.wz-tag:hover{background:color-mix(in srgb,var(--akz) 20%,transparent);col
 .wzb-var{display:grid;gap:.6rem}
 .wzb-var > div{padding:.7rem .8rem;border:1px solid var(--hl);border-radius:10px;background:rgba(0,0,0,.14)}
 .wzb-var h4{margin:0 0 .5rem;font-size:var(--fs-6);font-weight:800;color:var(--tx)}
+.wzb-var-gleich{margin:0 0 .45rem;font-size:var(--fs-1);font-weight:700;letter-spacing:var(--ls-10);text-transform:uppercase;color:var(--mu)}
+.wzb-werte + .wzb-vartab{margin-top:.6rem}
+.wzb-vartab{overflow-x:auto;border:1px solid var(--hl);border-radius:10px;background:rgba(0,0,0,.14)}
+.wzb-vartab table{width:100%;border-collapse:collapse;font-size:var(--fs-4)}
+.wzb-vartab th,.wzb-vartab td{padding:.45rem .65rem;text-align:left;border-bottom:1px solid var(--hl)}
+.wzb-vartab thead th{font-size:var(--fs-1);font-weight:700;letter-spacing:var(--ls-10);text-transform:uppercase;color:var(--mu);white-space:nowrap}
+.wzb-vartab tbody th{font-weight:700;color:var(--tx);white-space:nowrap}
+.wzb-vartab td{color:var(--mu)}
+.wzb-vartab .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.wzb-vartab tbody tr:last-child > *{border-bottom:none}
 /* Zeilen, die ein anderes Item oeffnen (Set, Rezept). */
 .wzb-zeilen{list-style:none;display:grid;gap:.3rem;margin:0;padding:0}
 .wzb-zeile{display:flex;align-items:center;gap:.7rem;width:100%;padding:.45rem .7rem .45rem .5rem;border:1px solid var(--hl);border-radius:8px;background:var(--e2);color:var(--tx);font-size:var(--fs-7);text-align:left;text-decoration:none;transition:border-color var(--dur-fast) var(--ease-ui),background-color var(--dur-fast) var(--ease-ui)}

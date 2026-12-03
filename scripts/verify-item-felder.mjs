@@ -145,6 +145,12 @@ const LESER = [
   // Werte zeigt statRows wie oben (cubic zu PR #516: lag ausserhalb von [2])
   { datei: 'src/lib/itemStats.ts', fn: 'variantHeads', v: 'v', ebene: 'variant' },
   { datei: 'assets/items-werkbank.js', fn: 'variantKoepfe', v: 'v', ebene: 'variant' },
+  // Grundkopf und Tabelle (ab VARIANT_TABELLE_AB) seit 03.12.2026: variantHeads
+  // setzt auf grundKoepfe auf und trennt gleiche Koepfe mit Schiffen oder Werten
+  { datei: 'src/lib/itemStats.ts', fn: 'grundKoepfe', v: 'v', ebene: 'variant' },
+  { datei: 'assets/items-werkbank.js', fn: 'grundKoepfe', v: 'v', ebene: 'variant' },
+  { datei: 'src/lib/itemStats.ts', fn: 'variantTabelle', v: 'v', ebene: 'variant' },
+  { datei: 'assets/items-werkbank.js', fn: 'varTabelle', v: 'v', ebene: 'variant' },
 ];
 const gelesen = { stats: new Set(), game: new Set(), variant: new Set() };
 const quellen = {};

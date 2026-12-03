@@ -16,7 +16,7 @@ import {
   armorSetById, setItemsBySlot, woText,
 } from '../lib/items';
 import { kategorieTitel } from '../lib/itemKategorien';
-import { specChips, statEntries, statRows, primaryStat, variantHead } from '../lib/itemStats';
+import { specChips, statEntries, statRows, primaryStat, variantHead, variantTabelle } from '../lib/itemStats';
 import { itemSeo, itemZusatz, itemZwillinge } from '../lib/itemSeo';
 import { bwT } from '../i18n/bezugswegeText';
 import { tabellenGruppen, type GruppenSchluessel } from '../lib/bezugswege';
@@ -101,6 +101,8 @@ const shipId = await shipIdForVehicleItem(item);
 // oder eine Art, die zwar ausgewertet wird, hier aber keine Werte traegt
 // (der generische „Container": nur Groessen, nirgends ein Wert).
 const variantenWerte = variants.some((v) => v.stats && statRows(v.stats, lang).length > 0);
+// Viele Varianten als eine Tabelle statt Block je Variante (src/lib/itemStats.ts).
+const varTab = variantTabelle(item, lang);
 const ohneWerte = !shipId && !!item.game && stats.length === 0 && !variantenWerte
   && (item.game.ohneWerte === true || (chips.length === 0 && !desc));
 // Werte nur je Variante und oben sonst nichts (der generische „Container":
@@ -319,7 +321,42 @@ const crumbs = [
     <section class="dp-sec">
       <h2>{t('sectionVariants')}</h2>
       <p class="dp-note">{t('variantsNote')}</p>
-      {variants.map((v) => (
+      {/* Ab VARIANT_TABELLE_AB Varianten eine Tabelle (Interner Tank: 136,
+             je Schiff eine Fuellmenge): gleiche Werte einmal darueber, je
+             Zeile Variante, Schiffe ab Werk und die Werte, die sich
+             unterscheiden. verify:geschwister [5] liest die Zeilen. */}
+      {varTab ? (
+        <>
+          {varTab.gemeinsam.length > 0 && (
+            <>
+              <p class="dp-variant-gleich">{t('variantsGleich')}</p>
+              <ul class="dp-stats">
+                {varTab.gemeinsam.map(([l, val]) => <li class="dp-stat"><b>{l}</b><span>{val}</span></li>)}
+              </ul>
+            </>
+          )}
+          <div class="dp-tablewrap dp-vartab-wrap">
+            <table class="dp-table dp-vartab">
+              <thead>
+                <tr>
+                  <th scope="col">{t('thVariant')}</th>
+                  {varTab.mitSchiffen && <th scope="col">{t('thVariantShips')}</th>}
+                  {varTab.spalten.map((l) => <th scope="col" class="dp-num">{l}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {varTab.zeilen.map((z) => (
+                  <tr data-variante>
+                    <th scope="row" set:text={z.kopf} />
+                    {varTab.mitSchiffen && <td class="dp-vartab-schiffe" data-th={t('thVariantShips')} title={z.alleSchiffe !== z.schiffe ? z.alleSchiffe ?? undefined : undefined}>{z.schiffe ?? '—'}</td>}
+                    {z.werte.map((w, wi) => <td class="dp-num" data-th={varTab.spalten[wi]}>{w ?? '—'}</td>)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      ) : variants.map((v) => (
         <>
           <h3 class="dp-variant-h" set:text={variantHead(item, v, lang)} />
           {statRows(v.stats, lang).length > 0 && (

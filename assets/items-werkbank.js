@@ -1409,15 +1409,16 @@
     }
     var vars = g && g.variants;
     if (vars && vars.length) {
-      var koepfe = variantKoepfe(it, vars);
-      h += abschnitt('var', w('hVar'), vars.length, '<p class="wzb-note" style="margin:0 0 .6rem">' + esc(tr('variantsNote', '')) + '</p><div class="wzb-var">' +
+      var vtab = varTabelle(it, vars);
+      var koepfe = vtab ? null : variantKoepfe(it, vars);
+      h += abschnitt('var', w('hVar'), vars.length, '<p class="wzb-note" style="margin:0 0 .6rem">' + esc(tr('variantsNote', '')) + '</p>' + (vtab ? varTabelleHtml(vtab) : '<div class="wzb-var">' +
         vars.map(function (v, vi) {
           var kopf = koepfe[vi];
           var rows = statEntries({ game: { stats: v.stats } });
           return '<div><h4>' + esc(kopf) + '</h4>' + (rows.length ? '<div class="wzb-werte">' + rows.map(function (s) {
             return '<div class="wzb-wert"><span>' + esc(s[0]) + '</span><b>' + (s[2] || esc(s[1])) + '</b></div>';
           }).join('') + '</div>' : '') + '</div>';
-        }).join('') + '</div>');
+        }).join('') + '</div>'));
     }
     var desc = g ? (DE && g.descDe ? g.descDe : g.desc) : null;
     if (desc) {
@@ -1436,14 +1437,51 @@
 
   // Kopfzeilen der Ausfuehrungen — Zwilling von variantHeads() in
   // src/lib/itemStats.ts: gleich grosse Ausfuehrungen tragen dazu, worin sie
-  // sich unterscheiden (Teil, Schadensart, Klasse), sonst eine Nummer.
+  // sich unterscheiden (Teil, Schadensart, Klasse); bleiben sie gleich, die
+  // Schiffe ab Werk, sonst der erste Wert, den keine andere gleich traegt,
+  // sonst eine Nummer.
+  function schiffeText(s) {
+    if (!s || !s.length) return null;
+    return s.length <= 2 ? s.join(' / ') : s.slice(0, 2).join(' / ') + ' +' + (s.length - 2);
+  }
   function schadensSchluessel(st) {
     var d = (st && st.damage) || {};
     return Object.keys(d).filter(function (k) { return d[k] > 0; }).sort().join('+');
   }
   function variantKoepfe(it, vars) {
+    var koepfe = grundKoepfe(it, vars);
+    var gruppen = karte();
+    koepfe.forEach(function (k, i) { (gruppen[k] = gruppen[k] || []).push(i); });
+    Object.keys(gruppen).forEach(function (k) {
+      var idx = gruppen[k];
+      if (idx.length < 2) return;
+      var auswahl = idx.map(function (i) { return vars[i]; });
+      var schiffe = auswahl.map(function (v) { return schiffeText(v.schiffe); });
+      var zeilen = auswahl.map(function (v) { return statEntries({ game: { stats: v.stats } }); });
+      var werte = zeilen.map(function (zs) { var m = karte(); zs.forEach(function (z) { m[z[0]] = z[1]; }); return m; });
+      idx.forEach(function (i, j) {
+        if (schiffe[j] && schiffe.every(function (s, o) { return o === j || s !== schiffe[j]; })) { koepfe[i] = k + ' · ' + schiffe[j]; return; }
+        var z = zeilen[j].find(function (z) { return werte.every(function (m, o) { return o === j || m[z[0]] !== z[1]; }); });
+        if (z) koepfe[i] = k + ' · ' + z[0] + ' ' + z[1];
+      });
+    });
+    var n = nummern(koepfe);
+    return koepfe.map(function (k, i) { return n[i] === null ? k : k + ' · ' + n[i]; });
+  }
+  // Laufende Nummer je mehrfach vorkommendem Schluessel, null bei einmaligem.
+  function nummern(xs) {
+    var zahl = karte(), lauf = karte();
+    xs.forEach(function (k) { zahl[k] = (zahl[k] || 0) + 1; });
+    return xs.map(function (k) {
+      if (zahl[k] < 2) return null;
+      lauf[k] = (lauf[k] || 0) + 1;
+      return lauf[k];
+    });
+  }
+  // Kopfzeilen ohne Schiffe, Werte und Nummer (Zwilling von grundKoepfe()).
+  function grundKoepfe(it, vars) {
     var kat = function (v) { return v.category || it.category; };
-    var koepfe = vars.map(function (v) {
+    return vars.map(function (v) {
       var vg = v.grade && hasMeaningfulGrade(it) ? v.grade : null;
       var teile = ['S' + v.size, mfrName(v.manufacturer), vg ? 'Grade ' + vg : null];
       var gleich = vars.filter(function (x) { return x !== v && x.size === v.size; });
@@ -1461,13 +1499,54 @@
       }
       return teile.filter(Boolean).join(' · ');
     });
-    var zahl = karte(), lauf = karte();
-    koepfe.forEach(function (k) { zahl[k] = (zahl[k] || 0) + 1; });
-    return koepfe.map(function (k) {
-      if (zahl[k] < 2) return k;
-      lauf[k] = (lauf[k] || 0) + 1;
-      return k + ' · ' + lauf[k];
+  }
+
+  // Viele Varianten als eine Tabelle (Zwilling von variantTabelle() in
+  // src/lib/itemStats.ts, gleiche Schwelle VARIANT_TABELLE_AB).
+  var VAR_TABELLE_AB = 9;
+  function schiffeZelle(s) {
+    if (!s || !s.length) return null;
+    return s.length <= 4 ? s.join(', ') : s.slice(0, 3).join(', ') + ' +' + (s.length - 3);
+  }
+  function varTabelle(it, vars) {
+    if (vars.length < VAR_TABELLE_AB) return null;
+    var grund = grundKoepfe(it, vars);
+    var reihen = vars.map(function (v) {
+      var m = karte();
+      statEntries({ game: { stats: v.stats } }).forEach(function (z) { m[z[0]] = z; });
+      return m;
     });
+    var labels = [];
+    reihen.forEach(function (m) { Object.keys(m).forEach(function (l) { if (labels.indexOf(l) < 0) labels.push(l); }); });
+    var gleich = function (l) { return reihen.every(function (m) { return m[l] && m[l][1] === reihen[0][l][1]; }); };
+    var gemeinsam = labels.filter(gleich).map(function (l) { return reihen[0][l]; });
+    var spalten = labels.filter(function (l) { return !gleich(l); });
+    var roh = vars.map(function (v, k) {
+      return { k: k, size: v.size, kopf: grund[k], schiffe: schiffeZelle(v.schiffe),
+        alle: v.schiffe && v.schiffe.length ? v.schiffe.join(', ') : null,
+        werte: spalten.map(function (l) { return reihen[k][l] || null; }) };
+    });
+    roh.sort(function (a, b) {
+      return a.size - b.size || (a.schiffe === null ? 1 : 0) - (b.schiffe === null ? 1 : 0) ||
+        (a.schiffe || '').localeCompare(b.schiffe || '', 'en') || a.kopf.localeCompare(b.kopf, 'en') || a.k - b.k;
+    });
+    var n = nummern(roh.map(function (z) { return JSON.stringify([z.kopf, z.alle, z.werte.map(function (x) { return x ? x[1] : null; })]); }));
+    roh.forEach(function (z, j) { if (n[j] !== null) z.kopf += ' · ' + n[j]; });
+    return { gemeinsam: gemeinsam, spalten: spalten, mitSchiffen: roh.some(function (z) { return z.schiffe; }), zeilen: roh };
+  }
+  function varTabelleHtml(t) {
+    var zelle = function (z) { return z ? (z[2] || esc(z[1])) : '—'; };
+    return (t.gemeinsam.length ? '<p class="wzb-var-gleich">' + esc(tr('variantsGleich', '')) + '</p><div class="wzb-werte">' + t.gemeinsam.map(function (s) {
+      return '<div class="wzb-wert"><span>' + esc(s[0]) + '</span><b>' + zelle(s) + '</b></div>';
+    }).join('') + '</div>' : '') +
+      '<div class="wzb-vartab"><table><thead><tr><th scope="col">' + esc(tr('thVariant', '')) + '</th>' +
+      (t.mitSchiffen ? '<th scope="col">' + esc(tr('thVariantShips', '')) + '</th>' : '') +
+      t.spalten.map(function (l) { return '<th scope="col" class="n">' + esc(l) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      t.zeilen.map(function (z) {
+        return '<tr><th scope="row">' + esc(z.kopf) + '</th>' +
+          (t.mitSchiffen ? '<td' + (z.alle && z.alle !== z.schiffe ? ' title="' + esc(z.alle) + '"' : '') + '>' + esc(z.schiffe || '—') + '</td>' : '') +
+          z.werte.map(function (x) { return '<td class="n">' + zelle(x) + '</td>'; }).join('') + '</tr>';
+      }).join('') + '</tbody></table></div>';
   }
 
   function setTeile(st) {

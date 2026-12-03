@@ -138,6 +138,8 @@ export interface ItemVariant {
   /** Nur, wo sich die Klassen der Ausfuehrungen unterscheiden. */
   class?: string;
   stats: ItemStats | null;
+  /** Schiffe, die einen Record dieser Ausfuehrung ab Werk tragen (ship-loadouts.json). */
+  schiffe?: string[] | null;
   /** Weitere Records DIESER Ausfuehrung (Sonderfassungen, Starter-Pakete). */
   guidAliases?: string[];
 }

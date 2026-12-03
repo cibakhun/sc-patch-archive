@@ -120,6 +120,10 @@ export function variantHead(i: Item, v: ItemVariant, lang: Locale): string {
   return k >= 0 ? variantHeads(i, lang)[k] : variantHeads({ ...i, game: { ...i.game, variants: [v] } }, lang)[0];
 }
 
+/** Schiffe einer Ausfuehrung fuer die Kopfzeile: zwei Namen, dann „+N“. */
+const schiffeText = (s: string[] | null | undefined) =>
+  !s?.length ? null : s.length <= 2 ? s.join(' / ') : `${s.slice(0, 2).join(' / ')} +${s.length - 2}`;
+
 /** Schadensarten eines Wertesatzes, sortiert ('energy+physical'), '' ohne Schaden. */
 const schadensSchluessel = (s: ItemStats | null | undefined) =>
   Object.keys(s?.damage ?? {}).filter((k) => (s!.damage as Record<string, number>)[k] > 0).sort().join('+');
@@ -136,14 +140,59 @@ const DMG_KEY: Record<string, ItemUIKey> = {
  *   - das Teil, wenn es ein anderes ist („Helme“ / „Beine“ / „Torso“),
  *   - die Schadensart („Energie“ / „Physisch“),
  *   - die Klasse, wenn das Spiel sie verschieden fuehrt.
- * Bleiben zwei Kopfzeilen trotzdem gleich, zaehlt eine Nummer sie durch.
+ * Bleiben Kopfzeilen gleich — seit dem 03.12.2026 trennt die Regel auch
+ * Records, die sich nur in ihren Werten unterscheiden (Panzerung je Schiff,
+ * Turm-Fassung einer Waffe) —, steht dahinter:
+ *   - die Schiffe, die sie ab Werk tragen, wenn keine andere dieselben nennt,
+ *   - sonst der erste Wert, den keine der anderen gleich traegt.
+ * Erst wenn auch das nicht trennt, zaehlt eine Nummer sie durch.
  * Zwilling in assets/items-werkbank.js (variantKoepfe).
  */
 export function variantHeads(i: Item, lang: Locale): string[] {
+  const vs = i.game?.variants ?? [];
+  const koepfe = grundKoepfe(i, lang);
+  const gruppen = new Map<string, number[]>();
+  koepfe.forEach((k, i) => gruppen.set(k, [...(gruppen.get(k) ?? []), i]));
+  for (const [k, idx] of gruppen) {
+    if (idx.length < 2) continue;
+    const auswahl = idx.map((i) => vs[i]);
+    const schiffe = auswahl.map((v) => schiffeText(v.schiffe));
+    const zeilen = auswahl.map((v) => statRows(v.stats, lang));
+    const werte = zeilen.map((zs) => new Map(zs));
+    idx.forEach((i, j) => {
+      if (schiffe[j] && schiffe.every((s, o) => o === j || s !== schiffe[j])) { koepfe[i] = `${k} · ${schiffe[j]}`; return; }
+      const z = zeilen[j].find(([l, w]) => werte.every((m, o) => o === j || m.get(l) !== w));
+      if (z) koepfe[i] = `${k} · ${z[0]} ${z[1]}`;
+    });
+  }
+  return durchgezaehlt(koepfe);
+}
+
+/** Laufende Nummer je mehrfach vorkommendem Schluessel (1, 2 …), null bei einmaligem. */
+function nummern(schluessel: string[]): (number | null)[] {
+  const zahl = new Map<string, number>();
+  for (const k of schluessel) zahl.set(k, (zahl.get(k) ?? 0) + 1);
+  const lauf = new Map<string, number>();
+  return schluessel.map((k) => {
+    if ((zahl.get(k) ?? 0) < 2) return null;
+    const n = (lauf.get(k) ?? 0) + 1;
+    lauf.set(k, n);
+    return n;
+  });
+}
+
+/** Gleiche Texte bekommen „· 1“, „· 2“ … in ihrer Reihenfolge. */
+function durchgezaehlt(koepfe: string[]): string[] {
+  const n = nummern(koepfe);
+  return koepfe.map((k, i) => (n[i] === null ? k : `${k} · ${n[i]}`));
+}
+
+/** Kopfzeilen ohne Schiffe, Werte und Nummer: Groesse, Hersteller, Grade, Teil, Schadensart, Klasse. */
+function grundKoepfe(i: Item, lang: Locale): string[] {
   const t = itemT(lang);
   const vs = i.game?.variants ?? [];
   const kat = (v: ItemVariant) => v.category ?? i.category;
-  const koepfe = vs.map((v) => {
+  return vs.map((v) => {
     const grade = v.grade && hasMeaningfulGrade(i) ? v.grade : null;
     const teile = [`S${v.size}`, mfrName(v.manufacturer), grade ? `${t('specGrade')} ${grade}` : null];
     const gleich = vs.filter((x) => x !== v && x.size === v.size);
@@ -156,15 +205,63 @@ export function variantHeads(i: Item, lang: Locale): string[] {
     }
     return teile.filter(Boolean).join(' · ');
   });
-  const zahl = new Map<string, number>();
-  for (const k of koepfe) zahl.set(k, (zahl.get(k) ?? 0) + 1);
-  const lauf = new Map<string, number>();
-  return koepfe.map((k) => {
-    if ((zahl.get(k) ?? 0) < 2) return k;
-    const n = (lauf.get(k) ?? 0) + 1;
-    lauf.set(k, n);
-    return `${k} · ${n}`;
-  });
+}
+
+/**
+ * Ab so vielen Varianten steht der Abschnitt als eine Tabelle statt als Block
+ * je Variante: der Interne Tank hat 136 (je Schiff eine Fuellmenge), der
+ * Fernturm 62 — als Bloecke war das eine endlose Liste (03.12.2026).
+ * Zwilling in assets/items-werkbank.js (VAR_TABELLE_AB).
+ */
+export const VARIANT_TABELLE_AB = 9;
+
+/** Schiffe einer Variante fuer die Tabellenzelle: bis vier Namen, sonst drei und „+N“. */
+const schiffeZelle = (s: string[] | null | undefined) =>
+  !s?.length ? null : s.length <= 4 ? s.join(', ') : `${s.slice(0, 3).join(', ')} +${s.length - 3}`;
+
+export interface VariantTabelle {
+  /** Werte, die alle Varianten gleich tragen — einmal ueber der Tabelle. */
+  readonly gemeinsam: Row[];
+  /** Werte, in denen sich die Varianten unterscheiden — je eine Spalte. */
+  readonly spalten: string[];
+  /** Ob irgendeine Variante Schiffe ab Werk nennt (dann eine Spalte dafuer). */
+  readonly mitSchiffen: boolean;
+  readonly zeilen: { readonly kopf: string; readonly schiffe: string | null; readonly alleSchiffe: string | null; readonly werte: (string | null)[] }[];
+}
+
+/**
+ * Die Varianten als Tabelle, oder null unter VARIANT_TABELLE_AB. Eine Zeile je
+ * Variante: Grundkopf (Groesse, Hersteller …), Schiffe ab Werk, und je Wert,
+ * der nicht bei allen gleich ist, eine Spalte. Sortiert nach Groesse, dann
+ * Schiffen, dann Kopf; zwei Zeilen, die in allem gleich sind, zaehlt der Kopf
+ * durch — keine Zeile steht doppelt (verify:geschwister [5]).
+ */
+export function variantTabelle(i: Item, lang: Locale): VariantTabelle | null {
+  const vs = i.game?.variants ?? [];
+  if (vs.length < VARIANT_TABELLE_AB) return null;
+  const grund = grundKoepfe(i, lang);
+  const reihen = vs.map((v) => new Map(statRows(v.stats, lang)));
+  const labels: string[] = [];
+  for (const m of reihen) for (const l of m.keys()) if (!labels.includes(l)) labels.push(l);
+  const gleich = (l: string) => reihen.every((m) => m.has(l) && m.get(l) === reihen[0].get(l));
+  const gemeinsam = labels.filter(gleich).map((l): Row => [l, reihen[0].get(l)!]);
+  const spalten = labels.filter((l) => !gleich(l));
+  const roh = vs.map((v, k) => ({
+    k, size: v.size, kopf: grund[k], schiffe: schiffeZelle(v.schiffe),
+    alleSchiffe: v.schiffe?.length ? v.schiffe.join(', ') : null,
+    werte: spalten.map((l) => reihen[k].get(l) ?? null),
+  }));
+  roh.sort((a, b) => a.size - b.size ||
+    (a.schiffe === null ? 1 : 0) - (b.schiffe === null ? 1 : 0) ||
+    (a.schiffe ?? '').localeCompare(b.schiffe ?? '', 'en') ||
+    a.kopf.localeCompare(b.kopf, 'en') || a.k - b.k);
+  // Gleiche Zeilen (Kopf, Schiffe und alle Werte) zaehlt der Kopf durch
+  const n = nummern(roh.map((z) => JSON.stringify([z.kopf, z.alleSchiffe, z.werte])));
+  const zeilen = roh.map((z, j) => ({
+    kopf: n[j] === null ? z.kopf : `${z.kopf} · ${n[j]}`,
+    schiffe: z.schiffe, alleSchiffe: z.alleSchiffe, werte: z.werte,
+  }));
+  return { gemeinsam, spalten, mitSchiffen: roh.some((z) => z.schiffe), zeilen };
 }
 
 /** Alle darstellbaren Werte des Items, in der Reihenfolge des Finder-Modals. */

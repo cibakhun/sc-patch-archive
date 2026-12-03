@@ -39,6 +39,7 @@ import { craftEntryPath, recipeForItem } from '../crafting';
 import { items, pageItemIds, type Item, type ItemStats } from '../items';
 import { HANGAR_IDS } from './catalog';
 import { ausfuehrungsSchluessel } from '../../../scripts/lib/item-ausfuehrung.mjs';
+import { klassenDerAusfuehrung } from '../ausfuehrungKlasse';
 import { shipGeometry, type StockItem } from './ports';
 
 /**
@@ -385,6 +386,10 @@ function build(): LayoutData {
   // bekommen je Groesse einen eigenen Schluessel '<id>~<groesse>'.
   const out: Record<string, LayoutItem> = {};
   const byName = new Map<string, Map<number, string>>();
+  // Record-Klasse -> Schluessel der Ausfuehrung: die Serienbelegung nennt die
+  // Klasse, und gleich grosse Ausfuehrungen eines Namens unterscheiden sich
+  // seit dem 03.12.2026 auch nur in ihren Werten (src/lib/ausfuehrungKlasse.ts)
+  const byCls = new Map<string, string>();
   for (const it of items) {
     const type = itemType(it);
     if (!type || PLACEHOLDER.test(it.name)) continue;
@@ -397,8 +402,8 @@ function build(): LayoutData {
     // Ausfuehrung (`class`), und die gemeinsame Klasse des Eintrags ist leer.
     const vkeys = g.variants?.length ? ausfuehrungsSchluessel(it.id, g.variants) : [];
     const variants = g.variants?.length
-      ? g.variants.map((v, vi) => ({ size: v.size, grade: v.grade, maker: v.manufacturer, klasse: v.class ?? g.class ?? null, stats: v.stats, key: vkeys[vi] }))
-      : [{ size: g.size, grade: g.grade ?? null, maker: g.manufacturer ?? null, klasse: g.class ?? null, stats: g.stats ?? null, key: it.id }];
+      ? g.variants.map((v, vi) => ({ size: v.size, grade: v.grade, maker: v.manufacturer, klasse: v.class ?? g.class ?? null, stats: v.stats, key: vkeys[vi], klassen: klassenDerAusfuehrung(v) }))
+      : [{ size: g.size, grade: g.grade ?? null, maker: g.manufacturer ?? null, klasse: g.class ?? null, stats: g.stats ?? null, key: it.id, klassen: [] as string[] }];
     for (const v of variants) {
       // Groesse 0 sind die Komponenten der Bodenfahrzeuge und der kleinsten
       // Gleiter (PIN, Radix, Frost-Star SL); sie passen nur in Slots der
@@ -415,6 +420,7 @@ function build(): LayoutData {
       const sizes = byName.get(n) ?? new Map<number, string>();
       if (!sizes.has(v.size)) sizes.set(v.size, v.key);
       byName.set(n, sizes);
+      for (const c of v.klassen) if (!byCls.has(c)) byCls.set(c, v.key);
     }
   }
 
@@ -518,7 +524,7 @@ function build(): LayoutData {
         // Ein Platzhalter des Spiels (RADR_S00_Fake am Radarturm der ROC-DS,
         // RADR_S02_Fake an der Mole) ist kein Bauteil und kein Slot.
         if (/_fake$/i.test(it.cls)) return;
-        const stock = it.name ? byName.get(norm(it.name))?.get(it.size) : undefined;
+        const stock = byCls.get(it.cls.toLowerCase()) ?? (it.name ? byName.get(norm(it.name))?.get(it.size) : undefined);
         const t = typeOf(it, stock ? out[stock] : undefined, pilotSteers(TURRETS[id]?.[port.name.toLowerCase()]));
         if (!t) return;
         // Eine Waffe, die der Katalog nicht als Bordwaffe fuehrt (Bergbau-,
@@ -602,7 +608,7 @@ function build(): LayoutData {
     for (const port of shipGeometry(id).ports) {
       for (const it of port.items) {
         if (it.cat !== 'weapon' || it.carrier !== 'turret' || it.turretKind !== 'pdc' || typeof it.size !== 'number') continue;
-        const key = it.name ? byName.get(norm(it.name))?.get(it.size) : undefined;
+        const key = byCls.get(it.cls.toLowerCase()) ?? (it.name ? byName.get(norm(it.name))?.get(it.size) : undefined);
         const row = key ? out[key] : undefined;
         const d = row?.[2] === 'gun' ? (typeof row[8].dps === 'number' ? row[8].dps : row[7]) : 0;
         if (!d) continue;
