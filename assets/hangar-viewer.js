@@ -7469,8 +7469,9 @@ const WERK_TOR_VOR = 1200;
 // an der Gladius, also ohne Zuwachs; mit HALL_GROW rückt alles mit der
 // Südwand (leitAt). schirm: das Glas dieses Monitors, wie es im Modell steht
 // (seine Südseite, den Stühlen zugewandt): Mitte, Breite b und Höhe h,
-// Rundung der Ecken (ecke) und saum, so viel Glas bleibt um das Fenster der
-// Seite (alles m). Das Glas ist 3,8-mal so breit wie hoch, eine Seite der
+// Rundung der Ecken (ecke: eine für alle, oder je Ecke [oben rechts, oben
+// links, unten links, unten rechts], von vorn gesehen; 0 ist eckig) und
+// saum, so viel Glas bleibt um das Fenster der Seite (alles m). Das Glas ist 3,8-mal so breit wie hoch, eine Seite der
 // Website braucht eher 16 zu 9: Ihr Fenster steht darum in der Mitte des
 // Glases, so hoch wie dieses ohne Saum und so breit, wie form es verlangt.
 // form: Höhe zu Breite des Fensters, in diesen Grenzen so, wie das freie
@@ -7508,16 +7509,19 @@ export const hallLampeGilt = (l) => !!l && Array.isArray(l.pos) && l.intensity >
 export const HALL_LEIT = {
   'revelyork-single': { schirm: { x: 0.1215, y: 17.7925, z: 57.555, b: 3.107, h: 0.817, ecke: 0.049, saum: 0.03 }, form: [0.5, 0.8], fov: 40, d: [1, 2.2], rand: 18, glas: { z: 56.05, y: 19.4, x: 4.8 }, innen: 18.7, raum: { x: [-12, 12], y: [16, 19.01], z: [56.05, 67.62] }, bank: { x: [-2.87, 3.04], y: [17.0, 18.2], z: [57.54, 58.44] } },
   // Large-Halle (util_a, 14.11.2026): der Kontrollraum der Landefelder über
-  // dem Eingang (Boden 17,5, Decke 21,0, Glasfront bei z 91,17). An seiner
-  // Rückwand steht der Arbeitsplatz der Verwaltung: Pult mit zwei Stühlen,
-  // darüber ein großer Bildschirm, 15° nach vorn geneigt, das Gesicht zur
-  // Halle. Sein Glas gehört dem Terminal (im Modell ein ausgeschalteter
-  // Schirm, ein Achteck mit gefasten Ecken; gemessen am gebauten Modell).
-  // Die Kamera sitzt davor im Gang, nördlich der Stühle, zwischen dem großen
-  // Schirm links und der Reihe der sechs Anzeigen rechts, die ab z 100,7
-  // von der Decke hängen (raum); in Pult und Stühle hinein darf sie nie
-  // (voll). Der Monitor steht hier im Modell der Halle selbst (mat), nicht
-  // in einer Einrichtung: darum kein bank.
+  // dem Eingang (Boden 17,5, Decke 21,0, Glasfront bei z 91,17).
+  // Bis zum 03.12.2026 lag das Terminal auf dem großen Bildschirm an der
+  // Rückwand (Pult mit zwei Stühlen, 15° nach vorn geneigt, das Gesicht zur
+  // Halle): Wer davor saß, hatte die Halle im Rücken. Krisz 03.12.2026: „der
+  // das bilschirm umstellt so dass das bildschirm richtung halle schaut“.
+  // Seither liegt es auf einem der kleinen Monitore an der Fensterbank, die
+  // das Spiel vorn an die Glasfront gestellt hat (Theke mit Monitoren über
+  // die ganze Breite): Sein Glas sieht in den Raum, 30° nach hinten gelegt,
+  // die Kamera sitzt davor und schaut über ihn hinweg durch die Glasfront
+  // hinab auf das Feld. Gewählt der Monitor rechts der Mitte (x 4,83): Er
+  // sieht gerade in den Raum, sein Nachbar weiter innen steht um 45°
+  // gedreht. Das Glas ist 0,53 × 0,39 m groß, zwei Ecken gefast (oben
+  // rechts und unten links, ecke), gemessen am gebauten Modell.
   // Alle Höhen zählen ab dem Boden, den das Manifest der Halle nennt (floor:
   // die Oberseite ihrer Landefläche, im Modell bei 2,501). Die erste Fassung
   // war gegen 2,25 gemessen, die Höhe der Torflügel darunter: So hoch lotete
@@ -7525,29 +7529,34 @@ export const HALL_LEIT = {
   // Seite stand damit 25 cm über dem Glas und ragte über den Rahmen des
   // Bildschirms hinaus. Gefunden hat es verify:hangar-orte [8] beim ersten
   // Lauf gegen das ausgelieferte Modell („trägt die Halle kein … Glas“).
-  'util-lrgtop': { schirm: { x: -6.2808, y: 19.6959, z: 103.837, b: 2.6661, h: 1.5403, ecke: 0.087, fase: true, saum: 0.03, dreh: 180, neig: 15, mat: 'screen_off_01' }, form: [0.5, 0.8], fov: 40, d: [2, 4.4], rand: 18, glas: { z: 91.17, y: 19.9, x: 4.8 }, innen: 19.75, raum: { x: [-8, -4], y: [17.5, 20.5], z: [97.5, 104.1] }, voll: [{ x: [-8, -4.4], y: [17.5, 18.95], z: [102.45, 104.1] }] },
+  // Die Kamera bleibt im lichten Raum vor der Theke (raum: bis vor die
+  // Anzeigen, die ab z 100,7 von der Decke hängen; seitlich bis vor die
+  // Nachbarn auf der Theke), in die Theke selbst gerät sie nie (voll).
+  'util-lrgtop': { schirm: { x: 4.8268, y: 18.8648, z: 92.0635, b: 0.5317, h: 0.3907, ecke: [0.038, 0, 0.032, 0], fase: true, saum: 0.01, neig: -30, mat: 'medical_prop_a_mtl_screen_glow' }, form: [0.5, 0.8], fov: 40, d: [0.35, 1.5], rand: 18, glas: { z: 91.17, y: 19.9, x: 4.8 }, innen: 19.75, raum: { x: [3.9, 5.75], y: [17.5, 20.5], z: [91.17, 100.5] }, voll: [{ x: [3.9, 5.75], y: [17.5, 18.5], z: [91.17, 92.25] }] },
   // Small- und Medium-Halle (18.11.2026): derselbe Kontrollraum wie in der
-  // Large-Halle, um 180° gedreht vor dem Bug (-z), das Gesicht des Monitors
-  // nach +z zur Halle. Gemessen an den gebauten Modellen: Monitor (6,2808,
-  // 19,6969, -43,837) und (6,2808, 19,6969, -67,837), 2,6661 × 1,5403 m, 15°
-  // geneigt; Glasfront bei z -31,175 und -55,176, Boden des Raums in beiden
-  // 17,5 über dem Boden der Halle. Alles Übrige wie in Large, gespiegelt
-  // (x → −x, z → 60 − z und 36 − z).
+  // Large-Halle, um 180° gedreht vor dem Bug (-z). Glasfront bei z -31,175
+  // und -55,176, Boden des Raums in beiden 17,5 über dem Boden der Halle.
+  // Das Terminal liegt wie dort auf dem Monitor an der Fensterbank (seit
+  // 03.12.2026), gemessen an den gebauten Modellen: (-4,8268, 18,8658,
+  // -32,0635) und (-4,8268, 18,8658, -56,0635), das Glas sieht nach -z in
+  // den Raum. Alles Übrige wie in Large, gespiegelt (x → −x, z → 60 − z und
+  // 36 − z).
   // Medium stand bis zum 29.11.2026 1,9 cm höher (Monitor 19,7159, Raum ab
   // 17,519): Ihre leichtere Stufe LOD 1 lotete den Boden bei 6,481 statt
   // 6,5. Seit Medium aus der vollen Stufe kommt (Paket Q5), lotet sie 6,5
   // wie Small, und verify:hangar-orte [8] fand das Glas 1,8 cm unter dem
   // Fenster der Seite („… am Glas hinauf von -0.788 bis 0.752 …“).
-  'util-smltop': { schirm: { x: 6.2808, y: 19.6969, z: -43.837, b: 2.6661, h: 1.5403, ecke: 0.087, fase: true, saum: 0.03, neig: 15, mat: 'screen_off_01' }, form: [0.5, 0.8], fov: 40, d: [2, 4.4], rand: 18, glas: { z: -31.175, y: 19.9, x: 4.8 }, innen: 19.75, raum: { x: [4, 8], y: [17.5, 20.5], z: [-44.1, -37.5] }, voll: [{ x: [4.4, 8], y: [17.5, 18.95], z: [-44.1, -42.45] }] },
-  'util-medtop': { schirm: { x: 6.2808, y: 19.6969, z: -67.837, b: 2.6661, h: 1.5403, ecke: 0.087, fase: true, saum: 0.03, neig: 15, mat: 'screen_off_01' }, form: [0.5, 0.8], fov: 40, d: [2, 4.4], rand: 18, glas: { z: -55.176, y: 19.9, x: 4.8 }, innen: 19.75, raum: { x: [4, 8], y: [17.5, 20.5], z: [-68.1, -61.5] }, voll: [{ x: [4.4, 8], y: [17.5, 18.95], z: [-68.1, -66.45] }] },
+  'util-smltop': { schirm: { x: -4.8268, y: 18.8658, z: -32.0635, b: 0.5317, h: 0.3907, ecke: [0.038, 0, 0.032, 0], fase: true, saum: 0.01, dreh: 180, neig: -30, mat: 'medical_prop_a_mtl_screen_glow' }, form: [0.5, 0.8], fov: 40, d: [0.35, 1.5], rand: 18, glas: { z: -31.175, y: 19.9, x: 4.8 }, innen: 19.75, raum: { x: [-5.75, -3.9], y: [17.5, 20.5], z: [-40.5, -31.175] }, voll: [{ x: [-5.75, -3.9], y: [17.5, 18.5], z: [-32.25, -31.175] }] },
+  'util-medtop': { schirm: { x: -4.8268, y: 18.8658, z: -56.0635, b: 0.5317, h: 0.3907, ecke: [0.038, 0, 0.032, 0], fase: true, saum: 0.01, dreh: 180, neig: -30, mat: 'medical_prop_a_mtl_screen_glow' }, form: [0.5, 0.8], fov: 40, d: [0.35, 1.5], rand: 18, glas: { z: -55.176, y: 19.9, x: 4.8 }, innen: 19.75, raum: { x: [-5.75, -3.9], y: [17.5, 20.5], z: [-64.5, -55.176] }, voll: [{ x: [-5.75, -3.9], y: [17.5, 18.5], z: [-56.25, -55.176] }] },
   // XL-Halle (18.11.2026): zwei Kontrollräume wie der der Large-Halle, einer
   // an jeder Stirnseite. Der Terminal sitzt im Raum hinter dem Heck (+z),
-  // wie in Large: dort Monitor (-6,2808, 19,7039, 175,837), Glasfront bei z
-  // 163,174, Pult und Stühle; alles 72 m weiter als in Large und 8 mm höher
-  // (die XL lotet ihren Boden bei 2,493 statt 2,501), am gebauten Modell
-  // nachgemessen. Das Glas der Front ist hier gefrostet
-  // (glass_util_frosted_a).
-  'util-xltop': { schirm: { x: -6.2808, y: 19.7039, z: 175.837, b: 2.6661, h: 1.5403, ecke: 0.087, fase: true, saum: 0.03, dreh: 180, neig: 15, mat: 'screen_off_01' }, form: [0.5, 0.8], fov: 40, d: [2, 4.4], rand: 18, glas: { z: 163.174, y: 19.908, x: 4.8 }, innen: 19.758, raum: { x: [-8, -4], y: [17.508, 20.508], z: [169.5, 176.1] }, voll: [{ x: [-8, -4.4], y: [17.508, 18.958], z: [174.45, 176.1] }] },
+  // wie in Large auf dem Monitor an der Fensterbank (seit 03.12.2026): dort
+  // (4,8278, 18,8737, 164,0646), Glasfront bei z 163,174; alles 72 m weiter
+  // als in Large und 8 mm höher (die XL lotet ihren Boden bei 2,493 statt
+  // 2,501), am gebauten Modell nachgemessen. Ihr Monitor ist 1,4 mm breiter
+  // und steht um 0,28° gedreht und 0,18° steiler als der in Large. Das Glas
+  // der Front ist hier gefrostet (glass_util_frosted_a).
+  'util-xltop': { schirm: { x: 4.8278, y: 18.8737, z: 164.0646, b: 0.5331, h: 0.3903, ecke: [0.038, 0, 0.032, 0], fase: true, saum: 0.01, dreh: -0.28, neig: -30.18, mat: 'medical_prop_a_mtl_screen_glow' }, form: [0.5, 0.8], fov: 40, d: [0.35, 1.5], rand: 18, glas: { z: 163.174, y: 19.908, x: 4.8 }, innen: 19.758, raum: { x: [3.9, 5.75], y: [17.508, 20.508], z: [163.174, 172.5] }, voll: [{ x: [3.9, 5.75], y: [17.508, 18.508], z: [163.174, 164.25] }] },
 };
 /**
  * Achsen eines Monitors in Hallenmetern: X nach rechts (von vorn gesehen), Y
@@ -16736,19 +16745,28 @@ void main() {
   if (LEIT) leitQ.setFromEuler(new THREE.Euler(THREE.MathUtils.degToRad(LEIT.schirm.neig ?? 0), THREE.MathUtils.degToRad(LEIT.schirm.dreh ?? 0), 0, 'YXZ'));
   // Auflösung der Fläche (px je m). Vor dem Monitor steht das Fenster der
   // Seite darüber; scharf sein muss nur, was neben ihm und aus der Ferne zu
-  // sehen ist.
-  const LEIT_PX = 480;
+  // sehen ist, und das Sperrbild, über das die Seite ihr Fenster blendet.
+  // Über die Breite des Glases mindestens 1280 px: Auf dem kleinen Monitor
+  // an der Fensterbank (0,53 m, seit 03.12.2026) wären es bei 480 px je m
+  // 255 px, und das Sperrbild füllte unscharf das ganze Bild, bis die Seite
+  // darüber aufblendet.
+  const LEIT_PX = LEIT ? Math.max(480, 1280 / LEIT.schirm.b) : 480;
   // so weit steht die Fläche vor dem Glas des Spiels (m), damit beide nicht flimmern
   const LEIT_VOR = 0.004;
   // ein Punkt des Leitstands dort, wo er mit dem Zuwachs der Halle steht (Hallenmeter)
   const leitAt = (x, y, z, out = new THREE.Vector3()) => growMap(out.set(x, y, z), out);
   // Das Glas des Monitors als Fläche: Rechteck b × h (m) mit runden Ecken wie
   // das Glas im Modell (n Stücke je Ecke; eines ist eine Fase),
-  // Texturkoordinaten über das ganze Rechteck.
-  function leitGlass(b, h, r, n = 6) {
-    const pts = [[0, 0]];
-    for (const [cx, cy, a0] of [[b / 2 - r, h / 2 - r, 0], [-b / 2 + r, h / 2 - r, 0.5], [-b / 2 + r, -h / 2 + r, 1], [b / 2 - r, -h / 2 + r, 1.5]])
-      for (let i = 0; i <= n; i++) { const a = (a0 + (0.5 * i) / n) * Math.PI; pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); }
+  // Texturkoordinaten über das ganze Rechteck. ecke: eine Rundung für alle
+  // Ecken oder je Ecke [oben rechts, oben links, unten links, unten rechts]
+  // (der Monitor an der Fensterbank ist nur an zwei Ecken gefast).
+  function leitGlass(b, h, ecke, n = 6) {
+    const pts = [[0, 0]], R = [0, 1, 2, 3].map((i) => (Array.isArray(ecke) ? ecke[i] : ecke) || 0);
+    for (const [sx, sy, a0, r] of [[1, 1, 0, R[0]], [-1, 1, 0.5, R[1]], [-1, -1, 1, R[2]], [1, -1, 1.5, R[3]]]) {
+      const cx = sx * (b / 2 - r), cy = sy * (h / 2 - r);
+      // eine eckige Ecke ist ein Punkt
+      for (let i = 0; i <= (r ? n : 0); i++) { const a = (a0 + (0.5 * i) / n) * Math.PI; pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); }
+    }
     const pos = new Float32Array(pts.length * 3), uv = new Float32Array(pts.length * 2), idx = [];
     pts.forEach(([x, y], i) => { pos.set([x, y, 0], i * 3); uv.set([x / b + 0.5, y / h + 0.5], i * 2); });
     for (let i = 1; i < pts.length; i++) idx.push(0, i, i === pts.length - 1 ? 1 : i + 1);
