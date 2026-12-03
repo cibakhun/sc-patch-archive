@@ -15993,24 +15993,23 @@ void main() {
   // liegt. Kein Klick: eine zweite Taste, ein zweiter Zeiger gleich welcher Art
   // und wo auf der Seite (schon gedrückt oder währenddessen dazu), das
   // Kontextmenü (Strg-Klick am Mac, langes Drücken). Nicht geprüft: Umschalt,
-  // Strg oder Alt bei einem sonst gewöhnlichen Klick, er fährt hinein, und ein
-  // anderer Zeiger, der länger als 5 s still gedrückt liegt (zfGedrueckt).
+  // Strg oder Alt bei einem sonst gewöhnlichen Klick (er fährt hinein); ein
+  // anderer Zeiger, der still gedrückt liegt, seit mehr als 5 s oder seit vor
+  // dem Aufbau der Bühne (er zählt wieder, sobald er sich gedrückt bewegt); einer,
+  // den der Browser zum Blättern oder Zoomen übernommen hat (pointercancel).
   // Spielraum in Pixeln: Finger und Stift wackeln beim Tippen mehr als die Maus
   const zfSpiel = (e) => (e.pointerType === 'mouse' ? 6 : 12);
-  // Gedrückte Zeiger der ganzen Seite mit dem Zeitpunkt, zu dem sie zuletzt
-  // gedrückt oder bewegt wurden. Ein Zeiger, der ohne Taste weiterzieht, ist
-  // losgelassen. Grenze: Ein Druck, der länger als 5 s still liegt, zählt nicht
-  // mehr; so sperrt ein verlorenes Loslassen (etwa mit dem Knoten entfernt)
+  // Gedrückte Zeiger der ganzen Seite mit dem Zeitpunkt ihres letzten Drucks
+  // oder gedrückten Bewegens: Wer gedrückt zieht, kommt (wieder) hinein, wer
+  // ohne Taste zieht, ist losgelassen. Nach 5 s Stille zählt ein Eintrag nicht
+  // mehr, so sperrt ein verlorenes Loslassen (etwa mit dem Knoten entfernt)
   // höchstens 5 s
   const zfGedrueckt = new Map();
   const zfRunter = (e) => {
     zfGedrueckt.set(e.pointerId, e.timeStamp);
     if (zufahrtDown && e.pointerId !== zufahrtDown.id) zufahrtDown = null;
   };
-  const zfZieht = (e) => {
-    if (!zfGedrueckt.has(e.pointerId)) return;
-    if (e.buttons) zfGedrueckt.set(e.pointerId, e.timeStamp); else zfGedrueckt.delete(e.pointerId);
-  };
+  const zfZieht = (e) => { if (e.buttons) zfGedrueckt.set(e.pointerId, e.timeStamp); else zfGedrueckt.delete(e.pointerId); };
   const zfHoch = (e) => { zfGedrueckt.delete(e.pointerId); };
   const zfLeer = () => { zfGedrueckt.clear(); zufahrtDown = null; };
   window.addEventListener('pointerdown', zfRunter, { capture: true, passive: true });
