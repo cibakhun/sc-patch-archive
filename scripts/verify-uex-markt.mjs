@@ -45,6 +45,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { resolve, join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { marktZuordnung, hauptStufe, uexUuid, uexMarktLink, SPALTEN, UEX_STUFEN } from './lib/uex-markt.mjs';
+import { ohneKommentare } from './lib/textregeln.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const argv = process.argv.slice(2);
@@ -164,7 +165,7 @@ for (const lang of ['en', 'de']) {
     if (!existsSync(f)) continue;
     blaetter++;
     // Was in einem HTML-Kommentar steht, sieht niemand (CodeRabbit #530).
-    const html = readFileSync(f, 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+    const html = ohneKommentare(readFileSync(f, 'utf8'));
     const karte = liBlock(html, 'data-weg="spielermarkt"');
     const e = je.get(it.id);
     const rel = `${lang === 'de' ? 'de/' : ''}items/${it.id}.html`;

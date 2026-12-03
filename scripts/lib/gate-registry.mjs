@@ -1581,8 +1581,16 @@ export const CHECKS = [
     // Spielermarkt-Preise, die Zeile „uex-markt“ fehlt im Datenstand“;
     // (j) dieselbe Karte in einen HTML-Kommentar gelegt: 1 FEHLER [4]
     // „Spielerpreis bekannt (UEX 4453), die Karte „Spielermarkt“ fehlt“;
-    // je Exit 1, Datei per Sicherung zurueck. Am echten Bau: 988 Items mit
-    // Spielerpreis.
+    // je Exit 1, Datei per Sicherung zurueck. Vierte Runde cubic: (k) die
+    // Zeile „uex-markt“ im Datenstand desselben Blatts in einen
+    // HTML-Kommentar gelegt: verify:patch-angaben vorher Exit 0, nachher
+    // 1 FEHLER [6] „… die Zeile „uex-markt“ fehlt im Datenstand“; eine
+    // auskommentierte Karte auf einem Blatt ohne Spielerpreis
+    // (a03-akuma-sniper-rifle) verlangt die Zeile nicht mehr; Ausgabe am
+    // echten Bau unveraendert; Datei per Sicherung zurueck. Beide Tore
+    // entfernen Kommentare ueber ohneKommentare (scripts/lib/textregeln.mjs),
+    // wiederholt bis nichts mehr wegfaellt (CodeQL). Am echten Bau: 988
+    // Items mit Spielerpreis.
     id: 'verify:uex-markt',
     npm: 'verify:uex-markt',
     script: 'scripts/verify-uex-markt.mjs',

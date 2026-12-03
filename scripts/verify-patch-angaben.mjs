@@ -55,6 +55,7 @@ import { resolve, dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { VORSCHAU_PATCHES } from './lib/vorschau-patches.mjs';
 import { marktZuordnung } from './lib/uex-markt.mjs';
+import { ohneKommentare } from './lib/textregeln.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = resolve(ROOT, 'dist');
@@ -588,7 +589,9 @@ if (existsSync(DIST) && Object.keys(standSoll).length) {
     const g = STAND_GRUPPEN.find((x) => x.match(pfad));
     if (!g) continue;
     const lang = rel.startsWith('de/') ? 'de' : 'en';
-    const html = readFileSync(file, 'utf8');
+    // Was in einem HTML-Kommentar steht, sieht niemand: weder ein Baustein
+    // noch eine Karte oder Marke darin zaehlt (cubic #530).
+    const html = ohneKommentare(readFileSync(file, 'utf8'));
     // Seiten ohne eigenen Inhalt (Weiterleitungen) tragen keinen Baustein.
     if (/<meta http-equiv="refresh"/i.test(html.slice(0, 2000))) continue;
     standSeiten[g.name]++;

@@ -228,6 +228,23 @@ export const decodeEntities = (s) => s
   .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
   .replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
 
+/**
+ * HTML ohne Kommentare: was darin steht, sieht niemand. Kommentarende auch
+ * "--!>", ein offener Kommentar reicht wie im Browser bis zum Ende.
+ * Wiederholt bis nichts mehr wegfaellt, damit ein verschachtelter Rest
+ * ("<!<!---->--") nicht als neuer Kommentaranfang stehen bleibt (CodeQL,
+ * Review #530).
+ */
+export function ohneKommentare(html) {
+  let vorher;
+  let s = html;
+  do {
+    vorher = s;
+    s = s.replace(/<!--[\s\S]*?(?:--!?>|$)/g, '');
+  } while (s !== vorher);
+  return s;
+}
+
 /** Attribute, die gelesen oder vorgelesen werden. */
 export const TEXT_ATTRS = ['alt', 'title', 'aria-label', 'content', 'placeholder'];
 const ATTR_RE = new RegExp(`\\s(?:${TEXT_ATTRS.join('|')})="([^"]*)"`, 'g');
