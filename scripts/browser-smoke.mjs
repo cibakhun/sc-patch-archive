@@ -238,7 +238,7 @@ const erklaert = [];
 const ZAEHLER_HOST = /stats\.verse-base\.com/;
 
 const fehler = [];
-let refineryGast = 0, refineryVergleich = 0, nebenPfeile = 0, miningFundorte = 0, miningHandy = 0, aufrufe = 0, geprueftePunkte = 0, erwarteteCsp = 0, hiddenGeprueft = 0, syncAnzeigen = 0, schubladen = 0, fussBreiten = 0, fussEng = 0, itemsFenster = 0, itemsRollen = 0, fussNeben = 0, probenLaeufe = 0, probenAntworten = 0, probenRahmen = 0, probenEingespielt = 0, leitKnoepfe = 0, menueBreiten = 0, grossFenster = 0, stilblaetter = 0, stilDokumente = 0, stilGehoert = 0, stilRahmen = 0, cspGehoertGesamt = 0, cspSpaetGesamt = 0;
+let refineryGast = 0, refineryVergleich = 0, nebenPfeile = 0, craftKnoepfe = 0, craftRueckwege = 0, miningFundorte = 0, miningHandy = 0, aufrufe = 0, geprueftePunkte = 0, erwarteteCsp = 0, hiddenGeprueft = 0, syncAnzeigen = 0, schubladen = 0, fussBreiten = 0, fussEng = 0, itemsFenster = 0, itemsRollen = 0, fussNeben = 0, probenLaeufe = 0, probenAntworten = 0, probenRahmen = 0, probenEingespielt = 0, leitKnoepfe = 0, menueBreiten = 0, grossFenster = 0, stilblaetter = 0, stilDokumente = 0, stilGehoert = 0, stilRahmen = 0, cspGehoertGesamt = 0, cspSpaetGesamt = 0;
 
 /* ---------- Was „sichtbar“ heisst ----------
    EINE Bestimmung fuer die Frage „sieht man das?“, damit keine Probe ihre
@@ -375,7 +375,7 @@ async function probeItems(page) {
   const treffer = await page.locator('#wz-gitter .wz-k').count();
   if (nachher === vorher) return `Suche "arrow" aenderte den Ergebniszaehler nicht (${vorher})`;
   if (!treffer) return 'Suche "arrow" ergab 0 gerenderte Treffer';
-  return probeNebenPfeile(page);
+  return (await probeNebenPfeile(page)) ?? probeCraftKnopf(page);
 }
 
 /* ---------- Pfeile der Nebenknoepfe im Blatt der Items-Werkbank ----------
@@ -386,7 +386,7 @@ async function probeItems(page) {
    bis zu vier automatische Raender, und der Pfeil stand je nach Textlaenge
    irgendwo. Gemessen wird am Ergebnis, nicht an der Regel: ueber den Reiter
    Sets in das erste Set, von dort in sein erstes Teil, dessen Blatt immer
-   „Set ansehen“ (Zeichen, Text, Pfeil) traegt. Jeder sichtbare Nebenknopf
+   den Knopf zum Rüstungsset (Zeichen, Text, Pfeil) traegt. Jeder sichtbare Nebenknopf
    im Blatt, der mit einem Zeichen endet, muss es buendig am Innenrand
    tragen. Selbstauskunft: nebenPfeile zaehlt die gemessenen Knoepfe. */
 async function probeNebenPfeile(page) {
@@ -420,6 +420,115 @@ async function probeNebenPfeile(page) {
   nebenPfeile += m.n;
   if (!m.n) return 'Blatt eines Set-Teils: kein sichtbarer Nebenknopf mit Zeichen am Ende gemessen';
   if (m.schief.length) return `Nebenknoepfe im Blatt: das Zeichen am Ende steht nicht buendig rechts (${m.schief.join(', ')})`;
+  return null;
+}
+
+/* ---------- Crafting-Knopf im Blatt und der Weg zurueck ----------
+   Krisz 03.12.2026: „wenn es kein crafting gibt soll trotzdem der crafting
+   button da sein nur halt ausgegraut“ und „wenn ich ein item in crafting
+   öffne und dann auf zurück drücke komme ich zwar auf die items seite aber
+   nicht zum item“. Jedes Blatt traegt genau einen Crafting-Knopf: den Link
+   ins Rezept oder, ohne bekannten Bauplan, den ausgegrauten mit Grund, der
+   nirgends hinfuehrt. Und EIN Zurueck aus dem Rezept fuehrt auf dasselbe
+   Item: am Schreibtisch mit Filtern und der Liste so weit gerollt wie
+   verlassen, am Telefon mit offenem Blatt (bis 03.12.2026 landete das erste
+   Zurueck dort in der Rezeptliste, weil das Rezept einen eigenen
+   Verlaufseintrag anlegte). Eigene Seiten, damit die Rueckwege die Seite
+   der uebrigen Pruefungen nicht umladen.
+   Selbstauskunft: craftKnoepfe (Blaetter je Art), craftRueckwege. */
+async function probeCraftKnopf(page) {
+  const start = new URL(page.url());
+  start.search = '';
+  start.hash = '';
+  const KNOPF = '#wzb-akt a.wzb-neben[href*="crafting"], #wzb-akt [data-craft-aus]';
+  const tisch = await page.context().newPage();
+  let id = null, titel = '';
+  try {
+    await tisch.goto(start.href, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    const karten = tisch.locator('#wz-gitter .wz-k[data-id]');
+    try { await karten.first().waitFor({ state: 'visible', timeout: 30000 }); } catch { return 'Crafting-Knopf: die Items-Werkbank zeigt keine Kachel, die Probe kam in kein Blatt'; }
+    let an = 0, aus = 0;
+    for (let i = 0; i < 60 && i < (await karten.count()) && !(an && aus); i++) {
+      const kid = await karten.nth(i).getAttribute('data-id');
+      await karten.nth(i).click();
+      // Der Knopf kommt mit der Rezeptdatei, beim ersten Blatt also spaeter.
+      try {
+        await tisch.waitForFunction((k) => document.querySelector('#wz-gitter .wz-k.is-sel')?.getAttribute('data-id') === k &&
+          !!document.querySelector('#wzb-akt a.wzb-neben[href*="crafting"], #wzb-akt [data-craft-aus]'), kid, { timeout: 15000 });
+      } catch { return `Blatt von ${kid}: kein Crafting-Knopf, weder als Link ins Rezept noch ausgegraut`; }
+      const k = await tisch.evaluate((sel) => {
+        const ks = [...document.querySelectorAll(sel)];
+        const x = ks[0];
+        return {
+          n: ks.length, aus: x.matches('[data-craft-aus]'), link: x.tagName === 'A', ariaAus: x.getAttribute('aria-disabled'),
+          grund: (x.querySelector('small')?.textContent || '').trim(), titel: document.querySelector('#wz-blatt h2')?.textContent?.trim() || '',
+        };
+      }, KNOPF);
+      if (k.n !== 1) return `Blatt von ${kid}: ${k.n} Crafting-Knoepfe statt genau einem`;
+      if (k.aus) {
+        if (k.link || k.ariaAus !== 'true' || !k.grund) return `Blatt von ${kid}: der ausgegraute Crafting-Knopf ${k.link ? 'ist ein Link' : k.ariaAus !== 'true' ? 'traegt kein aria-disabled="true"' : 'nennt keinen Grund'}`;
+        aus++;
+      } else {
+        an++;
+        if (!id) { id = kid; titel = k.titel; }
+      }
+    }
+    craftKnoepfe += an + aus;
+    if (!an || !aus) return `Crafting-Knopf: in den ersten Blaettern ${an ? 'kein ausgegrauter' : 'kein Link ins Rezept'} gesehen (${an} Links, ${aus} ausgegraut); die Probe braucht beide Arten`;
+    // Schreibtisch: zurueck aufs Item, dann die Liste 150 px weiterrollen,
+    // damit der Rollstand nicht zufaellig dort steht, wo die Auswahl ihn
+    // hinziehen wuerde. Er muss ueber 0 liegen: 0 gegen 0 bewiese nichts.
+    await tisch.locator(`#wz-gitter .wz-k[data-id="${id}"]`).click();
+    await tisch.waitForFunction(() => !!document.querySelector('#wzb-akt a.wzb-neben[href*="crafting"]'), null, { timeout: 15000 });
+    const rollstand = await tisch.evaluate(() => {
+      const g = document.getElementById('wz-gitter');
+      const max = g.scrollHeight - g.clientHeight;
+      g.scrollTop = g.scrollTop > 150 ? g.scrollTop - 150 : Math.min(g.scrollTop + 150, max);
+      return Math.round(g.scrollTop);
+    });
+    if (rollstand <= 0) return 'Schreibtisch: die Liste liess sich fuer den Rueckweg nicht rollen (Rollstand 0); ohne Rollstand prueft der Vergleich nichts';
+    await tisch.waitForTimeout(300);
+    const vor = await tisch.evaluate(() => ({ suche: location.search, oben: Math.round(document.getElementById('wz-gitter').scrollTop) }));
+    await tisch.click('#wzb-akt a.wzb-neben[href*="crafting"]');
+    try { await tisch.waitForURL(/crafting/, { timeout: 20000 }); await tisch.locator('#cdb-grid .cbp').first().waitFor({ state: 'attached', timeout: 30000 }); } catch { return `„Im Crafting öffnen“ im Blatt von ${id} fuehrt nicht ins Crafting (${tisch.url().slice(BASE.length)})`; }
+    await tisch.waitForTimeout(800);
+    await tisch.goBack({ waitUntil: 'domcontentloaded' });
+    try {
+      await tisch.waitForFunction((t) => document.querySelector('#wz-blatt h2')?.textContent?.trim() === t && !!document.querySelector('#wz-gitter .wz-k.is-sel'), titel, { timeout: 30000 });
+    } catch { return `Schreibtisch: ein Zurueck aus dem Crafting fuehrt nicht auf ${id} zurueck (steht auf ${tisch.url().slice(BASE.length)})`; }
+    await tisch.waitForTimeout(500);
+    const nach = await tisch.evaluate(() => ({ suche: location.search, oben: Math.round(document.getElementById('wz-gitter').scrollTop) }));
+    if (nach.suche !== vor.suche) return `Schreibtisch: nach dem Zurueck aus dem Crafting steht ${nach.suche} statt ${vor.suche} in der Adresse`;
+    if (Math.abs(nach.oben - vor.oben) > 2) return `Schreibtisch: nach dem Zurueck aus dem Crafting steht die Liste bei ${nach.oben} px statt ${vor.oben} px, wie verlassen`;
+    craftRueckwege++;
+  } finally {
+    await tisch.close();
+  }
+  // Telefon: das Blatt liegt ueber der Liste, das Rezept ebenso.
+  const kontext = await page.context().browser().newContext({
+    viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true,
+    colorScheme: 'dark', ignoreHTTPSErrors: true, extraHTTPHeaders: GATE_BYPASS_HEADERS,
+  });
+  await kontext.route('**/*', (route) => { route.request().url().startsWith(BASE) ? route.continue() : route.abort(); });
+  await kontext.addInitScript(() => { try { localStorage.setItem('vb.help.seen', '{"all":1}'); } catch { /* ohne Ablage nur die Hilfe */ } });
+  try {
+    const p = await kontext.newPage();
+    const ziel = new URL(start.href);
+    ziel.searchParams.set('item', id);
+    await p.goto(ziel.href, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    const link = p.locator('#wz-blatt.is-offen #wzb-akt a.wzb-neben[href*="crafting"]');
+    try { await link.waitFor({ state: 'visible', timeout: 30000 }); } catch { return `Telefon: das Blatt von ${id} zeigt keinen Link ins Crafting`; }
+    await link.click();
+    try { await p.waitForURL(/crafting/, { timeout: 20000 }); await p.locator('#cdb-grid .cbp').first().waitFor({ state: 'attached', timeout: 30000 }); } catch { return `Telefon: „Im Crafting öffnen“ fuehrt nicht ins Crafting (${p.url().slice(BASE.length)})`; }
+    await p.waitForTimeout(800);
+    await p.goBack({ waitUntil: 'domcontentloaded' });
+    try {
+      await p.waitForFunction((t) => location.pathname.endsWith('/items.html') && document.querySelector('#wz-blatt.is-offen h2')?.textContent?.trim() === t, titel, { timeout: 30000 });
+    } catch { return `Telefon: ein Zurueck aus dem Crafting fuehrt nicht auf das offene Blatt von ${id} zurueck (steht auf ${p.url().slice(BASE.length)})`; }
+    craftRueckwege++;
+  } finally {
+    await kontext.close();
+  }
   return null;
 }
 
@@ -609,22 +718,29 @@ async function probeMenueKnopf(page) {
       if (!(await knopf.click({ timeout: 5000 }).then(() => true, () => false))) { befund = `${wo}: laesst sich nicht anklicken`; break; }
       if (!(await offen('true'))) { befund = `${wo}: oeffnet das Menue nicht (aria-expanded bleibt false)`; break; }
       await ruhig();
-      const m = await page.evaluate(() => {
+      // Sichtbar nach der einen Regel (SICHTBAR): ein Kasten mit Flaeche, dazu
+      // visibility und Opazitaet ueber alle Vorfahren. Ein auf scale(0)
+      // geschrumpftes X zaehlt damit als nicht da (Review CodeRabbit #528).
+      // Dazu hier eine Deckkraft von mindestens 5 %, multipliziert ueber alle
+      // Vorfahren: SICHTBAR laesst jede Deckkraft ueber null gelten, ein X auf
+      // opacity 0.01 gaelte sonst als zu sehen (Review cubic #536). Nur hier
+      // und nicht in SICHTBAR, weil 17 andere Proben die Regel teilen und ein
+      // neuer Schwellwert dort jede von ihnen neu beurteilen wuerde. Diese
+      // Probe wartet die Uebergaenge ab (ruhig), ein Wert zwischen null und
+      // 5 % ist hier also ein Endstand und kein Einblenden.
+      const m = await mitSichtbar(page, (_, da) => {
         const b = document.getElementById('snavMenuBtn');
-        const sichtbar = (e) => {
-          if (!e.getClientRects().length) return false;
-          for (let x = e; x && x !== b.parentElement; x = x.parentElement) {
-            const s = getComputedStyle(x);
-            if (s.visibility === 'hidden' || Number(s.opacity) < 0.05) return false;
-          }
-          return true;
+        const deckt = (e) => {
+          let o = 1;
+          for (let x = e; x; x = x.parentElement) o *= Number(getComputedStyle(x).opacity);
+          return o >= 0.05;
         };
         const teile = [
           ['das Zeichen (Burger)', b.querySelector('.snav__menu-svg--burger')],
           ['das X', b.querySelector('.snav__menu-svg--close')],
           ['der Menuetext', b.querySelector('.snav__menu-txt--open')],
           ['die Kappe „Esc“', b.querySelector('.snav__menu-txt--close kbd')],
-        ].filter(([, e]) => e && sichtbar(e)).map(([name, e]) => {
+        ].filter(([, e]) => da(e) && deckt(e)).map(([name, e]) => {
           const r = e.getBoundingClientRect();
           return { name, l: r.left, r: r.right, o: r.top, u: r.bottom };
         });
@@ -4361,6 +4477,16 @@ if (seiten.some((x) => x.id === 'items')) {
   // ins Blatt; das steht dann schon dort und nicht noch einmal hier.
   if (nebenPfeile < NEBEN_PFEILE_SOLL && !fehler.some((f) => f.startsWith('items/')))
     fehler.push(`Items-Werkbank: nur ${nebenPfeile} Nebenknoepfe gemessen, Untergrenze ${NEBEN_PFEILE_SOLL} — leerlaufende Probe? Ursache klaeren, nicht die Untergrenze senken`);
+}
+// Crafting-Knopf im Blatt und der Weg zurueck (probeCraftKnopf): je Sprache
+// mindestens ein Blatt je Art (Link, ausgegraut) und je ein Rueckweg am
+// Schreibtisch und am Telefon.
+const CRAFT_KNOEPFE_SOLL = 4, CRAFT_RUECKWEGE_SOLL = 4;
+if (seiten.some((x) => x.id === 'items')) {
+  console.log(`  Items-Werkbank: ${craftKnoepfe} Blaetter auf ihren Crafting-Knopf geprueft   Untergrenze: ${CRAFT_KNOEPFE_SOLL}`);
+  console.log(`  Items-Werkbank: ${craftRueckwege} Rueckwege aus dem Crafting aufs Item gemessen   Untergrenze: ${CRAFT_RUECKWEGE_SOLL}`);
+  if ((craftKnoepfe < CRAFT_KNOEPFE_SOLL || craftRueckwege < CRAFT_RUECKWEGE_SOLL) && !fehler.some((f) => f.startsWith('items/')))
+    fehler.push(`Items-Werkbank: nur ${craftKnoepfe} Crafting-Knoepfe und ${craftRueckwege} Rueckwege geprueft, Untergrenzen ${CRAFT_KNOEPFE_SOLL} und ${CRAFT_RUECKWEGE_SOLL} — leerlaufende Probe? Ursache klaeren, nicht die Untergrenze senken`);
 }
 // Menueknopf oben rechts: je Sprache jede Breite aus MENUE_BREITEN offen
 // gemessen. Weniger heisst, die Probe brach vorher ab oder lief nicht.
