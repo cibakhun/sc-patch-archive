@@ -447,7 +447,13 @@
      bc util-smltop ohne dreh: [5] „der Abstand 0.35 bis 1.5 m stellt die
         Kamera bei (-4.83, 19.04, -31.76) … hinter der Rueckwand“ und [8]
         „traegt die Halle kein um 0° gedrehtes, um -30° geneigtes Glas“
-   Die Meldungen stehen in der PR „Leitstand: Bildschirm zur Halle“.
+     bd nach dem Review von PR #524 (cubic: Fase und Rundung waren nicht
+        zu unterscheiden), Punkt bei 0,4 auf der Diagonale:
+        revelyork-single mit fase („oben rechts ist das Glas rund,
+        HALL_LEIT nennt 4.9 cm Fase …“, alle vier Ecken); util-lrgtop
+        ohne fase („oben rechts ist das Glas gefast, HALL_LEIT nennt 3.8
+        cm Rundung; unten links … 3.2 cm Rundung“)
+   Die Meldungen stehen in der PR „Leitstand: Bildschirm zur Halle“ (#524).
 
      node scripts/verify-hangar-orte.mjs
    ============================================================ */
@@ -1658,8 +1664,10 @@ if (viewer?.HALL_LEIT) {
     // (der Monitor an der Fensterbank ist nur an zwei Ecken gefast). Das Bild des Terminals
     // traegt dieselben Ecken (leitGlass); stimmen sie nicht, bliebe an einer Ecke ein Dreieck des
     // Spielglases stehen und an der anderen ragte das Bild ueber den Rahmen. Nachgesehen je Ecke an
-    // zwei Punkten auf der Diagonale: einer im Glas (0,6 Rundungen von beiden Kanten, an einer
-    // eckigen Ecke 5 mm), einer im Schnitt der Fase oder Rundung (ein Viertel davon).
+    // drei Punkten auf der Diagonale, gezaehlt von beiden Kanten: einer im Glas (0,6 Rundungen, an
+    // einer eckigen Ecke 5 mm), einer im Schnitt der Fase oder Rundung (ein Viertel davon) und einer
+    // dazwischen (0,4), der Fase und Rundung trennt: Die Kante einer Fase kreuzt die Diagonale bei
+    // 0,5, ein Viertelkreis bei 0,29 (Review PR #524).
     const ecken = Array.isArray(S.ecke) ? S.ecke : [S.ecke, S.ecke, S.ecke, S.ecke];
     if (ecken.length !== 4 || !ecken.every((e) => e >= 0 && e <= Math.min(S.b, S.h) / 4)) { fail(`[8] HALL_LEIT.${id}.schirm.ecke ${JSON.stringify(S.ecke)} passt nicht zu einem Glas von ${S.b} × ${S.h} m (eine Rundung oder vier, je hoechstens ein Viertel der kurzen Seite)`); continue; }
     const imGlas = (u, v) => flach.some(([a, b, c]) => {
@@ -1668,9 +1676,12 @@ if (viewer?.HALL_LEIT) {
     });
     const ECKE = [['oben rechts', 1, 1], ['oben links', -1, 1], ['unten links', -1, -1], ['unten rechts', 1, -1]];
     const eckFehler = ECKE.map(([name, su, sv], i) => {
-      const e = ecken[i], drin = e ? 0.6 * e : 0.005, aussen = e / 4;
-      if (!imGlas(su * (S.b / 2 - drin), sv * (S.h / 2 - drin))) return `${name} fehlt dem Glas ${e ? 'mehr als die Fase' : 'die Ecke'} (HALL_LEIT nennt ${e ? `${(e * 100).toFixed(1)} cm` : 'eckig'})`;
-      if (e && imGlas(su * (S.b / 2 - aussen), sv * (S.h / 2 - aussen))) return `${name} ist das Glas eckig, HALL_LEIT nennt ${(e * 100).toFixed(1)} cm ${S.fase ? 'Fase' : 'Rundung'}`;
+      const e = ecken[i], drin = e ? 0.6 * e : 0.005, aussen = e / 4, mitte = 0.4 * e, cm = `${(e * 100).toFixed(1)} cm`;
+      const bei = (t) => imGlas(su * (S.b / 2 - t), sv * (S.h / 2 - t));
+      if (!bei(drin)) return `${name} fehlt dem Glas ${e ? 'mehr als die Fase' : 'die Ecke'} (HALL_LEIT nennt ${e ? cm : 'eckig'})`;
+      if (e && bei(aussen)) return `${name} ist das Glas eckig, HALL_LEIT nennt ${cm} ${S.fase ? 'Fase' : 'Rundung'}`;
+      if (e && S.fase && bei(mitte)) return `${name} ist das Glas rund, HALL_LEIT nennt ${cm} Fase`;
+      if (e && !S.fase && !bei(mitte)) return `${name} ist das Glas gefast, HALL_LEIT nennt ${cm} Rundung`;
       return null;
     }).filter(Boolean);
     if (eckFehler.length) { fail(`[8] ${id}: die Ecken des Glases stimmen nicht mit HALL_LEIT.${id}.schirm.ecke: ${eckFehler.join('; ')} — das Bild des Terminals liesse dort Glas des Spiels stehen oder ragte ueber den Rahmen`); continue; }
