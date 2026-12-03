@@ -105,15 +105,29 @@ const DIST = resolve(ROOT, 'dist');
 // in ihr Spiel-Item aufgegangen; bei 49 hatten beide Seiten eine Tabelle,
 // jetzt hat sie nur noch die Seite mit dem Spielnamen (10.994 -> 10.896,
 // alle 110 Zielseiten mit Tabelle).
+// bezugsTabellen 10850 -> 10750 am 29.11.2026: die eigene Loot-Recherche
+// (src/data/loot-items.json) ist gestrichen, weil sie nichts belegte (Krisz:
+// „bei jedem item MUSS jede datenpunkt IMMER stimmen"). 74 Items je Sprache
+// hatten ihre Tabelle nur durch Recherche-Zeilen wie „Account Bound Item /
+// Hangar Flair" oder „Subscriber Store" (10.932 -> 10.784): 62 haben weiter
+// ein Blatt ohne Tabelle, 12 kein Blatt mehr (die 11 Items, die nur in der
+// Recherche standen, und ready-up-helmet-pathfinder ohne jede Angabe).
+// 29.11.2026, Loot-Fundorte nur noch, was das Spiel erzeugt (datamine:loot:
+// je Spawnpunkt nur die spezifischste passende Variante, poolFilter, negative
+// Tags samt Unter-Tags, Himmelskoerper je Variante): 331 Katalog-Items
+// verlieren alle Fundorte. itemBlaetter 11500 -> 11400 (gemessen 11.418; 62
+// Items ohne Werte verlieren mit dem letzten Fundort ihr Blatt, je Sprache),
+// bezugsTabellen 10750 -> 10150 (gemessen 10.194), werkbankOhneMission
+// 820 -> 800 (gemessen 807: Rezepte, deren Item nur einen Fundort als Weg hatte).
 const KLINKEN = {
-  itemBlaetter: 11500, mitMission: 1350, bauplanSeiten: 3200, fahrzeugBlaetter: 350, katalogItems: 9000,
-  poolTabellen: 1350, materialSeiten: 3200, schiffsteile: 210, bezugsTabellen: 10850,
+  itemBlaetter: 11400, mitMission: 1350, bauplanSeiten: 3200, fahrzeugBlaetter: 350, katalogItems: 9000,
+  poolTabellen: 1350, materialSeiten: 3200, schiffsteile: 210, bezugsTabellen: 10150,
   waffenBlaetter: 700, missionsNamen: 10700,
   // [16] IA C8 26.11.2026: Flugblaetter (PHB/TSB) mit Flugwerten, beide
   // Sprachen. Steigt mit dem Datenlauf, der den Typ FlightController liest.
   flugblaetter: 128,
   // [17] 27.11.2026: Rezepte ohne Mission, deren Item einen Weg hat (846).
-  werkbankOhneMission: 820,
+  werkbankOhneMission: 800,
   // [17] 27.11.2026: Materialien der Bauplan-Seiten mit Fundort (36); die
   // Werkbank fuehrt sie ueber den Materialnamen zur Mining-Seite.
   werkbankFundorte: 34,
@@ -124,7 +138,30 @@ const KLINKEN = {
 // (vor dem Datenlauf mit Flugblaettern und Identitaet 232 = 116 je Sprache) und
 // Blaetter mit dem Hinweis „nicht im Spiel" (erwartet nach dem Datenlauf:
 // 11 Items, die kein Record im Spiel traegt, je Sprache).
-const DECKEN = { ohneWeg: 290, ohneTechDaten: 0, nichtImSpiel: 22 };
+// 29.11.2026, Loot-Recherche gestrichen (siehe bezugsTabellen oben):
+// ohneWeg 290 -> 320 (gemessen 318 = 159 je Sprache, vorher 276). 21 Items
+// haben keinen Weg mehr, weil ihr einziger einer erfunden war: 17
+// Schiffspanzer, deren Schiff der Name nicht eindeutig nennt („Account Bound
+// Item / Hangar Flair"), und 4 Pembroke-Helme RSI Edition („Subscriber
+// Store", „Lorville / Area18"). Einen belegten Weg gibt es fuer sie erst mit
+// einem Datenlauf, der Panzerungen in der Grundausstattung liest.
+// nichtImSpiel 22 -> 0: die 11 Items ohne Record im Spiel standen nur in der
+// Recherche und sind mit ihr aus dem Katalog gegangen.
+// ohneWeg 320 -> 350 am 29.11.2026 (gemessen 348 = 174 je Sprache, vorher
+// 159): 15 Items mit Werten hatten als einzigen Weg einen Fundort, den das
+// Spiel nicht erzeugt (datamine:loot, siehe bezugsTabellen oben).
+// - Absolution, Condemnation und Salvation Distortion Scattergun und die
+//   Scimitar-V-Rakete stehen nur in Varianten, die kein Spawnpunkt waehlt
+//   (Ship Weapon / Ship Missile).
+// - Ixonia Helm Desert Camo und Verdant Steel nur in
+//   LootGeneration_SlotPreset_ASDDelving, das keinen Spawnpunkt fuellt.
+// - Die poolFilter und Archetypen schliessen sie samt Unter-Tags aus: Aril
+//   Arms, DustUp Core, Karna, Ravager-212 und S71 Scorched
+//   (AI.Faction.ContestedZone), Voidripper Helmet Modified
+//   (AI.Faction.Ninetails), ANA Endro Arms und Legs
+//   (LootGeneration.Event.TheCollector), Vent Slug (Harvestable.*).
+// Einen Weg bekommen sie erst wieder mit einem belegten Fundort oder Shop.
+const DECKEN = { ohneWeg: 350, ohneTechDaten: 0, nichtImSpiel: 0 };
 
 const fail = [];
 const need = (cond, msg) => { if (!cond) fail.push(msg); };

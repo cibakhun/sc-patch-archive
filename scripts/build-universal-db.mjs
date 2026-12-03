@@ -13,7 +13,12 @@
 //      Hat für ein Item Vorrang vor dem älteren Shop-Snapshot (2).
 //   2) assets/dismantling-items.json   — kuratierter Shop-Snapshot (Name, Kategorie,
 //      Kaufpreis, Kaufort, Zerlege-Rezept); Fallback, wenn UEX ein Item nicht führt.
-//   3) src/data/loot-items.json        — eigene Loot-Recherche (Fundorte + Guide-Text).
+//   3) (entfallen 29.11.2026) Die eigene Loot-Recherche src/data/loot-items.json
+//      (Fundorte + Guide-Text) ist gestrichen: Mustersaetze und Orte ohne Beleg,
+//      teils falsch (Krisz: „bei jedem item MUSS jede datenpunkt IMMER
+//      stimmen"). Fundorte kommen nur noch aus den Loot-Tabellen des Spiels
+//      (apply-loot-fundorte.mjs, Feld `fund`); tests/e2e/db.test.js 13 haelt
+//      den Katalog frei von Recherche-Zeilen und Guides.
 //   4) src/data/vehicles.json + src/data/vehicle-prices.json — Schiffe/Fahrzeuge,
 //      Kaufpreise von UEX Corp (uexcorp.space).
 //   5) global.ini (aus der lokalen Data.p4k oder --global-ini, Pflicht) — echte
@@ -173,10 +178,9 @@ function entry(name) {
   if (!byName.has(k)) {
     byName.set(k, {
       name: ziel, category: null, catSource: 99,
-      obtain: [],      // loot- + vehicle-Zeilen
+      obtain: [],      // vehicle- und Exklusiv-Zeilen
       shopUex: [],     // Shop-Zeilen aus UEX (Vorrang)
       shopSnap: [],    // Shop-Zeilen aus dem Dismantling-Snapshot (Fallback)
-      guide: null,
     });
   }
   return byName.get(k);
@@ -261,17 +265,6 @@ for (const it of shopItems) {
   }
 }
 
-// 3) Loot-Recherche
-const lootDb = readJson(resolve(ROOT, 'src', 'data', 'loot-items.json'));
-let lootRows = 0;
-for (const [name, info] of Object.entries(lootDb)) {
-  if (isPlaceholder(name)) continue;
-  const e = entry(name);
-  setCategory(e, inferCategory(name), 2);
-  for (const loc of info.locations || []) { e.obtain.push({ kind: 'loot', loc }); lootRows++; }
-  if (info.guide && !e.guide) e.guide = info.guide;
-}
-
 // 4) Fahrzeuge (Namen) + UEX-Kaufpreise
 const vehicles = readJson(resolve(ROOT, 'src', 'data', 'vehicles.json')).vehicles || [];
 const vehPrices = readJson(resolve(ROOT, 'src', 'data', 'vehicle-prices.json')).prices || {};
@@ -336,13 +329,12 @@ let catalogAdded = 0, catalogSkipped = 0;
 // =========================================================
 //  Dedupe je Item (identische obtain-Zeilen), sortieren, schreiben
 // =========================================================
-// --- Widerlegte Fundorte entfernen ---------------------------------------
+// --- Kein Loot laut Spiel: die echte Bezugsart -----------------------------
 // Die Spieldaten markieren per Tag, ob ein Item ueberhaupt als Loot entstehen
-// kann. Ist das ausgeschlossen (`LootGeneration.CannotGenerateAsLoot.*`), sind
-// Loot-Zeilen aus der kuratierten Recherche NACHWEISLICH falsch — sie schicken
-// Spieler auf Farm-Jagden nach Items, die dort nie fallen (gemessen: 289 Zeilen,
-// u. a. „ADP-mk4 Helmet Exec" = Concierge-Belohnung, „Dust Devil … Epoque" = Promo).
-// Statt der Falschangabe kommt die echte Bezugsart rein.
+// kann. Ist das ausgeschlossen (`LootGeneration.CannotGenerateAsLoot.*`), nennt
+// das Item seine echte Bezugsart (u. a. „ADP-mk4 Helmet Exec" = Concierge-
+// Belohnung, „Dust Devil … Epoque" = Promo). Fundorte bekommt es keine
+// (apply-loot-fundorte.mjs sperrt lootable === false).
 const EXCLUSIVE_LABEL = {
   PromotionalItem: 'Promotional item — not obtainable in-game',
   Concierge: 'Concierge reward',
@@ -355,13 +347,9 @@ const EXCLUSIVE_LABEL = {
   'InGameReward.CleanAir': 'Clean Air event reward',
   InGameReward: 'In-game event reward',
 };
-let purgedLootRows = 0, purgedGuides = 0, exclusiveRows = 0;
+let exclusiveRows = 0;
 for (const e of byName.values()) {
   if (e.game?.lootable !== false) continue;
-  const before = e.obtain.length;
-  e.obtain = e.obtain.filter((o) => o.kind !== 'loot');
-  purgedLootRows += before - e.obtain.length;
-  if (e.guide) { e.guide = null; purgedGuides++; }
   const reason = e.game.lootReason || null;
   e.obtain.push({
     kind: 'exclusive',
@@ -386,7 +374,7 @@ for (const e of byName.values()) {
     seen.add(k);
     return true;
   });
-  // Kaufbares zuerst (billigster zuerst), dann Loot alphabetisch
+  // Kaufbares zuerst (billigster zuerst), dann der Rest alphabetisch
   e.obtain.sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity) || a.loc.localeCompare(b.loc));
   items.push(e);
 }
@@ -394,8 +382,8 @@ items.sort((a, b) => a.name.localeCompare(b.name, 'en'));
 for (const e of items) e.id = slugId(e.name);
 
 // --- Items mit eigener Seite, aber ohne Spieldaten (IA C8, 26.11.2026) ----
-// Eine Seite entsteht schon mit einem Bezugsweg oder einem Fundort-Guide
-// (isIndexable in src/lib/items.ts). Fehlen die Spieldaten, fehlte bisher der
+// Eine Seite entsteht schon mit einem Bezugsweg (isIndexable in
+// src/lib/items.ts). Fehlen die Spieldaten, fehlte bisher der
 // ganze Abschnitt „Technische Daten". Zwei ehrliche Faelle:
 //   1. Das Spiel kennt den Namen, wertet aber keine Werte dafuer aus (Moebel,
 //      Pflanzen, Pluesch, Tankduesen …): Hersteller, Groesse, Volumen und
@@ -419,7 +407,7 @@ if (gameIdentity) {
   for (const g of gameIdentity) { const k = lose(katalogName(g.name)); if (!nachLose.has(k)) nachLose.set(k, g); }
   const nebenLose = new Set([...gameJunkNames].map(lose));
   for (const e of items) {
-    if (e.game || (!e.obtain.length && !e.guide)) continue;
+    if (e.game || !e.obtain.length) continue;
     const k = e.name.toLowerCase();
     if (fahrzeugNamen.has(k)) continue;
     const g = nachName.get(k) ?? nachLose.get(lose(e.name));
@@ -452,11 +440,11 @@ const counts = {
   withDetails: items.filter((i) => i.game).length,
   withGameStats: items.filter((i) => i.game && i.game.stats).length,
   gameRows, gameStats,
-  uexRows, snapFallbackRows, lootRows, vehicleRows,
+  uexRows, snapFallbackRows, vehicleRows,
   catalogOnly: items.filter((i) => !i.obtain.length).length,
   catalogSkippedPlaceholders: catalogSkipped,
-  // Bereinigung: widerlegte Loot-Angaben (siehe EXCLUSIVE_LABEL oben)
-  purgedLootRows, purgedGuides, exclusiveRows,
+  // Kein Loot laut Spiel: Zeilen mit der echten Bezugsart (EXCLUSIVE_LABEL oben)
+  exclusiveRows,
   armorSets: gameSets.length,
   inSet: items.filter((i) => i.game?.setId).length,
   withWeight: items.filter((i) => i.game?.weight).length,
@@ -477,7 +465,6 @@ const db = {
     gamefiles: 'Eigene Aufbereitung (Kategorie, Size/Grade/Hersteller, Stats)',
     prices: `src/data/item-prices.json — UEX Corp, Stand ${uexDb.fetchedAt}; identisch mit den Kaufpreis-Tabellen auf starcitizen.tools`,
     shopsFallback: 'assets/dismantling-items.json — kuratierter Shop-Snapshot, greift nur ohne UEX-Treffer; diese Zeilen tragen src: "schnappschuss"',
-    loot: 'src/data/loot-items.json — eigene Loot-Recherche (Fundorte + Guides)',
     vehicles: 'src/data/vehicles.json + vehicle-prices.json — UEX Corp (uexcorp.space)',
     catalog: 'Katalog der Item-Namen',
   },
@@ -488,7 +475,6 @@ const db = {
   items: items.map((e) => {
     // Kategorie-Ordnung (Krisz 24.11.2026): „Other“ nach Art, Ruestung in die Slots.
     const o = { id: e.id, name: e.name, category: kategorieFuer(e.category || 'Other', e.name), obtain: e.obtain };
-    if (e.guide) o.guide = e.guide;
     if (e.game) o.game = e.game; // Spieldaten: size/grade/manufacturer/volumeScu/subType/stats/… (nur belegte Felder)
     if (e.nichtImSpiel) o.nichtImSpiel = true; // kein Record im Spiel traegt den Namen (IA C8)
     return o;

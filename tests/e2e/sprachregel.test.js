@@ -1,13 +1,14 @@
-// Sprachregel (docs/sprachregel.md): Die Tabellen fuer Wertnamen, Pfadglieder,
-// Fundhinweise und Ortsarten decken die Daten vollstaendig ab, und jeder
-// Eintrag hat noch einen Anlass in den Daten.
+// Sprachregel (docs/sprachregel.md): Die Tabellen fuer Wertnamen und
+// Pfadglieder decken die Daten vollstaendig ab, und jeder Eintrag hat noch
+// einen Anlass in den Daten. (Fundhinweise und Ortsarten der eigenen
+// Loot-Recherche sind am 29.11.2026 mit ihr gestrichen.)
 //
 // Anlass 24.11.2026 (UX-Audit, Heuristik B02): Auf den deutschen
 // Bauplan-Seiten standen „Recoil Smoothness", „Max Temp" und Pfade wie
 // „Vehiclegear / Weapons / Ballistic", auf 952 deutschen Itemblaettern der
 // eigene Fundhinweis auf Englisch. Die Uebersetzung liegt in Tabellen; kommt
-// mit neuen Spieldaten ein Wertname, ein Pfadglied, ein Fundhinweis oder eine
-// Ortsart dazu, bliebe er auf /de/ still englisch. Dieser Test reisst dann
+// mit neuen Spieldaten ein Wertname oder ein Pfadglied dazu, bliebe er auf
+// /de/ still englisch. Dieser Test reisst dann
 // und nennt den fehlenden Eintrag. Umgekehrt reisst er, wenn ein Eintrag
 // keinen Anlass mehr hat (Zombie-Waechter wie bei den Toren).
 import { test, describe } from 'node:test';
@@ -31,7 +32,10 @@ async function bundle(entries) {
   return import(pathToFileURL(file).href);
 }
 
-const M = await bundle(['src/i18n/craftingWerte.ts', 'src/i18n/lootText.ts', 'src/i18n/spieltext.ts', 'src/i18n/vehicleText.ts']);
+// src/i18n/lootText.ts (Fundhinweise und Ortsarten der eigenen Loot-Recherche)
+// ist am 29.11.2026 mit der Recherche entfallen; tests/e2e/db.test.js 13 haelt
+// den Katalog frei von Guide-Texten und Recherche-Orten.
+const M = await bundle(['src/i18n/craftingWerte.ts', 'src/i18n/spieltext.ts', 'src/i18n/vehicleText.ts']);
 const CRAFT = JSON.parse(fs.readFileSync('assets/crafting-db.json', 'utf8'));
 const ITEMS = JSON.parse(fs.readFileSync('assets/universal-items.json', 'utf8')).items;
 
@@ -41,8 +45,6 @@ for (const b of CRAFT.blueprints) {
   for (const g of String(b.category || '').split(' / ').filter(Boolean)) glieder.add(g);
   for (const ing of b.ingredients || []) for (const q of ing.quality_effects || []) stats.add(q.stat);
 }
-const hinweise = new Set(ITEMS.map((i) => i.guide).filter(Boolean));
-const orte = new Set(ITEMS.flatMap((i) => (i.obtain || []).filter((o) => o.kind === 'loot' && !o.ort).map((o) => o.loc)));
 
 function fehlend(daten, tabelle) {
   return [...daten].filter((x) => !Object.prototype.hasOwnProperty.call(tabelle, x)).sort();
@@ -54,11 +56,9 @@ function ohneAnlass(daten, tabelle) {
 describe('Sprachregel: Tabellen decken die Daten ab', () => {
   test('Selbstauskunft: es gibt etwas zu pruefen', () => {
     // Klinken (Grundsatz 5), gemessen 24.11.2026: 25 Wertnamen, 52
-    // Pfadglieder, 46 Fundhinweise, 70 Ortsarten.
+    // Pfadglieder.
     assert.ok(stats.size >= 20, `nur ${stats.size} Wertnamen in crafting-db.json`);
     assert.ok(glieder.size >= 40, `nur ${glieder.size} Pfadglieder`);
-    assert.ok(hinweise.size >= 40, `nur ${hinweise.size} Fundhinweise`);
-    assert.ok(orte.size >= 60, `nur ${orte.size} Ortsarten`);
   });
 
   test('jeder Wertname hat eine deutsche Fassung', () => {
@@ -67,14 +67,6 @@ describe('Sprachregel: Tabellen decken die Daten ab', () => {
 
   test('jedes Pfadglied hat eine deutsche Fassung', () => {
     assert.deepEqual(fehlend(glieder, M.PFADGLIEDER_DE), [], 'in PFADGLIEDER_DE (src/i18n/craftingWerte.ts) ergaenzen');
-  });
-
-  test('jeder Fundhinweis hat eine deutsche Fassung', () => {
-    assert.deepEqual(fehlend(hinweise, M.HINWEISE_DE).map((h) => h.slice(0, 80)), [], 'in HINWEISE_DE (src/i18n/lootText.ts) ergaenzen');
-  });
-
-  test('jede Ortsart der eigenen Recherche hat eine deutsche Fassung', () => {
-    assert.deepEqual(fehlend(orte, M.ORTE_DE), [], 'in ORTE_DE (src/i18n/lootText.ts) ergaenzen');
   });
 
   test('jeder Ton-Chip der Crafting-Karten hat eine deutsche Fassung', async () => {
@@ -90,15 +82,6 @@ describe('Sprachregel: Tabellen decken die Daten ab', () => {
   test('kein Eintrag ohne Anlass in den Daten (Zombie-Waechter)', () => {
     assert.deepEqual(ohneAnlass(stats, M.WERTNAMEN_DE), [], 'WERTNAMEN_DE');
     assert.deepEqual(ohneAnlass(glieder, M.PFADGLIEDER_DE), [], 'PFADGLIEDER_DE');
-    assert.deepEqual(ohneAnlass(hinweise, M.HINWEISE_DE).map((h) => h.slice(0, 80)), [], 'HINWEISE_DE');
-    assert.deepEqual(ohneAnlass(orte, M.ORTE_DE), [], 'ORTE_DE');
-  });
-
-  test('die deutschen Fundhinweise sind deutsch', () => {
-    const englisch = Object.values(M.HINWEISE_DE).filter((t) => absatzSprache(t) === 'en');
-    assert.deepEqual(englisch, []);
-    const gleich = Object.entries(M.HINWEISE_DE).filter(([en, de]) => en === de).map(([en]) => en.slice(0, 80));
-    assert.deepEqual(gleich, [], 'Fundhinweis unuebersetzt');
   });
 });
 

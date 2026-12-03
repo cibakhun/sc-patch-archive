@@ -55,15 +55,15 @@ const zeigtPreisQ = new Set([
 ]);
 
 // Die Bezugsspalte zeigt je Item die erste Bezugszeile. Ist das ein Loot-Ort,
-// stammt er aus der eigenen Recherche, und der Datenstand nennt die Fundorte
-// (bis zur Review-Korrektur stand hier pauschal `fundorte: false`). Die Marke
-// data-stand-q haelt verify:patch-angaben [6] gegen die Zeilen des Bausteins.
+// kommt er aus den Loot-Tabellen des Spiels (`fund`, einzige Quelle seit der
+// Streichung der Recherche am 29.11.2026), und der Datenstand nennt die
+// Fundorte. Die Marke data-stand-q haelt verify:patch-angaben [6] gegen die
+// Zeilen des Bausteins.
 const standQ = (o: Bezug | undefined) =>
   !o ? undefined : o.src === 'schnappschuss' ? 'shop-schnappschuss'
   : o.kind === 'shop' || o.kind === 'vehicle' ? 'uex-items'
-  : o.kind === 'loot' ? (o.ort ? 'fundorte-spiel' : 'fundorte') : undefined;
-const lootZuerst = slice.some((i) => i.obtain[0]?.kind === 'loot' && !i.obtain[0].ort);
-const lootBestaetigtZuerst = slice.some((i) => i.obtain[0]?.kind === 'loot' && !!i.obtain[0].ort);
+  : o.kind === 'loot' ? 'fundorte-spiel' : undefined;
+const lootZuerst = slice.some((i) => i.obtain[0]?.kind === 'loot');
 const bezugQ = new Set(slice.map((i) => standQ(i.obtain[0])));
 
 // Filterfeld ueber der Liste (UX-Audit HE B16): filtert die gezeigte Seite,
@@ -93,8 +93,7 @@ const sourceLabel = (obtain: Item['obtain']) =>
   stand={standItems(lang, {
     preise: zeigtPreisQ.has('uex-items') || bezugQ.has('uex-items'),
     schnappschuss: zeigtPreisQ.has('shop-schnappschuss') || bezugQ.has('shop-schnappschuss'),
-    fundorte: lootZuerst,
-    fundorteSpiel: lootBestaetigtZuerst,
+    fundorteSpiel: lootZuerst,
   })}
 >
   <h1 slot="hero">{titel}</h1>

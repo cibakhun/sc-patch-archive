@@ -77,7 +77,7 @@ const STAENDE = {
   // den Bau sonst ab, verify:datastand haelt beide); die Halo-Datei steht fuer
   // die Familie.
   'Präzisionssprung': { file: 'assets/aaron-halo-gamefiles.json', get: (j) => j?.gameVersion },
-  // Bestaetigte Fundorte (10.11.2026): die Seiten lesen den Stand aus dem
+  // Fundorte laut Spiel (10.11.2026): die Seiten lesen den Stand aus dem
   // Kopf `fundorte` des Katalogs, nicht aus src/data/loot-fundorte.json —
   // dass beide gleich sind, haelt verify:loot-fundorte.
   'Loot-Fundorte': { file: 'assets/universal-items.json', get: (j) => j?.fundorte?.patch },
@@ -401,10 +401,12 @@ const STAND_GRUPPEN = [
   // Die Items-Seite (seit 26.11.2026 die Werkbank, vorher Item Finder unter
   // /item-finder.html) rendert ihre Karten im Browser; sie zeigt alle
   // Gruppen, den eigenen Shop-Schnappschuss genau dann, wenn der Katalog
-  // solche Zeilen hat, die bestaetigten Fundorte genau dann, wenn ein Item ein
+  // solche Zeilen hat, die Fundorte laut Spiel genau dann, wenn ein Item ein
   // Fundort-Profil traegt. Steht VOR den Item-Seiten: die erste Gruppe gewinnt.
-  { name: 'Items-Seite', match: (p) => p === 'items.html', pflicht: ['items', 'uex-items', 'fundorte'], erlaubt: ['items', 'uex-items', 'shop-schnappschuss', 'fundorte-spiel', 'fundorte'], bedingt: ['shop-schnappschuss', 'fundorte-spiel'] },
-  { name: 'Item-Seiten', match: (p) => p.startsWith('items/') || p === 'armor-sets.html', pflicht: ['items'], erlaubt: ['items', 'uex-items', 'shop-schnappschuss', 'fundorte-spiel', 'fundorte'], bedingt: ['uex-items', 'shop-schnappschuss', 'fundorte-spiel', 'fundorte'] },
+  // Die Zeile `fundorte` (eigene Loot-Recherche) ist seit 29.11.2026 nirgends
+  // mehr erlaubt: die Recherche ist gestrichen (unbelegt, teils falsch).
+  { name: 'Items-Seite', match: (p) => p === 'items.html', pflicht: ['items', 'uex-items'], erlaubt: ['items', 'uex-items', 'shop-schnappschuss', 'fundorte-spiel'], bedingt: ['shop-schnappschuss', 'fundorte-spiel'] },
+  { name: 'Item-Seiten', match: (p) => p.startsWith('items/') || p === 'armor-sets.html', pflicht: ['items'], erlaubt: ['items', 'uex-items', 'shop-schnappschuss', 'fundorte-spiel'], bedingt: ['uex-items', 'shop-schnappschuss', 'fundorte-spiel'] },
   { name: 'Blueprint-Seiten', match: (p) => p === 'crafting.html' || p.startsWith('crafting/'), pflicht: ['crafting'], erlaubt: ['crafting'] },
   { name: 'Missionsseiten', match: (p) => p.startsWith('missionen/'), pflicht: ['missionen'], erlaubt: ['missionen'] },
   { name: 'Schiffsseiten', match: (p) => p.startsWith('schiffe/'), pflicht: ['fahrzeug', 'uex-schiffe'], erlaubt: ['fahrzeug', 'uex-schiffe', 'huelle', 'fleetyards', 'wiki', 'bild'], bedingt: ['huelle', 'fleetyards'] },
@@ -451,8 +453,8 @@ let meldeSeiten = 0;
 // gefuehrt: das Tor soll eine falsch etikettierte Zeile fangen, nicht den
 // Seitencode noch einmal ausfuehren. [de, en].
 const STAND_WAS = {
-  items: ['Spielwerte', 'Game values'], 'uex-items': ['Kaufpreise', 'Purchase prices'], 'shop-schnappschuss': ['Kaufpreise', 'Purchase prices'], fundorte: ['Fundorte', 'Loot locations'],
-  'fundorte-spiel': ['Bestätigte Fundorte', 'Confirmed loot locations'],
+  items: ['Spielwerte', 'Game values'], 'uex-items': ['Kaufpreise', 'Purchase prices'], 'shop-schnappschuss': ['Kaufpreise', 'Purchase prices'],
+  'fundorte-spiel': ['Mögliche Fundorte', 'Possible loot locations'],
   crafting: ['Rezepte und Drop-Chancen', 'Recipes and drop chances'], missionen: ['Missionsdaten', 'Mission data'],
   fahrzeug: ['Werte und Bewaffnung', 'Stats and loadout'], flotte: ['Werte und Bewaffnung', 'Stats and loadout'], modell: ['3D-Modell', '3D model'], rezeptzahl: ['Zahl der Blueprints', 'Number of blueprints'], 'uex-schiffe': ['Ingame-Preise', 'In-game prices'],
   huelle: ['3D-Hülle', '3D hull'], wiki: ['Pledge-Preis, Maße, Crew, Status', 'Pledge price, dimensions, crew, status'], bild: ['Bild', 'Image'],
@@ -469,7 +471,6 @@ const UEX_NAME = ['UEX Corp', 'https://uexcorp.space'];
 const STAND_NAME = { 'uex-items': UEX_NAME, 'uex-schiffe': UEX_NAME, 'uex-erze': UEX_NAME, fleetyards: ['FleetYards', 'https://fleetyards.net'], wiki: ['starcitizen.tools', 'https://starcitizen.tools'] };
 // Zeilen ohne Stand: fester Text (bild nennt die Bildquelle des Datensatzes).
 const STAND_QUELLTEXT = {
-  fundorte: ['eigene Recherche', 'own research'],
   'shop-schnappschuss': ['eigener Shop-Schnappschuss ohne Datum, nur wo UEX das Item nicht führt', 'own shop snapshot, undated, only where UEX does not list the item'],
   huelle: ['eigene Aufbereitung', 'processed in-house'] };
 const HANGAR_TEILE = [[['weapons'], 'Waffen', 'weapons'], [['components'], 'Komponenten', 'components'], [['interior'], 'Innenräume', 'interiors'], [['hall', 'hallLite'], 'Halle', 'hall'], [['lift', 'npc', 'props', 'werkhalle'], 'Ausstattung', 'fixtures']];
@@ -480,9 +481,9 @@ console.log('\n[6] Datenstand-Baustein: jede Zeile gegen ihre Datendatei');
 // Bezugszeilen aus dem eigenen Shop-Schnappschuss (src: "schnappschuss", nur
 // wo UEX das Item nicht fuehrt), je Item-ID gezaehlt.
 const schnappKatalog = new Map();
-// Items mit bestaetigtem Fundort-Profil (`fund`, aufgeloest beim Laden zu
+// Items mit Fundort-Profil (`fund`, aufgeloest beim Laden zu
 // Loot-Zeilen mit `ort`). Der Finder muss die Zeile dann fuehren.
-// id -> Zahl bestaetigter Zeilen, die das Datenblatt fuehren muss (Laenge des
+// id -> Zahl der Fundort-Zeilen, die das Datenblatt fuehren muss (Laenge des
 // Profils; src/lib/items.ts bricht ab, wenn eine Ortsart fehlt).
 const fundKatalog = new Map();
 let fundSeiten = 0;
@@ -535,7 +536,6 @@ try {
     'halo-erzeugung': { art: 'spiel', wert: fassungAus(rd('assets/aaron-halo-bands.json').erzeugung?.geprueft), datei: 'assets/aaron-halo-bands.json erzeugung.geprueft' },
     wikelo: { art: 'spiel', wert: fassung.Wikelo, datei: 'assets/wikelo-trades.meta.json gameVersion' },
     'wikelo-pflege': { art: 'pflege', wert: isoDatum(rd('assets/wikelo-curated.json').stand?.geaendert), datei: 'assets/wikelo-curated.json stand.geaendert' },
-    fundorte: { art: 'quelle', wert: null },
     'shop-schnappschuss': { art: 'quelle', wert: null },
     huelle: { art: 'quelle', wert: null },
     bild: { art: 'quelle', wert: null },
@@ -623,7 +623,9 @@ if (existsSync(DIST) && Object.keys(standSoll).length) {
       const preisOhneMarke = [...aussen.matchAll(/<[^>]*\sclass="dp-price"[^>]*>/g)].some((m) => !/\sdata-stand-q="/.test(m[0]));
       if (/\sdata-stand-q="uex-items"/.test(aussen) || preisOhneMarke) soll.add('uex-items');
       if (/\sdata-stand-q="shop-schnappschuss"/.test(aussen)) soll.add('shop-schnappschuss');
-      if (/\sdata-stand-q="fundorte"/.test(aussen)) soll.add('fundorte');
+      // Recherche-Fundorte sind gestrichen (29.11.2026): eine so markierte
+      // Zeile heisst, ein unbelegter Ort wird wieder ausgeliefert.
+      if (/\sdata-stand-q="fundorte"/.test(aussen)) standFehler.push(`${rel}: eine Bezugszeile traegt data-stand-q="fundorte" (eigene Loot-Recherche) — die Recherche ist gestrichen, Fundorte kommen nur aus \`fund\` (src/lib/items.ts lootZeilen)`);
       if (/\sdata-stand-q="fundorte-spiel"/.test(aussen)) { soll.add('fundorte-spiel'); fundSeiten++; }
     }
     if (g.name === 'Items-Seite' && schnappKatalog.size) soll.add('shop-schnappschuss');
@@ -637,12 +639,12 @@ if (existsSync(DIST) && Object.keys(standSoll).length) {
       const istN = (aussen.match(/<tr\b[^>]*\sdata-stand-q="shop-schnappschuss"/g) ?? []).length;
       if (istN !== sollN) standFehler.push(`${rel}: ${istN} Bezugszeile(n) als Shop-Schnappschuss markiert, der Katalog (assets/universal-items.json, src) fuehrt ${sollN} — eine Schnappschuss-Zeile stuende sonst unter UEX`);
       if (sollN) { schnappSeiten++; schnappZeilen += istN; }
-      // Ebenso die bestaetigten Fundorte: je Datenblatt genau so viele Zeilen,
+      // Ebenso die Fundorte laut Spiel: je Datenblatt genau so viele Zeilen,
       // wie das Profil des Items im Katalog hat. Kategorielisten zaehlen hier
       // nicht mit; die Datenstand-Zeile verlangt der Abgleich weiter oben.
       const fundSoll = fundKatalog.get(itemBlatt[1]) ?? 0;
       const fundIst = (aussen.match(/<tr\b[^>]*\sdata-stand-q="fundorte-spiel"/g) ?? []).length;
-      if (fundIst !== fundSoll) standFehler.push(`${rel}: ${fundIst} Zeile(n) als bestätigter Fundort, der Katalog (assets/universal-items.json, fund) fuehrt ${fundSoll} — Aufloesung in src/lib/items.ts kaputt?`);
+      if (fundIst !== fundSoll) standFehler.push(`${rel}: ${fundIst} Zeile(n) als Fundort laut Spiel, der Katalog (assets/universal-items.json, fund) fuehrt ${fundSoll} — Aufloesung in src/lib/items.ts kaputt?`);
       if (fundSoll) { fundBlaetter++; fundZeilen += fundIst; }
     }
     if (g.bedingt?.includes('fleetyards')) {
@@ -788,7 +790,7 @@ if (existsSync(DIST) && Object.keys(standSoll).length) {
       if (!hat && gesehen.has('wiki')) standFehler.push(`${rel}: Zeile „wiki" steht im Datenstand, der Schnappschuss fuehrt dieses Schiff aber nicht`);
     }
     for (const p of g.pflicht) if (!gesehen.has(p)) standFehler.push(`${rel}: Pflichtzeile „${p}" fehlt im Datenstand`);
-    for (const p of soll) if (!gesehen.has(p)) standFehler.push(`${rel}: die Seite zeigt ${p === 'uex-items' ? 'Kaufpreise' : p === 'shop-schnappschuss' ? 'Kaufpreise aus dem eigenen Shop-Schnappschuss' : p === 'fundorte' ? 'Loot-Fundorte' : p === 'fundorte-spiel' ? 'bestätigte Loot-Fundorte' : p === 'huelle' ? 'die eigene 3D-Hülle' : `Werte von FleetYards (${fyTeile.join(', ')})`}, die Zeile „${p}" fehlt im Datenstand`);
+    for (const p of soll) if (!gesehen.has(p)) standFehler.push(`${rel}: die Seite zeigt ${p === 'uex-items' ? 'Kaufpreise' : p === 'shop-schnappschuss' ? 'Kaufpreise aus dem eigenen Shop-Schnappschuss' : p === 'fundorte-spiel' ? 'Loot-Fundorte laut Spiel' : p === 'huelle' ? 'die eigene 3D-Hülle' : `Werte von FleetYards (${fyTeile.join(', ')})`}, die Zeile „${p}" fehlt im Datenstand`);
     // Link „Falschen Wert melden“: genau einer auf Detailseiten, sonst keiner.
     const melde = [...innen.matchAll(/<a\b[^>]*\sdata-ev-melden\b[^>]*>([\s\S]*?)<\/a>/g)];
     if (MELDE_DETAIL.test(pfad)) {
@@ -820,13 +822,13 @@ if (existsSync(DIST) && Object.keys(standSoll).length) {
   const schnappMitSeite = [...schnappKatalog.keys()].filter((id) => existsSync(join(DIST, 'items', `${id}.html`))).length;
   console.log(`    Shop-Schnappschuss: ${schnappKatalog.size} Items im Katalog, davon ${schnappMitSeite} mit Datenblatt; ${schnappSeiten} Seiten (DE+EN) mit ${schnappZeilen} Zeilen geprueft`);
   if (schnappMitSeite && schnappSeiten < 2 * schnappMitSeite) fail.push(`[6] Shop-Schnappschuss: nur ${schnappSeiten} von ${2 * schnappMitSeite} Datenblaettern (DE+EN) geprueft — Zuordnung kaputt`);
-  // Selbstauskunft bestaetigte Fundorte: jedes Item mit Profil hat ein
+  // Selbstauskunft Fundorte laut Spiel: jedes Item mit Profil hat ein
   // Datenblatt (isIndexable), und DE+EN wurden je Item gegen den Katalog
   // abgeglichen. Listen zeigen die Zeilen auch, zaehlen aber nicht als Nachweis.
   const fundMitSeite = [...fundKatalog.keys()].filter((id) => existsSync(join(DIST, 'items', `${id}.html`))).length;
-  console.log(`    Bestätigte Fundorte: ${fundKatalog.size} Items im Katalog, davon ${fundMitSeite} mit Datenblatt; ${fundBlaetter} Datenblaetter (DE+EN) mit ${fundZeilen} Zeilen je Item geprueft, ${fundSeiten} Seiten insgesamt (mit Listen) zeigen sie`);
-  if (fundMitSeite < fundKatalog.size) fail.push(`[6] Bestätigte Fundorte: ${fundKatalog.size - fundMitSeite} Item(s) mit Profil ohne Datenblatt (dist/items/<id>.html) — Items mit Fundort sind indexierbar, die Seite muss es geben`);
-  if (fundMitSeite && fundBlaetter < 2 * fundMitSeite) fail.push(`[6] Bestätigte Fundorte: nur ${fundBlaetter} von ${2 * fundMitSeite} Datenblaettern (DE+EN) geprueft — Zuordnung kaputt`);
+  console.log(`    Fundorte laut Spiel: ${fundKatalog.size} Items im Katalog, davon ${fundMitSeite} mit Datenblatt; ${fundBlaetter} Datenblaetter (DE+EN) mit ${fundZeilen} Zeilen je Item geprueft, ${fundSeiten} Seiten insgesamt (mit Listen) zeigen sie`);
+  if (fundMitSeite < fundKatalog.size) fail.push(`[6] Fundorte laut Spiel: ${fundKatalog.size - fundMitSeite} Item(s) mit Profil ohne Datenblatt (dist/items/<id>.html) — Items mit Fundort sind indexierbar, die Seite muss es geben`);
+  if (fundMitSeite && fundBlaetter < 2 * fundMitSeite) fail.push(`[6] Fundorte laut Spiel: nur ${fundBlaetter} von ${2 * fundMitSeite} Datenblaettern (DE+EN) geprueft — Zuordnung kaputt`);
   console.log(`    Zeilen je Quelle: ${Object.entries(standZeilen).map(([q, n]) => `${q} ${n}`).join(', ') || '—'}`);
   console.log(`    Fassungen mit Verweis auf ihre Patch-Seite: ${standPatchLinks}`);
   // Live fehlen die Patch-Seiten vor der Abnahme (scripts/lib/vorschau-patches.mjs):

@@ -31,6 +31,11 @@ const total = db.counts.items;
 const sourced = db.counts.withObtain;
 const unsourced = total - sourced;
 const unsourcedPct = Math.round((unsourced / total) * 100);
+// Kennzahlen der Leiste, je genau einer Sache: kaufbar wie der Filter
+// „Kaufbar“ (Shop oder Schiffshaendler), mit Fundort laut Spiel. withObtain
+// zaehlt auch Exklusiv-Hinweise wie „nicht im Spiel erhaeltlich“.
+const kaufbar = db.items.filter((i) => i.obtain.some((o) => o.kind === 'shop' || o.kind === 'vehicle')).length;
+const mitFundort = db.items.filter((i) => i.fund != null).length;
 const nKat = roots.reduce((s, r) => s + r.nodes.length, 0);
 const patchLink = patchLinkFromKennung(ITEM_KENNUNG, lang);
 const patchHref = patchLink.href;
@@ -139,18 +144,18 @@ body{background:var(--bg)}
   <div class="wz-info__kopf"><button type="button" class="wz-info__zu" popovertarget="wz-info" popovertargetaction="hide" set:text={de ? 'Schließen' : 'Close'} /></div>
   <aside class="wz-about">
     <p class="wz-about__lead">{de ? 'Jedes Item in Star Citizen an einem Ort: Spielwerte, Kaufpreise, Shop-Orte und Loot-Fundorte.' : 'Every item in Star Citizen in one place: stats, buy prices, shop locations and loot spots.'}</p>
-    <div class="qbar"><span>Items <b>{n(total)}</b></span><span>{de ? 'Mit Quellen' : 'With sources'} <b>{n(sourced)}</b></span><span>{de ? 'Kategorien' : 'Categories'} <b>{n(nKat)}</b></span><span>Patch {patchHref ? <a href={patchHref}><b>{patchLink.version}</b></a> : <b>{patchLink.version}</b>}</span></div>
+    <div class="qbar"><span>Items <b>{n(total)}</b></span><span>{de ? 'Kaufbar' : 'Buyable'} <b>{n(kaufbar)}</b></span><span>{de ? 'Mit Fundort' : 'With loot location'} <b>{n(mitFundort)}</b></span><span>{de ? 'Kategorien' : 'Categories'} <b>{n(nKat)}</b></span><span>Patch {patchHref ? <a href={patchHref}><b>{patchLink.version}</b></a> : <b>{patchLink.version}</b>}</span></div>
     <p class="wz-about__links">
       <a href={href('/armor-sets.html', lang)}>{de ? 'Rüstungssets →' : 'Armor sets →'}</a>
       <a href={href('/topics/crafting.html', lang)}>Crafting →</a>
     </p>
     <div class="wz-about__hinweise">
       <p class="wz-about__note">{de
-        ? <><b>{n(unsourced)} von {n(total)} Items ({unsourcedPct} %)</b> haben noch keine verifizierte Shop- oder Loot-Quelle. Ihr Blatt sagt das offen, statt einen Fundort zu raten; der Filter „Nur Katalog" listet sie.</>
-        : <><b>{n(unsourced)} of {n(total)} items ({unsourcedPct}%)</b> have no verified shop or loot source yet. Their sheet says so instead of guessing a location; the "Catalog only" filter lists them.</>}</p>
+        ? <><b>{n(unsourced)} von {n(total)} Items ({unsourcedPct} %)</b> haben noch keinen Eintrag unter „Bezugsquellen“: keinen Shop, keinen Fundort, keinen Exklusiv-Hinweis. Wo ein Bauplan oder die Serienausstattung eines Schiffs bekannt ist, nennt ihr Blatt das; einen Fundort raten wir nicht. Der Filter „Nur Katalog“ listet sie.</>
+        : <><b>{n(unsourced)} of {n(total)} items ({unsourcedPct}%)</b> have no entry under "Where to get it" yet: no shop, no loot location, no exclusive note. Where a blueprint or a ship's stock loadout is known, their sheet says so; we never guess a location. The "Catalog only" filter lists them.</>}</p>
       <p class="wz-about__note">{de ? 'Preise und Fundorte sind ' : 'Prices and locations are '}<b>{de ? 'Patch-volatil, ingame prüfen' : 'patch-volatile, verify in game'}</b> {de ? `(Preisstand: ${datumLang(db.pricesAsOf, lang)}).` : `(prices as of ${datumLang(db.pricesAsOf, lang)}).`}</p>
     </div>
-    <Datenstand lang={lang} innen zeilen={standItems(lang, { preise: true, schnappschuss: mitSchnappschuss, fundorte: true, fundorteSpiel: mitFundortSpiel })} />
+    <Datenstand lang={lang} innen zeilen={standItems(lang, { preise: true, schnappschuss: mitSchnappschuss, fundorteSpiel: mitFundortSpiel })} />
   </aside>
   <Attribution sources={[]} />
 </div>

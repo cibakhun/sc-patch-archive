@@ -11,12 +11,15 @@
 //
 // wendeFundorteAn() traegt das Ergebnis in assets/universal-items.json ein
 // (Kopf `fundorte`, je Item `fund`). Die Datenblaetter und die Items-Seite machen
-// daraus Loot-Zeilen mit dem Status „bestätigt" (src/lib/items.ts,
+// daraus Loot-Zeilen mit dem Status „laut Spiel möglich" (src/lib/items.ts,
 // assets/items-werkbank.js; bis 26.11.2026 auch der Item Finder).
 //
 // verify:loot-fundorte haelt beides zusammen: jede Belegung der Daten hat hier
 // eine Ortsart oder steht benannt unter VERSTECKT; jeder Name hier kommt in den
 // Daten noch vor (Zombie-Waechter); jeder Himmelskoerper hat einen Namen.
+import { belegungBasis } from './loot-varianten.mjs';
+
+export { belegungBasis };
 
 /**
  * Ortsarten in Anzeige-Reihenfolge. `belegungen` sind die Namen aus
@@ -38,7 +41,7 @@ export const ORTSARTEN = [
   },
   {
     key: 'asd-anlagen', de: 'ASD-Forschungsanlagen', en: 'ASD research facilities',
-    belegungen: ['LootGeneration_SlotPreset_ASDDelving', 'V3SlotPreset_ASDDelving', 'V3SlotPreset_ASDDelving_ScienceWing'],
+    belegungen: ['V3SlotPreset_ASDDelving', 'V3SlotPreset_ASDDelving_ScienceWing'],
   },
   {
     key: 'asd-labore', de: 'ASD-Labore', en: 'ASD labs',
@@ -57,7 +60,7 @@ export const ORTSARTEN = [
   {
     key: 'fob', de: 'Vorposten-Komplexe', en: 'Forward operating bases',
     // Bunker- und Lagerkomplexe auf Aberdeen und Daymar
-    belegungen: ['V3SlotPreset_Orbageddon', 'ORB_Warehouse_MultiConfig'],
+    belegungen: ['V3SlotPreset_Orbageddon'],
   },
   {
     key: 'aussenposten', de: 'Außenposten', en: 'Outposts',
@@ -169,10 +172,15 @@ for (const a of ORTSARTEN) for (const b of a.belegungen) {
 for (const b of Object.keys(VERSTECKT)) if (ART_VON.has(b)) throw new Error(`loot-orte: Belegung ${b} ist zugleich Ortsart und versteckt`);
 const ART_REIHE = new Map(ORTSARTEN.map((a, i) => [a.key, i]));
 
-/** Ortsart-Schluessel einer Belegung, `null` fuer versteckte, `undefined` fuer unbekannte. */
+/**
+ * Ortsart-Schluessel einer Belegung, `null` fuer versteckte, `undefined` fuer
+ * unbekannte. Ein abgeleiteter Schluessel "<Belegung>#<kennung>" (ein Teil der
+ * Himmelskoerper der Belegung) gehoert zur Ortsart seiner Belegung.
+ */
 export function ortsartVon(belegung) {
-  if (ART_VON.has(belegung)) return ART_VON.get(belegung);
-  if (Object.prototype.hasOwnProperty.call(VERSTECKT, belegung)) return null;
+  const b = belegungBasis(belegung);
+  if (ART_VON.has(b)) return ART_VON.get(b);
+  if (Object.prototype.hasOwnProperty.call(VERSTECKT, b)) return null;
   return undefined;
 }
 
@@ -242,7 +250,7 @@ export function wendeFundorteAn(db, fd) {
   }
   if (unbekannt.size) throw new Error(`loot-orte: ${unbekannt.size} Belegung(en) ohne Ortsart — in ORTSARTEN oder VERSTECKT eintragen: ${[...unbekannt].sort().join(', ')}`);
 
-  // Kennzahlen: ein Item mit bestaetigtem Fundort hat eine Bezugsquelle, auch
+  // Kennzahlen: ein Item mit Fundort laut Spiel hat eine Bezugsquelle, auch
   // wenn seine Zeilen erst beim Laden entstehen (tests/e2e/db.test.js 3, 12).
   if (db.counts) {
     const mitQuelle = db.items.filter((i) => i.obtain.length || i.fund != null).length;

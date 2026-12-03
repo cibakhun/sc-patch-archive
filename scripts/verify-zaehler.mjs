@@ -142,7 +142,10 @@ const MIN_TREFFER_AUFRUFE = 5;
 // Ruestungs-Sets (K6 Teil c, 28.11.2026, Build der Aenderung): 2.344
 // Set-Teile mit Link zur Item-Seite je Sprache. Knapp darunter, ein
 // Datenlauf darf ein paar Teile streichen.
-const MIN_SET_TEIL_LINKS = 2300;
+// 2300 -> 2290 am 29.11.2026 (gemessen 2.298): datamine:loot fuehrt nur noch
+// Fundorte, die das Spiel erzeugt; Set-Teile ohne Werte, deren letzter
+// Fundort wegfiel, haben keine Item-Seite mehr.
+const MIN_SET_TEIL_LINKS = 2290;
 
 // Seiten OHNE Zaehler, je mit Anlass. Wer `analytics={false}` setzt,
 // traegt die Seite hier ein; faellt der Anlass weg, reisst [2]. Auch

@@ -38,10 +38,11 @@ export interface Obtain {
    */
   src?: 'schnappschuss';
   /**
-   * Nur bei Loot-Zeilen mit bestaetigtem Fundort: Schluessel der Ortsart
-   * (db.fundorte.arten, scripts/lib/loot-orte.mjs). Solche Zeilen stehen NICHT
-   * in der Datei, sondern entstehen beim Laden aus `item.fund` (lootZeilen).
-   * Loot-Zeilen ohne `ort` stammen aus der eigenen Recherche: unbestaetigt.
+   * Bei Loot-Zeilen: Schluessel der Ortsart (db.fundorte.arten,
+   * scripts/lib/loot-orte.mjs). Loot-Zeilen stehen NICHT in der Datei,
+   * sondern entstehen beim Laden aus `item.fund` (lootZeilen) und heissen
+   * auf der Seite „laut Spiel möglich". Die eigene Recherche (Loot-Zeilen
+   * ohne `ort`) ist am 29.11.2026 gestrichen; tests/e2e/db.test.js 13.
    */
   ort?: string;
   /** zu `ort`: deutscher Name der Ortsart (`loc` traegt den englischen) */
@@ -206,10 +207,8 @@ export interface Item {
   name: string;
   category: string;
   obtain: Obtain[];
-  /** eigene Fundort-Recherche (Prosa) */
-  guide?: string;
   game?: ItemGame;
-  /** Index in db.fundorte.profile: bestaetigte Fundorte (scripts/apply-loot-fundorte.mjs) */
+  /** Index in db.fundorte.profile: Fundorte laut Spiel (scripts/apply-loot-fundorte.mjs); 0 ist ein gueltiger Index */
   fund?: number;
   /**
    * Kein Item im aktuellen Spielstand traegt diesen Namen — Preise oder
@@ -218,7 +217,7 @@ export interface Item {
   nichtImSpiel?: boolean;
 }
 
-/** Bestaetigte Fundorte (scripts/lib/loot-orte.mjs wendeFundorteAn). */
+/** Fundorte laut Spiel (scripts/lib/loot-orte.mjs wendeFundorteAn). */
 export interface Fundorte {
   /** Spielstand des Datenlaufs, z. B. "sc-alpha-4.10.2@12913470" */
   patch: string;
@@ -249,7 +248,7 @@ export const db = DB as unknown as ItemsDb;
 export const items = db.items;
 export const fundorte: Fundorte | null = db.fundorte ?? null;
 
-/* ---------- Bestaetigte Fundorte ---------- */
+/* ---------- Fundorte laut Spiel ---------- */
 
 /**
  * Loot-Zeilen eines Fundort-Profils. `loc` traegt den englischen Namen der
@@ -267,7 +266,7 @@ export function lootZeilen(fund: number | undefined): Obtain[] {
 }
 
 /**
- * Himmelskoerper einer bestaetigten Zeile als Text: „Stanton: Hurston,
+ * Himmelskoerper einer Fundort-Zeile als Text: „Stanton: Hurston,
  * microTech · Pyro: Pyro I". '*' wird zu `imAll` (Seitensprache).
  */
 export function woText(wo: Record<string, string[]> | undefined, imAll: string): string {
@@ -277,9 +276,9 @@ export function woText(wo: Record<string, string[]> | undefined, imAll: string):
     .join(' · ');
 }
 
-// Einmal beim Laden: bestaetigte Zeilen hinter die Kaufzeilen und VOR die
-// uebrigen (Recherche, Exklusiv). So zeigen Karte, Kategorieliste und
-// Datenblatt als erste Fundzeile immer die belegte.
+// Einmal beim Laden: Fundort-Zeilen hinter die Kaufzeilen und VOR die
+// uebrigen (Exklusiv). So zeigen Karte, Kategorieliste und Datenblatt als
+// erste Fundzeile immer die aus dem Spiel.
 // Idempotent: teilen sich zwei Bundle-Teile dasselbe JSON-Objekt, laeuft das
 // hier zweimal ueber dieselben Items.
 for (const i of items) {
@@ -357,7 +356,7 @@ export const setsByManufacturer = (() => {
  * Qualitaets-Schwelle fuer eine EIGENE URL. Eine Detailseite muss mindestens
  * eine der drei Fragen beantworten koennen, die Leute tatsaechlich stellen:
  * "wo kaufe ich das" (obtain), "was kann das" (stats), "wo finde ich das"
- * (guide). Bleibt nur ein Katalogname mit Lore-Text (v. a. die 946 Lackierungen
+ * (Fundorte laut Spiel, ebenfalls in obtain). Bleibt nur ein Katalogname mit Lore-Text (v. a. die 946 Lackierungen
  * und Deko-Eintraege), entstuenden tausende fast gleiche Seiten ohne Antwort —
  * klassischer Thin Content.
  *
@@ -366,7 +365,6 @@ export const setsByManufacturer = (() => {
  */
 export function isIndexable(i: Item): boolean {
   if (i.obtain.length > 0) return true;
-  if (i.guide) return true;
   const g = i.game;
   // Flugblaetter (PHB/TSB) tragen ihre Seite nur mit Bezugsweg oder Fundort.
   // Ohne Weg nennte die Seite sechs Flugwerte fuer ein Teil, das niemand
@@ -530,8 +528,8 @@ export function avgPrice(i: Item): number | null {
 }
 
 /**
- * Bezugsquellen fuer die Tabelle: guenstigste zuerst, dann bestaetigte
- * Fundorte in der Reihenfolge der Ortsarten, dann der Rest alphabetisch.
+ * Bezugsquellen fuer die Tabelle: guenstigste zuerst, dann die Fundorte
+ * laut Spiel in der Reihenfolge der Ortsarten, dann der Rest alphabetisch.
  */
 export function sortedObtain(i: Item): Obtain[] {
   const reihe = new Map(i.obtain.map((o, n) => [o, n]));

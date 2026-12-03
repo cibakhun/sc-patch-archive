@@ -386,7 +386,6 @@ button.wz-tag:hover{background:color-mix(in srgb,var(--akz) 20%,transparent);col
 .wzb-craft ul{list-style:none;display:grid;gap:.3rem;margin:0;padding:0}
 .wzb-craft li{display:flex;flex-wrap:wrap;gap:.2rem .6rem;padding:.45rem .7rem;border:1px solid var(--hl);border-radius:8px;background:var(--e2);font-size:var(--fs-6)}
 .wzb-craft li b{font-size:var(--fs-1);font-weight:700;letter-spacing:var(--ls-10);text-transform:uppercase;color:var(--mu)}
-.wzb-guide{margin:0;padding:.75rem .9rem;border:1px solid var(--hl);border-left:2px solid var(--wert);border-radius:8px;background:rgba(0,0,0,.14);font-size:var(--fs-6);line-height:1.55;color:#cfcedb}
 .wzb-warte{display:flex;align-items:center;gap:.5rem;font-size:var(--fs-5);color:var(--mu)}
 .wzb-warte::before{content:"";width:14px;height:14px;border:2px solid var(--hl2);border-top-color:var(--akz);border-radius:50%;animation:wz-dreh .8s linear infinite}
 

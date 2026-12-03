@@ -21,7 +21,7 @@ describe('Universal Items DB — Provenance & Header', () => {
     assert.strictEqual(db.generator, 'scripts/build-universal-db.mjs');
     assert.match(db.generatedAt, /^\d{4}-\d{2}-\d{2}$/);
     assert.match(db.pricesAsOf, /^\d{4}-\d{2}-\d{2}$/);
-    assert.ok(db.sources && db.sources.prices && db.sources.loot && db.sources.vehicles);
+    assert.ok(db.sources && db.sources.prices && db.sources.vehicles);
     assert.ok(db.sources.prices.includes('UEX'));
     assert.ok(db.note.includes('Keine fabrizierten Werte'));
   });
@@ -118,17 +118,21 @@ describe('Universal Items DB — Integrität der Einträge', () => {
   test('12. Katalog-Einträge haben KEINE Pseudo-Daten (obtain leer = ehrlich leer)', () => {
     const catalog = items.filter((i) => i.obtain.length === 0 && i.fund == null);
     assert.strictEqual(catalog.length, db.counts.catalogOnly);
-    for (const it of catalog) {
-      assert.strictEqual(it.guide, undefined, `${it.id}: Katalog mit Guide?`);
-    }
   });
 
-  test('13. Guides hängen nur an Items mit Loot-Quelle', () => {
-    for (const it of items) {
-      if (it.guide) {
-        assert.ok(it.obtain.some((o) => o.kind === 'loot'), `${it.id}: Guide ohne Loot-Quelle`);
-      }
-    }
+  // Die eigene Loot-Recherche (src/data/loot-items.json: Fundort-Guide-Texte
+  // und Orte) ist am 29.11.2026 gestrichen: Mustersaetze ohne Beleg, Orte wie
+  // „RSI Pledge Store" oder ein „Santin System", das es nicht gibt (Krisz:
+  // „bei jedem item MUSS jede datenpunkt IMMER stimmen"). Fundorte entstehen
+  // nur noch beim Laden aus `fund` (Loot-Tabellen des Spiels).
+  test('13. Keine Loot-Recherche: kein Guide-Text, keine Loot-Zeile in der Datei', () => {
+    const mitGuide = items.filter((i) => 'guide' in i).map((i) => i.id);
+    const mitLoot = items.filter((i) => i.obtain.some((o) => o.kind === 'loot')).map((i) => i.id);
+    const zeige = (l) => `${l.length}: ${l.slice(0, 5).join(', ')}${l.length > 5 ? ' …' : ''}`;
+    assert.deepStrictEqual(mitGuide, [], `Items mit Guide-Text ${zeige(mitGuide)} — Guide-Texte sind gestrichen, nicht wieder in den Bau nehmen (scripts/build-universal-db.mjs)`);
+    assert.deepStrictEqual(mitLoot, [], `Items mit Loot-Zeile in der Datei ${zeige(mitLoot)} — Fundorte kommen nur aus \`fund\` (npm run apply:loot-fundorte), keine Recherche-Orte`);
+    assert.strictEqual(db.sources.loot, undefined, 'db.sources.loot nennt wieder eine Loot-Recherche');
+    assert.ok(!fs.existsSync(path.resolve('src/data/loot-items.json')), 'src/data/loot-items.json ist zurueck — die Recherche ist gestrichen, Datei wieder entfernen');
   });
 });
 

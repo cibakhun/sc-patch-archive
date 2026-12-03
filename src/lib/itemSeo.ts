@@ -122,7 +122,7 @@ export function acquisition(i: Item): 'buy' | 'loot' | 'exclusive' | 'none' {
   // Eine `exclusive`-Zeile ist KEIN Fundort — sie sagt gerade, dass es keinen
   // gibt (Promo, Concierge, Twitch-Drop). Sonst stuende "1 bekannter Fundort"
   // ueber einem Item, das nachweislich nirgends droppt.
-  if (i.obtain.some((o) => o.kind === 'loot') || i.guide) return 'loot';
+  if (i.obtain.some((o) => o.kind === 'loot')) return 'loot';
   if (i.obtain.length) return 'exclusive';
   return 'none';
 }
@@ -206,6 +206,9 @@ export function itemSeo(i: Item, lang: Locale): ItemSeo {
   const vendors = i.obtain.filter((o) => o.price != null).length;
   const cheapest = sortedObtain(i).find((o) => o.price != null);
   const stat = primaryStat(i, lang);
+  // Fundorte laut Spiel sind Ortsarten (Bunker, Verteilzentren …), und sie
+  // sagen „kann dort entstehen", nicht „liegt dort" (Krisz 29.11.2026).
+  const lootArten = i.obtain.filter((o) => o.kind === 'loot').length;
 
   const title =
     lang === 'de'
@@ -228,7 +231,7 @@ export function itemSeo(i: Item, lang: Locale): ItemSeo {
       );
     else if (mode === 'loot')
       parts.push(
-        `${name}: ${plural(i.obtain.length, 'bekannter Fundort', 'bekannte Fundorte')} in Star Citizen ${ITEM_PATCH}.`
+        `${name}: kann laut Spiel an ${plural(lootArten, 'Ortsart', 'Ortsarten')} als Beute entstehen, Star Citizen ${ITEM_PATCH}.`
       );
     else parts.push(`${name} — ${kindOf(i, lang)} in Star Citizen ${ITEM_PATCH}.`);
     if (vendors > 1) parts.push(`${vendors} Verkaufsstellen im Vergleich.`);
@@ -241,7 +244,7 @@ export function itemSeo(i: Item, lang: Locale): ItemSeo {
       );
     else if (mode === 'loot')
       parts.push(
-        `${name}: ${plural(i.obtain.length, 'known location', 'known locations')} in Star Citizen ${ITEM_PATCH}.`
+        `${name}: per the game it can spawn as loot at ${plural(lootArten, 'location type', 'location types')}, Star Citizen ${ITEM_PATCH}.`
       );
     else parts.push(`${name} — ${kindOf(i, lang)} in Star Citizen ${ITEM_PATCH}.`);
     if (vendors > 1) parts.push(`${vendors} vendors compared.`);
@@ -262,7 +265,7 @@ export function itemSeo(i: Item, lang: Locale): ItemSeo {
     } else if (mode === 'loot') {
       // genderlose Nominalphrase: das Geschlecht des Item-Namens steht nirgends
       leadBits.push(
-        `Nicht käuflich — bekannt ${i.obtain.length === 1 ? 'ist' : 'sind'} ${plural(i.obtain.length, 'Fundort', 'Fundorte')}.`
+        `Nicht käuflich — laut Spiel als Beute möglich an ${plural(lootArten, 'Ortsart', 'Ortsarten')}.`
       );
     } else {
       leadBits.push(t('noPurchase'));
@@ -276,7 +279,7 @@ export function itemSeo(i: Item, lang: Locale): ItemSeo {
       );
     } else if (mode === 'loot') {
       leadBits.push(
-        `It cannot be bought — ${plural(i.obtain.length, 'known location is', 'known locations are')} listed below.`
+        `It cannot be bought — per the game it can spawn as loot at ${plural(lootArten, 'location type', 'location types')}, listed below.`
       );
     } else {
       leadBits.push(t('noPurchase'));

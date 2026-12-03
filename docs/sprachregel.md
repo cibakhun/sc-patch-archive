@@ -17,7 +17,6 @@ Rohwörtern („VEHICLEGEAR / WEAPONS").
 | Wertname, Gattung, Kategorie | deutsch | „Rückstoßglättung", „Verteilzentren", „Schiffskomponenten / Waffen" |
 | Spieltext ohne deutsche Fassung (Beschreibung, Missionstext) | englisch, **mit `lang="en"`** | Missionsbeschreibung, Schiffsbeschreibung |
 | Spieltext mit deutscher Fassung | deutsch | Schiffsbeschreibung mit deutschem Text |
-| Eigener Text (Fundhinweise, Ortsarten der eigenen Recherche) | deutsch | „Ein Deko-Gegenstand für den Hangar …" |
 
 Warum Eigennamen englisch bleiben: 95 % der Aufrufe kommen auf englische
 Seiten, und Spieler suchen mit dem Namen, den das Spiel zeigt. Ein übersetzter
@@ -43,8 +42,6 @@ Itemblatt als Zweitnamen unter der Überschrift (`p.dp-alt`, auf EN mit
   `window.__CRAFT.werte`/`glieder` für den Crafting-Rechner. Filter und Suche
   des Rechners arbeiten weiter mit den englischen Schlüsseln (`data-top`,
   `data-sub`, `data-roh`); die Suche findet beide Fassungen.
-- `src/i18n/lootText.ts`: Fundhinweise (`HINWEISE_DE`) und Ortsarten
-  (`ORTE_DE`) der eigenen Recherche; `lootHinweis()` und `lootOrt()`.
 - `src/i18n/spieltext.ts`: `fremdLang(seite, text)` gibt das `lang` für einen
   Spieltext zurück, wenn er nicht in der Sprache der Seite steht, sonst
   nichts. `MISSIONSTEXT_LANG` nennt die Sprache der Missionstexte.
@@ -53,8 +50,11 @@ Itemblatt als Zweitnamen unter der Überschrift (`p.dp-alt`, auf EN mit
   Fassung gibt, die nicht wörtlich der englische Text ist (bei 98 von 235
   Schiffen ist sie es).
 
-Kommt ein neuer Wertname, ein neuer Fundhinweis oder eine neue Ortsart dazu,
-reißt `tests/e2e/sprachregel.test.js`, bis die Tabelle den Eintrag hat.
+Kommt ein neuer Wertname oder ein neues Pfadglied dazu, reißt
+`tests/e2e/sprachregel.test.js`, bis die Tabelle den Eintrag hat. Die
+Ortsarten der Fundorte tragen ihren deutschen und englischen Namen selbst
+(`ORTSARTEN` in `scripts/lib/loot-orte.mjs`); `verify:loot-fundorte` reißt,
+wenn eine Belegung keine Ortsart hat.
 
 ## Wie es geprüft wird
 
@@ -78,9 +78,6 @@ reißt `tests/e2e/sprachregel.test.js`, bis die Tabelle den Eintrag hat.
 - Der Hangar (nur Vorschau-Bau) zeigt Bauteilnamen auf DE noch aus `nameDe`
   (`src/lib/hangar/layouts.ts`, `assets/hangar-layouts.js`); das ziehen die
   Hangar-Threads nach.
-- Das Modal des Item Finders zeigt Fundhinweise und Ortsarten der eigenen
-  Recherche noch englisch; die Tabellen oben sind dafür da (Thread
-  „Items und Item Finder zusammenlegen").
 - Die Blattnamen der Crafting-Kategorien („Sniper", „Armour") liegen beim
   selben Thread (Heuristik P32, Umsetzungsplan: Items-Thread). Sie werden
   überall zugleich übersetzt: Überschrift und Titel der Kategorieseite

@@ -1,14 +1,12 @@
 ---
 // Item-Datenblatt — die indexierbare Fassung dessen, was der Item-Finder sonst
 // nur als Modal zeigt. Reihenfolge folgt der Frage, mit der Leute ankommen:
-// erst "was kostet das und wo", dann "was kann das", dann Fundort-Guide,
-// Rezept und Nachbarn.
+// erst "was kostet das und wo", dann "was kann das", dann Rezept und Nachbarn.
 import DataShell from './DataShell.astro';
 import SetPreisZeile from './SetPreisZeile.astro';
 import { standItems, datumLang } from '../lib/datenstand';
 import { href, type Locale } from '../i18n/ui';
 import { itemT, itemLabel, obtainLabel, categoryLabel, fill } from '../i18n/itemText';
-import { lootHinweis } from '../i18n/lootText';
 import {
   ITEM_KENNUNG, altName, auec, avgPrice, categoryPath, categorySlug, db, description,
   displayName, itemPath, itemsHubPath, maxPrice, minPrice, num,
@@ -72,24 +70,24 @@ const vendors = item.obtain.filter((o) => o.kind === 'shop' || o.kind === 'vehic
 const snapVendors = item.obtain.filter((o) => o.kind === 'shop' && o.src === 'schnappschuss').length;
 const uexVendors = vendors - snapVendors;
 const loot = item.obtain.filter((o) => o.kind === 'loot').length;
-// Fundort-Status (Discord-Vorschlag „Loot-only Items", 10.11.2026): bestaetigt
-// = die Zeile kommt aus den Loot-Belegungen des Spiels (`ort`), unbestaetigt =
-// eigene Recherche. Unbekannt = das Spiel schliesst Loot nicht aus, aber das
-// Item hat gar keine Bezugszeile (sonst stuende es als Katalog-Eintrag da).
-const lootBestaetigt = item.obtain.filter((o) => o.kind === 'loot' && o.ort).length;
-const lootRecherche = loot - lootBestaetigt;
+// Fundort-Status (Discord-Vorschlag „Loot-only Items", 10.11.2026): jede
+// Loot-Zeile kommt aus den Loot-Belegungen des Spiels (`ort`) und heisst
+// „laut Spiel möglich" (Krisz 29.11.2026: kann dort entstehen, Haeufigkeit
+// unbekannt). Die eigene Recherche ist gestrichen. Unbekannt = das Spiel
+// erlaubt Loot (lootable), nennt aber keinen Ort, und das Item hat gar keine
+// Bezugszeile (sonst stuende es als Katalog-Eintrag da).
 const fundortUnbekannt = item.game?.lootable === true && item.obtain.length === 0;
+const seltenheit = item.game?.rarity ? itemLabel(lang, `r${item.game.rarity}`, item.game.rarity) : '';
 // Der UEX-Preisstand gehoert nur unter Preise, die von UEX kommen.
 const mitUexPreis = rows.some((o) => o.price != null && o.src !== 'schnappschuss');
 // Welche Zeile des Datenstands diese Bezugszeile belegt (verify:patch-angaben
 // [6] haelt beides gegeneinander): Shop und Schiffshaendler kommen von UEX,
-// ausser Shop-Zeilen aus dem eigenen Schnappschuss (src), Loot aus der eigenen
-// Recherche, bestaetigte Fundorte aus dem Spielstand ihres Datenlaufs;
-// Exklusiv-Zeilen sind Spielwerte.
+// ausser Shop-Zeilen aus dem eigenen Schnappschuss (src), Fundorte aus dem
+// Spielstand ihres Datenlaufs; Exklusiv-Zeilen sind Spielwerte.
 const standQ = (o: { kind: string; src?: string; ort?: string }) =>
   o.src === 'schnappschuss' ? 'shop-schnappschuss'
   : o.kind === 'shop' || o.kind === 'vehicle' ? 'uex-items'
-  : o.kind === 'loot' ? (o.ort ? 'fundorte-spiel' : 'fundorte') : undefined;
+  : o.kind === 'loot' ? 'fundorte-spiel' : undefined;
 const schwankend = rows.some((o) => o.kind !== 'exclusive');
 // Rezept dieses Items: zuerst ueber die guid des Rezepts, dann ueber den
 // Namen (recipeForItem, src/lib/crafting.ts) — dasselbe Rezept, auf das
@@ -151,7 +149,7 @@ const crumbs = [
   eyebrow={`${categoryLabel(root, lang)} · ${t('pageEyebrow')}`}
   modified={db.generatedAt}
   ldName={name}
-  stand={standItems(lang, { preise: uexVendors > 0, schnappschuss: snapVendors > 0, fundorte: lootRecherche > 0, fundorteSpiel: lootBestaetigt > 0 })}
+  stand={standItems(lang, { preise: uexVendors > 0, schnappschuss: snapVendors > 0, fundorteSpiel: loot > 0 })}
   melden
 >
   {/* data-fahrzeug-item: Fahrzeug-Itemblatt — verify:bezugswege [6] prueft,
@@ -249,9 +247,7 @@ const crumbs = [
                     <td role="cell">{locLabel(o)}{o.wo && <span class="dp-wo">{woText(o.wo, t('inSpace'))}</span>}</td>
                     <td role="cell">
                       {kindLabel(o.kind)}
-                      {o.kind === 'loot' && (o.ort
-                        ? <span class="dp-fund dp-fund--ok" title={t('lootConfirmedTitle')}>{t('lootConfirmed')}</span>
-                        : <span class="dp-fund" title={t('lootUnconfirmedTitle')}>{t('lootUnconfirmed')}</span>)}
+                      {o.kind === 'loot' && <span class="dp-fund dp-fund--ok" title={t('lootConfirmedTitle')}>{t('lootConfirmed')}</span>}
                     </td>
                     {mitPreis && (
                       <td class="dp-num" role="cell">
@@ -270,11 +266,11 @@ const crumbs = [
             keine Kaufpreise. Der Hinweis auf schwankende Preise und Orte nur,
             wo es Shop- oder Loot-Zeilen gibt. */}
         {schwankend && (
-          <p class="dp-note">{t('volatileNote')}{mitUexPreis && <> · {t('pricesAsOf')}{' '}{datumLang(db.pricesAsOf, lang)}</>}{lootBestaetigt > 0 && <> · {t('lootStatusNote')}</>}</p>
+          <p class="dp-note">{t('volatileNote')}{mitUexPreis && <> · {t('pricesAsOf')}{' '}{datumLang(db.pricesAsOf, lang)}</>}{loot > 0 && <> · {t('lootStatusNote')}</>}</p>
         )}
       </>
     ) : (
-      <p class="dp-callout">{fundortUnbekannt ? t('lootUnknown') : t('catalogNote')}</p>
+      <p class="dp-callout">{fundortUnbekannt ? fill(t(seltenheit ? 'lootUnknownRarity' : 'lootUnknown'), { r: seltenheit }) : t('catalogNote')}</p>
     )}
   </section>
 
@@ -385,14 +381,6 @@ const crumbs = [
       <div class="dp-actions">
         <a class="dp-btn" href={`${href('/armor-sets.html', lang)}#${set.id}`}>{t('setViewAll')} →</a>
       </div>
-    </section>
-  )}
-
-  {/* -- Fundort-Guide (eigene Recherche) -- */}
-  {item.guide && (
-    <section class="dp-sec">
-      <h2>{t('sectionGuide')}</h2>
-      <p class="dp-callout">{lootHinweis(item.guide, lang)}</p>
     </section>
   )}
 

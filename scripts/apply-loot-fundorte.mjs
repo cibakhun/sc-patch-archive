@@ -1,4 +1,4 @@
-// apply-loot-fundorte.mjs — bestaetigte Fundorte in die Item-Datenbank tragen.
+// apply-loot-fundorte.mjs — Fundorte laut Spiel in die Item-Datenbank tragen.
 //
 // Liest src/data/loot-fundorte.json (Datenlauf datamine:loot, PC) und die
 // kuratierten Ortsarten aus scripts/lib/loot-orte.mjs und schreibt
@@ -27,5 +27,5 @@ const z = wendeFundorteAn(db, fd);
 // kompakt wie build-universal-db.mjs (kein Pretty-Print)
 writeFileSync(DB, JSON.stringify(db));
 console.log(`OK: ${DB}`);
-console.log(`Fundorte ${fd.meta.patch}: ${z.items} Items mit bestaetigtem Fundort, ${z.zeilen} Zeilen, ${z.profile} Profile, ${z.arten} Ortsarten` +
+console.log(`Fundorte ${fd.meta.patch}: ${z.items} Items mit Fundort laut Spiel, ${z.zeilen} Zeilen, ${z.profile} Profile, ${z.arten} Ortsarten` +
   ` (${z.gesperrt} Items laut Spiel nicht als Loot, ${z.nurVersteckt} nur in versteckten Belegungen)`);

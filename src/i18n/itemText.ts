@@ -9,7 +9,6 @@
 // der Seite "Kuehlrate". Deshalb steht der Katalog jetzt hier.
 
 import { assertLocale, type Locale } from './ui';
-import { lootOrt } from './lootText';
 
 export const ITEM_UI = {
   de: {
@@ -69,19 +68,21 @@ export const ITEM_UI = {
     pageOf: 'Seite {p} von {t}',
     sectionObtain: 'Bezugsquellen', thLocation: 'Ort', thKind: 'Art', thPrice: 'Preis',
     volatileNote: 'Preise und Fundorte sind Patch-volatil — ingame prüfen.',
-    catalogNote: 'Katalog-Eintrag: Für dieses Item liegen keine verifizierten Shop- oder Loot-Daten vor.',
-    /* Fundort-Status (Discord-Vorschlag „Loot-only Items", 10.11.2026) */
-    lootConfirmed: 'bestätigt', lootUnconfirmed: 'unbestätigt',
-    lootConfirmedTitle: 'Bestätigt: An diesen Orten stehen Behälter oder Ablagen, aus denen das Item entstehen kann.',
-    lootUnconfirmedTitle: 'Unbestätigt: aus eigener Recherche, im Spiel noch nicht nachgewiesen.',
-    lootStatusNote: '„Bestätigt“ heißt: kann dort liegen, nicht: liegt oft dort.',
-    lootUnknown: 'Fundort unbekannt: Das Spiel schließt Loot für dieses Item nicht aus, eine Fundstelle ist aber nicht belegt.',
+    catalogNote: 'Katalog-Eintrag: Für dieses Item kennen wir weder einen Shop noch einen Fundort.',
+    /* Fundort-Status (Discord-Vorschlag „Loot-only Items", 10.11.2026; seit
+       29.11.2026 „laut Spiel möglich" statt „bestätigt", Krisz: die Zeile sagt
+       „kann dort entstehen", nicht „liegt dort") */
+    lootConfirmed: 'laut Spiel möglich',
+    lootConfirmedTitle: 'Laut Spiel möglich: An diesen Orten stehen Behälter oder Ablagen, aus denen das Item entstehen kann. Wie oft, ist nicht bekannt.',
+    lootStatusNote: '„Laut Spiel möglich“ heißt: kann dort liegen, nicht: liegt oft dort.',
+    lootUnknown: 'Fundort unbekannt: Laut Spiel kann das Item als Beute entstehen.',
+    lootUnknownRarity: 'Fundort unbekannt: Laut Spiel kann das Item als Beute entstehen, Seltenheitsstufe „{r}“.',
     inSpace: 'im All',
-    sectionGuide: 'Fundort-Guide', sectionCrafting: 'Crafting-Rezept',
+    sectionCrafting: 'Crafting-Rezept',
     craftTime: 'Dauer', craftTiers: 'Stufen', craftMaterials: 'Materialien',
     openInCrafting: 'Im Crafting-Planer öffnen',
     loadError: 'Die Item-Datenbank konnte nicht geladen werden. Bitte später erneut versuchen.',
-    subline: '{total} Items, {sourced} mit verifizierten Bezugsquellen',
+    subline: '{total} Items, {sourced} mit Eintrag unter „Bezugsquellen“',
     catArmour: 'Rüstung', catClothing: 'Kleidung', catWeapons: 'Waffen',
     catVehicle: 'Fahrzeuge', catVehiclegear: 'Schiffskomponenten', catAmmo: 'Munition',
     catAttachment: 'Aufsätze', catUtility: 'Werkzeug & Verbrauch', catOther: 'Sonstiges',
@@ -274,19 +275,20 @@ export const ITEM_UI = {
     pageOf: 'Page {p} of {t}',
     sectionObtain: 'Where to get it', thLocation: 'Location', thKind: 'Kind', thPrice: 'Price',
     volatileNote: 'Prices and locations are patch-volatile — verify in game.',
-    catalogNote: 'Catalog entry: no verified shop or loot data is available for this item.',
-    /* Loot status (Discord suggestion "Loot-only Items", 10.11.2026) */
-    lootConfirmed: 'confirmed', lootUnconfirmed: 'unconfirmed',
-    lootConfirmedTitle: 'Confirmed: these places have containers or spots that can spawn this item.',
-    lootUnconfirmedTitle: 'Unconfirmed: from our own research, not yet verified in the game.',
-    lootStatusNote: '“Confirmed” means it can spawn there, not that it spawns often.',
-    lootUnknown: 'Location unknown: the game does not rule out loot for this item, but no location is confirmed.',
+    catalogNote: 'Catalog entry: we know no shop and no loot location for this item.',
+    /* Loot status (Discord suggestion "Loot-only Items", 10.11.2026; since
+       29.11.2026 "possible per the game" instead of "confirmed") */
+    lootConfirmed: 'possible per the game',
+    lootConfirmedTitle: 'Possible per the game: these places have containers or spots that can spawn this item. How often is not known.',
+    lootStatusNote: '“Possible per the game” means it can spawn there, not that it spawns often.',
+    lootUnknown: 'Location unknown: per the game this item can spawn as loot.',
+    lootUnknownRarity: 'Location unknown: per the game this item can spawn as loot, rarity tier “{r}”.',
     inSpace: 'in space',
-    sectionGuide: 'Loot guide', sectionCrafting: 'Crafting recipe',
+    sectionCrafting: 'Crafting recipe',
     craftTime: 'Time', craftTiers: 'Tiers', craftMaterials: 'Materials',
     openInCrafting: 'Open in crafting planner',
     loadError: 'The item database could not be loaded. Please try again later.',
-    subline: '{total} items, {sourced} with verified sources',
+    subline: '{total} items, {sourced} with an entry under “Where to get it”',
     catArmour: 'Armor', catClothing: 'Clothing', catWeapons: 'Weapons',
     catVehicle: 'Vehicles', catVehiclegear: 'Ship components', catAmmo: 'Ammo',
     catAttachment: 'Attachments', catUtility: 'Tools & consumables', catOther: 'Other',
@@ -459,12 +461,13 @@ export function itemLabel(lang: Locale, key: string, roh: string): string {
  * Eine Bezugsart ohne Label bricht den Bau ab (Label in ITEM_UI ergaenzen).
  */
 export function obtainLabel(o: { kind: string; loc: string; reason?: string | null; ort?: string; locDe?: string }, lang: Locale): string {
-  // Bestaetigter Fundort: die Ortsart ist eine Gattung („Verteilzentren"),
+  // Fundort laut Spiel: die Ortsart ist eine Gattung („Verteilzentren"),
   // kein Eigenname — sie steht in beiden Sprachen an der Zeile (src/lib/items.ts).
   if (o.ort) return assertLocale(lang, 'obtainLabel') === 'de' ? o.locDe ?? o.loc : o.loc;
-  // Ortsart der eigenen Recherche (unbestaetigt): eigener Text, also in der
-  // Sprache der Seite (src/i18n/lootText.ts, docs/sprachregel.md).
-  if (o.kind === 'loot') return lootOrt(o.loc, assertLocale(lang, 'obtainLabel'));
+  // Eine Loot-Zeile ohne Ortsart kaeme aus der gestrichenen eigenen Recherche
+  // (29.11.2026: unbelegt, teils falsch). Lieber lauter Abbruch als ein
+  // erfundener Fundort auf der Seite.
+  if (o.kind === 'loot') throw new Error(`itemText.ts: Loot-Zeile ohne Ortsart ("${o.loc}") — Fundorte kommen nur aus \`fund\` (scripts/apply-loot-fundorte.mjs), keine Recherche-Orte.`);
   if (o.kind !== 'exclusive') return o.loc;
   const key = o.reason ? 'ex' + o.reason.replace(/[^A-Za-z]/g, '') : 'notLootable';
   const s = (ITEM_UI[assertLocale(lang, 'obtainLabel')] as Record<string, string>)[key];

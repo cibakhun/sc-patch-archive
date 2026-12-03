@@ -72,7 +72,6 @@
   // Zwilling von isIndexable() in src/lib/items.ts (wie im Finder).
   function hasPage(it) {
     if (it.obtain.length > 0) return true;
-    if (it.guide) return true;
     var g = it.game;
     // Flugblaetter: Seite nur mit Bezugsweg oder Fundort (wie isIndexable).
     if (g && g.gameType === 'FlightController') return false;
@@ -122,8 +121,6 @@
   function obtainText(o) {
     if (o.kind === 'exclusive') return exclusiveLabel(o.reason);
     if (o.ort) return DE ? (o.locDe || o.loc) : o.loc;
-    // Ortsart ohne bestaetigten Ort: eigener Text, in der Sprache der Seite.
-    if (o.kind === 'loot' && C.lootOrte && Object.prototype.hasOwnProperty.call(C.lootOrte, o.loc)) return C.lootOrte[o.loc];
     return o.loc;
   }
   // Zwilling von woText() in src/lib/items.ts.
@@ -134,7 +131,7 @@
       return (sys[k] || k) + ': ' + wo[k].map(function (n) { return n === '*' ? tr('inSpace', w('imAll')) : n; }).join(', ');
     }).join(' · ');
   }
-  // Zwilling von lootZeilen() in src/lib/items.ts: bestaetigte Fundorte hinter
+  // Zwilling von lootZeilen() in src/lib/items.ts: Fundorte laut Spiel hinter
   // die Kaufzeilen, vor die uebrigen.
   function lootZeilen(it) {
     var p = FUNDORTE && it.fund != null ? FUNDORTE.profile[it.fund] : null;
@@ -375,6 +372,10 @@
     ITEMS.forEach(function (it, pos) {
       // Position im Katalog: /items-wege.json zaehlt Items so (WEGE.i).
       it._i = pos;
+      // Fundorte kommen nur aus `fund`. Eine Loot-Zeile ohne Ortsart waere
+      // ein Ort ohne Beleg; das Datenblatt bricht dann den Bau ab
+      // (obtainLabel in src/i18n/itemText.ts), hier faellt sie weg.
+      if (it.obtain) it.obtain = it.obtain.filter(function (o) { return o.kind !== 'loot' || o.ort; });
       if (FUNDORTE) lootZeilen(it);
       var g = it.game || null;
       it._root = rootOf(it.category);
@@ -404,7 +405,7 @@
       for (var i = 0; i < it.obtain.length; i++) {
         var ob = it.obtain[i];
         heu.push(ob.loc, ob.locDe);
-        // Bestaetigte Fundorte: System und Ortsnamen, wie sie im Blatt stehen.
+        // Fundorte laut Spiel: System und Ortsnamen, wie sie im Blatt stehen.
         if (ob.wo) Object.keys(ob.wo).forEach(function (k) {
           heu.push((FUNDORTE.systeme || {})[k] || k);
           ob.wo[k].forEach(function (n) { if (n !== '*') heu.push(n); });
@@ -1293,13 +1294,12 @@
     var li = nr.map(function (i, n) {
       var o = it._zeilen[i];
       var st = '';
-      if (o.kind === 'loot') {
-        st = o.ort
-          ? '<span class="wzb-st is-ok" title="' + esc(tr('lootConfirmedTitle', '')) + '">' + esc(tr('lootConfirmed', 'bestätigt')) + '</span>'
-          : '<span class="wzb-st" title="' + esc(tr('lootUnconfirmedTitle', '')) + '">' + esc(tr('lootUnconfirmed', 'unbestätigt')) + '</span>';
-      }
+      // Jede Loot-Zeile kommt aus `fund` und traegt `ort`: Marke
+      // „laut Spiel möglich“ (29.11.2026).
+      if (o.kind === 'loot' && o.ort) st = '<span class="wzb-st is-ok" title="' + esc(tr('lootConfirmedTitle', '')) + '">' + esc(tr('lootConfirmed', 'laut Spiel möglich')) + '</span>';
       var unter = [kindLabel(o.kind)];
-      if (o.wo) unter.push(woText(o.wo));
+      var wt = woText(o.wo);
+      if (wt) unter.push(wt);
       return '<li data-art="' + esc(o.kind) + '" data-z="' + i + '" data-n="' + n + '"' + (n >= GRENZE ? ' hidden' : '') + '>' +
         '<span class="wzb-q__z"><span class="wi wi--' + (KIND_ICON[o.kind] || 'pick') + '" aria-hidden="true"></span></span>' +
         '<span class="wzb-q__t"><b>' + esc(obtainText(o)) + '</b><small>' + esc(unter.join(' · ')) + '</small></span>' +
@@ -1327,7 +1327,7 @@
       // Der Verweis selbst steht oben bei den Handlungen (blattItem).
       return '<p class="wzb-note" data-wege="0">' + esc(erz.n ? tr('oreNote', 'Rohstoff aus dem Bergbau: Die Mining-Seite führt {n} Fundorte.').replace('{n}', fmt(erz.n)) : tr('oreNoteOhne', 'Rohstoff aus dem Bergbau. Was über Fundorte bekannt ist, steht auf der Mining-Seite.')) + '</p>';
     }
-    return '<p class="wzb-note" data-wege="0">' + esc(tr('catalogNote', 'Katalog-Eintrag: Für dieses Item liegen keine verifizierten Shop- oder Loot-Daten vor.') + ' ' + bw('tip')) +
+    return '<p class="wzb-note" data-wege="0">' + esc(tr('catalogNote', 'Katalog-Eintrag: Für dieses Item kennen wir weder einen Shop noch einen Fundort.') + ' ' + bw('tip')) +
       ' <a href="' + esc(meldenHref(it)) + '" rel="nofollow">' + esc(bw('report')) + '</a></p>';
   }
 
@@ -1408,7 +1408,6 @@
       h += abschnitt('text', w('hText'), null, '<p class="wzb-text"' + dl + '>' + esc(desc) + '</p>');
     }
     if (st) h += abschnitt('set', w('hSet') + ': ' + st.name, fmt(setTeile(st).length), setTeileListe(st, it.id, true));
-    if (it.guide) h += abschnitt('guide', w('hGuide'), null, '<p class="wzb-guide" lang="en">' + esc(it.guide) + '</p>');
     // Das Rezept steht im Herstellen-Weg; nur ohne ihn hier (craftEinsetzen).
     h += '<div id="wzb-craft"></div>';
     // Fahrzeug, Werkzeuge, Aehnliches, Melden: mehrHtml().
@@ -1751,15 +1750,13 @@
       weg('kaufen', 'shop', bw('buy'), fuell(bw('buyFrom'), { p: auec(it._p) }), preisZeile + quellenListe(it, 'kaufen', jeWeg.kaufen) + quellenNotiz(it, 'kaufen'));
       preisZeile = '';
     } else rest = jeWeg.kaufen.concat(rest);
-    var loot = it.obtain.filter(function (o) { return o.kind === 'loot'; });
-    var best = loot.filter(function (o) { return o.ort; }).length, rech = loot.length - best;
+    // Zwilling von bezugswege() (src/lib/bezugswege.ts) und Bezugswege.astro.
+    var loot = it.obtain.filter(function (o) { return o.kind === 'loot'; }).length;
     var unbekannt = !!(it.game && it.game.lootable === true && it.obtain.length === 0);
-    if (loot.length || unbekannt) {
-      // Ob bestaetigt oder nicht, steht schon auf dem Knopf.
-      var fw = best && rech ? fuell(w('wvFundMix'), { b: fmt(best), u: fmt(rech) })
-        : best ? (best === 1 ? w('wvOrtsart') : fuell(w('wvOrtsarten'), { n: fmt(best) }))
-        : rech ? (rech === 1 ? w('wvOrt') : fuell(w('wvOrte'), { n: fmt(rech) })) : w('wvOffen');
-      var fi = unbekannt ? '<p class="wzb-wp__n">' + esc(bw('findUnknown')) + '</p>' : '';
+    if (loot || unbekannt) {
+      var fw = loot ? (loot === 1 ? w('wvOrtsart') : fuell(w('wvOrtsarten'), { n: fmt(loot) })) : w('wvOffen');
+      var selten = rarityLabel(it.game && it.game.rarity);
+      var fi = unbekannt ? '<p class="wzb-wp__n">' + esc(selten ? fuell(bw('findUnknownRarity'), { r: selten }) : bw('findUnknown')) + '</p>' : '';
       if (jeWeg.finden.length) fi += quellenListe(it, 'finden', jeWeg.finden) + quellenNotiz(it, 'finden');
       weg('finden', 'loot', bw('find'), fw, fi);
     }

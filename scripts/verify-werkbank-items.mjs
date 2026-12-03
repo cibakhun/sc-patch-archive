@@ -79,7 +79,11 @@ if (!existsSync(DIST)) { console.error(`verify:werkbank-items: ${DIST} fehlt —
 const KLINKE = {
   items: 9400, // Items im Katalog der Werkbank (9.462)
   blaetter: 5700, // davon mit Datenblatt, verglichen (5.783)
-  wege: 5550, // Blaetter mit mindestens einem Weg (5.645)
+  // wege und systemZeilen gesenkt 29.11.2026: datamine:loot fuehrt nur noch
+  // Fundorte, die das Spiel erzeugt (spezifischste Variante je Spawnpunkt,
+  // poolFilter, negative Tags samt Unter-Tags, Himmelskoerper je Variante);
+  // 331 Items verlieren alle Fundorte, viele weitere einzelne Orte.
+  wege: 5500, // Blaetter mit mindestens einem Weg (5.645; 29.11.: 5.535)
   missionen: 660, // Blaetter mit Missionen zum Bauplan (686)
   serie: 260, // Blaetter mit Schiffen ab Werk (277)
   aehnlich: 5700, // Blaetter mit aehnlichen Items (5.781)
@@ -87,7 +91,7 @@ const KLINKE = {
   werkzeuge: 130, // Blaetter mit Wegen in die Werkzeuge (139)
   fahrzeug: 170, // Fahrzeug-Items mit Datenblatt (178)
   spanne: 1450, // Blaetter mit Preisspanne (1.499)
-  systemZeilen: 56000, // verglichene Bezugszeilen mit System (57.976)
+  systemZeilen: 50000, // verglichene Bezugszeilen mit System (57.976; 29.11.: 50.443)
   werte: 3650, // Blaetter mit technischen Daten (3.773)
   werteZeilen: 11000, // verglichene Wertezeilen (11.285)
   sets: 135, // Sets der Werkbank, auf Blatt-Links geprueft (143)

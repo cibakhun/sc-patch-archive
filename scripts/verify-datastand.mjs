@@ -90,7 +90,7 @@ const STANDS = [
   // sie hier wie jeder andere Datenstand.
   { id: 'Aaron-Halo', file: 'assets/aaron-halo-gamefiles.json', get: (j) => j?.gameVersion },
   { id: 'Stanton-Anker', file: 'assets/stanton-anchors-gamefiles.json', get: (j) => j?.gameVersion },
-  // Bestaetigte Fundorte (10.11.2026, datamine:loot): die Kennung sitzt im
+  // Fundorte laut Spiel (10.11.2026, datamine:loot): die Kennung sitzt im
   // Kopf der kompakten Lauf-Datei; verify:loot-fundorte haelt den Katalog
   // gegen dieselbe Datei.
   { id: 'Loot-Fundorte', file: 'src/data/loot-fundorte.json', get: (j) => j?.meta?.patch },
