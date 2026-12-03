@@ -24,13 +24,15 @@ const findeTypen = (o, rx, hits = []) => {
 };
 const erstes = (o, rx) => findeTypen(o, rx)[0] || null;
 const zahl = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-// Katalogwerte sind auf 2 (teils 3 oder 4) Nachkommastellen gerundet: erlaubt
-// ist der Rundungsfehler der Stelle, dazu nur das Rauschen einer 32-Bit-Zahl
-// des Records (relativ 1e-6). Vorher relativ 1e-4: 10.001 gegen 10.000 galt
-// als gleich (CodeRabbit zu PR #516).
+// Katalogwerte sind auf 2 (teils 0, 3, 4 oder 6) Nachkommastellen gerundet:
+// erlaubt ist nur der Rundungsfehler dieser Stelle, unabhaengig von der Groesse
+// des Werts. Eine relative Toleranz (erst 1e-4, dann 1e-6) liess bei grossen
+// Werten ganze Einheiten durch (1.000.001 gegen 1.000.000) und wurde von keiner
+// einzigen Pruefung gebraucht: ohne sie gleich viele Treffer (CodeRabbit zu
+// PR #516).
 const gleichZahl = (a, b, stellen = 2) => {
   if (a == null || b == null) return a == null && b == null;
-  return Math.abs(a - b) <= Math.max(0.51 * 10 ** -stellen, Math.abs(b) * 1e-6);
+  return Math.abs(a - b) <= 0.51 * 10 ** -stellen;
 };
 // Nachkommastellen, auf die der Katalog ein Feld rundet (Rest: 2)
 const STELLEN = { range: 0, storageScu: 6, volumeScu: 4, lifetime: 3, decayRatio: 3, integrityToBreak: 3, spreadMin: 3, spreadMax: 3, heatPerShot: 3, fuelPerGm: 4, oxygen: 4, resist: 3, absorb: 3 };
