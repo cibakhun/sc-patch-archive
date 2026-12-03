@@ -1495,4 +1495,19 @@ describe('Ab Werk statt „Keine Handelsdaten“', () => {
     assert.match(s.blatt().textContent, /TroMag Burst Generator/);
     assert.ok(!s.blatt().querySelector('[data-werk-als]'), 'der heutige Name ist kein alter');
   });
+
+  test('104. Kaufbar und ab Werk: unter „Ab Werk“ zeigt die Karte die Schiffe, sonst den Shop', async () => {
+    const db = mitWerk();
+    db.items.push({ id: 'internal-tank', name: 'Internal Tank', category: 'Other', obtain: [{ kind: 'shop', loc: 'Port Olisar - Shop', price: 500 }], werk: ['Aurora MR', 'Avenger Titan'] });
+    const s = await seite({ db });
+    const k = () => s.kachel('internal-tank');
+    assert.ok(!k().querySelector('.wz-k__ort').hasAttribute('data-ab-werk'), 'ohne Filter: der Shop');
+    assert.ok(!k().querySelector('.wz-k__preis').classList.contains('is-still'), 'ohne Filter: der Preis');
+    await s.klick(s.filter('art', 'stock'));
+    assert.strictEqual(k().querySelector('.wz-k__preis').textContent, s.T.kindStock);
+    const ort = k().querySelector('.wz-k__ort');
+    assert.strictEqual(ort.getAttribute('data-ab-werk'), '2');
+    assert.ok(ort.textContent.startsWith('Aurora MR'), ort.textContent);
+    assert.deepStrictEqual(s.p.fehler, []);
+  });
 });

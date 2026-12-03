@@ -110,7 +110,7 @@
     for (var i = 0; i < it.obtain.length; i++) { var o = it.obtain[i]; if (o.price != null && o.price > 0) { s += o.price; n++; } }
     return n === 0 ? null : Math.round(s / n);
   }
-  // Ab Werk auf einem Schiff (`werk` im Katalog, scripts/lib/ab-werk.mjs).
+  // Ab Werk auf einem Schiff (`werk` im Katalog).
   function abWerk(it) { return it.werk && it.werk.length ? it.werk : null; }
   function hasKind(it, kind) {
     if (kind === 'all') return true;
@@ -864,7 +864,12 @@
     if (st && st.id !== S.set) tags += '<li><button type="button" class="wz-tag" data-set="' + esc(st.id) + '" title="' + esc(tr('facetSet', 'Set')) + '"><span class="wi wi--layers" aria-hidden="true"></span>' + esc(st.name) + '</button></li>';
     var preis, ort, erz;
     var zz = kartenZeile(it);
-    if (zz) {
+    // Unter der Fundart „Ab Werk“ zeigt jede Karte die Schiffe, auch wenn das
+    // Item zusaetzlich im Shop liegt: das ist es, wonach gefiltert wurde.
+    var sw = abWerk(it), werkVorn = !!sw && S.art === 'stock';
+    if (werkVorn) {
+      preis = '<span class="wz-k__preis is-still">' + esc(tr('kindStock', 'Ab Werk')) + '</span>';
+    } else if (zz) {
       preis = zz.price > 0
         ? '<span class="wz-k__preis">' + esc(auec(zz.price)) + '</span>'
         : '<span class="wz-k__preis is-still">' + esc(kindLabel(zz.kind)) + '</span>';
@@ -873,17 +878,17 @@
     } else if (it.obtain.length) {
       var nurEx = it.obtain.every(function (o) { return o.kind === 'exclusive'; });
       preis = '<span class="wz-k__preis is-still">' + esc(nurEx ? tr('kindExclusive', 'Exklusiv') : tr('lootOnly', 'Nur Loot')) + '</span>';
-    } else if (abWerk(it)) {
+    } else if (sw) {
       preis = '<span class="wz-k__preis is-still">' + esc(tr('kindStock', 'Ab Werk')) + '</span>';
     } else {
       preis = '<span class="wz-k__preis is-still">' + esc(tr('noTradeData', 'Keine Handelsdaten')) + '</span>';
     }
-    if (it.obtain.length) {
+    if (it.obtain.length && !werkVorn) {
       var extra = it.obtain.length - 1, zeile = zz || it.obtain[0];
       ort = '<span class="wz-k__ort" title="' + esc(obtainText(zeile)) + '"><span class="wi wi--pick" aria-hidden="true"></span><span>' + esc(obtainText(zeile)) + '</span>' + (extra > 0 ? '<i>+' + extra + '</i>' : '') + '</span>';
-    } else if (abWerk(it)) {
+    } else if (sw) {
       // Ab Werk: das erste Schiff, die uebrigen als Zahl (wie die Bezugszeilen).
-      var sw = abWerk(it), swText = sw.slice(0, 8).join(', ') + (sw.length > 8 ? ' …' : '');
+      var swText = sw.slice(0, 8).join(', ') + (sw.length > 8 ? ' …' : '');
       ort = '<span class="wz-k__ort" data-ab-werk="' + sw.length + '" title="' + esc(swText) + '"><span class="wi wi--ship" aria-hidden="true"></span><span>' + esc(sw[0]) + '</span>' + (sw.length > 1 ? '<i>+' + (sw.length - 1) + '</i>' : '') + '</span>';
     } else if ((erz = erzVon(it))) {
       ort = '<span class="wz-k__ort"><span class="wi wi--mining" aria-hidden="true"></span><span>' + esc(erz.n ? tr('oreCard', 'Abbau · {n} Fundorte').replace('{n}', fmt(erz.n)) : tr('oreCardOhne', 'Abbau')) + '</span></span>';

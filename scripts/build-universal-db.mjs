@@ -332,13 +332,24 @@ let catalogAdded = 0, catalogSkipped = 0;
     if (isPlaceholder(val)) { catalogSkipped++; continue; }
     if (isCommodity && (val.length > 60 || val.includes('\\n'))) { catalogSkipped++; continue; }
     const k = katalogName(val).toLowerCase();
+    // Klasse aus dem Schluessel: Grundlage fuer alte Namen ab Werk (Schritt 6),
+    // auch fuer Eintraege, die eine fruehere Quelle (UEX, Loot) schon angelegt
+    // hat — ein alter Name kann dort genauso stehen. NICHT aus `…_short`: dessen
+    // Wert ist das Etikett des HEUTIGEN Teils, kein alter Name. Mit der Klasse
+    // hinter dem Kurzform-Schluessel stuenden 94 Etiketten als alte Namen da
+    // („Panther" -> CF-337 Panther Repeater, „M5A" -> M5A Cannon; gemessen
+    // 03.12.2026, Review #534).
+    const klasse = isItemName && !/_short$/i.test(key) ? klasseAusSchluessel(key) : null;
     if (seen.has(k)) continue;
     seen.add(k);
-    if (byName.has(k)) continue; // echte Quelle gewinnt
+    if (byName.has(k)) { // echte Quelle gewinnt
+      const alt = byName.get(k);
+      if (klasse && !alt.schluesselKlasse) alt.schluesselKlasse = klasse;
+      continue;
+    }
     const e = entry(val);
     setCategory(e, isCommodity ? 'Commodity' : inferCategory(val), 2);
-    // Klasse aus dem Schluessel: Grundlage fuer alte Namen ab Werk (Schritt 6)
-    if (isItemName) e.schluesselKlasse = klasseAusSchluessel(key);
+    if (klasse) e.schluesselKlasse = klasse;
     catalogAdded++;
   }
 }

@@ -147,7 +147,22 @@ if (!distKatalog) fehler.push('dist/assets/universal-items.json fehlt — erst b
 const SERIE = /<section class="dp-sec" id="serie"[^>]*>([\s\S]*?)<\/section>/;
 const CHIP = /<a class="dp-chip"[^>]*>([\s\S]*?)<\/a>/g;
 const ENT = { '&amp;': '&', '&#39;': "'", '&quot;': '"', '&lt;': '<', '&gt;': '>' };
-const text = (s) => s.replace(/<[^>]+>/g, '').replace(/&(?:amp|#39|quot|lt|gt);/g, (e) => ENT[e]).trim();
+// Sichtbarer Text eines Chips, nur zum Vergleichen und Melden (die Ausgabe geht
+// in die Konsole, nie zurueck in eine Seite). Tags fallen per Zeichenlauf weg
+// statt per Regex (CodeQL haelt <[^>]+> fuer unvollstaendig bereinigt), wie in
+// verify-missionstitel.mjs; sichtbare spitze Klammern werden zu ‹ ›.
+const ohneTags = (h) => {
+  let aus = '';
+  let drin = false;
+  for (const c of h) {
+    if (c === '<') drin = true;
+    else if (c === '>') drin = false;
+    else if (!drin) aus += c;
+  }
+  return aus;
+};
+const text = (s) => ohneTags(s).replace(/&(?:amp|#39|quot|lt|gt);/g, (e) => ENT[e])
+  .replace(/</g, '‹').replace(/>/g, '›').trim();
 if (distKatalog && existsSync(resolve(DIST, 'items'))) {
   let seiten = 0, mitSerie = 0;
   const abw = [];
