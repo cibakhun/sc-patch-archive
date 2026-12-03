@@ -420,9 +420,11 @@
    der Halle <id> (P Plätze), größte Abweichung vom Platz A m"
    (crewMeldung); es zaehlt die letzte Zeile, nach --wechsel die der neuen
    Buehne. N und M zaehlen die sichtbaren Figuren selbst, A ist der
-   groesste Abstand einer Figur an einer Szene von ihrem Platz, gerechnet
-   ohne szenenWelt (CREW_SZENEN mit szenePunkte und hallOrigin, die Figur
-   ueber hallRoot in Hallenmetern). Gewertet: die Zeile ist da, nennt die
+   groesste Abstand einer Figur an einer Szene von ihrem Platz in
+   Weltmetern, gerechnet ohne szenenWelt (CREW_SZENEN mit szenePunkte und
+   hallOrigin, die Zone gelegt wie die Deko gerade liegt; waechst die
+   Halle mit einem Fahrzeug in der Werkhalle, bleibt die Deko in
+   Originalgroesse). Gewertet: die Zeile ist da, nennt die
    Halle, die steht, N mindestens 8, A hoechstens 0,05 m, M mindestens
    die Klinke crew der Halle (KLINKE_FEST); eine Halle ohne diese Klinke
    hat keine Plaetze, meldet ihre Buehne doch Figuren dort, ist der Lauf
@@ -445,8 +447,16 @@
    (größte Abweichung vom Platz 133.17 m, erlaubt 0.05 m) …“; im
    ausgelieferten Crew-Modul die Sichtbarkeit in layout gestrichen: „an
    den Szenen der Halle util-lrgtop stehen 0 Figuren, Klinke 6 …“.
+   Nach dem vierten Review (Fehlalarm in der Werkhalle: die Gegenrechnung
+   nahm die Zonenplaetze im Massstab 1, die Halle waechst mit dem
+   Fahrzeug, die Deko nicht): mit --ship anvl-ballista gruen „… größte
+   Abweichung vom Platz 0.00 m“; dort das „/ kD“ der Gegenrechnung
+   gestrichen (wie vor dem Review): „eine Figur an den Szenen der Halle
+   util-lrgtop steht nicht auf ihrem Platz (größte Abweichung vom Platz
+   11.04 m, erlaubt 0.05 m) …“.
    Ohne Eingriff: „Crew steht: 8 am Schiff, 6 an den Szenen der Halle
-   util-lrgtop (6 Plätze), größte Abweichung vom Platz 0.00 m“.
+   util-lrgtop (6 Plätze), größte Abweichung vom Platz 0.00 m“, mit der
+   Carrack und mit der Ballista in der Werkhalle.
 
      node scripts/check-hangar-shader.mjs --base http://localhost:4321
      node scripts/check-hangar-shader.mjs --base … --ship anvl-carrack

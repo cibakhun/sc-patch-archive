@@ -8335,6 +8335,37 @@ const gpuName = (gl) => {
   } catch { return ''; }
 };
 
+// Takt des Schirms (20.10.2026): Median der Abstände zwischen den
+// Bildaufrufen des Browsers (aufruf je requestAnimationFrame), je 40 Stück.
+// Seit 03.12.2026 zählt der Abstand nach einem gezeichneten Bild nicht
+// (gezeichnet): Er misst dessen Arbeit, nicht den Schirm. Dauerte ein Bild
+// länger als ein Takt, kam der nächste Aufruf erst nach zweien, und
+// zeichnet die Bühne jedes dritte Bild, war das die Hälfte der Abstände:
+// Der Median kippte zwischen einem und zwei Takten, und der Deckel beim
+// Bedienen sprang (Krisz' 240-Hz-Schirm, der Browser ruft dort alle 6 ms:
+// 6 und 12 ms, 56 und 83 Bilder je Sekunde, gemessen im sichtbaren
+// Fenster; mit der Crew an den Szenen kippte er öfter). Zeichnet die Bühne
+// jedes Bild, bleibt der Startwert (60 Hz). verify:hangar [29] spielt Folgen
+// mit und ohne gezeichnete Bilder durch.
+export function schirmTakt() {
+  let ms = 1000 / 60, zuletzt = 0, gez = false;
+  const D = [];
+  return {
+    get ms() { return ms; },
+    gezeichnet() { gez = true; },
+    aufruf(ts) {
+      const d = ts - zuletzt, nachBild = gez;
+      zuletzt = ts; gez = false;
+      if (nachBild || !(d > 3 && d < 45)) return;
+      D.push(d);
+      if (D.length < 40) return;
+      D.sort((a, b) => a - b);
+      ms = D[D.length >> 1];
+      D.length = 0;
+    },
+  };
+}
+
 export async function initHangar(container, opts = {}) {
   const reduceMotion = !!opts.reduceMotion;
   const W = () => container.clientWidth || 1;
@@ -11492,25 +11523,29 @@ mat3 dienstTbn( vec3 q0, vec3 q1, vec2 st0, vec2 st1, vec3 N ) {
   // sagt crewTeilung im Crew-Modul).
   const szV = new THREE.Vector3(), szB = new THREE.Vector3();
   // Gegenrechnung für die Zeile der Crew (crewMeldung in buildLife): Abstand
-  // einer Figur an einer Szene von ihrem Platz, ohne szenenWelt. Der Platz
-  // aus CREW_SZENEN mit szenePunkte in Hallenmetern (Zone: Modell minus
-  // hallOrigin, Boden der Halle bei 0; Zufahrt: schon Hallenmeter), die
-  // Figur über hallRoot zurück in Hallenmeter. Ohne Platz, Zone oder
-  // Ursprung der Halle: Infinity.
+  // einer Figur an einer Szene von ihrem Platz in Weltmetern, ohne
+  // szenenWelt. Gerechnet im Raum von hallRoot (Modell minus hallOrigin,
+  // Boden der Halle bei 0; wächst die Halle mit einem Fahrzeug in der
+  // Werkhalle, sind das Modellmeter). Zonenplatz aus CREW_SZENEN mit
+  // szenePunkte, um den Bezugspunkt der Zone gelegt wie die Deko gerade
+  // liegt (Maßstab d.k und Zuwachs wie layDeko: Stücke in Originalgröße);
+  // ein Platz an der Zufahrt wächst mit der Halle und bleibt, wie er ist.
+  // Die Figur über hallRoot zurück, der Abstand mal dessen Maßstab. Ohne
+  // Platz, Zone, Deko oder Ursprung der Halle: Infinity.
   const pmV = new THREE.Vector3();
   life.setPlatzMass((halle, name, root) => {
     const s = crewSzenen(halle).find((q) => q.name === name), O = realHall?.origin;
     if (!s || !O || halle !== realHall.id) return Infinity;
     let soll;
     if (s.zone) {
-      const zn = WORK_DEKO_FEST[halle]?.zonen?.find((z) => z.name === s.zone);
-      if (!zn) return Infinity;
-      const P = szenePunkte(zn, s);
-      soll = [P.at[0] - O[0], P.boden ?? 0, P.at[1] - O[2]];
+      const d = realHall.deko, zi = d ? d.plan.zonen.findIndex((z) => z.name === s.zone) : -1, zn = WORK_DEKO_FEST[halle]?.zonen?.find((z) => z.name === s.zone);
+      if (!zn || zi < 0) return Infinity;
+      const P = szenePunkte(zn, s), [ax, az] = zn.at, kD = d.k || hallRoot.scale.x, q = dekoOff(d, zi, d.gd ?? grow.d, pmV);
+      soll = [ax + q.x + (P.at[0] - ax) / kD - O[0], d.floorY + q.y + (P.boden ?? 0) / kD - O[1], az + q.z + (P.at[1] - az) / kD - O[2]];
     } else soll = [s.at[0], 0, s.at[1]];
     root.getWorldPosition(pmV);
     hallRoot.worldToLocal(pmV);
-    return Math.hypot(pmV.x - soll[0], pmV.y - soll[1], pmV.z - soll[2]);
+    return Math.hypot(pmV.x - soll[0], pmV.y - soll[1], pmV.z - soll[2]) * hallRoot.scale.x;
   });
   function szenenWelt(k = hallRoot.scale.x, gd = grow.d) {
     const liste = crewSzenen(realHall?.id), out = [];
@@ -15081,26 +15116,14 @@ void main() {
   // mit ihm (20.10.2026).
   const T0 = performance.now();
   let raf = 0, visible = true, last = 0;
-  // Takt des Schirms (20.10.2026): Median der Abstände zwischen den
-  // Bildaufrufen des Browsers. Gezeichnet wird in ganzen Vielfachen davon;
-  // 24 Bilder je Sekunde an einem 60-Hz-Schirm hießen abwechselnd jedes
-  // zweite und dritte Bild, und so ruckelten Crew und Warnlichter im
-  // Leerlauf (Krisz: „smoother animation“). paced() nimmt das Vielfache am
-  // nächsten zum Wunschtakt, im Zweifel das schnellere: an 60 Hz im Leerlauf
-  // 30 statt 24, an 144 Hz 24 im Leerlauf und 72 beim Bedienen.
-  let vsMs = 1000 / 60, vsLast = 0;
-  const vsD = [];
-  function vsync(ts) {
-    const d = ts - vsLast;
-    vsLast = ts;
-    if (!(d > 3 && d < 45)) return;
-    vsD.push(d);
-    if (vsD.length < 40) return;
-    vsD.sort((a, b) => a - b);
-    vsMs = vsD[vsD.length >> 1];
-    vsD.length = 0;
-  }
-  const paced = (fps) => vsMs * Math.max(1, Math.floor(1000 / vsMs / fps + 0.25));
+  // Takt des Schirms (schirmTakt oben): Gezeichnet wird in ganzen
+  // Vielfachen davon; 24 Bilder je Sekunde an einem 60-Hz-Schirm hießen
+  // abwechselnd jedes zweite und dritte Bild, und so ruckelten Crew und
+  // Warnlichter im Leerlauf (Krisz: „smoother animation“). paced() nimmt das
+  // Vielfache am nächsten zum Wunschtakt, im Zweifel das schnellere: an 60 Hz
+  // im Leerlauf 30 statt 24, an 144 Hz 24 im Leerlauf und 72 beim Bedienen.
+  const takt = schirmTakt();
+  const paced = (fps) => takt.ms * Math.max(1, Math.floor(1000 / takt.ms / fps + 0.25));
   // Freiraum der Kamera (2026-10-10). Ihre Grenze war eine Kugel um das
   // Ziel (ball in camSpace), die Halle ist keine: Ganz herausgezoomt fuhr
   // die Kamera
@@ -16934,7 +16957,7 @@ void main() {
   function frame(ts) {
     raf = requestAnimationFrame(frame);
     const now = typeof ts === 'number' ? ts : performance.now();
-    vsync(now);
+    takt.aufruf(now);
     // ohne Bild auch kein Ton: Die Bewegung läuft nach der Uhr weiter, ohne
     // Bilder blieben aber Halt und Umkehr aus, die Fahrschleife liefe fort.
     // Beim Wiederkommen setzt fx.frame Fahrt und Tor an der Stelle neu an.
@@ -16963,8 +16986,9 @@ void main() {
     // im Raster des Schirms (paced); die halbe Bildzeit Spielraum fängt das
     // Zittern der Zeitstempel
     const iv = paced(cap);
-    if (now < due - vsMs / 2) return;
+    if (now < due - takt.ms / 2) return;
     due = Math.max(due + iv, now + iv / 2);
+    takt.gezeichnet();
     const t = (now - T0) / 1000;
     // dtUhr: die ganze Zeit seit dem letzten Bild (Dämpfung der Kamera unten);
     // dt auf 0,1 s gekürzt für alles, was je Schritt rechnet
