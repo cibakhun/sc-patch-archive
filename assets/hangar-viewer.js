@@ -3225,12 +3225,13 @@ function swapHallDetail(model, extra) {
 // rückt senkrecht zur Feldkante, an der es liegt, hinaus, bis es frei
 // steht; käme es so nicht mehr in die Halle, bleibt es weg. F: das Feld
 // (Modellraum der Halle, nach HALL_SHIFT), rim: Breite des Rands.
-// Werkhalle (WERK.logo): Das Logo der Westnische säße mitten im Durchgang.
-// Seine Ecken im Kasten rücken nach oben und schrumpfen um ihre Mitte, in
-// der Geometrie selbst (das Logo ist ein eigenes, ungeteiltes Mesh). o:
-// hallSpot, floorY: Boden im Modell. Liefert die Zahl der Ecken.
-function werkLogo(model, o, floorY) {
-  const L = WERK.logo, toModel = new THREE.Matrix4(), back = new THREE.Matrix4(), v = new THREE.Vector3();
+// Werkhalle (WERK.logo, L: logo der Lage werkOrt): Das Logo der Westnische
+// säße mitten im Durchgang. Seine Ecken im Kasten rücken nach oben und
+// schrumpfen um ihre Mitte, in der Geometrie selbst (das Logo ist ein
+// eigenes, ungeteiltes Mesh). o: hallSpot, floorY: Boden im Modell. Liefert
+// die Zahl der Ecken.
+function werkLogo(model, o, floorY, L) {
+  const toModel = new THREE.Matrix4(), back = new THREE.Matrix4(), v = new THREE.Vector3();
   model.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(model.matrixWorld).invert();
   const hits = [];
@@ -3267,10 +3268,11 @@ function werkLogo(model, o, floorY) {
   }
   return count;
 }
-// Möbel, deren Hüllquader mittig in WERK.frei liegt (Hallenmeter): Sie
-// stünden auf dem Weg zum Durchgang (die zwei Pflanzkübel der Westnische)
-function werkFrei(model, furn, o, floorY) {
-  const F = WERK.frei, b = new THREE.Box3(), c = new THREE.Vector3();
+// Möbel, deren Hüllquader mittig in F liegt (WERK.frei, frei der Lage
+// werkOrt; Hallenmeter): Sie stünden auf dem Weg zum Durchgang (die zwei
+// Pflanzkübel der Westnische)
+function werkFrei(model, furn, o, floorY, F) {
+  const b = new THREE.Box3(), c = new THREE.Vector3();
   model.updateMatrixWorld(true);
   const toModel = new THREE.Matrix4().copy(model.matrixWorld).invert();
   return furn.filter((n) => {
@@ -7286,6 +7288,53 @@ const WERK = /* werk */ {
   "frei": { "x": [-51, -46.5], "z": [-9.5, 9.5] },
   "bahn": { "vor": -26, "nische": 7, "y": 2.4, "aus": 4, "zurueck": [-26, 5.0] }
 } /* /werk */;
+// Wo die Werkhalle liegt, je Halle. WERK beschreibt sie hinter der
+// Westnische der Halle von Revel & York; jede Halle hier hat sie, in ihrer
+// eigenen Lage. Krisz am 28.11.2026 zur Bildtafel des Large-Ausbaus
+// („passt“): In der Large-Halle (util-lrgtop) liegt sie hinter der
+// Drohnenbucht West, die Kamera fährt durch deren Tunnel hinein, ohne
+// Hallenwechsel. Vermessen an der Halle (Koordinatenkarten, Hallenmeter,
+// Feldmitte 0): Tunnel ab x −53,5 (Sturz 6,4 m), Boden y −0,25, Seitenwände
+// ab 2 m bei z 32,1 und 47,9; Stirnwand x −71,0, die Tür darin bis x −71,8
+// vertieft, z 35,0 … 45,05, y −0,25 … 4,45; dahinter die Rückplatte
+// (x −71,94) und die Außenhaut (x −72), westlich davon nichts.
+//   versatz: um so viel liegt hier alles aus WERK (Garage, Bühne, Licht,
+//     Weg, Grenzen der Kamera) gegenüber der Halle von Revel & York
+//     (x, y, z); y: Boden der Garage auf dem Boden des Tunnels
+//   tuer, bahn, logo, frei: wie in WERK und in dessen Raum (Hallenmeter
+//     minus versatz); fehlt einer, gilt der aus WERK, null: gibt es hier
+//     nicht. Ausnahme wie in WERK: bahn.y und die Höhe in bahn.zurueck
+//     sind Hallenmeter über dem Hallenboden (werkPath). tuer.unten: Unterkante des Schnitts über dem Boden der Garage
+//     (in WERK 0,03); bahn.mund: x vor der Mündung, durch das die Fahrt
+//     knapp über Türhöhe geht (der Sturz des Tunnels hängt tiefer als der
+//     Weg vom Feld herab)
+//   zufahrt (Hallenmeter): Mündung des Tunnels, eine Ebene in x, so breit
+//     (z) und hoch (y). Überfahren nennt sie (onZufahrt), ein Klick fährt
+//     hinein. Schild über ihr (Mitte, Breite; ersetzt das Spielschild
+//     „Drone Repair“), Pfeile am Boden (je Mitte x/y/z, Länge in x, Breite),
+//     Torlicht: zwei Leisten innen am Rahmen des Durchgangs (x, z beider Seiten, y
+//     von bis)
+// verify:hangar-hallen [9] liest diesen Block und misst ihn am Modell der
+// Halle nach (werkOrt).
+const WERK_ORTE = /* werk-orte */ {
+  "revelyork-single": { "versatz": [0, 0, 0] },
+  "util-lrgtop": {
+    "versatz": [-20, -0.25, 40.03],
+    "tuer": { "x": -51.55, "b": 9.98, "h": 4.7, "tief": 0.45, "rahmen": 0.3, "vor": 0.15, "unten": 0.05 },
+    "bahn": { "vor": -25, "mund": -31, "nische": 7, "y": 2.4, "aus": 4, "zurueck": [-22, 5.5] },
+    "logo": null,
+    "frei": null,
+    "zufahrt": { "x": -53.6, "z": [32.1, 47.9], "y": [-0.25, 6.4], "schild": { "x": -51.2, "y": 12.1, "z": 43.3, "b": 8.6 }, "pfeile": [[-48.5, 0.006, 40.03, 4.5, 9], [-62, -0.244, 40.03, 4.5, 9]], "torlicht": { "x": -71.55, "z": [35.1, 44.96], "y": [-0.25, 4.4] } }
+  }
+} /* /werk-orte */;
+// Lage für die Halle id: WERK_ORTE mit den Werten aus WERK, wo die Halle
+// keine eigenen nennt; null: Diese Halle hat keine Werkhalle
+export function werkOrt(id) {
+  const O = WERK_ORTE[id];
+  if (!O) return null;
+  const pick = (k) => (k in O ? O[k] : WERK[k]);
+  return { id, versatz: O.versatz, tuer: { unten: 0.03, ...pick('tuer') }, bahn: pick('bahn'), logo: pick('logo'), frei: pick('frei'), zufahrt: O.zufahrt ?? null };
+}
 // Das Fahrzeug steht mit dem Bug zum Durchgang (+x); die Kamera sieht es
 // von vorn, mittig und knapp über Augenhöhe, mit dem Durchgang im Rücken
 // und der Rückwand im Bild (Krisz, 24.10.2026, mit Bild: „in dieser
@@ -8644,8 +8693,16 @@ export async function initHangar(container, opts = {}) {
     if (!s) return out.set(0, 0, 0);
     return out.set(growFrac(s, x, 0) * d.x, growFrac(s, y, 1) * d.y, growFrac(s, z, 2) * d.z);
   }
-  // Versatz der Werkhalle in x (Hallenmeter), sie rückt mit der Westwand
+  // Lage der Werkhalle in dieser Halle (werkOrt), null ohne Werkhalle.
+  // Versatz (Hallenmeter): ihre Lage (versatz), in der Halle von Revel &
+  // York dazu das Rücken mit der Westwand (growApply). Alles aus WERK und
+  // aus tuer und bahn der Lage steht in ihrem Raum: Hallenmeter = Wert +
+  // Versatz.
+  let wkOrt = null;
+  const wkBase = new THREE.Vector3();
   const wkX = () => werkU.off.value.x;
+  const wkY = () => werkU.off.value.y;
+  const wkZ = () => werkU.off.value.z;
   // ein Punkt der Halle dorthin, wo er gestreckt steht, und zurück (im
   // gestreckten Stück auf die Ebene)
   const growMap = (p, out = new THREE.Vector3(), d = grow.d) => out.copy(p).add(growOff(p.x, p.y, p.z, growW, d));
@@ -8749,8 +8806,11 @@ export async function initHangar(container, opts = {}) {
     }
     if (realHall.werk) {
       const g = realHall.werk.group;
-      growOff(WERK.feld.x, 1, WERK.feld.z, werkU.off.value, d);
-      g.position.copy(g.userData.growAt ??= g.position.clone()).add(werkU.off.value);
+      growOff(WERK.feld.x, 1, WERK.feld.z, werkU.zug.value, d);
+      werkU.off.value.copy(werkU.zug.value).add(wkBase);
+      g.position.copy(werkU.off.value);
+      // der Innenraum der Garage rückt mit ihr (hallWerkG, gesetzt in werkBauen am Versatz wkBase)
+      if (G.werkG?.z > 0) hallWerkG.value.x = G.werkG.x + werkU.zug.value.x;
     }
     if (realHall.deko) layDeko(realHall.deko, realHall.deko.k || hallRoot.scale.x, d);
     growBounds(d);
@@ -10339,11 +10399,21 @@ ${hgUvAdd('hgUo')}
   // Halle (hgCutOn) und die Tiefenkarten ihrer Schatten; der Rahmen
   // (werkBauen) deckt die Kanten.
   const hallDoor = { value: new THREE.Vector4(0, 0, 0, 0) };
-  const HALL_CUT_GLSL = `uniform vec4 hgCut, hgDoor;
+  // dazu Mitte in z und Unterkante (Hallenmeter): in der Large-Halle liegt
+  // die Tür quer zur Achse der Halle versetzt, ihr Boden tiefer (WERK_ORTE)
+  const hallDoorB = { value: new THREE.Vector2(0, 0.03) };
+  // Innenraum der Garage hinter der Torebene (Hallenmeter): x der Torebene,
+  // Mitte und halbe Breite in z, Decke; an, wenn die halbe Breite > 0. Was
+  // die Halle dorthin ragen lässt (in der Large-Halle ein Rohr hinter der
+  // Außenhaut), stünde sonst in der Werkhalle; verify:hangar-hallen [9]
+  const hallWerkG = { value: new THREE.Vector4(0, 0, 0, 0) };
+  const HALL_CUT_GLSL = `uniform vec4 hgCut, hgDoor, hgWerkG;
+uniform vec2 hgDoorB;
 uniform float hgCutOn;
 void hgCutOut( vec3 p ) {
 	if ( hgCutOn < 0.5 ) return;
-	if ( hgDoor.w > 0.0 && p.x > hgDoor.x - 0.6 && p.x < hgDoor.x + 0.12 && abs( p.z ) < hgDoor.y && p.y > 0.03 && p.y < hgDoor.z ) discard;
+	if ( hgDoor.w > 0.0 && p.x > hgDoor.x - 0.6 && p.x < hgDoor.x + 0.12 && abs( p.z - hgDoorB.x ) < hgDoor.y && p.y > hgDoorB.y && p.y < hgDoor.z ) discard;
+	if ( hgWerkG.z > 0.0 && p.x < hgWerkG.x && abs( p.z - hgWerkG.y ) < hgWerkG.z && p.y < hgWerkG.w ) discard;
 	if ( hgCut.z <= 0.0 || p.y > 0.06 || p.y < -0.3 ) return;
 	vec2 q = abs( p.xz );
 	if ( q.x > hgCut.z || q.y > hgCut.w || ( q.x < hgCut.x && q.y < hgCut.y ) ) return;
@@ -10356,7 +10426,7 @@ void hgCutOut( vec3 p ) {
   // renderHallShadows in einem zweiten Zug mit statGrowOn 0
   const statGrowOn = { value: 1 };
   statMat.onBeforeCompile = (sh) => {
-    sh.uniforms.hgInvK = hallNoTileInvK; sh.uniforms.hgCut = hallCut; sh.uniforms.hgDoor = hallDoor; sh.uniforms.hgCutOn = { value: 1 };
+    sh.uniforms.hgInvK = hallNoTileInvK; sh.uniforms.hgCut = hallCut; sh.uniforms.hgDoor = hallDoor; sh.uniforms.hgDoorB = hallDoorB; sh.uniforms.hgWerkG = hallWerkG; sh.uniforms.hgCutOn = { value: 1 };
     growUniforms(sh, statGrowOn);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nuniform float hgInvK;\nvarying vec3 vHgP;\n' + HALL_GROW_VERT)
@@ -10697,7 +10767,7 @@ vec3 getIBLRadiance( const in vec3 viewDir, const in vec3 normal, const in float
     sh.uniforms.hgShadeOn = m.userData.hgShadeU = { value: m.userData.hgShade ? 1 : 0 };
     sh.uniforms.hgInvK = hallNoTileInvK;
     sh.uniforms.hgPocket = hallPocket;
-    sh.uniforms.hgCut = hallCut; sh.uniforms.hgDoor = hallDoor;
+    sh.uniforms.hgCut = hallCut; sh.uniforms.hgDoor = hallDoor; sh.uniforms.hgDoorB = hallDoorB; sh.uniforms.hgWerkG = hallWerkG;
     sh.uniforms.hgCutOn = { value: m.userData.cut ? 1 : 0 };
     sh.uniforms.hgLiftY = m.userData.lift ? hallLiftY : hallLiftNo;
     sh.uniforms.hgBoxOn = hallBox.on; sh.uniforms.hgBoxMin = hallBox.min; sh.uniforms.hgBoxMax = hallBox.max; sh.uniforms.hgBoxPos = hallBox.pos;
@@ -10710,8 +10780,10 @@ vec3 getIBLRadiance( const in vec3 viewDir, const in vec3 normal, const in float
     sh.uniforms.hgVolMin = hallVol.min; sh.uniforms.hgVolInv = hallVol.inv; sh.uniforms.hgVolRes = hallVol.res;
     // Streckung (HALL_GROW): an für Halle, Feld, Schacht, Rand und Tor (userData.grow)
     growUniforms(sh, { value: m.userData.grow ? 1 : 0 });
-    // Werkhalle im Licht der Halle: sie rückt als Ganzes (werkU.off), Rauschen und Lichtgitter in Ruhe
-    if (m.userData.werkHall) sh.uniforms.hgWkOff = werkU.off;
+    // Werkhalle im Licht der Halle: Sie rückt mit der wachsenden Halle (werkU.zug),
+    // Rauschen und Lichtgitter in Ruhe. Nicht werkU.off: das trägt auch den Versatz
+    // dieser Halle, und das Licht käme von dort, wo die Garage ohne ihn stünde.
+    if (m.userData.werkHall) sh.uniforms.hgWkOff = werkU.zug;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nuniform float hgInvK;' + (m.userData.werkHall ? '\nuniform vec3 hgWkOff;' : '') + '\nuniform float hgLiftY;\nuniform float hgShadeOn;\nattribute vec3 hgShade;\nvarying vec3 vHgP;\nvarying vec3 vHgN;\nvarying vec3 vHgS;\nvarying float vHgShade;\n' + HALL_GROW_VERT)
       // im BatchedMesh (Wartungsplatz) dazu die Matrix des Stücks; vHgP liegt
@@ -10862,9 +10934,13 @@ ${HG_UV.map(([d, v]) => `#ifdef USE_${d}\n\t${v} *= hgGate.xy;\n#endif`).join('\
     // Unterkante je Band in x, aufsteigend (Band 0 hinten)
     glowX: { value: WERK.reihen.map(([, z1], i) => (i ? WERK.garage.x - z1 * (WERK.garage.s ?? 1) : -1e4)) },
     pit: { value: new THREE.Vector4(WERK.feld.x, WERK.feld.z, WERK.feld.hx - 0.01, WERK.feld.hz - 0.01) },
-    // Versatz der Werkhalle mit der Westwand, wenn die Halle wächst (growApply,
-    // Hallenmeter): Licht und Maße bleiben in WERK, vHgWk zieht ihn ab
+    // Lage der Werkhalle in Hallenmetern: Versatz dieser Halle (WERK_ORTE,
+    // wkBase) und der Zug mit der Westwand, wenn die Halle wächst (growApply).
+    // Licht und Maße bleiben in WERK, vHgWk zieht ihn ab
     off: { value: new THREE.Vector3() },
+    // nur der Zug (off ohne wkBase): Die Garage im Licht der Halle (werkHall)
+    // liest Rauschen und Lichtgitter der Halle an ihrer Stelle in Ruhe
+    zug: { value: new THREE.Vector3() },
   };
   // Schatten des Fahrzeugs: auf der Bühne immer, auf dem Hallenboden erst, wenn sie oben ist
   const werkFootFloor = { value: 0 }, werkFootPad = { value: 0 };
@@ -11481,7 +11557,11 @@ mat3 dienstTbn( vec3 q0, vec3 q1, vec2 st0, vec2 st1, vec3 N ) {
   // Rahmen und Torwand der Garage (vorn) und die Torblätter bleiben, sie
   // füllen den Durchgang von der Halle aus.
   function werkBauen(seen, garage, bodenAn) {
-    const T = WERK.tuer, F = WERK.feld, GC = WERK.garage, D = garage.dims, gs = GC.s ?? 1;
+    const T = wkOrt.tuer, F = WERK.feld, GC = WERK.garage, D = garage.dims, gs = GC.s ?? 1;
+    // Lage in dieser Halle (WERK_ORTE): die ganze Gruppe rückt, Licht und Maße bleiben in WERK
+    wkBase.fromArray(wkOrt.versatz);
+    werkU.off.value.copy(wkBase);
+    werkU.zug.value.set(0, 0, 0);
     // Seitenwand für den Abfall des Lichts: Innenraum der Garage (ihr x ist hier z)
     if (D.interior?.x) werkU.vigB.value.x = Math.min(...D.interior.x.map(Math.abs)) * gs;
     const steelSrc = [...seen].find((m) => m.isMeshStandardMaterial && /mtl_metal_grey_04$/.test(m.name)) ?? null;
@@ -11539,6 +11619,7 @@ mat3 dienstTbn( vec3 q0, vec3 q1, vec2 st0, vec2 st1, vec3 N ) {
     };
     const group = new THREE.Group();
     group.name = 'werk';
+    group.position.copy(wkBase);
     const raum = new THREE.Group();
     raum.name = 'werk:raum';
     group.add(raum);
@@ -11864,9 +11945,16 @@ void main() {
     });
     werkLamp(WK_SPOT, [F.x, WERK.spot.y - 0.05, F.z], 24, [0, -1, 0], WERK.spot.innen, WERK.spot.aussen);
     werkLamp(WK_SPILL, [T.x + 2.2, 2.6, 0], 30, [-1, -0.1, 0], 30, 72);
-    hallDoor.value.set(T.x, T.b / 2, T.h, 1);
+    // Schnitt in der Halle, in Hallenmetern
+    hallDoor.value.set(T.x + wkBase.x, T.b / 2, T.h + wkBase.y, 1);
+    hallDoorB.value.set(wkBase.z, T.unten + wkBase.y);
+    {
+      const gz = D.interior?.x, top = D.ceiling?.max;
+      if (wkOrt.zufahrt && Array.isArray(gz) && gz.length === 2 && Number.isFinite(top)) hallWerkG.value.set(GC.x + wkBase.x - 0.02, wkBase.z + ((gz[0] + gz[1]) / 2) * gs, ((gz[1] - gz[0]) / 2) * gs + 0.3, wkBase.y + (top - (D.floorY ?? 0)) * gs + 0.5);
+    }
+    const zufahrt = wkOrt.zufahrt ? werkZufahrt(wkOrt.zufahrt, group, garage.schild) : null;
     return {
-      group, raum, innen, vorn, pad, padS, leaves, spotMat, beam, beamU, mats: used, hallMats, vornLit: 0, vcGrau, vcWeiss, tris: Math.round(tris), split, lamps, rowLamps, decke, boden, bodenLicht,
+      group, raum, innen, vorn, pad, padS, leaves, spotMat, beam, beamU, mats: used, hallMats, vornLit: 0, zufahrt, vcGrau, vcWeiss, tris: Math.round(tris), split, lamps, rowLamps, decke, boden, bodenLicht,
       gateSec: D.gate?.motion?.open?.seconds ?? 6.667, gateT: D.gate?.motion?.open?.t ?? [],
       // Tor (v: offen 0..1, dir: +1 auf, -1 zu) und Bühne (v: Höhe in
       // Hallenmetern, 0 oben), beide unten (werkMove); Reihen und Spot
@@ -11877,6 +11965,85 @@ void main() {
       spot: { to: 0, t: -1e9, from: 0 },
       innenShown: true,
     };
+  }
+
+  // Zufahrt zur Werkhalle (WERK_ORTE.zufahrt, Hallenmeter): Schild über der
+  // Mündung, Pfeile am Boden, Torlicht in der Laibung der Tür. In der Gruppe
+  // der Werkhalle (eine Untergruppe rechnet ihren Versatz zurück), also im
+  // Bild, solange die Halle steht; selbstleuchtend wie die Schilder und
+  // Leuchtstreifen des Spiels. Das Schild trägt die Worte der Seite
+  // (h.werk.schild, nach Sprache), ohne sie bleibt das des Spiels.
+  function werkZufahrt(Z, group, worte) {
+    const g = new THREE.Group();
+    g.name = 'werk:zufahrt';
+    g.position.copy(wkBase).negate();
+    group.add(g);
+    const out = { Z, group: g, licht: null, schild: null, pfeile: 0 };
+    const plane = (w, h, mat) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.castShadow = false; m.receiveShadow = false; g.add(m); return m; };
+    const S = Z.schild;
+    if (S && worte?.wort) {
+      const cv = document.createElement('canvas');
+      cv.width = 1700; cv.height = 480;
+      const tex = new THREE.CanvasTexture(cv);
+      tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = maxAniso;
+      const malen = () => {
+        const c = cv.getContext('2d');
+        c.clearRect(0, 0, cv.width, cv.height);
+        // Tafel in Stahlblau mit dunkler Schrift, links das Zeichen (W im Kasten)
+        c.fillStyle = '#9fb3bb'; c.beginPath(); if (c.roundRect) c.roundRect(10, 10, 1680, 460, 46); else c.rect(10, 10, 1680, 460); c.fill();
+        c.strokeStyle = '#6d8189'; c.lineWidth = 10; c.stroke();
+        c.fillStyle = '#1b2124'; c.fillRect(60, 70, 230, 340);
+        c.fillStyle = '#9fb3bb'; c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.font = `700 300px ${LEIT_UI}`; c.fillText(worte.wort.slice(0, 1), 175, 250);
+        c.fillStyle = '#1b2124'; c.textAlign = 'left';
+        const fit = (t, px, wMax) => { let f = px; c.font = `700 ${f}px ${LEIT_UI}`; while (f > 40 && c.measureText(t).width > wMax) { f -= 6; c.font = `700 ${f}px ${LEIT_UI}`; } };
+        fit(worte.wort, 200, 1290); c.fillText(worte.wort, 340, 175);
+        if (worte.unter) { fit(worte.unter, 104, 1290); c.fillText(worte.unter, 345, 345); }
+        tex.needsUpdate = true;
+      };
+      malen();
+      if (document.fonts?.load) lebt(document.fonts.load(`700 200px ${LEIT_UI}`)).then(() => { malen(); wake(300); }, () => {});
+      // alphaTest: Rand und runde Ecken der Tafel bleiben offen (sonst schwarz vor der Wand)
+      const m = plane(S.b, (S.b * cv.height) / cv.width, new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, color: 0xd0d0d0, alphaTest: 0.5 }));
+      m.name = 'werk:schild';
+      m.position.set(S.x, S.y, S.z); m.rotation.y = Math.PI / 2;
+      out.schild = m;
+    }
+    if (Z.pfeile?.length) {
+      // drei Winkel nach −x, auf den Boden gemalt
+      const cv = document.createElement('canvas');
+      cv.width = 1024; cv.height = 512;
+      const c = cv.getContext('2d');
+      c.fillStyle = 'rgba(255, 186, 52, 0.9)';
+      for (let i = 0; i < 3; i++) {
+        const x0 = 120 + i * 300;
+        c.beginPath(); c.moveTo(x0, 60); c.lineTo(x0 + 180, 256); c.lineTo(x0, 452); c.lineTo(x0 + 90, 452); c.lineTo(x0 + 270, 256); c.lineTo(x0 + 90, 60); c.closePath(); c.fill();
+      }
+      const tex = new THREE.CanvasTexture(cv);
+      tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = maxAniso;
+      const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false, color: 0xbdbdbd, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      for (const [x, y, z, l, b] of Z.pfeile) {
+        const m = plane(l, b, mat);
+        m.name = 'werk:pfeile';
+        m.rotation.set(-Math.PI / 2, 0, Math.PI);
+        m.position.set(x, y, z);
+        m.renderOrder = 1;
+        out.pfeile++;
+      }
+    }
+    const TL = Z.torlicht;
+    if (TL) {
+      const mat = new THREE.MeshBasicMaterial({ color: 0xffb347, toneMapped: false });
+      const h = TL.y[1] - TL.y[0];
+      for (const z of TL.z) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(0.12, h, 0.12), mat);
+        m.name = 'werk:torlicht'; m.castShadow = false; m.receiveShadow = false;
+        m.position.set(TL.x, TL.y[0] + h / 2, z);
+        g.add(m);
+      }
+      out.licht = mat;
+    }
+    return out;
   }
 
   function loadRealHall(h) {
@@ -11963,8 +12130,10 @@ void main() {
       })
       : Promise.resolve(null);
     // Satz der Hallendeko (WORK_DEKO), nur für die Halle, deren Koordinaten er trägt
-    // Werkhalle (WERK): Garage aus dem Spiel, ihre Maße und die Bühnendatei, nur für die Halle des Blocks
-    const werkReady = WERK.halle === h.id && HALL_LIFT[h.id] && h.werk?.url && h.werk.json && h.werk.id === WERK.garage.id
+    // Werkhalle (WERK): Garage aus dem Spiel, ihre Maße und die Bühnendatei,
+    // nur für eine Halle mit eigener Lage (WERK_ORTE) und Aufzug
+    wkOrt = (HALL_LIFT[h.id] || HALL_FEST[h.id]) && h.werk?.url && h.werk.json && h.werk.id === WERK.garage.id ? werkOrt(h.id) : null;
+    const werkReady = wkOrt
       ? Promise.all([
         fetchGltf(h.werk.url, 'werk', h.werk.bytes || 3.2e6),
         lebt(fetch(h.werk.json).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${h.werk.json}: ${r.status}`))))),
@@ -11975,7 +12144,7 @@ void main() {
           prog.delete('werkdecke');
           return null;
         }) : null,
-      ]).then(([g, dims, b, d]) => ({ scene: g.scene, dims, buehne: b?.scene ?? null, decke: d?.scene ?? null }), (e) => {
+      ]).then(([g, dims, b, d]) => ({ scene: g.scene, dims, buehne: b?.scene ?? null, decke: d?.scene ?? null, schild: h.werk.schild ?? null }), (e) => {
         console.warn('[hangar] Werkhalle nicht geladen', e);
         prog.delete('werk'); prog.delete('buehne'); prog.delete('werkdecke');
         return null;
@@ -12035,12 +12204,13 @@ void main() {
         if (r.tris) console.info(`[hangar] Halle: ${r.tris} Dreiecke in ${r.parts} Teilen entfernt (${r.why.split(' (')[0]}), ${ms} ms`);
         else console.warn(`[hangar] Halle: Ausnahme trifft nichts mehr: ${r.why}`);
       }
-      // Werkhalle (WERK) hinter der Westnische: das Logo rückt über den Durchgang
+      // Werkhalle (WERK, Lage wkOrt): das Logo rückt über den Durchgang,
+      // wo die Lage eins nennt (hinter der Westnische)
       const garage = await werkReady;
       const werkHier = !!garage;
-      if (werkHier) {
-        const lg = werkLogo(model, o, floorY);
-        if (lg) console.info(`[hangar] Werkhalle: Logo der Westnische über den Durchgang (${lg} Ecken, Unterkante ${WERK.logo.unten} m, ×${WERK.logo.s})`);
+      if (werkHier && wkOrt.logo) {
+        const lg = werkLogo(model, o, floorY, wkOrt.logo);
+        if (lg) console.info(`[hangar] Werkhalle: Logo der Westnische über den Durchgang (${lg} Ecken, Unterkante ${wkOrt.logo.unten} m, ×${wkOrt.logo.s})`);
         else console.warn('[hangar] Werkhalle: Logo der Westnische nicht gefunden (WERK.logo)');
       }
       await pause();
@@ -12089,8 +12259,8 @@ void main() {
       // Streckung (HALL_GROW): Streifen im Modellraum (Vorbereitung) und im Raum der Halle (Shader, Lage)
       const gs = lift ? growSpec(h) : null, gsL = gs ? growSpec(h, [o[0], floorY, o[2]]) : null;
       // Der Weg zum Durchgang bleibt frei (WERK.frei): die Pflanzkübel vor der Rückwand
-      if (werkHier) {
-        const weg = werkFrei(model, furn, o, floorY);
+      if (werkHier && wkOrt.frei) {
+        const weg = werkFrei(model, furn, o, floorY, wkOrt.frei);
         for (const n of weg) { furn.splice(furn.indexOf(n), 1); n.removeFromParent(); }
         console.info(`[hangar] Werkhalle: ${weg.length} Möbel vom Weg zum Durchgang genommen${weg.length ? ` (${weg.map((n) => n.name || '?').join(', ')})` : ''}`);
       }
@@ -12538,8 +12708,13 @@ void main() {
           dienst = null;
         }
       }
-      // Werkhalle, nach den Hallenmaterialien (sie leiht sich deren Karten)
+      // Werkhalle, nach den Hallenmaterialien (sie leiht sich deren Karten).
+      // Schnitt und Garage gelten je Halle: Die Uniformen teilen sich alle
+      // Hallen, eine ohne Werkhalle bliebe sonst an der Stelle der vorigen
+      // ausgeschnitten
       let werk = null;
+      hallDoor.value.set(0, 0, 0, 0);
+      hallWerkG.value.set(0, 0, 0, 0);
       if (werkHier) {
         try {
           // rückt mit der Westwand der Halle, wenn sie wächst (growApply, werkU.off)
@@ -12550,6 +12725,7 @@ void main() {
           console.warn('[hangar] Werkhalle nicht gebaut', e);
           werk = null;
           hallDoor.value.set(0, 0, 0, 0);
+          hallWerkG.value.set(0, 0, 0, 0);
         }
       }
       // Die Lampen stehen schon (oder kommen nie): erst übersetzen und
@@ -12579,7 +12755,7 @@ void main() {
       model.traverse((n) => { if (n.isMesh) for (const m of [].concat(n.material)) mats.add(m); });
       for (const m of werk?.hallMats ?? []) mats.add(m);
       realHall = { group: hallRoot, model, room: h.room, spot: o, mats, floorY, furniture, lift: lift?.group ?? null, liftL: lift ? F : null, shaft, dienst, deko, werk, fest,
-        grow: gsL ? { s: gsL, org: new THREE.Vector3(o[0], floorY, o[2]), cut: hallCut.value.clone(), door: hallDoor.value.clone(), list: [] } : null };
+        grow: gsL ? { s: gsL, org: new THREE.Vector3(o[0], floorY, o[2]), cut: hallCut.value.clone(), door: hallDoor.value.clone(), werkG: hallWerkG.value.clone(), list: [] } : null };
       if (realHall.grow) { growBoundsInit(); growApply(grow.d); }
       leitBuild();
       // Dampf gleich mit übersetzen: sein erster Stoß soll nicht ruckeln
@@ -13360,13 +13536,16 @@ void main() {
     return werkTpls.get(tpl);
   }
   // Lage auf der Bühne (Bug zum Durchgang) und Blickziel der Startansicht
+  // baseY: Ruhelage auf der Bühne samt Höhe der Garage in dieser Halle
+  // (wkY, Large: Boden des Tunnels); focus, measureShip und shipFit stellen
+  // das Fahrzeug zum Messen dorthin
   function werkPlace(ship) {
     const k = hallRoot.scale.x, F = WERK.feld;
-    ship.userData.baseY = 0.02; ship.userData.yaw = WERK_YAW;
+    ship.userData.baseY = 0.02 + wkY() * k; ship.userData.yaw = WERK_YAW;
     ship.rotation.y = WERK_YAW;
-    ship.position.set((F.x + wkX()) * k, 0.02 + realHall.werk.buehne.v * k, F.z * k);
+    ship.position.set((F.x + wkX()) * k, ship.userData.baseY + realHall.werk.buehne.v * k, (F.z + wkZ()) * k);
   }
-  const werkTarget = (info) => new THREE.Vector3((WERK.feld.x + wkX()) * hallRoot.scale.x, Math.max(1.2, info.height * 0.45 + 0.3), WERK.feld.z * hallRoot.scale.x);
+  const werkTarget = (info) => new THREE.Vector3((WERK.feld.x + wkX()) * hallRoot.scale.x, wkY() * hallRoot.scale.x + Math.max(1.2, info.height * 0.45 + 0.3), (WERK.feld.z + wkZ()) * hallRoot.scale.x);
 
   // Schatten des Fahrzeugs auf Boden und Bühne (hgWkFoot): einmal je
   // Fahrzeug von oben, weiß auf schwarz, in der Ruhelage auf der Bühne.
@@ -13383,10 +13562,10 @@ void main() {
     }
     footCam.left = -h; footCam.right = h; footCam.top = h; footCam.bottom = -h;
     footCam.near = 1; footCam.far = 200 * k;
-    const fx = (F.x + wkX()) * k;
-    footCam.position.set(fx, 100 * k, F.z * k);
+    const fx = (F.x + wkX()) * k, fz = (F.z + wkZ()) * k;
+    footCam.position.set(fx, 100 * k, fz);
     footCam.up.set(0, 0, -1);
-    footCam.lookAt(fx, 0, F.z * k);
+    footCam.lookAt(fx, 0, fz);
     footCam.updateProjectionMatrix(); footCam.updateMatrixWorld();
     const pose = [g.position.y, g.visible];
     g.position.y = g.userData.baseY; g.visible = true; g.updateMatrixWorld(true);
@@ -13469,11 +13648,15 @@ void main() {
       W.raum.visible = inside;
       for (const o of W.innen) o.visible = inside;
     }
+    // Torlicht der Zufahrt: gedämpft, bei offenem Tor voll
+    if (W.zufahrt?.licht) W.zufahrt.licht.color.setRGB(1, 0.7, 0.28).multiplyScalar(0.45 + 0.75 * W.tor.v);
     W.beam.visible = sv > 0.01 && inside;
     W.beamU.hgBeam.value = sv;
     if (werkVeh) {
       const g = werkVeh.group;
-      g.position.set((F.x + wkX()) * k, g.userData.baseY + W.buehne.v * k, F.z * k);
+      // k ändert sich mit werkRescale: die Ruhelage zieht mit (werkPlace)
+      g.userData.baseY = 0.02 + wkY() * k;
+      g.position.set((F.x + wkX()) * k, g.userData.baseY + W.buehne.v * k, (F.z + wkZ()) * k);
       g.rotation.y = WERK_YAW;
       g.visible = inside;
     }
@@ -13531,6 +13714,9 @@ void main() {
     const done = new Promise((r) => { end = r; });
     const p0 = plan.curve.getPointAt(0), d0 = look0.clone().sub(p0);
     trip = { ...plan, t0, hold, side1: {}, side2: {}, look0: look0.clone(), look1: look1.clone(), d0: d0.clone().normalize(), r0: d0.length(), ev: ev.map(([at, fn]) => ({ at, fn, ran: false })), done, end, look: new THREE.Vector3(), ahead: new THREE.Vector3(), here: new THREE.Vector3(), dir: new THREE.Vector3(), dirA: new THREE.Vector3(), dirB: new THREE.Vector3() };
+    // eine Fahrt nimmt das Schild an der Mündung mit (der Zeiger kann stehen bleiben)
+    zufahrtZeige(false);
+    zfSperre = 0;
     tripStep(t0);
     return done;
   }
@@ -13591,12 +13777,12 @@ void main() {
     }
     P.end();
   }
-  // Liegt die Strecke a-b im Quader um c (halbe Maße sx, sz, Höhe sy)?
+  // Liegt die Strecke a-b im Quader um c (halbe Maße sx, sz, Höhe sy über c.y)?
   function segHits(a, b, c, sx, sy, sz) {
     const p = new THREE.Vector3();
     for (let i = 0; i <= 16; i++) {
       p.lerpVectors(a, b, i / 16);
-      if (Math.abs(p.x - c.x) < sx && Math.abs(p.z - c.z) < sz && p.y < sy) return true;
+      if (Math.abs(p.x - c.x) < sx && Math.abs(p.z - c.z) < sz && p.y < c.y + sy) return true;
     }
     return false;
   }
@@ -13626,31 +13812,55 @@ void main() {
   // hat werkRescale sie schon mitgenommen (sonst zählte das Fahrzeug nur so
   // groß, wie es im Maßstab des Schiffs wäre, und die Kamera fuhr hindurch).
   function werkPath(dir, hallP, werkP, box, vehInfo, vehSc = 1) {
-    // alles westlich der Halle rückt mit ihrer Westwand (wx, HALL_GROW)
-    const k = hallRoot.scale.x, T = WERK.tuer, F = WERK.feld, B = WERK.bahn, wx = wkX();
+    // Tür, Weg und Garage stehen im Raum von WERK (wkOrt): in Hallenmetern
+    // um den Versatz gerückt (Lage der Halle, dazu das Rücken mit der
+    // Westwand, HALL_GROW)
+    const k = hallRoot.scale.x, T = wkOrt.tuer, F = WERK.feld, B = wkOrt.bahn, wx = wkX(), wy = wkY(), wz = wkZ();
+    const tx = T.x + wx;
     // hinein tief durch den Durchgang; hinaus auf der Höhe, auf der die
     // Kamera in der Werkhalle steht (höchstens 55 % des Durchgangs), dann
     // erst vor der Nische hinauf zu hallP
-    const yd = dir === 'out' ? THREE.MathUtils.clamp(werkP.y, B.y, T.h * 0.55) : Math.min(B.y, T.h * 0.55);
+    const yTop = wy + T.h * 0.55;
+    const yd = dir === 'out' ? THREE.MathUtils.clamp(werkP.y, Math.min(B.y, yTop), yTop) : Math.min(B.y, yTop);
     const pts = [hallP.clone()];
     if (hallP.x > B.vor + wx) {
-      const a = new THREE.Vector3(B.vor + wx, THREE.MathUtils.lerp(yd, hallP.y, 0.45), hallP.z * 0.3);
-      // box (shipBox): außen um das Schiff herum, wenn die Fahrt es sonst trifft (tripHits)
-      if (box && segHits(hallP, a, new THREE.Vector3(), box.sx, box.sy, box.sz)) pts.push(new THREE.Vector3(0, Math.max(hallP.y, yd + 1), (hallP.z > 0.5 ? 1 : -1) * (box.sz + 1.5)));
+      const a = new THREE.Vector3(B.vor + wx, THREE.MathUtils.lerp(yd, hallP.y, 0.45), wz + (hallP.z - wz) * 0.3);
+      // box (shipBox): außen um das Schiff herum, wenn die Fahrt es sonst
+      // trifft (tripHits). Je Seite (±z) über die Ecken des Quaders, nur die
+      // nötigen; genommen wird der kürzere Weg, der frei bleibt. Die Zufahrt
+      // liegt nicht auf der Achse des Schiffs (Large: z 40), eine Seite nach
+      // dem Stand der Kamera allein schnitt dann die Ecke.
+      const O = new THREE.Vector3(), hit = (p, q) => segHits(p, q, O, box.sx, box.sy, box.sz);
+      if (box && hit(hallP, a)) {
+        const y = Math.max(hallP.y, yd + 1);
+        let best = null;
+        for (const sd of [1, -1]) {
+          const e = new THREE.Vector3(box.sx + 1.5, y, sd * (box.sz + 1.5)), w = new THREE.Vector3(-box.sx - 1.5, y, sd * (box.sz + 1.5));
+          const via = !hit(hallP, w) ? [w] : !hit(e, a) ? [e] : [e, w];
+          const line = [hallP, ...via, a];
+          if (line.some((p, i) => i && hit(line[i - 1], p))) continue;
+          const len = line.reduce((m, p, i) => m + (i ? p.distanceTo(line[i - 1]) : 0), 0);
+          if (!best || len < best.len) best = { via, len };
+        }
+        pts.push(...(best?.via ?? [new THREE.Vector3(0, y, (hallP.z > 0.5 ? 1 : -1) * (box.sz + 1.5))]));
+      }
       pts.push(a);
     }
+    // vor der Mündung knapp über Türhöhe (bahn.mund): Der Sturz des Tunnels
+    // hängt tiefer als der Weg vom Feld herab
+    if (B.mund != null && hallP.x > B.mund + wx) pts.push(new THREE.Vector3(B.mund + wx, yd + 0.6, wz));
     // Hinter dem Tor auf der Achse, wenn der Punkt in der Werkhalle tiefer
     // liegt; nahe am Tor nur, wenn die Gerade zu ihm nicht durch den
     // Durchgang ginge. Die Ansicht von vorn (WERK_HOME_DIR) steht vor diesem
     // Punkt: Die Kamera fuhr sonst an ihr vorbei und wieder zurück.
-    const nP = new THREE.Vector3(T.x + B.nische + wx, yd, 0), ax = WERK.raum.x[1] - B.aus + wx;
-    const f = (T.x - nP.x) / Math.min(-1e-3, werkP.x - nP.x), zc = f * werkP.z, yc = yd + f * (werkP.y - yd);
+    const nP = new THREE.Vector3(tx + B.nische, yd, wz), ax = WERK.raum.x[1] - B.aus + wx;
+    const f = (tx - nP.x) / Math.min(-1e-3, werkP.x - nP.x), zc = f * (werkP.z - wz), yc = yd + f * (werkP.y - yd) - wy;
     pts.push(nP);
-    if (werkP.x < ax - 1) pts.push(new THREE.Vector3(ax, yd + 0.2, 0));
-    else if (Math.abs(zc) > T.b / 2 - 1.5 || yc < 0.6 || yc > T.h - 1) pts.push(new THREE.Vector3(werkP.x, yd + 0.2, 0));
+    if (werkP.x < ax - 1) pts.push(new THREE.Vector3(ax, yd + 0.2, wz));
+    else if (Math.abs(zc) > T.b / 2 - 1.5 || yc < 0.6 || yc > T.h - 1) pts.push(new THREE.Vector3(werkP.x, yd + 0.2, wz));
     if (vehInfo) {
-      const q = vehSc / k, vx = (vehInfo.len / 2) * q + 2, vz = vehInfo.halfW * q + 2, vy = vehInfo.height * q + 1.2;
-      if (segHits(pts.at(-1), werkP, new THREE.Vector3(F.x + wx, 0, F.z), vx, vy, vz)) pts.push(new THREE.Vector3(F.x + wx + vx * 0.3, Math.max(werkP.y, vy + 0.5), F.z + (werkP.z >= F.z ? 1 : -1) * (vz + 2)));
+      const q = vehSc / k, vx = (vehInfo.len / 2) * q + 2, vz = vehInfo.halfW * q + 2, vy = vehInfo.height * q + 1.2, fz = F.z + wz;
+      if (segHits(pts.at(-1), werkP, new THREE.Vector3(F.x + wx, wy, fz), vx, vy, vz)) pts.push(new THREE.Vector3(F.x + wx + vx * 0.3, Math.max(werkP.y, wy + vy + 0.5), fz + (werkP.z >= fz ? 1 : -1) * (vz + 2)));
     }
     pts.push(werkP.clone());
     return dir === 'in' ? pts : pts.reverse();
@@ -13842,7 +14052,7 @@ void main() {
     };
     // Das Schiff wartet unten und kommt erst zum Ende herauf (liftUp bei
     // hold + plan.ms - up); ab da zählt es in voller Höhe
-    const t0 = performance.now(), from = new THREE.Vector3(WERK.bahn.zurueck[0] + wkX(), WERK.bahn.zurueck[1], 0), at = camera.position.clone().divideScalar(k);
+    const t0 = performance.now(), from = new THREE.Vector3(wkOrt.bahn.zurueck[0] + wkX(), wkOrt.bahn.zurueck[1], wkZ()), at = camera.position.clone().divideScalar(k);
     const box = shipBox(s.info, ship.scale.x, k), y0 = lift.y;
     const hits = (p) => tripHits(p, t0 + p.hold, box, (t) => (t < t0 + p.hold + p.ms - up ? y0 : 0));
     let plan = planFor(werkPath('out', from, at, null, veh.info, veh.group.scale.x));
@@ -13864,6 +14074,17 @@ void main() {
   async function show(url, o = {}) {
     wake(1500);
     busyStart();
+    // Die Seite nimmt das Schild an der Mündung bei jedem Wechsel mit (render
+    // in hangar-overview.js): hier auch zufahrtAn, sonst stimmte die Bühne
+    // nicht mehr mit der Seite überein. Bis das Laden um ist, bringt es nur
+    // ein Zug des Zeigers zurück (eine Nachprüfung lässt ein stehendes Schild
+    // nur mitrücken oder nimmt es zurück; berichtigen darf das nur ihre eigene
+    // Folgeprüfung).
+    // Die Marke eines Zugs von vor dem Wechsel gilt nicht mehr.
+    zufahrtZeige(false);
+    zfZug = false;
+    // das Ende dieses Ladens misst nach, auch wenn es vor dem nächsten Bild kommt
+    zfBild.b = true;
     // Das Hologramm des alten geht gleich ab, das neue steht erst mit dem Fahrzeug
     holo.text(o.id, o.label);
     holoShows++;
@@ -14320,6 +14541,8 @@ void main() {
     return c.parts;
   }
   function unfit(c) {
+    // die Gestalt des Schiffs ändert sich (zfForm: Nachprüfung der Zufahrt)
+    zfForm++;
     for (const p of c.parts?.values() ?? []) {
       for (const n of p.nodes) n.visible = true;
       for (const o of p.added) o.removeFromParent();
@@ -14362,6 +14585,7 @@ void main() {
     const sig = `${c.swapped.size}/${stockN}/${stockAll}`;
     if ((c.swapped.size || stockAll) && c.fitSig !== sig) { c.fitSig = sig; console.info(`[hangar] Tauschteile: ${c.swapped.size} getauscht, Serienkomponenten an leeren Ankern: ${stockN} von ${stockAll}`); }
     c.model.updateMatrixWorld(true);
+    zfForm++;
     shadowSig = '';
     wake(800);
     return n;
@@ -14979,11 +15203,11 @@ void main() {
   // In der Werkhalle bleibt die Kamera im Raum (mit Rand vor Wänden, Boden
   // und Decke): auf der Linie vom Blickziel nach außen bis zur ersten Wand
   function keepWerk() {
-    const c = camera.position, t = controls.target, k = hallRoot.scale.x, R = WERK.raum, m = 0.8, wx = wkX();
+    const c = camera.position, t = controls.target, k = hallRoot.scale.x, R = WERK.raum, m = 0.8, wx = wkX(), wy = wkY(), wz = wkZ();
     let L = keepD.subVectors(c, t).length();
     if (L < 1e-6) return;
     keepD.divideScalar(L);
-    for (const [a, lo, hi] of [['x', R.x[0] + m + wx, R.x[1] - m + wx], ['y', 0.4, R.h - 0.8], ['z', R.z[0] + m, R.z[1] - m]]) {
+    for (const [a, lo, hi] of [['x', R.x[0] + m + wx, R.x[1] - m + wx], ['y', 0.4 + wy, R.h - 0.8 + wy], ['z', R.z[0] + m + wz, R.z[1] - m + wz]]) {
       const d = keepD[a], p = t[a] / k;
       if (d > 1e-9) L = Math.min(L, ((hi - p) * k) / d);
       else if (d < -1e-9) L = Math.min(L, ((lo - p) * k) / d);
@@ -14993,7 +15217,7 @@ void main() {
     const g = WERK_BODEN_RAND;
     for (const { h } of werkBodenHuellen) {
       let a0 = -Infinity, a1 = Infinity;
-      for (const [a, lo, hi] of [['x', h[0] - g + wx, h[1] + g + wx], ['y', -1e3, h[2] + g], ['z', h[3] - g, h[4] + g]]) {
+      for (const [a, lo, hi] of [['x', h[0] - g + wx, h[1] + g + wx], ['y', -1e3, h[2] + g + wy], ['z', h[3] - g + wz, h[4] + g + wz]]) {
         const d = keepD[a], p = t[a] / k;
         if (Math.abs(d) < 1e-9) { if (p <= lo || p >= hi) { a0 = Infinity; break; } continue; }
         const s0 = ((lo - p) * k) / d, s1 = ((hi - p) * k) / d;
@@ -15017,8 +15241,8 @@ void main() {
   let panPrevS = -Infinity;
   function panAllowed(t) {
     if (ort === 'werk') {
-      const k = hallRoot.scale.x, R = WERK.raum, m = 1.5, wx = wkX(), x = t.x / k, z = t.z / k;
-      return x >= R.x[0] + m + wx && x <= R.x[1] - m + wx && z >= R.z[0] + m && z <= R.z[1] - m && !werkImBoden(x - wx, t.y / k, z, WERK_BODEN_RAND);
+      const k = hallRoot.scale.x, R = WERK.raum, m = 1.5, x = t.x / k - wkX(), z = t.z / k - wkZ();
+      return x >= R.x[0] + m && x <= R.x[1] - m && z >= R.z[0] + m && z <= R.z[1] - m && !werkImBoden(x, t.y / k - wkY(), z, WERK_BODEN_RAND);
     }
     if (!camFree) return false;
     freeV.subVectors(t, camFree.o);
@@ -15578,6 +15802,268 @@ void main() {
     wake(300);
   }, { passive: false });
   cvs.addEventListener('contextmenu', (e) => { if (walk) e.preventDefault(); });
+  // Zufahrt zur Werkhalle (werkZufahrt): Überfahren ihrer Mündung meldet
+  // onZufahrt({ an, x, y }) (x, y: px der Bühne; an false beim Verlassen),
+  // ein Klick ohne Ziehen onZufahrt({ klick: true }). Die Seite nennt den
+  // Ort und fährt hinein. Nur auf dem Feld, wenn keine Fahrt läuft, und
+  // nicht durch das Schiff hindurch (sein Quader steht davor).
+  // zfSperre: nach dem Klick bis zur Fahrt (die erst nach dem Laden des
+  // Fahrzeugs beginnt) kein Schild und kein zweiter Klick, höchstens 8 s
+  let zufahrtFn = null, zufahrtAn = false, zufahrtDown = null, zfSperre = 0;
+  const zfRay = new THREE.Ray(), zfV = new THREE.Vector3(), zfW = new THREE.Vector3(), zfBox = new THREE.Box3();
+  function zufahrtTrifft(cx, cy) {
+    const Z = realHall?.werk?.zufahrt?.Z;
+    if (!Z || !zufahrtFn || ort !== 'halle' || trip || walk || post || !revealed || performance.now() < zfSperre) return false;
+    const r = cvs.getBoundingClientRect();
+    if (!r.width || !r.height) return false;
+    // Nur auf der Bühne: Die Nachprüfung am letzten Ort des Zeigers
+    // (zfNachpruefen), nachdem die Bühne sich verschoben oder verkleinert hat,
+    // fragt sonst Punkte neben ihr
+    if (cx < r.left || cx >= r.right || cy < r.top || cy >= r.bottom) return false;
+    // Tafeln einer Station auf derselben Bühne (hangar-holo3d.js, Rechtecke in
+    // px der Bühne) liegen vor der Mündung: Ihr Klick gehört ihnen, nicht der Fahrt
+    const sx = ((cx - r.left) * W()) / r.width, sy = ((cy - r.top) * H()) / r.height;
+    for (const q of stLayer?.rects?.() ?? []) if (sx >= q.l && sx <= q.r && sy >= q.t && sy <= q.b) return false;
+    zfRay.origin.copy(camera.position);
+    zfRay.direction.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1, 0.5).unproject(camera).sub(camera.position).normalize();
+    const k = hallRoot.scale.x, d = zfRay.direction.x;
+    // die Mündung öffnet nach Osten (+x): nur von der Halle aus und nach Westen
+    // gesehen, nicht von hinten durch die Seitenwand des Tunnels
+    if (d > -1e-6 || zfRay.origin.x <= Z.x * k) return false;
+    const t = (Z.x * k - zfRay.origin.x) / d;
+    if (!(t > 0)) return false;
+    zfRay.at(t, zfV);
+    const y = zfV.y / k, z = zfV.z / k;
+    if (y < Z.y[0] || y > Z.y[1] || z < Z.z[0] || z > Z.z[1]) return false;
+    const c = current;
+    if (c && !c.werk && c.group.visible) {
+      const p = c.group.position, sc = c.group.scale.x, hw = c.info.halfW * sc, hl = (c.info.len / 2) * sc;
+      zfBox.min.set(p.x - hw, p.y, p.z - hl);
+      zfBox.max.set(p.x + hw, p.y + c.info.height * sc, p.z + hl);
+      // Der Quader ist grob (Flügel und Beine spannen ihn auf, die Carrack
+      // deckte so die halbe Halle): Liegt er im Weg, sagt ein Bild unter dem
+      // Zeiger, ob das Schiff selbst davor steht
+      if (zfRay.intersectBox(zfBox, zfW) && zfW.distanceTo(zfRay.origin) < t && schiffDavor(c, cx - r.left, cy - r.top, r.width, r.height, t)) return false;
+    }
+    return true;
+  }
+  // Ein Bild von 1 × 1 Pixel unter dem Zeiger (Kamera mit setViewOffset),
+  // nur das Schiff in einer Farbe, die Ferne bis zur Mündung: Ist das Pixel
+  // gedeckt, steht das Schiff davor. Das Schiff zieht dafür kurz in eine
+  // eigene Szene (zfScene, ohne Licht, Hintergrund und Nebel): Blieben
+  // Halle und Lampen nur verborgen, wechselte der Lichtzustand der Halle
+  // zweimal, und jedes beleuchtete Material suchte im nächsten Bild sein
+  // Programm neu. Beim Überfahren höchstens alle ZF_TAKT ms: Dazwischen gilt
+  // das letzte Ergebnis, solange Pixel, Kamera und Schiff dieselben sind.
+  // Haben sie sich geändert, gilt bis zum Ende des Takts das letzte Bild, und
+  // eine Nachprüfung misst dann am letzten Ort des Zeigers, auch wenn er
+  // stillsteht (sofort ausblenden ließe das Schild bei jeder Bewegung über
+  // die Mündung flackern).
+  const ZF_TAKT = 90, zfCam = new THREE.PerspectiveCamera(), zfPx = new Uint8Array(4), zfMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+  const zfScene = new THREE.Scene();
+  zfScene.overrideMaterial = zfMat;
+  // zfImZug: zufahrtTrifft läuft gerade für einen Zug des Zeigers, für seine
+  // Folgeprüfung oder für die Nachprüfung eines stehenden Schilds; zfZug: die
+  // wartende Nachprüfung trägt diese Marke. zfForm zählt jede neue Gestalt
+  // des Schiffs (Teile von fit und unfit), die weder Kamera noch Lage ändert.
+  let zfRT = null, zfLetzt = { t: -1e9, an: false, k: '' }, zfNach = 0, zfZeiger = null, zfImZug = false, zfZug = false, zfForm = 0;
+  const zfSchluessel = (c, px, py, w, h) => `${Math.floor(px)},${Math.floor(py)},${w},${h},${c.group.id},${zfForm},${camera.matrixWorld.elements.join()},${camera.projectionMatrix.elements.join()},${c.group.matrixWorld.elements.join()}`;
+  function zfNachpruefen(ms, zug = false) {
+    if (zug) zfZug = true;
+    if (zfNach) return;
+    zfNach = setTimeout(() => {
+      zfNach = 0;
+      const p = zfZeiger, ausZug = zfZug;
+      zfZug = false;
+      if (tot || !p) return;
+      // Während eines Ladens (busy, etwa des nächsten Schiffs) nur zurücknehmen,
+      // außer die Nachprüfung schließt einen Zug des Zeigers ab (schiffDavor
+      // gab ihm das letzte Bild): Der darf es zurückbringen wie pointermove.
+      // Ist das Schild sonst schon aus, gibt es nichts zu messen (der Weg über
+      // schiffDavor hielte die Grafik an, während sie das Schiff hochlädt).
+      // Wie show() setzt eine hier übersprungene Prüfung zfBild.b, damit das
+      // Ende des Ladens nachmisst, auch wenn es zwischen zwei Bildern begann
+      // und endete.
+      // Sonst gilt die Messung: ohne Laden, für einen Zug, und für ein Schild,
+      // das schon steht (es rückt mit oder geht).
+      if (busy && !zufahrtAn && !ausZug) { zfBild.b = true; return; }
+      // Die Marke geht an eine Nachprüfung weiter, die schiffDavor von hier aus
+      // noch einmal anstößt (das letzte Bild war jünger als ein Takt). Stand
+      // das Schild, gilt das auch: Nimmt es das alte Bild zurück, darf das
+      // neue es berichtigen.
+      let an = false;
+      zfImZug = ausZug || zufahrtAn;
+      try { an = zufahrtTrifft(p.clientX, p.clientY); } finally { zfImZug = false; }
+      zufahrtZeige(an, p);
+    }, Math.max(0, ms) + 1);
+  }
+  // Bewegt sich das Bild unter dem stehenden Zeiger ohne ein Ereignis des
+  // Zeigers (Fahrt der Kamera zum nächsten Schiff, Einfahrt des Schiffs,
+  // neue Teile am Schiff, neue Form der Bühne oder Größe der Halle, Ende
+  // eines Ladens), misst frame() über zfNachpruefen am letzten Ort des
+  // Zeigers nach: höchstens einmal je Takt, und eine Messung fällt immer
+  // hinter die letzte Änderung (die wartende Nachprüfung läuft erst danach).
+  // Ebenso, solange die Tafeln einer Station noch Bilder brauchen, und in
+  // jedem Bild, in dem sie kommen, gehen oder umziehen (tafeln: stLayer.tick
+  // meldet das alles): Keins davon sieht der Vergleich in zfBildGeaendert
+  // (umziehen tun sie meist erst nach der Ruhe der Kamera), und
+  // zufahrtTrifft lässt ihnen den Klick. Eine neue Größe der Bühne bei
+  // gleicher Form ändert kein Bild: die meldet der ResizeObserver unten.
+  // Drücken und Rad löschen zfZeiger (controls 'start'). Das Bild wird jedes
+  // Mal festgehalten, auch ohne Zeiger: Sonst mäße das erste Bild nach dem
+  // Wiederkommen des Zeigers gegen einen alten Stand ein zweites Mal.
+  const zfBild = { cam: new THREE.Matrix4(), proj: new THREE.Matrix4(), schiff: new THREE.Matrix4(), id: -1, k: 0, b: false, f: 0 };
+  // gleich bis auf rund ein Tausendstel Pixel: OrbitControls lässt die
+  // Drehung der Kamera in manchen Ruhelagen jedes Bild um 2e-16 hin und her
+  // springen, und der Nachlauf der Dämpfung bewegt sie noch Sekunden, wenn
+  // sich im Bild längst nichts mehr rührt. Mit equals hieße das alle 90 ms
+  // eine Nachprüfung. Der Stand wird nur bei einer Änderung neu gefasst,
+  // langsames Wandern fällt also auf.
+  const zfGleich = (a, b) => {
+    const x = a.elements, y = b.elements;
+    for (let i = 0; i < 16; i++) if (Math.abs(x[i] - y[i]) > 1e-6 * (1 + Math.abs(y[i]))) return false;
+    return true;
+  };
+  function zfBildGeaendert(tafeln) {
+    const g = current?.group ?? null, id = g ? g.id : -1, k = hallRoot.scale.x, b = busy > 0;
+    const gleich = zfGleich(camera.matrixWorld, zfBild.cam) && zfGleich(camera.projectionMatrix, zfBild.proj) && zfBild.id === id && zfBild.k === k && zfBild.b === b && zfBild.f === zfForm && (!g || zfGleich(g.matrixWorld, zfBild.schiff));
+    if (!gleich) {
+      zfBild.cam.copy(camera.matrixWorld);
+      zfBild.proj.copy(camera.projectionMatrix);
+      zfBild.id = id;
+      zfBild.k = k;
+      zfBild.b = b;
+      zfBild.f = zfForm;
+      if (g) zfBild.schiff.copy(g.matrixWorld);
+    }
+    // nur in der Halle mit Mündung: anderswo gibt zufahrtTrifft ohnehin
+    // false, und ohne echte Halle wiegt das Schiff fortwährend (shipBob)
+    if ((!gleich || tafeln) && zfZeiger && zufahrtFn && realHall?.werk?.zufahrt && ort === 'halle') zfNachpruefen(ZF_TAKT);
+  }
+  function schiffDavor(c, px, py, w, h, dist) {
+    const jetzt = performance.now(), k = zfSchluessel(c, px, py, w, h);
+    if (jetzt - zfLetzt.t < ZF_TAKT) {
+      if (k !== zfLetzt.k) zfNachpruefen(ZF_TAKT - (jetzt - zfLetzt.t), zfImZug);
+      return zfLetzt.an;
+    }
+    zfRT ??= new THREE.WebGLRenderTarget(1, 1);
+    zfCam.copy(camera, false);
+    zfCam.far = dist;
+    // Trägt die Kamera schon einen Ausschnitt (Shift-Optik in fitFov, wenn
+    // der Titel über der Bühne liegt), wird das Pixel darin gewählt: Er
+    // ersetzt sonst den Ausschnitt, und die Zeile py läge woanders im Bild.
+    const v = camera.view;
+    if (v?.enabled) zfCam.setViewOffset(v.fullWidth, v.fullHeight, v.offsetX + (Math.floor(px) * v.width) / w, v.offsetY + (Math.floor(py) * v.height) / h, v.width / w, v.height / h);
+    else zfCam.setViewOffset(w, h, Math.floor(px), Math.floor(py), 1, 1);
+    zfCam.updateProjectionMatrix();
+    const g = c.group, par = g.parent, at = par ? par.children.indexOf(g) : -1;
+    const keep = { rt: renderer.getRenderTarget(), cc: renderer.getClearColor(new THREE.Color()), ca: renderer.getClearAlpha(), su: renderer.shadowMap.needsUpdate };
+    try {
+      renderer.shadowMap.needsUpdate = false;
+      zfScene.add(g);
+      renderer.setClearColor(0x000000, 0);
+      renderer.setRenderTarget(zfRT);
+      renderer.clear();
+      renderer.render(zfScene, zfCam);
+      renderer.readRenderTargetPixels(zfRT, 0, 0, 1, 1, zfPx);
+    } finally {
+      renderer.setRenderTarget(keep.rt);
+      renderer.setClearColor(keep.cc, keep.ca);
+      renderer.shadowMap.needsUpdate = keep.su;
+      // zurück an dieselbe Stelle unter dem alten Elternteil
+      if (par && g.parent !== par) {
+        par.add(g);
+        par.children.pop();
+        par.children.splice(at, 0, g);
+      }
+    }
+    zfLetzt = { t: jetzt, an: zfPx[3] > 0, k };
+    return zfLetzt.an;
+  }
+  function zufahrtZeige(an, e) {
+    if (!an && !zufahrtAn) return;
+    zufahrtAn = an;
+    cvs.style.cursor = an ? 'pointer' : '';
+    if (!an) { zufahrtFn?.({ an: false }); return; }
+    const r = cvs.getBoundingClientRect();
+    zufahrtFn?.({ an: true, x: e.clientX - r.left, y: e.clientY - r.top });
+  }
+  // Ein Klick auf die Zufahrt ist ein einzelner kurzer Druck der linken Taste,
+  // eines Fingers oder Stifts ohne Ziehen, losgelassen, wo die Bühne zuoberst
+  // liegt. Kein Klick: eine zweite Taste, ein zweiter Zeiger gleich welcher Art
+  // und wo auf der Seite (schon gedrückt oder währenddessen dazu), das
+  // Kontextmenü (Strg-Klick am Mac, langes Drücken). Nicht geprüft: Umschalt,
+  // Strg oder Alt bei einem sonst gewöhnlichen Klick (er fährt hinein); ein
+  // Zeiger anderer Art (Maus, Finger, Stift), der still gedrückt liegt, seit
+  // mehr als 5 s oder seit vor dem Aufbau der Bühne (er zählt wieder, sobald er
+  // sich gedrückt bewegt; ein gleichartiger macht den Klickenden ohnehin nicht
+  // isPrimary); einer, den der Browser zum Blättern oder Zoomen übernommen hat
+  // (pointercancel).
+  // Spielraum in Pixeln: Finger und Stift wackeln beim Tippen mehr als die Maus
+  const zfSpiel = (e) => (e.pointerType === 'mouse' ? 6 : 12);
+  // Gedrückte Zeiger der ganzen Seite mit dem Zeitpunkt ihres letzten Drucks
+  // oder gedrückten Bewegens: Wer gedrückt zieht, kommt (wieder) hinein, wer
+  // ohne Taste zieht, ist losgelassen. Nach 5 s Stille zählt ein Eintrag nicht
+  // mehr, so sperrt ein verlorenes Loslassen (etwa mit dem Knoten entfernt)
+  // höchstens 5 s
+  const zfGedrueckt = new Map();
+  const zfRunter = (e) => {
+    zfGedrueckt.set(e.pointerId, e.timeStamp);
+    if (zufahrtDown && e.pointerId !== zufahrtDown.id) zufahrtDown = null;
+  };
+  const zfZieht = (e) => {
+    if (!e.buttons) { zfGedrueckt.delete(e.pointerId); return; }
+    zfGedrueckt.set(e.pointerId, e.timeStamp);
+    if (zufahrtDown && e.pointerId !== zufahrtDown.id) zufahrtDown = null;
+  };
+  const zfHoch = (e) => { zfGedrueckt.delete(e.pointerId); };
+  // Fokus verloren (anderes Fenster, Adressleiste): kein Klick; die Liste bleibt,
+  // ein dabei verlorenes Loslassen heilt wie jedes andere
+  const zfLeer = () => { zufahrtDown = null; };
+  window.addEventListener('pointerdown', zfRunter, { capture: true, passive: true });
+  window.addEventListener('pointermove', zfZieht, { capture: true, passive: true });
+  window.addEventListener('pointerup', zfHoch, { capture: true, passive: true });
+  window.addEventListener('pointercancel', zfHoch, { capture: true, passive: true });
+  window.addEventListener('blur', zfLeer);
+  cvs.addEventListener('pointerdown', (e) => {
+    let allein = true;
+    for (const [id, t] of zfGedrueckt) {
+      if (id === e.pointerId) continue;
+      if (e.timeStamp - t < 5000) allein = false; else zfGedrueckt.delete(id);
+    }
+    zufahrtDown = e.button === 0 && e.isPrimary && allein ? { x: e.clientX, y: e.clientY, t: e.timeStamp, id: e.pointerId } : null;
+  });
+  cvs.addEventListener('contextmenu', () => { zufahrtDown = null; });
+  cvs.addEventListener('pointermove', (e) => {
+    // Gezogen statt geklickt: Wer drehend wegzieht und an den Druckpunkt zurückkehrt, fährt beim Loslassen nicht los.
+    // Eine zweite Taste dazu (die Maus meldet sie als Bewegung, nicht als Druck) macht ebenfalls keinen Klick daraus
+    if (zufahrtDown && e.pointerId === zufahrtDown.id && ((e.buttons & ~1) !== 0 || Math.hypot(e.clientX - zufahrtDown.x, e.clientY - zufahrtDown.y) > zfSpiel(e))) zufahrtDown = null;
+    if (!zufahrtFn || e.buttons) { zfZeiger = null; if (zufahrtAn && e.buttons) zufahrtZeige(false, e); return; }
+    zfZeiger = { clientX: e.clientX, clientY: e.clientY };
+    zfImZug = true;
+    let an = false;
+    try { an = zufahrtTrifft(e.clientX, e.clientY); } finally { zfImZug = false; }
+    zufahrtZeige(an, e);
+  });
+  cvs.addEventListener('pointerleave', (e) => { zfZeiger = null; zufahrtZeige(false, e); });
+  // Drücken (Beginn von Drehen oder Schieben, OrbitControls meldet 'start'
+  // schon beim Druck) und Rad: Die Ansicht kann sich unter dem stehenden
+  // Zeiger bewegen, das Schild gilt dann nicht mehr, bis er sich wieder bewegt
+  controls.addEventListener('start', () => { zfZeiger = null; zufahrtZeige(false); });
+  cvs.addEventListener('pointerup', (e) => {
+    const d = zufahrtDown;
+    zufahrtDown = null;
+    if (!d || e.button !== 0 || e.pointerId !== d.id || Math.hypot(e.clientX - d.x, e.clientY - d.y) > zfSpiel(e) || e.timeStamp - d.t > 600) return;
+    // Losgelassen, wo nicht die Bühne zuoberst liegt (ein Knopf oder eine Marke
+    // über ihr, neben ihr): Der Zeigerfang bringt das Loslassen trotzdem her, es
+    // gilt wie bei einem Knopf nicht. Wo das Zeigen das Schild zeigt, liegt sie oben
+    if (document.elementFromPoint(e.clientX, e.clientY) !== cvs) return;
+    zfLetzt.t = -1e9;
+    if (!zufahrtTrifft(e.clientX, e.clientY)) return;
+    zufahrtZeige(false, e);
+    zfSperre = performance.now() + 8000;
+    zufahrtFn?.({ klick: true });
+  });
   // Tasten vor der Seite (Pfeiltasten wechseln sonst das Schiff)
   const WALK_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight']);
   const typing = (t) => t?.closest?.('input, textarea, select, [contenteditable="true"]');
@@ -16114,12 +16600,12 @@ void main() {
     if (c?.werk) {
       // unter den Leitungen der Decke: WERK_DECKE reicht laut [18] bis
       // raum.h - 0,5 herab (Kamera bis raum.h - 0,8)
-      const F = WERK.feld, Rm = WERK.raum, m = 0.2, wx = wkX();
-      ceil = (Rm.h - 0.7) * k;
-      holoRoom.min.set((Rm.x[0] + 0.5 + wx) * k, 0, (Rm.z[0] + 0.5) * k);
-      holoRoom.max.set((Rm.x[1] - 0.5 + wx) * k, ceil, (Rm.z[1] - 0.5) * k);
-      holoSpot.min.set((F.x - 0.45 - m + wx) * k, (WERK.spot.y - 0.05 - m) * k, (F.z - 0.45 - m) * k);
-      holoSpot.max.set((F.x + 0.45 + m + wx) * k, Rm.h * k, (F.z + 0.45 + m) * k);
+      const F = WERK.feld, Rm = WERK.raum, m = 0.2, wx = wkX(), wy = wkY(), wz = wkZ();
+      ceil = (Rm.h - 0.7 + wy) * k;
+      holoRoom.min.set((Rm.x[0] + 0.5 + wx) * k, wy * k, (Rm.z[0] + 0.5 + wz) * k);
+      holoRoom.max.set((Rm.x[1] - 0.5 + wx) * k, ceil, (Rm.z[1] - 0.5 + wz) * k);
+      holoSpot.min.set((F.x - 0.45 - m + wx) * k, (WERK.spot.y - 0.05 - m + wy) * k, (F.z - 0.45 - m + wz) * k);
+      holoSpot.max.set((F.x + 0.45 + m + wx) * k, (Rm.h + wy) * k, (F.z + 0.45 + m + wz) * k);
       boxes = [holoSpot]; free = holoIn;
     } else if (realHall) {
       // Raum im Modell, das Modell liegt mit dem Aufzug im Ursprung
@@ -16356,7 +16842,8 @@ void main() {
     camRef = camera.position.distanceTo(controls.target);
     adapt(now, cap);
     // Stationen vor dem Spiegelbild stellen: es zeigt sie schon an ihrem Platz
-    if (stLayer?.tick(now)) {
+    const tafeln = !!stLayer?.tick(now);
+    if (tafeln) {
       wake(300);
       if (now - settleFrom < SETTLE_MAX) settleUntil = Math.max(settleUntil, now + 300);
     }
@@ -16365,6 +16852,7 @@ void main() {
     renderer.shadowMap.needsUpdate = shadowsDue();
     if (holoStep(now)) wake(300);
     if (composer) composer.render(); else renderer.render(scene, camera);
+    zfBildGeaendert(tafeln);
     if (frameFn) frameFn();
   }
 
@@ -16412,6 +16900,8 @@ void main() {
     fitFov();
     if (post?.state === 'an') leitSet();
     else if (!touched && !trip && !walk && !post) camera.position.sub(controls.target).setLength(homeDist()).add(controls.target);
+    // der Zeiger steht nun woanders im Bild (zfBildGeaendert sieht das nicht)
+    if (zfZeiger) zfNachpruefen(ZF_TAKT);
   });
   ro.observe(container);
   const io = new IntersectionObserver((es) => { visible = es[0]?.isIntersecting ?? true; });
@@ -16487,6 +16977,10 @@ void main() {
     place: (name, sitz = false) => { placeWish++; return name === 'leit' ? leitGo(sitz === true) : leitLeave(); },
     canPlace: (name) => (name === 'leit' ? !!LEIT : name === 'halle'),
     onPlace(fn) { placeFn = fn; placeTold = ''; leitTell(); },
+    // Zufahrt zur Werkhalle in dieser Halle (WERK_ORTE.zufahrt): onZufahrt(fn)
+    // ruft fn({ an, x, y }) beim Überfahren ihrer Mündung (px der Bühne) und
+    // fn({ klick: true }) beim Klick darauf; die Seite fährt dann hinein.
+    onZufahrt(fn) { zufahrtFn = fn; },
     // setTerminal(wer): wer zuletzt am Terminal angemeldet war ({ name,
     // zeichen, farbe }, null: niemand oder ein Gast). Der Monitor nennt die
     // Sitzung in seinem Sperrbild, sobald die Seite nicht mehr darüber liegt.
@@ -16551,7 +17045,7 @@ void main() {
       // auch nicht mehr auf der Konsole: Die Zeilen zu freigegebenen Bildern,
       // Puffern und Zwillingen kommen zwei Sekunden verzögert, nach einem
       // Hallenwechsel zählte check:hangar-shader sie sonst zur neuen Bühne
-      clearTimeout(ktxStat.timer); clearTimeout(texStat.timer); clearTimeout(geoStat.timer);
+      clearTimeout(ktxStat.timer); clearTimeout(texStat.timer); clearTimeout(geoStat.timer); clearTimeout(zfNach);
       cancelAnimationFrame(raf);
       document.removeEventListener('pointerdown', unlockSound, { capture: true });
       document.removeEventListener('keydown', unlockSound, { capture: true });
@@ -16567,6 +17061,11 @@ void main() {
       window.removeEventListener('keyup', onWalkKey, { capture: true });
       window.removeEventListener('blur', onWalkBlur);
       document.removeEventListener('pointermove', onHover);
+      window.removeEventListener('pointerdown', zfRunter, { capture: true });
+      window.removeEventListener('pointermove', zfZieht, { capture: true });
+      window.removeEventListener('pointerup', zfHoch, { capture: true });
+      window.removeEventListener('pointercancel', zfHoch, { capture: true });
+      window.removeEventListener('blur', zfLeer);
       controls.dispose();
       disposeObject(scene);
       envRT.dispose();
