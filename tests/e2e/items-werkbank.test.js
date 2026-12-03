@@ -1437,3 +1437,85 @@ describe('Was sonst nur das Datenblatt wusste', () => {
     ]);
   });
 });
+
+// Spielermarkt (Krisz 03.12.2026: „bei items die nicht in ingamestore zu
+// kaufen sind, möchte ich gerne durchschnittspreis sehen von uex“). Die
+// Zuordnung rechnet der Bau (scripts/lib/uex-markt.mjs, Tor verify:uex-markt);
+// hier nur, was die Werkbank aus e.mk zeichnet.
+describe('Spielermarkt (UEX)', () => {
+  const mitMarkt = (db, id, mk) => {
+    const wege = makeWege(db);
+    wege.i[db.items.findIndex((x) => x.id === id)] = { ...(wege.i[db.items.findIndex((x) => x.id === id)] || {}), mk };
+    return wege;
+  };
+
+  test('101. Item ohne Shop: Knopf mit dem Schnitt, im Teil die Stufen, Angebote, Stand und der Link zu UEX', async () => {
+    const db = makeDb();
+    const s = await seite({ db, wege: mitMarkt(db, 'delta-relic', [4937, [5, 0, 11250000], [0, 2, 63750]]) });
+    await s.klick(s.kachel('delta-relic'));
+    const b = s.blatt();
+    const knopf = b.querySelector('button[data-wegknopf="spielermarkt"]');
+    assert.ok(knopf, 'kein Spielermarkt-Weg');
+    // Ueberschrift: Q0 (das Item ohne Qualitaetswert), auch wenn eine andere Stufe vorne steht.
+    assert.strictEqual(knopf.querySelector('b').textContent, 'Spielermarkt');
+    assert.strictEqual(knopf.querySelector('small').textContent, 'Ø 63.750 aUEC');
+    const teil = b.querySelector('[data-wegpanel="spielermarkt"]');
+    assert.ok(teil && teil.hidden, 'Teil fehlt oder steht schon offen');
+    assert.ok(teil.textContent.includes('kein Shop-Preis'), teil.textContent);
+    const ul = teil.querySelector('ul.wzb-markt');
+    assert.strictEqual(ul.getAttribute('data-markt'), '4937');
+    const zeilen = [...ul.querySelectorAll('li')].map((li) => [li.getAttribute('data-markt-stufe'), li.getAttribute('data-markt-angebote'), li.textContent]);
+    assert.deepStrictEqual(zeilen, [
+      ['5', '0', 'Q800–899Ø 11.250.000 aUECkein aktuelles Angebot, Schnitt der letzten 30 Tage'],
+      ['0', '2', 'Q0Ø 63.750 aUEC2 aktuelle Angebote'],
+    ]);
+    assert.strictEqual(teil.querySelector('.wzb-note').textContent, `Stand ${s.p.window.__WZI.marktStand}.`);
+    const a = teil.querySelector('a.wzb-neben');
+    assert.strictEqual(a.getAttribute('href'), 'https://uexcorp.space/marketplace/home/?id_item=4937&mode=list');
+    assert.strictEqual(a.getAttribute('target'), '_blank');
+    assert.match(a.getAttribute('rel'), /noopener/);
+    await s.klick(knopf);
+    assert.strictEqual(teil.hidden, false);
+    assert.deepStrictEqual(s.p.fehler, []);
+  });
+
+  test('102. Eine Stufe allein: ohne Stufennamen, ein Angebot in der Einzahl; englisch ebenso', async () => {
+    const db = makeDb();
+    const de = await seite({ db, wege: mitMarkt(db, 'delta-relic', [12, [3, 1, 4200]]) });
+    await de.klick(de.kachel('delta-relic'));
+    const li = de.blatt().querySelector('[data-wegpanel="spielermarkt"] ul.wzb-markt li');
+    assert.strictEqual(li.querySelector('.wzb-markt__q'), null, 'eine Stufe allein braucht keinen Namen');
+    assert.strictEqual(li.textContent, 'Ø 4.200 aUEC1 aktuelles Angebot');
+    // Ohne Q0 steht die einzige Stufe oben.
+    assert.strictEqual(de.blatt().querySelector('button[data-wegknopf="spielermarkt"] small').textContent, 'Ø 4.200 aUEC');
+    const en = await seite({ db: makeDb(), sprache: 'en', wege: mitMarkt(makeDb(), 'delta-relic', [12, [3, 1, 4200], [4, 7, 5100]]) });
+    await en.klick(en.kachel('delta-relic'));
+    const k = en.blatt().querySelector('button[data-wegknopf="spielermarkt"]');
+    assert.strictEqual(k.querySelector('b').textContent, 'Player market');
+    // Ohne Q0: die Stufe mit den meisten Angeboten.
+    assert.strictEqual(k.querySelector('small').textContent, 'Ø 5,100 aUEC');
+    const t = en.blatt().querySelector('[data-wegpanel="spielermarkt"]').textContent;
+    assert.ok(t.includes('not a shop price') && t.includes('7 current offers') && t.includes('Q700–799'), t);
+  });
+
+  test('103. Nie neben einem Ladenpreis: mit Kaufzeile kein Spielermarkt, ohne mk auch nicht', async () => {
+    const db = makeDb();
+    // Die Daten setzen mk nur ohne Shop; stuende es doch da, zeichnet die Werkbank es nicht.
+    const s = await seite({ db, wege: mitMarkt(db, 'beta-helmet', [99, [0, 4, 700]]) });
+    await s.klick(s.kachel('beta-helmet'));
+    assert.ok(s.blatt().querySelector('[data-weg="kaufen"]'));
+    assert.strictEqual(s.blatt().querySelector('[data-weg="spielermarkt"]'), null);
+    await s.klick(s.kachel('gamma-jacket'));
+    assert.strictEqual(s.blatt().querySelector('[data-weg="spielermarkt"]'), null);
+  });
+
+  test('104. Nur der Spielermarkt: das Blatt zeigt ihn statt „kein Weg bekannt“', async () => {
+    const db = makeDb();
+    const s = await seite({ db, wege: mitMarkt(db, 'delta-relic', [4937, [0, 2, 63750]]) });
+    await s.klick(s.kachel('delta-relic'));
+    const wl = s.blatt().querySelector('#wzb-wege .wzb-wl');
+    assert.ok(wl, 'keine Wege-Uebersicht');
+    assert.strictEqual(wl.getAttribute('data-wege'), '1');
+    assert.strictEqual(s.blatt().querySelector('#wzb-wege [data-wege="0"]'), null);
+  });
+});

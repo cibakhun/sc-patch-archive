@@ -1825,6 +1825,31 @@
     }
     return h;
   }
+  // Spielermarkt (Krisz 03.12.2026: „bei items die nicht in ingamestore zu
+  // kaufen sind, möchte ich gerne durchschnittspreis sehen von uex“): der
+  // Durchschnitt der Spieler-Angebote auf UEX, je Qualitaetsstufe. Was zu
+  // welchem Item gehoert, rechnet der Bau (src/lib/uexMarkt.ts, e.mk =
+  // [UEX-Item-Nummer, [Stufe, Angebote, Ø] …]); wie das Datenblatt steht
+  // oben Q0, sonst die Stufe mit den meisten Angeboten.
+  function marktHaupt(st) {
+    for (var i = 0; i < st.length; i++) if (st[i][0] === 0) return st[i];
+    return st.slice().sort(function (a, b) { return b[1] - a[1] || a[0] - b[0]; })[0];
+  }
+  function marktAngebote(s) {
+    return s[1] === 0 ? bw('marketNone') : s[1] === 1 ? bw('marketOffer') : fuell(bw('marketOffers'), { n: fmt(s[1]) });
+  }
+  function marktHtml(mk) {
+    var st = mk.slice(1), mehr = st.length > 1;
+    var stand = String(bw('marketAsOf'));
+    return '<p class="wzb-wp__n">' + esc(bw('marketWhat')) + '</p>' +
+      '<ul class="wzb-markt" data-markt="' + esc(String(mk[0])) + '">' + st.map(function (s) {
+        return '<li data-markt-stufe="' + s[0] + '" data-markt-angebote="' + s[1] + '">' +
+          (mehr ? '<span class="wzb-markt__q">' + esc((C.marktStufen && C.marktStufen[s[0]]) || ('Q' + s[0])) + '</span>' : '') +
+          '<b>' + esc('Ø ' + auec(s[2])) + '</b><small>' + esc(marktAngebote(s)) + '</small></li>';
+      }).join('') + '</ul>' +
+      (C.marktStand ? '<p class="wzb-note">' + esc(stand.charAt(0).toUpperCase() + stand.slice(1) + ' ' + C.marktStand + '.') + '</p>' : '') +
+      (C.marktLink ? '<div class="wzb-akt">' + knopfLink(String(C.marktLink).replace('{id}', String(mk[0])), bw('marketOpen'), 'markt', ' target="_blank" rel="noopener noreferrer"') + '</div>' : '');
+  }
   function wegeHtml(it, e) {
     var zeilen = zeilenVon(it);
     var jeWeg = { kaufen: [], finden: [], sonderweg: [] }, rest = [];
@@ -1878,6 +1903,9 @@
       jeWeg.sonderweg.forEach(function (i) { var l = obtainText(zeilen[i]); if (sonder.indexOf(l) < 0) sonder.push(l); });
       weg('sonderweg', 'tag', bw('special'), sonder.length === 1 ? sonder[0] : fuell(w('wvWege'), { n: fmt(sonder.length) }), quellenListe(it, 'sonderweg', jeWeg.sonderweg));
     }
+    // Nie neben einem Ladenpreis: der Bau setzt mk nur ohne Shop im Spiel,
+    // und hier steht es auch dann nicht, wenn eine Kaufzeile da ist.
+    if (e.mk && e.mk.length > 1 && !jeWeg.kaufen.length) weg('spielermarkt', 'markt', bw('market'), 'Ø ' + auec(marktHaupt(e.mk.slice(1))[2]), marktHtml(e.mk));
 
     var h = zwillingHtml(e) + '<h3 class="wzb-h">' + esc(bw('title')) + '</h3>';
     // Ohne Weg aus dem Katalog: erst sagen, dass keiner bekannt ist, wenn

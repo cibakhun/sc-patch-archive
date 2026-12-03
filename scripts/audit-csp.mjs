@@ -65,6 +65,19 @@ const MIN_INLINE_SKRIPTE = 100000;
 // (Zombie-Wächter) — dann den Eintrag entfernen.
 const HANDLER_AUSNAHMEN = [];
 
+// Adressen, die ein Inline-Skript nur als Linkziel traegt: das Skript setzt
+// sie in ein <a href>, der Browser navigiert dorthin und laedt nichts in die
+// Seite — keine Lade-Direktive noetig. Genau diese Adresse (kein Host-
+// Freibrief), je mit Anlass; steht sie in keiner Seite mehr, reisst das Tor
+// (Zombie-Waechter).
+const LINKZIELE_INLINE = [
+  {
+    url: 'https://uexcorp.space/marketplace/home/?id_item={id}&mode=list',
+    anlass: 'Items-Werkbank, Weg „Spielermarkt“ (03.12.2026): Knopf „Angebote auf UEX“, C.marktLink in ItemsWerkbank.astro, Vorlage aus scripts/lib/uex-markt.mjs',
+  },
+];
+const linkzielGesehen = new Map();
+
 // ---------------------------------------------------------------- Richtlinie --
 const conf = readFileSync(CONF, 'utf8');
 const m = /add_header\s+Content-Security-Policy\s+"([^"]+)"/.exec(conf);
@@ -251,6 +264,8 @@ function walk(dir) {
         // 09.11.2026): ein Bezeichner, den der Browser nie abruft. Nur genau
         // diese drei Adressen; jede andere w3.org-Adresse zaehlt weiter.
         if (/^http:\/\/www\.w3\.org\/(?:2000\/svg|1999\/xlink|1999\/xhtml)$/.test(u[0])) continue;
+        // Nur Linkziel (LINKZIELE_INLINE): gezaehlt, nicht als Quelle gefuehrt.
+        if (LINKZIELE_INLINE.some((a) => a.url === u[0])) { linkzielGesehen.set(u[0], (linkzielGesehen.get(u[0]) ?? 0) + 1); continue; }
         note('(inline-js)', u[0], p);
       }
     }
@@ -382,6 +397,9 @@ const zombies = HANDLER_AUSNAHMEN.filter((a) => {
   const e = inline.handler.get(cspHash(a.wert));
   return !a.anlass?.trim() || !e || e.tag !== a.tag || e.attr !== a.attr;
 });
+for (const a of LINKZIELE_INLINE)
+  if (!a.anlass?.trim() || !linkzielGesehen.has(a.url))
+    fehler.push(`LINKZIELE_INLINE: ${a.url} steht in keinem Inline-Skript mehr (oder ohne Anlass) — Eintrag entfernen`);
 for (const a of zombies)
   fehler.push(`HANDLER_AUSNAHMEN: ${a.attr} an <${a.tag}> ("${a.wert.slice(0, 40)}…") steht in keiner Seite mehr (oder ohne Anlass) — Eintrag entfernen`);
 if (!inline.handler.size && !(attrSrc.size === 1 && attrSrc.has("'none'")))
@@ -498,6 +516,7 @@ for (const [name, h] of hashMaps)
 console.log(`    Seiten: ${inline.seiten} (Klinke ${MIN_SEITEN})   ausgeführte Inline-Skripte: ${inline.ausgefuehrt} (Klinke ${MIN_INLINE_SKRIPTE}) in ${inline.hashes.size} Fassung(en)   Datenblöcke: ${inline.daten}   externe: ${inline.extern}`);
 console.log(`    ohne Hash in script-src — Soll: 0   Ist: ${skriptHashModus ? ohneHash.length : 'nicht messbar (Rückfall)'}`);
 console.log(`    Inline-Handler: ${[...inline.handler.values()].reduce((a, e) => a + e.n, 0)} in ${inline.handler.size} Fassung(en)   benannte Ausnahmen: ${HANDLER_AUSNAHMEN.length}   Zombies — Soll: 0   Ist: ${zombies.length}`);
+console.log(`    Linkziele in Inline-Skripten (benannt): ${LINKZIELE_INLINE.length}, gesehen ${[...linkzielGesehen.values()].reduce((x, n) => x + n, 0)}× — ${LINKZIELE_INLINE.map((a) => new URL(a.url.replace('{id}', '0')).host).join(', ')}`);
 console.log(`    script-src-attr: ${[...attrSrc].map((q) => (q.length > 20 ? q.slice(0, 18) + '…\'' : q)).join(' ')}`);
 console.log(`    Seiten mit data-img-fail: ${inline.imgFailSeiten}   ohne Bild-Hörer davor — Soll: 0   Ist: ${inline.imgFailOhneHoerer.length}`);
 console.log(`    javascript:-Links: ${inline.jsUrls.length}   Inline-Skripte in <svg>: ${inline.svg.length}   Zähl-Hosts (data-host-url): ${[...zaehlHosts.keys()].join(', ') || '—'}`);

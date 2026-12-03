@@ -32,6 +32,7 @@ import { BEZUGSWEGE_UI } from '../../i18n/bezugswegeText';
 import { ORTE_DE } from '../../i18n/lootText';
 import { recipeForItem } from '../../lib/crafting';
 import { datumLang } from '../../lib/datenstand';
+import { MARKT_STAND, UEX_STUFEN, UEX_MARKT_LINK } from '../../lib/uexMarkt';
 import { itemsSuchVokabular } from '../../lib/itemsSuche';
 import Item3dDialog from '../Item3dDialog.astro';
 
@@ -173,6 +174,11 @@ const CFG = {
   feedback: href('/feedback.html', lang),
   // Stand der Kaufpreise, wie das Datenblatt ihn unter die Tabelle schreibt.
   preisStand: datumLang(db.pricesAsOf, lang),
+  // Spielermarkt (Krisz 03.12.2026): Stand der UEX-Durchschnitte, Namen der
+  // Qualitaetsstufen und die Angebotsseite auf UEX ({id} = UEX-Item-Nummer).
+  marktStand: datumLang(MARKT_STAND, lang),
+  marktStufen: UEX_STUFEN,
+  marktLink: UEX_MARKT_LINK,
   baum: baum.map((g) => ({ r: g.root, s: g.slug, n: g.name, c: g.n, g: g.g, f: g.farbe, b: g.blaetter.map((b) => ({ k: b.cat, s: b.slug, n: b.name, c: b.n, g: b.g })) })),
   zb: ZEICHEN_BLATT,
   zg: ZEICHEN_GRUPPE,
@@ -254,6 +260,13 @@ const allePfad = href('/items.html', lang);
 .wzb-teilschiffe a.wz-tag:hover{border-color:var(--akz)}
 .wzb-sysb em{margin-left:.15rem;font-style:normal;color:var(--mu2)}
 .wzb-alle{width:100%;margin-top:.45rem}
+/* Spielermarkt (Krisz 03.12.2026): je Qualitaetsstufe Ø und Angebote. */
+.wzb-weg[data-weg="spielermarkt"] .wzb-wk > .wi:first-child{color:var(--wert)}
+.wzb-markt{display:grid;gap:.3rem;margin:0 0 .55rem;padding:0;list-style:none}
+.wzb-markt li{display:flex;flex-wrap:wrap;align-items:baseline;gap:.2rem .6rem;padding:.4rem .6rem;border:1px solid var(--hl);border-radius:8px;background:var(--e2)}
+.wzb-markt__q{min-width:5.6rem;font-size:var(--fs-4);font-weight:700;color:var(--mu)}
+.wzb-markt b{font-size:var(--fs-6);color:var(--tx);font-variant-numeric:tabular-nums}
+.wzb-markt small{font-size:var(--fs-4);color:var(--mu)}
 /* „Mehr zum Item“: eingeklappte Abschnitte untereinander. */
 .wzb-abs{display:flex;flex-direction:column;gap:.4rem}
 #wzb-craft,#wzb-mehr{display:contents}

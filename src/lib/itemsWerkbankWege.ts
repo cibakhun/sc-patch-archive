@@ -23,6 +23,9 @@
 //           r   aehnliche Items (relatedItems) als Positionen im Katalog
 //           z   gleichnamige Items: [[Position, Name mit Zusatz] …], zs der
 //               eigene Zusatz
+//           mk  Spielermarkt auf UEX, nur ohne Shop im Spiel (Krisz
+//               03.12.2026): [UEX-Item-Nummer, [Stufe, Angebote, Ø] …],
+//               Stufen aufsteigend (src/lib/uexMarkt.ts)
 //   sets  Set-Id -> [Kopf, fehlende Teile | null, Laden | null, 1 = leer,
 //         Hinweis | null] (setPreisText, dieselbe Zeile wie auf dem Blatt)
 //
@@ -39,6 +42,7 @@ import { inFracturingCalc, schiffeZumTeil, shopSystem, stockShips, wikeloBluepri
 import { shipIdForVehicleItem } from './vehicleItems';
 import { itemZusatz, itemZwillinge } from './itemSeo';
 import { setPreisText } from './setPreisText';
+import { marktFuer, marktKurz } from './uexMarkt';
 
 /** So viele Missionstitel stehen offen in der Karte, wie auf dem Blatt. */
 export const MISSIONEN_OFFEN = 3;
@@ -49,6 +53,7 @@ type Eintrag = {
   s?: [string, 0 | 1][]; sp?: string[];
   f?: 1; v?: 1;
   r?: number[]; z?: [number, string][]; zs?: string;
+  mk?: [number, ...[number, number, number][]];
 };
 
 export interface ItemsWege {
@@ -80,6 +85,8 @@ async function eintrag(it: Item, lang: Locale): Promise<Eintrag | null> {
     const sp = schiffeZumTeil(it);
     if (sp.length) e.sp = sp.map((x) => x.name);
   }
+  const mk = marktFuer(it);
+  if (mk) e.mk = marktKurz(mk);
   if (inFracturingCalc(it)) e.f = 1;
   if (await shipIdForVehicleItem(it)) e.v = 1;
   if (pageItemIds.has(it.id)) {
