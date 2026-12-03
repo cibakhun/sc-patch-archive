@@ -15,7 +15,7 @@
 import { katalogName } from './item-namen-aliase.mjs';
 import { nichtSpieler } from './record-art.mjs';
 import { herstellerSchluessel } from './hersteller-ordnung.mjs';
-import { WERTE_STELLEN } from './item-ausfuehrung.mjs';
+import { WERTE_STELLEN, WERTE_OHNE } from './item-ausfuehrung.mjs';
 
 /* ---------------- kleine Helfer ---------------- */
 const findeTypen = (o, rx, hits = []) => {
@@ -608,7 +608,7 @@ export function pruefeSammelseiten(katalog, roh) {
           if (!vergleiche(v.grade ?? null, e.grade ?? null)) ab.push('grade');
           const soll = e.stats || {};
           for (const k of new Set([...Object.keys(ist), ...Object.keys(soll)])) {
-            if (k === 'effects' || k === 'ndr' || k === 'modes') continue;
+            if (WERTE_OHNE.has(k)) continue;
             if (!vergleiche(ist[k] ?? null, soll[k] ?? null, STELLEN[k] ?? 2)) ab.push(k);
           }
         }

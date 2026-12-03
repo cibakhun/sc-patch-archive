@@ -15,10 +15,11 @@
 //
 // Vorgefuehrt rot (03.12.2026): mit der alten Rundung auf sechs Stellen reisst
 // „Reste hinter der angezeigten Stelle“; mit dem alten Wortanfang ohne
-// Eindeutigkeit reisst „mehrdeutiger Wortanfang“.
+// Eindeutigkeit reisst „mehrdeutiger Wortanfang“; ohne `ndr` in WERTE_OHNE
+// reisst „Felder ausserhalb des Vergleichs“ (cubic 4782869956 auf #518).
 import { test } from 'node:test';
 import assert from 'node:assert';
-import { werteSchluessel, WERTE_STELLEN } from '../../scripts/lib/item-ausfuehrung.mjs';
+import { werteSchluessel, WERTE_STELLEN, WERTE_OHNE } from '../../scripts/lib/item-ausfuehrung.mjs';
 import { bekannterKopfHersteller } from '../../scripts/lib/item-feldpruefung.mjs';
 
 test('Reste hinter der angezeigten Stelle trennen keine Ausfuehrung', () => {
@@ -35,7 +36,9 @@ test('ein Unterschied an der angezeigten Stelle trennt', () => {
 });
 
 test('Felder ausserhalb des Vergleichs und Reihenfolge zaehlen nicht', () => {
-  assert.strictEqual(werteSchluessel({ a: 1, b: 2, effects: ['x'], modes: [1] }), werteSchluessel({ b: 2, a: 1 }));
+  assert.deepStrictEqual([...WERTE_OHNE].sort(), ['effects', 'modes', 'ndr']);
+  assert.strictEqual(werteSchluessel({ a: 1, b: 2, effects: ['x'], ndr: 12, modes: [1] }), werteSchluessel({ b: 2, a: 1 }));
+  for (const k of WERTE_OHNE) assert.strictEqual(werteSchluessel({ a: 1, [k]: 5 }), werteSchluessel({ a: 1, [k]: 6 }), k);
 });
 
 test('die Stellen je Feld sind die der Gegenprobe', () => {
