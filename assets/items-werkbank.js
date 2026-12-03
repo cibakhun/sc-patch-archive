@@ -1552,12 +1552,12 @@
     return vars.map(function (v) {
       var vg = v.grade && hasMeaningfulGrade(it) ? v.grade : null;
       var teile = ['S' + v.size, mfrName(v.manufacturer), vg ? 'Grade ' + vg : null];
+      if (vars.some(function (x) { return x !== v && kat(x) !== kat(v); })) {
+        var b = B_CAT[kat(v)];
+        teile.push(b ? b.n : String(kat(v)).split('/').slice(1).map(function (x) { return x.trim(); }).join(' · '));
+      }
       var gleich = vars.filter(function (x) { return x !== v && x.size === v.size; });
       if (gleich.length) {
-        if (gleich.some(function (x) { return kat(x) !== kat(v); })) {
-          var b = B_CAT[kat(v)];
-          teile.push(b ? b.n : String(kat(v)).split('/').slice(1).map(function (x) { return x.trim(); }).join(' · '));
-        }
         var sch = schadensSchluessel(v.stats);
         if (sch && gleich.some(function (x) { return schadensSchluessel(x.stats) !== sch; })) {
           var L = dmgLabels();
@@ -1922,6 +1922,12 @@
     if (avg != null) pz.push(esc(w('kSchnitt')) + ' <b>' + esc(auec(avg)) + '</b>');
     if (lo != null && hi != null && hi !== lo) pz.push(esc(tr('priceRange', 'Preisspanne')) + ' <b data-spanne>' + esc(fmt(lo) + '–' + fmt(hi)) + '</b>');
     var preisZeile = pz.length ? '<p class="wzb-preise">' + pz.join(' · ') + '</p>' : '';
+    // Gleichnamige Teile: welche Ausfuehrung die Laeden fuehren (wie im Datenblatt)
+    var vs = (it.game && it.game.variants) || [];
+    if (vs.some(function (v) { return v.laden; })) {
+      var kk = variantKoepfe(it, vs);
+      preisZeile = '<p class="wzb-preise" data-laden-ausf>' + esc(bw('ladenAusf')) + ' ' + vs.map(function (v, i) { return v.laden ? '<b data-laden-kopf>' + esc(kk[i]) + '</b>' : null; }).filter(Boolean).join(' / ') + '</p>' + preisZeile;
+    }
 
     if (kaufGruppen(it).length && it._p != null) {
       weg('kaufen', 'shop', bw('buy'), fuell(bw('buyFrom'), { p: auec(it._p) }), preisZeile + quellenListe(it, 'kaufen', jeWeg.kaufen) + quellenNotiz(it, 'kaufen'));
