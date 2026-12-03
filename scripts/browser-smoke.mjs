@@ -119,10 +119,14 @@ const SEITEN = [
   // Die Items-Seite ist die Items-Werkbank (seit 26.11.2026; bis dahin
   // stand hier der Item Finder unter /item-finder.html, der jetzt dorthin
   // umleitet). Leitelement die Kachel: das Suchfeld steht auch, wenn der
-  // Katalog nicht geladen hat.
+  // Katalog nicht geladen hat. Bis dahin stehen 12 leere Platzhalter
+  // (.wz-k--leer) im Gitter; die zaehlen nicht, und auf die erste echte
+  // Kachel wird gewartet — sonst hing das Ergebnis davon ab, ob der Katalog
+  // vor dem Zaehlen da war (Staging-Bau 03.12.2026: „nur 12x“, die
+  // Platzhalter, beim ersten kalten Aufruf).
   {
     id: 'items', en: '/items.html', de: '/de/items.html',
-    leit: '#wz-gitter .wz-k', minAnzahl: 20, schwer: true, probe: probeItems,
+    leit: '#wz-gitter .wz-k:not(.wz-k--leer)', warteLeit: 30000, minAnzahl: 20, schwer: true, probe: probeItems,
   },
   {
     id: 'schiffe', en: '/schiffe.html', de: '/de/schiffe.html',

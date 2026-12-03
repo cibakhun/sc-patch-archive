@@ -264,6 +264,13 @@ const ankunft: Record<string, string> = Object.fromEntries((existsSync(ankunftDi
   .filter((f) => f.endsWith('.webp'))
   .map((f) => [f.slice(0, -5), `/hangar/ankunft/${f}?v=${contentV([`${ankunftDir}/${f}`])}`]));
 
+// Schärfere Schiffskarten (Paket Q4, 29.11.2026): die Liste der Kennungen,
+// zu denen /hangar/ktx-gross/ eine Fassung mit 2.048 px hat (Bau und Regeln
+// in scripts/lib/hangar-ktx.mjs, verify:hangar-ktx [10]); Version aus dem
+// Inhalt, sonst hielte der Jahres-Cache die alte Liste.
+const grossListe = 'public/hangar/ktx-gross.json';
+const gross = existsSync(grossListe) ? `/hangar/ktx-gross.json?v=${contentV([grossListe])}` : null;
+
 const viewerSrc = versioned('assets/hangar-viewer.js', '/assets/hangar-viewer.js');
 // Suchkern des Schiffsfinders, geteilt mit der Items-Werkbank (Import-Map unten).
 const sucheSrc = versioned('assets/smart-suche.js', '/assets/smart-suche.js');
@@ -277,7 +284,7 @@ const stage = {
   halls,
   werkHalle,
   ankunft,
-  opts: { hall, crew, gear, texBytes, logos, interior, holo },
+  opts: { hall, crew, gear, texBytes, logos, interior, holo, gross },
   models: Object.fromEntries(HANGAR_IDS.map((id) => {
     // Bodenfahrzeuge in die Werkhalle (Krisz 24.10.2026), dazu die
     // Gravlev-Räder (Dragonfly, Nox, X1, Pulse, HoverQuad), obwohl sie im

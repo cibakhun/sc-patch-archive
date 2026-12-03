@@ -53,6 +53,20 @@ const WANDLE = `(function (M, ab, format) {
   } finally { f.close(); f.delete(); }
 })`;
 
+// Eine Stufe nach RGBA32 (TranscoderFormat.RGBA32 = 13 in KTX2Loader.js)
+const STUFE = `(function (M, ab, mip) {
+  const f = new M.KTX2File(new Uint8Array(ab));
+  try {
+    if (!f.isValid()) throw new Error('keine gueltige KTX2-Datei');
+    if (mip >= f.getLevels()) throw new Error('Stufe ' + mip + ' gibt es nicht');
+    if (!f.startTranscoding()) throw new Error('startTranscoding scheitert');
+    const info = f.getImageLevelInfo(mip, 0, 0);
+    const dst = new Uint8Array(f.getImageTranscodedSizeInBytes(mip, 0, 0, 13));
+    if (!f.transcodeImage(dst, mip, 0, 0, 13, 0, -1, -1)) throw new Error('transcodeImage scheitert in Stufe ' + mip);
+    return [info.origWidth, info.origHeight, dst];
+  } finally { f.close(); f.delete(); }
+})`;
+
 /** Startet den Umwandler in einem eigenen Kontext. zeichenketten = false
  *  stellt die Richtlinie der Seite nach. Wirft, wenn der Start scheitert
  *  (der EvalError steht dann in der Meldung). */
@@ -65,6 +79,7 @@ export async function basisStart(glue, wasm, { zeichenketten = false, warteMs = 
   const ctx = vm.createContext(welt, { codeGeneration: { strings: zeichenketten, wasm: true } });
   const BASIS = vm.runInContext(`${glue}\n;BASIS`, ctx, { filename: 'basis_transcoder.js' });
   const wandle = vm.runInContext(WANDLE, ctx, { filename: 'hangar-basis-wandle.js' });
+  const stufe = vm.runInContext(STUFE, ctx, { filename: 'hangar-basis-stufe.js' });
   // Wie der Worker: scheitert der Start (embind wirft beim Anmelden der
   // Klassen), kommt onRuntimeInitialized nie. Deshalb mit Frist.
   let frist;
@@ -75,6 +90,13 @@ export async function basisStart(glue, wasm, { zeichenketten = false, warteMs = 
   M.initializeBasis();
   if (M.KTX2File === undefined) throw new Error('der Umwandler kennt KTX2File nicht');
   return {
+    /** Eine Stufe als RGBA mit 8 Bit je Kanal (Umwandler-Format 13), für
+     *  den Bildvergleich in verify:hangar-ktx [10]: { breite, hoehe, rgba } */
+    bild(buf, mip) {
+      const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+      const r = stufe(M, ab, mip);
+      return { breite: r[0], hoehe: r[1], rgba: Buffer.from(r[2].buffer, r[2].byteOffset, r[2].byteLength) };
+    },
     /** Wandelt eine KTX2-Datei um: Kennzahlen und ein SHA-256 ueber alle Stufen.
      *  ohne: so viele der groessten Stufen bleiben aus Summe und Bytes (zum
      *  Vergleich mit der kleinen Fassung, ktxKlein); stufen zaehlt dann die uebrigen. */

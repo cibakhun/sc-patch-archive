@@ -628,20 +628,23 @@ const isBitmap = (im) => typeof ImageBitmap !== 'undefined' && im instanceof Ima
 const texKey = (t) => [t.wrapS, t.wrapT, t.wrapR || 0, t.magFilter, t.minFilter, t.anisotropy, t.internalFormat, t.format, t.type, t.generateMipmaps, t.premultiplyAlpha, t.flipY, t.unpackAlignment, t.colorSpace].join();
 const texUsers = new WeakMap();   // Source -> [WeakRef<Texture>]
 const texNoted = new WeakSet();
+// Eine Textur in texUsers eintragen (auch die schärferen Schiffskarten, die
+// nach dem Stehen kommen: scharf in initHangar)
+function noteTexture(t) {
+  if (typeof WeakRef === 'undefined') return;   // ohne WeakRef bleibt jedes Bild
+  if (!t?.isTexture || texNoted.has(t) || !(isBitmap(t.source?.data) || t.isCompressedTexture)) return;
+  texNoted.add(t);
+  // Ein Zwilling bringt immer Mip-Stufen mit. Eine Textur, deren Sampler
+  // keine liest (linear oder nächster Punkt), lädt nur die größte hoch:
+  // sonst läge ein Drittel mehr bei der Grafikkarte als mit dem WebP.
+  // Die Liste gehört der Textur, die Stufen teilt sie mit ihren Kopien.
+  if (t.isCompressedTexture && t.mipmaps.length > 1 && (t.minFilter === THREE.LinearFilter || t.minFilter === THREE.NearestFilter)) t.mipmaps = [t.mipmaps[0]];
+  const u = texUsers.get(t.source);
+  if (u) u.push(new WeakRef(t)); else texUsers.set(t.source, [new WeakRef(t)]);
+}
 function noteTextures(result) {
   if (typeof WeakRef === 'undefined') return;   // ohne WeakRef bleibt jedes Bild
-  const note = (t) => {
-    if (!t?.isTexture || texNoted.has(t) || !(isBitmap(t.source?.data) || t.isCompressedTexture)) return;
-    texNoted.add(t);
-    // Ein Zwilling bringt immer Mip-Stufen mit. Eine Textur, deren Sampler
-    // keine liest (linear oder nächster Punkt), lädt nur die größte hoch:
-    // sonst läge ein Drittel mehr bei der Grafikkarte als mit dem WebP.
-    // Die Liste gehört der Textur, die Stufen teilt sie mit ihren Kopien.
-    if (t.isCompressedTexture && t.mipmaps.length > 1 && (t.minFilter === THREE.LinearFilter || t.minFilter === THREE.NearestFilter)) t.mipmaps = [t.mipmaps[0]];
-    const u = texUsers.get(t.source);
-    if (u) u.push(new WeakRef(t)); else texUsers.set(t.source, [new WeakRef(t)]);
-  };
-  for (const sc of result.scenes ?? []) sc.traverse((n) => { for (const m of [].concat(n.material ?? [])) for (const k in m) note(m[k]); });
+  for (const sc of result.scenes ?? []) sc.traverse((n) => { for (const m of [].concat(n.material ?? [])) for (const k in m) noteTexture(m[k]); });
 }
 const colourImages = (json) => {
   const out = new Set();
@@ -695,6 +698,9 @@ function embeddedImages(ms, tally = () => null, max = 0, twin = null) {
       const dress = (t) => {
         if (def.extras && typeof def.extras === 'object') Object.assign(t.userData, def.extras);
         t.userData.mimeType = def.mimeType;
+        // Kennung in der Ablage: an ihr findet scharf die Karten mit einer
+        // schärferen Fassung (die Kopien des Loaders erben userData)
+        if (pooled) t.userData.ablage = KTX_ABLAGE.exec(def.uri)?.[1] ?? null;
         return t;
       };
       const bild = () => {
@@ -9274,6 +9280,67 @@ export async function initHangar(container, opts = {}) {
   // stehen dann vorn in der Schlange der Leitung, nicht hinter den GLB
   // (über 16 Mbit/s kam KTX2Loader.js sonst 13 s nach seiner Anfrage an).
   if (KTX_AN) ktxStart();
+  // Schärfere Schiffskarten (Paket Q4 der zweiten Leistungsrunde; Krisz
+  // 29.11.2026 „Ja, alle Schiffe“): Jede Farb- und Leuchtkarte eines Schiffs
+  // mit 1.024 px (bei einigen großen Schiffen auch 512 px) hat eine Fassung
+  // mit 2.048 px, /hangar/ktx-gross/<kennung>.ktx2, gebaut wie die Farbzwillinge (Bau
+  // und Regeln in scripts/lib/hangar-ktx.mjs, verify:hangar-ktx [10]); die
+  // Kennungen stehen in der Liste opts.gross. Das Schiff steht zuerst mit
+  // seinen Zwillingen, die scharfen Karten kommen danach (scharf unten).
+  // Nur am PC (nicht am Telefon, nicht unter einem Deckel) in der hohen
+  // Stufe mit Zwillingen: Sie kosten nach dem Plan rund 11 MB Download je
+  // Schiff und etwa das Vierfache des Grafikspeichers ihrer Zwillinge, an der
+  // Polaris rund 340 MB.
+  const SCHARF_AN = !!ktxTwin && !SMALL && !opts.cap && typeof opts.gross === 'string';
+  const KTX_GROSS_ORT = '/hangar/ktx-gross/';
+  const scharfStat = { schiffe: 0, n: 0, bytes: 0, vorher: 0, miss: 0 };
+  // Gemerkt wird nur eine geladene Liste. Ein Fehlschlag gilt nur dem
+  // Auftrag, der fragte: Auch ein Schiff, das gewählt wird, während die
+  // Anfrage noch hängt, fragt selbst (Review von #510). Gemeldet wird er nur,
+  // solange der Auftrag gilt (gilt): sonst stünde nach dem Erfolg des
+  // nächsten Schiffs noch "aus" in der Konsole.
+  let scharfListe = null;
+  const scharfIds = (gilt) => (scharfListe ? Promise.resolve(scharfListe) : lebt(fetch(opts.gross, { credentials: 'same-origin' }))
+    .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`Antwort ${r.status}`))))
+    .then((l) => (scharfListe = new Set(Array.isArray(l?.ids) ? l.ids.filter((x) => /^[0-9a-f]{16}$/.test(x)) : [])))
+    .catch((e) => { if (gilt()) console.info(`[hangar] Schärfere Karten aus: die Liste lädt nicht (${e?.message ?? e})`); return new Set(); }));
+  // Der laufende Auftrag (scharf unten) hat ein eigenes Abbruchsignal: Ein
+  // neues Schiff (showShip) oder der Fall aus der hohen Stufe (stepDown)
+  // bricht seine Abrufe sofort ab, nicht erst, wenn scharfLaden zurückkommt;
+  // sonst luden und wandelten bis zu drei alte Karten neben dem nächsten
+  // Schiff weiter (Review von #510). Das Aus des Wächters und das Ende der
+  // Bühne brechen es mit ab.
+  let scharfAb = null;
+  const scharfHalt = () => { scharfAb?.abort(); scharfAb = null; };
+  // Eine schärfere Karte holen und umwandeln wie ktxTwin.load; null, wenn
+  // es nicht geht (dann bleibt der Zwilling, die Konsole nennt die ersten)
+  // oder der Auftrag abgelöst ist (signal).
+  async function scharfLaden(id, signal) {
+    const L = await ktxStart();
+    if (!L || signal.aborted) return null;
+    let stage = 'Datei';
+    try {
+      const r = await lebt(fetch(`${KTX_GROSS_ORT}${id}.ktx2?v=${KTX_BAU}`, { credentials: 'same-origin', signal }));
+      if (!r.ok) throw new Error(`Antwort ${r.status}`);
+      const buf = await r.arrayBuffer();
+      // abgelöst, während die Datei kam: nicht mehr zum Umwandler
+      if (signal.aborted) return null;
+      const kv = ktxKv(buf);
+      if (!KTX_BAUTEN.includes(kv.HGbau) || kv.HGart !== 'c') throw new Error(`Rezept ${kv.HGbau ?? 'fehlt'}, Art ${kv.HGart ?? 'fehlt'} statt Farbe`);
+      stage = 'Umwandeln';
+      const t = await ktxWandle(L, buf);
+      if (!t?.isCompressedTexture || !t.mipmaps?.length) { t?.dispose?.(); throw new Error('kein komprimiertes Bild'); }
+      t.colorSpace = THREE.NoColorSpace;
+      t.image.width = t.mipmaps[0].width; t.image.height = t.mipmaps[0].height;
+      return t;
+    } catch (e) {
+      // abgelöst ist kein Fehlschlag (das Aus des Wächters schon)
+      if (ktxWach.stumm || (signal.aborted && !ktxWach.aus)) return null;
+      scharfStat.miss++;
+      if (scharfStat.miss <= 3) console.warn(`[hangar] Schärfere Karte ${id} nicht geladen (${stage}: ${ktxWach.aus ? ktxStat.why : e?.message ?? e}): es bleibt der Zwilling`);
+      return null;
+    }
+  }
   // Bilder aus der Ablage zählen zum Ladebalken des Schiffs (shipTex)
   const images = embeddedImages(8, (parser) => shipTex.count(parser), SMALL ? TEX_MAX : 0, ktxTwin);
   images.buehne = { rast, tot: () => tot, signal: abbau.signal };
@@ -13988,6 +14055,7 @@ void main() {
     if (s.textured) fit().catch(() => {});
     walkState();
     if (progressFn) progressFn(100);
+    if (s.textured) scharfNach(current);
   }
 
   // Ein Bodenfahrzeug in der Werkhalle zeigen oder ein Schiff aus ihr
@@ -14215,6 +14283,7 @@ void main() {
   }
   async function showShip(url, o) {
     const my = ++token;
+    scharfHalt();
     if (walk) leave(true);
     // Ein neues Schiff nimmt jeden Ortswunsch zurück, auch einen, der noch auf
     // das Ende einer Fahrt oder auf die Halle wartet: Die Seite führt für das
@@ -14439,11 +14508,111 @@ void main() {
     if (textured) fit().catch(() => {});
     walkState();
     if (progressFn) progressFn(100);
+    if (textured) scharfNach(current);
   }
 
   // Echter Lack <-> Shader-Lack auf dem Rumpf eines texturierten Schiffs.
   function wearPaint(c, on) {
     for (const [n, orig] of c.hull) n.material = on ? c.mat : orig;
+  }
+  // Schärfere Karten für das stehende Schiff c (SCHARF_AN oben). Beginnt
+  // SCHARF_RUHE ms nach dem Stillstand, holt höchstens drei zugleich, lädt
+  // jede erst zur Grafikkarte und tauscht sie dann an allen ihren Plätzen
+  // gegen den Zwilling (kein Aufblitzen); der Zwilling geht sofort frei, ihr
+  // ausgepacktes Bild nach dem Hochladen (freeImages). Je alter Textur eine
+  // Kopie mit deren Sampler und Kachelung: Der Loader legt für jede Kachelung
+  // eine eigene an. Wird ein anderes Schiff gewählt, fällt die Stufe oder
+  // geht die Bühne, hört es auf, ohne Zeile; was schon getauscht ist, gibt
+  // release() mit dem Schiff frei.
+  const SCHARF_RUHE = 1500;
+  // Steht c still: Aufzug oben und in Ruhe, Bühne der Werkhalle in Ruhe,
+  // sonst die Einfahrt vorbei, und kein altes Schiff fährt mehr ab (wie holoStep)
+  function scharfSteht(c) {
+    if (current !== c || !revealed || trip || leaving) return false;
+    const B = realHall?.werk?.buehne;
+    if (c.werk) return !B || (!B.dur && Math.abs(B.v) < 1e-4);
+    if (c.lift) return !lift.dur && Math.abs(lift.y) < 1e-4;
+    return reduceMotion || performance.now() - c.born > 1300;
+  }
+  function scharfNach(c) {
+    if (!SCHARF_AN || level !== 'hoch' || !c?.hull) return;
+    // Der Auftrag gilt dem Schiffsaufruf, der c gebracht hat: Ein neuer
+    // (showShip zählt token hoch) beendet ihn sofort, nicht erst, wenn das
+    // nächste Schiff übernommen ist; sonst holte er Karten, während jenes
+    // lädt. Die Ruhezeit beginnt erst, wenn c still steht, die Auffahrt
+    // allein dauert länger (Review von #510).
+    const my = token, gilt = () => current === c && token === my && level === 'hoch' && !tot;
+    const takt = () => {
+      if (!gilt()) return;
+      if (!scharfSteht(c)) { setTimeout(takt, 250); return; }
+      setTimeout(() => { if (!gilt()) return; if (!scharfSteht(c)) { takt(); return; } scharf(c, my).catch((e) => console.warn(`[hangar] Schärfere Karten abgebrochen: ${e?.message ?? e}`)); }, SCHARF_RUHE);
+    };
+    takt();
+  }
+  async function scharf(c, my) {
+    const weiter = () => current === c && token === my && level === 'hoch' && !tot && !ktxWach.aus;
+    const liste = await scharfIds(weiter);
+    if (!weiter()) return;
+    const mats = new Set();
+    c.group.traverse((n) => { if (n.material) for (const m of [].concat(n.material)) mats.add(m); });
+    for (const orig of c.hull.values()) for (const m of [].concat(orig)) mats.add(m);
+    const plaetze = new Map();   // Kennung -> [{ m, k }]
+    for (const m of mats) for (const k of ['map', 'emissiveMap']) {
+      const id = m[k]?.userData?.ablage;
+      if (id && liste.has(id)) (plaetze.get(id) ?? plaetze.set(id, []).get(id)).push({ m, k });
+    }
+    // auch ohne Karte eine Zeile: check:hangar-shader verlangt eine je stehendem Schiff
+    if (!plaetze.size) { console.info('[hangar] Schärfere Karten: keine für dieses Schiff'); return; }
+    const t0 = performance.now(), tor = limiter(3);
+    let n = 0, bytes = 0, vorher = 0;
+    scharfHalt();
+    const ab = scharfAb = new AbortController();
+    for (const s of [ktxWach.ab.signal, abbau.signal]) if (s.aborted) ab.abort(); else s.addEventListener('abort', () => ab.abort(), { once: true, signal: ab.signal });
+    await Promise.all([...plaetze].map(([id, wo]) => tor(async () => {
+      if (!weiter()) return;
+      const neu = await scharfLaden(id, ab.signal);
+      if (!neu) return;
+      if (!weiter()) { neu.dispose(); return; }
+      const ersatz = new Map();   // alte Textur -> neue
+      for (const { m, k } of wo) {
+        const alt = m[k];
+        if (!alt || ersatz.has(alt)) continue;
+        const t = ersatz.size ? neu.clone() : neu;
+        for (const p of ['wrapS', 'wrapT', 'magFilter', 'minFilter', 'anisotropy', 'colorSpace', 'flipY', 'channel', 'rotation', 'matrixAutoUpdate']) t[p] = alt[p];
+        t.offset.copy(alt.offset); t.repeat.copy(alt.repeat); t.center.copy(alt.center); t.matrix.copy(alt.matrix);
+        t.name = alt.name;
+        Object.assign(t.userData, alt.userData);
+        ersatz.set(alt, t);
+      }
+      if (!ersatz.size) { neu.dispose(); return; }
+      const neue = [...ersatz.values()];
+      for (const t of neue) noteTexture(t);
+      const mb = neue[0].mipmaps.reduce((a, mm) => a + (mm.data?.byteLength ?? 0), 0);
+      for (const t of neue) renderer.initTexture(t);
+      await rast();
+      if (!weiter()) { for (const t of neue) t.dispose(); return; }
+      for (const { m, k } of wo) { const t = ersatz.get(m[k]); if (t) m[k] = t; }
+      // Ruht die Bildschleife schon (Abruf länger als REST_MS, Review von #510),
+      // weckt sie der Tausch, sonst bliebe die alte Karte stehen, bis jemand den
+      // Zeiger bewegt. Vorher nicht: sie zeichnet ohnehin, und wake höbe die
+      // Schärfe des Leerlaufs auf und legte die Zielbilder zweimal neu an.
+      if (performance.now() - Math.max(seen, activeUntil) > REST_MS) wake(300);
+      // Grafikspeicher des Zwillings nur bei komprimierten (BC7 und ASTC 4 × 4:
+      // ein Byte je Bildpunkt, dazu ein Drittel für die Stufen); das Bild
+      // eines WebP ist schon freigegeben und meldete die Frage als Fehler
+      for (const [alt] of ersatz) { if (alt.isCompressedTexture) vorher += Math.round(alt.image.width * alt.image.height * 4 / 3); alt.dispose(); }
+      freeImages(neue);
+      n++; bytes += mb;
+    }))).finally(() => {
+      // fertig oder abgelöst: das Signal löst auch seine Lauscher am Wächter und an der Bühne
+      if (scharfAb === ab) scharfAb = null;
+      ab.abort();
+    });
+    // abgelöst (anderes Schiff gewählt, Stufe gefallen, Bühne weg): keine Zeile,
+    // check:hangar-shader verlangt sie vom Schiff, das stehen bleibt
+    if (!weiter()) return;
+    scharfStat.schiffe++; scharfStat.n += n; scharfStat.bytes += bytes; scharfStat.vorher += vorher;
+    console.info(`[hangar] Schärfere Karten: ${n} von ${plaetze.size} des Schiffs mit bis zu 2048 px (${Math.round(bytes / 1048576)} MB für die Grafikkarte, vorher ${Math.round(vorher / 1048576)} MB) in ${((performance.now() - t0) / 1000).toFixed(1)} s, nicht geladen ${scharfStat.miss}`);
   }
   // Ein Schiff freigeben — samt der Materialien, die gerade nicht hängen.
   function release(c) {
@@ -14826,6 +14995,7 @@ void main() {
     level = QUALITY_LEVELS[i - 1];
     console.info(`[hangar] Leistungsstufe ${from} → ${level} (Bildzeit ${Math.round(ms)} ms)`);
     if (level !== 'hoch') {
+      scharfHalt();
       life.setShadows(false);
       // Ohne Nachbearbeitung zeichnet das Bild auf die Leinwand, mit anderen
       // Programmen: die erst im Hintergrund übersetzen, dann umschalten
