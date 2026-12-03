@@ -57,7 +57,7 @@ const lies = (p) => JSON.parse(readFileSync(p, 'utf8'));
 const liste = (a, n = 8) => a.slice(0, n).join('; ') + (a.length > n ? ` … (+${a.length - n})` : '');
 
 // Klinken (nur nach oben; nach unten nur per Commit, der die Ursache nennt).
-const MIN_NACHWEIS = 410; // Handwaffen-Records im Nachweis (03.12.2026: 418 Vertreter, Datenlauf 13220821)
+const MIN_NACHWEIS = 445; // Handwaffen-Records im Nachweis (03.12.2026: 453, davon 418 Vertreter und 35 mitreisende; Datenlauf 13220821)
 const MIN_MIT_ART = 340; // Waffen mit Art (03.12.2026: 347)
 const MIN_ARTEN = 12; // belegte Arten (03.12.2026: alle 12)
 
