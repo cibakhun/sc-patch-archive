@@ -11855,7 +11855,12 @@ mat3 dienstTbn( vec3 q0, vec3 q1, vec2 st0, vec2 st1, vec3 N ) {
     N.laeuft ??= (async () => {
       const t0 = performance.now();
       const garage = await N.holen();
-      if (realHall !== R || tot) return false;
+      // Eine Garage, die nicht eingehängt wird, gibt Netze und Materialien
+      // gleich ab wie ein überholtes Schiff (cubic zu PR #526). Hochgeladen
+      // ist davon noch nichts. Die Karten nicht: Nach einem halben Bau
+      // tragen ihre Materialien schon die geteilten Einheitskarten (unifyMaps).
+      const weg = () => { for (const s of [garage?.scene, garage?.buehne, garage?.decke]) if (s) disposeObject(s); };
+      if (realHall !== R || tot) { weg(); return false; }
       // nicht geladen (Netz): das nächste Fahrzeug versucht es noch einmal
       if (!garage) { N.laeuft = null; return false; }
       let werk;
@@ -11865,6 +11870,7 @@ mat3 dienstTbn( vec3 q0, vec3 q1, vec2 st0, vec2 st1, vec3 N ) {
         console.warn('[hangar] Werkhalle nicht gebaut', e);
         hallDoor.value.set(0, 0, 0, 0);
         hallWerkG.value.set(0, 0, 0, 0);
+        weg();
         return false;
       }
       const tuer = hallDoor.value.clone(), wg = hallWerkG.value.clone();
