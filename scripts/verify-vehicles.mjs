@@ -165,7 +165,12 @@ const COVERAGE_FLOOR = {
   // manuelle Vorzustands-Pruefung des Phasen-Verifizierers. Untergrenzen sind
   // der NACH dem Teilsummen-Fix gemessene Ist-Stand (171/72 von 227) — ein
   // kuenftiger Rueckfall auf "alle-oder-nichts" wuerde sie sofort unterschreiten.
-  pilotDps: 171, turretDps: 71,
+  // pilotDps 171 -> 169 am 03.12.2026 (Ist vorher 178): eine Waffe ohne
+  // eindeutige DPS (Ladewaffe, offene Feuerfolge, Treffer plus Explosion)
+  // macht die Summe jetzt offen statt einer stillen Teilsumme, bei neun
+  // Schiffen (Ion, Defender, Glaive, Idris-M, Meteor, Stinger, Scythe,
+  // S-65 Stingray, ATLS GEO IKTI NTLS). turretDps 72 -> 71 Ist (Nova).
+  pilotDps: 169, turretDps: 71,
 };
 
 const nonEmpty = (x) =>
