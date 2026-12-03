@@ -29,9 +29,10 @@ import { parseGlobalIni } from './lib/global-ini.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const OUT = resolve(__dirname, '..', 'src', 'data', 'ship-loadouts.json');
-// Jede Record-Klasse der Serienbelegung, auch die, die ship-loadouts.json als
-// Traeger oder Einbau auslaesst (REAL unten): Panzerung (armr_*), Tuerme,
-// Raketen- und Bombenhalter, Lebenserhaltung, Werkzeugarme. Daraus nennt der
+// Die Record-Klassen der Serienbelegung (klassenImBaum, die Grenzen des
+// Baums stehen dort), auch die, die ship-loadouts.json als Traeger oder
+// Einbau auslaesst (REAL unten): Panzerung (armr_*), Tuerme, Raketen- und
+// Bombenhalter, Lebenserhaltung, Werkzeugarme. Daraus nennt der
 // Item-Katalog die Schiffe ab Werk je Ausfuehrung (schiffeJeKlasse in
 // scripts/lib/item-ausfuehrung.mjs): „350r Ship Armor“ ist dreimal dasselbe
 // Teil mit anderen Trefferpunkten, und nur das Schiff sagt, welches welches
@@ -254,11 +255,11 @@ function extractLoadout(rec) {
   turretStationAcc = [];
   lastKlassen = new Set();
   for (const e of entries) {
+    // vor der Portsperre: auch ein Eintrag ohne Portnamen ist ab Werk an Bord
+    klassenImBaum(e, lastKlassen);
     const port = e.itemPortName || '';
     if (!port) continue;
-    const alle = subtreeItems(e);
-    for (const it of alle) if (it.cls) lastKlassen.add(it.cls.toLowerCase());
-    const leaves = alle.filter((it) => REAL.has(it.cat)); // nur echte Komponenten/Waffen
+    const leaves = subtreeItems(e).filter((it) => REAL.has(it.cat)); // nur echte Komponenten/Waffen
     if (!leaves.length) continue;
     // gleiche Items zusammenfassen (2× CF-227 …) — Pilot- und Turmwaffe gleichen
     // Namens bleiben getrennt, sonst geht die Zuordnung wieder verloren.
@@ -349,6 +350,31 @@ function itemOwnLoadoutEntries(rec) {
   } catch { /* Item ohne eigene ladbare Komponentenstruktur — kein Fehler, nur kein Fund */ }
   itemLoadoutCache.set(rec.id, out);
   return out;
+}
+// Jede Record-Klasse unter einem Eintrag der Serienbelegung, fuer
+// ship-klassen.json: derselbe Baum wie subtreeItems() (die Kinder des
+// Eintrags, unter einem Traeger ohne eigene Belegung dessen
+// Standardbelegung), aber ohne Turm-Zaehlung, damit ihn auch Eintraege ohne
+// Portnamen durchlaufen koennen (cubic auf #519).
+//
+// Bewusst NICHT tiefer (gemessen 03.12.2026, CL 13220821, cubic auf #519):
+// die Standardbelegung JEDES Teils mitzunehmen erreicht mitgefuehrte
+// Fahrzeuge — P-52/P-72 in den Constellations, die Skylark der Centaurus,
+// das Kommandomodul von Caterpillar und Ironclad sind eigene Schiffe
+// (entities/spaceships/…), ihre Teile gehoeren nicht dem Traegerschiff. Die
+// Tuerkanonen von Asgard, Valkyrie, Starlancer TAC und Cutlass Steel sitzen
+// unter `scitem/weaponmounts/`, das itemCat() nicht als Traeger kennt; die
+// fehlen damit auch in ship-loadouts.json und kommen mit eigener Regel fuer
+// Piloten- und Crewwaffen.
+function klassenImBaum(entry, acc, depth = 0) {
+  if (!entry || typeof entry !== 'object' || depth > 12) return acc;
+  const r = resolveEntryRecord(entry);
+  const info = r ? itemInfoFromRecord(r) : null;
+  if (info?.cls) acc.add(info.cls.toLowerCase());
+  const kids = entriesOf(entry);
+  const list = kids.length || !info || info.cat !== 'mount' ? kids : ownLoadoutEntries(r);
+  for (const n of list) klassenImBaum(n, acc, depth + 1);
+  return acc;
 }
 function gridScu(entry, acc = { scu: 0 }, depth = 0, seen = new Set()) {
   if (!entry || typeof entry !== 'object' || depth > 12) return acc;
