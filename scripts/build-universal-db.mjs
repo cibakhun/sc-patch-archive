@@ -41,7 +41,7 @@ import { ohneDoppelteZeilen } from './lib/hersteller-zeilen.mjs';
 import { katalogName } from './lib/item-namen-aliase.mjs';
 import { kategorieFuer } from './lib/kategorie-ordnung.mjs';
 import { lackHersteller } from './lib/hersteller-ordnung.mjs';
-import { namensrest } from './lib/katalog-namensreste.mjs';
+import { istNamensrest } from './lib/katalog-namensreste.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
@@ -299,12 +299,6 @@ for (const v of vehicles) {
 //    und werden übersprungen, zur Sicherheit zusätzlich per Wert-Länge.
 //    GLOBAL_INI_TEXT ist oben bereits Pflicht-geladen (lauter Abbruch sonst).
 let catalogAdded = 0, catalogSkipped = 0;
-// Namensreste (scripts/lib/katalog-namensreste.mjs): Namen, hinter denen im
-// Spiel kein Gegenstand steht (Sitze, Krisz 03.12.2026). Traegt ein Record
-// des Spiels den Namen (Item oder Identitaet aus datamine-items), ist er kein
-// Rest und kommt wie jeder andere Name in den Katalog.
-const namensresteAusgelassen = [];
-const spielNamen = new Set((gameIdentity ?? []).map((g) => katalogName(g.name).toLowerCase()));
 {
   const seen = new Set();
   for (const line of GLOBAL_INI_TEXT.split(/\r?\n/)) {
@@ -338,13 +332,11 @@ const spielNamen = new Set((gameIdentity ?? []).map((g) => katalogName(g.name).t
     if (seen.has(k)) continue;
     seen.add(k);
     if (byName.has(k)) continue; // echte Quelle gewinnt
-    if (namensrest(val) && !spielNamen.has(k)) { namensresteAusgelassen.push(val); continue; }
     const e = entry(val);
     setCategory(e, isCommodity ? 'Commodity' : inferCategory(val), 2);
     catalogAdded++;
   }
 }
-console.log(`Namensreste ausgelassen (kein Gegenstand im Spiel, scripts/lib/katalog-namensreste.mjs): ${namensresteAusgelassen.length}`);
 
 // =========================================================
 //  Dedupe je Item (identische obtain-Zeilen), sortieren, schreiben
@@ -489,6 +481,20 @@ const lackQuellen = {};
   }
   console.log(`Lackierungen: ${lackRows}, Hersteller je Quelle ${JSON.stringify(lackQuellen)}`);
 }
+
+// --- Namensreste (scripts/lib/katalog-namensreste.mjs, Krisz 03.12.2026) ---
+// Namen der Sprachdatei, hinter denen im Spiel kein Gegenstand steht (Sitze).
+// Geprueft am fertigen Eintrag, mit derselben Regel wie
+// scripts/namensreste-nachziehen.mjs und verify:katalog-namensreste: ein
+// Eintrag faellt nur, wenn sein Name passt UND er weder Spieldaten noch
+// Bezugsweg, Guide oder Fundort traegt. Ein Name, den das Spiel nur als
+// Identitaet fuehrt, haengt an keinem Eintrag ohne Bezugsweg (siehe IA C8
+// oben) und zaehlt deshalb nicht als Beleg.
+const namensresteAusgelassen = [];
+for (let i = items.length - 1; i >= 0; i--) {
+  if (istNamensrest(items[i])) namensresteAusgelassen.push(items.splice(i, 1)[0].name);
+}
+console.log(`Namensreste ausgelassen (kein Gegenstand im Spiel, scripts/lib/katalog-namensreste.mjs): ${namensresteAusgelassen.length}`);
 
 const counts = {
   items: items.length,

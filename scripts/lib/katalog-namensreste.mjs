@@ -26,9 +26,10 @@
 // Katalog, statt dort als leere Eintraege zu stehen.
 //
 // Was bleibt: ein Eintrag, der zur Regel passt, aber Spielwerte, einen
-// Bezugsweg oder einen Fundort-Guide traegt (dann benennt der Name etwas
-// Echtes), und jeder Name, den ein Record des Spiels traegt
-// (build-universal-db prueft das gegen die Identitaetsliste des Datenlaufs).
+// Bezugsweg, einen Fundort-Guide oder ein Fundort-Profil traegt (dann
+// benennt der Name etwas Echtes). Alle drei Leser pruefen dasselbe am
+// fertigen Eintrag (istNamensrest), damit Neubau, Nachzug und Tor nie
+// auseinanderlaufen.
 //
 // Gelesen von: scripts/build-universal-db.mjs (laesst die Reste beim Neubau
 // aus), scripts/namensreste-nachziehen.mjs (derselbe Schritt am committeten

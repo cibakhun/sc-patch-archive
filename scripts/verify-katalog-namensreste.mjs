@@ -91,7 +91,8 @@ else if (!(gezaehlt > 0)) fehler.push('[3] counts.catalogNamensreste ist 0: kein
 // [4]
 console.log('\n[4] Kategorie-Listenseiten (EN + DE): keine Zeile mit dem Namen eines Namensrests');
 const ZEILE = /<tr>\s*<td>\s*(?:<a [^>]*>([^<]*)<\/a>|<span [^>]*>([^<]*)<\/span>)\s*<\/td>/g;
-const ent = (s) => s.replace(/&#39;|&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
+// &amp; zuletzt, sonst wird „&amp;lt;“ doppelt entschluesselt.
+const ent = (s) => s.replace(/&#39;|&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').trim();
 let seiten = 0, zeilen = 0;
 const treffer = [];
 for (const rel of ['items/category', 'de/items/category']) {
