@@ -15992,6 +15992,10 @@ void main() {
   cvs.addEventListener('pointerdown', (e) => {
     zufahrtDown = e.button === 0 && e.isPrimary ? { x: e.clientX, y: e.clientY, t: e.timeStamp, id: e.pointerId } : null;
   });
+  // Ein zweiter Finger irgendwo auf der Seite (etwa auf einem Knopf über der
+  // Bühne, dessen Druck die Bühne nie erreicht) macht aus dem ersten keinen Klick
+  const zfFremd = (e) => { if (zufahrtDown && e.pointerId !== zufahrtDown.id) zufahrtDown = null; };
+  document.addEventListener('pointerdown', zfFremd, { capture: true, passive: true });
   cvs.addEventListener('pointermove', (e) => {
     // Gezogen statt geklickt: Wer drehend wegzieht und an den Druckpunkt zurückkehrt, fährt beim Loslassen nicht los.
     // Eine zweite Taste dazu (die Maus meldet sie als Bewegung, nicht als Druck) macht ebenfalls keinen Klick daraus
@@ -16012,6 +16016,10 @@ void main() {
     const d = zufahrtDown;
     zufahrtDown = null;
     if (!d || e.button !== 0 || e.pointerId !== d.id || Math.hypot(e.clientX - d.x, e.clientY - d.y) > zfSpiel(e) || e.timeStamp - d.t > 600) return;
+    // Losgelassen, wo nicht die Bühne zuoberst liegt (ein Knopf oder eine Marke
+    // über ihr, neben ihr): Der Zeigerfang bringt das Loslassen trotzdem her, es
+    // gilt wie bei einem Knopf nicht. Wo das Zeigen das Schild zeigt, liegt sie oben
+    if (document.elementFromPoint(e.clientX, e.clientY) !== cvs) return;
     zfLetzt.t = -1e9;
     if (!zufahrtTrifft(e.clientX, e.clientY)) return;
     zufahrtZeige(false, e);
@@ -17015,6 +17023,7 @@ void main() {
       window.removeEventListener('keyup', onWalkKey, { capture: true });
       window.removeEventListener('blur', onWalkBlur);
       document.removeEventListener('pointermove', onHover);
+      document.removeEventListener('pointerdown', zfFremd, { capture: true });
       controls.dispose();
       disposeObject(scene);
       envRT.dispose();
