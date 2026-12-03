@@ -16,7 +16,7 @@ const doc = document;
 const $ = (id) => doc.getElementById(id);
 const root = $('lo');
 const lib = await import(root.dataset.lib);
-const { encodeLayout, decodeLayout, EMPTY_CODE, shipSlots, rackSlot, rackMissile, cleanSlots, candidates, fits, deltaPct, sameLayout, changeCount, accountStore, newId, WEAPON_TYPES, GUN_TYPES, LOWER, figure, activeShields, mainWeapon, platzGruppe, loadoutName, shipShort } = lib;
+const { encodeLayout, decodeLayout, EMPTY_CODE, shipSlots, rackSlot, rackMissile, cleanSlots, candidates, fits, deltaPct, sameLayout, changeCount, accountStore, newId, WEAPON_TYPES, GUN_TYPES, LOWER, figure, feuerOffen, figOffen, activeShields, mainWeapon, platzGruppe, loadoutName, shipShort } = lib;
 
 const loc = root.dataset.loc;
 const de = root.dataset.lang === 'de';
@@ -216,14 +216,17 @@ function specs(k) {
 // list/ship: die Plaetze eines anderen Schiffs (Meine Layouts), sonst die des offenen.
 // Schild und Aufladung nur aus den Generatoren, die zugleich arbeiten (activeShields).
 function tally(pick, list = slots, ship = draft.ship) {
-  const t = { fire: 0, alpha: 0, ord: 0, ordn: 0, shield: 0, regen: 0, power: 0, cool: 0, qt: 0 };
+  // fireOffen: Bordwaffen ohne eindeutige DPS (zaehlen 0, die Feuerkraft ist dann eine Untergrenze)
+  // offenListe: welche das sind (je Stueck), damit ein Vergleich weiss, ob
+  // beide Seiten dieselbe Unbekannte tragen
+  const t = { fire: 0, fireOffen: 0, offenListe: [], alpha: 0, ord: 0, ordn: 0, shield: 0, regen: 0, power: 0, cool: 0, qt: 0 };
   const gens = [];
   for (const s of list) {
     const [k, n] = pick(s);
     const it = data.items[k];
     if (!it) continue;
     const x = it[8] ?? {};
-    if (GUN_TYPES.has(it[2])) { t.fire += figure(it) * n; t.alpha += alphaOf(x) * n; }
+    if (GUN_TYPES.has(it[2])) { t.fire += figure(it) * n; t.alpha += alphaOf(x) * n; if (feuerOffen(it)) { t.fireOffen += n; for (let i = 0; i < n; i++) t.offenListe.push(k); } }
     else if (WEAPON_TYPES.has(it[2])) { t.ord += it[7] * n; t.ordn += n; }
     else if (it[2] === 'shield') for (let i = 0; i < n; i++) gens.push([it[7], x.regen ?? 0]);
     else if (it[2] === 'power') t.power += it[7] * n;
@@ -334,14 +337,22 @@ function paintSum() {
   const stock = tally((s) => [s.stock, s.count]);
   const byKey = new Map(TOT.map((r) => [r[0], r]));
   $('lo-sum').replaceChildren(...SUMG.map(([gk, keys]) => {
-    const rows = keys.filter((k) => now[k] || stock[k]).map((k) => {
+    // Feuerkraft auch, wenn nur Waffen ohne eindeutige DPS da sind (Summe 0, „≥“)
+    const rows = keys.filter((k) => now[k] || stock[k] || (k === 'fire' && (now.fireOffen || stock.fireOffen))).map((k) => {
       const [, lk, unit] = byKey.get(k);
       const top = Math.max(now[k], stock[k]) || 1;
-      return el('div', { class: 'lo-st', title: m(`ex.${k}`) },
+      const offen = k === 'fire' && now.fireOffen;
+      // Traegt eine Seite eine Waffe ohne eindeutige DPS, ist ihre Summe nur
+      // eine Untergrenze: ▲/▼ nur, wenn beide dieselben offenen Waffen tragen
+      // (dann hebt sich die Unbekannte auf), der Balken gar nicht.
+      const eineOffen = k === 'fire' && (now.fireOffen || stock.fireOffen);
+      const gleichOffen = !eineOffen || [...now.offenListe].sort().join('|') === [...stock.offenListe].sort().join('|');
+      return el('div', { class: 'lo-st', title: offen ? `${m(`ex.${k}`)} ${m('tot.offen')}` : m(`ex.${k}`) },
         el('span', { class: 'lo-st__l' }, m(lk)),
-        el('b', { class: 'lo-st__v' }, f1.format(Math.round(now[k] * 10) / 10), unit ? el('small', {}, ` ${unit}`) : null),
-        deltaEl(Math.round(now[k] - stock[k]), false, Math.abs(now[k] - stock[k]) >= 1e5 ? fc : nf),
-        el('span', { class: `lo-st__bar${now[k] < stock[k] ? ' is-low' : now[k] > stock[k] ? ' is-up' : ' is-even'}`, 'aria-hidden': 'true', style: `--w:${(now[k] / top) * 100}%;--s:${(stock[k] / top) * 100}%` }));
+        offen && !now[k] ? el('b', { class: 'lo-st__v' }, '–')
+          : el('b', { class: 'lo-st__v' }, `${offen ? '≥ ' : ''}${f1.format(Math.round(now[k] * 10) / 10)}`, unit ? el('small', {}, ` ${unit}`) : null),
+        gleichOffen ? deltaEl(Math.round(now[k] - stock[k]), false, Math.abs(now[k] - stock[k]) >= 1e5 ? fc : nf) : el('span', { class: 'lo-d' }),
+        eineOffen ? null : el('span', { class: `lo-st__bar${now[k] < stock[k] ? ' is-low' : now[k] > stock[k] ? ' is-up' : ' is-even'}`, 'aria-hidden': 'true', style: `--w:${(now[k] / top) * 100}%;--s:${(stock[k] / top) * 100}%` }));
     });
     // Punktverteidigung: fest verbaut, eigene Zeile unter der Feuerkraft,
     // nicht in ihrer Summe (Krisz 24.11.2026). Ohne Balken und ohne ▲/▼,
@@ -369,17 +380,17 @@ function paintEquip() {
         const e = eff(slot);
         const it = data.items[k];
         const st = data.items[slot.stock];
-        const d = it && st && isChanged(slot) ? deltaPct(it[7] * e.count, st[7] * slot.count) : null;
+        const d = it && st && isChanged(slot) && !figOffen(it) && !figOffen(st) ? deltaPct(it[7] * e.count, st[7] * slot.count) : null;
         // Hersteller und Art nur im Tooltip: links steht pro Platz ein Name und eine Zahl.
         // Die Zahl gilt je Stueck; die Anzahl steht an ihr ("4 × 818"), nicht am Namen:
         // "4× Name 818" las sich wie der ganze Turm, und der Name bekommt den Platz.
-        const each = e.count > 1 && it ? fill(m('lo.each'), { v: nf.format(it[7]), t: nf.format(it[7] * e.count) }) : null;
+        const each = e.count > 1 && it && !figOffen(it) ? fill(m('lo.each'), { v: nf.format(it[7]), t: nf.format(it[7] * e.count) }) : null;
         return el('li', {}, el('button', { type: 'button', class: `lo-slot${slot.key === sel ? ' is-sel' : ''}${isChanged(slot) ? ' is-changed' : ''}`, 'data-sel': slot.key, 'aria-pressed': String(slot.key === sel), title: [subLine(k), each].filter(Boolean).join(' · ') },
           sock(e.type, e.size),
           el('span', { class: 'lo-slot__nm' }, el('strong', {}, slotName(slot, k)),
             isChanged(slot) ? el('small', {}, el('em', {}, m('lo.changed'))) : null),
           el('span', { class: 'lo-slot__fig' },
-            el('span', { class: 'lo-slot__v' }, e.count > 1 ? el('i', {}, `${nf.format(e.count)} ×`) : null, it ? nf.format(it[7]) : '–'),
+            el('span', { class: 'lo-slot__v' }, e.count > 1 ? el('i', {}, `${nf.format(e.count)} ×`) : null, it && !figOffen(it) ? nf.format(it[7]) : '–'),
             el('small', {}, UNIT[e.type]()),
             d ? deltaEl(d, false, nf, ' %') : null),
           el('span', { class: 'lo-chev', 'aria-hidden': 'true' }, '›')));
@@ -433,7 +444,9 @@ function compareTable(slot, a, b, headA, headB) {
   const sa = specs(a);
   const sb = b ? specs(b) : [];
   const ids = [...new Set([...sa, ...sb].map((r) => r[0]))].sort((x, y) => COL_ORDER.indexOf(x) - COL_ORDER.indexOf(y));
-  const rows = [[UNIT[type](), '', mainEx(type), ia ? nf.format(ia[7]) : '–', ib ? nf.format(ib[7]) : '–', ia?.[7], ib?.[7], false, nf, false]];
+  // Bordwaffe ohne eindeutige DPS: „–" und kein Vergleich (figOffen)
+  const fa = ia && !figOffen(ia) ? ia[7] : null, fb = ib && !figOffen(ib) ? ib[7] : null;
+  const rows = [[UNIT[type](), '', mainEx(type), fa != null ? nf.format(fa) : '–', fb != null ? nf.format(fb) : '–', fa ?? undefined, fb ?? undefined, false, nf, false]];
   for (const id of ids) {
     const ra = sa.find((r) => r[0] === id);
     const rb = sb.find((r) => r[0] === id);
@@ -476,7 +489,7 @@ function compareTable(slot, a, b, headA, headB) {
 function sheetTable(slot, k) {
   const type = eff(slot).type;
   const it = data.items[k];
-  const rows = [[UNIT[type](), '', mainEx(type), it ? nf.format(it[7]) : '–', true]];
+  const rows = [[UNIT[type](), '', mainEx(type), it && !figOffen(it) ? nf.format(it[7]) : '–', true]];
   for (const r of specs(k)) if (r[0] !== 'sp.price' || r[4] > 0) rows.push([r[1], r[3], exOf(r[0]), r[2], false]);
   return el('div', { class: 'lo-dv lo-dv--one', role: 'table', 'aria-label': slotName(slot, k) },
     el('div', { class: 'lo-dv__r lo-dv__h', role: 'row' }, el('span', { role: 'columnheader' }, m('win.value')), el('span', { role: 'columnheader', class: 'is-num' }, m('slot.fitted'))),
@@ -550,10 +563,10 @@ function paintPick() {
   const rows = shown.map((k) => {
     const it = data.items[k];
     const row = specs(k);
-    const d = k === now ? null : deltaPct(it[7], base);
+    const d = k === now || figOffen(it) || figOffen(data.items[now]) ? null : deltaPct(it[7], base);
     return el('tr', { class: `lo-opt${k === now ? ' is-now' : ''}${k === prev ? ' is-prev' : ''}`, 'data-k': k, tabindex: '0', 'aria-selected': String(k === prev) },
       el('td', { class: 'is-name' }, el('b', {}, itemName(k)), k === slot.stock ? el('em', {}, m('slot.stock')) : null, el('small', {}, subLine(k))),
-      el('td', { class: 'is-num is-main' }, el('span', { class: 'lo-mainv' }, nf.format(it[7]), d ? deltaEl(d, false, nf, ' %') : null),
+      el('td', { class: 'is-num is-main' }, el('span', { class: 'lo-mainv' }, figOffen(it) ? '–' : nf.format(it[7]), d ? deltaEl(d, false, nf, ' %') : null),
         el('span', { class: 'lo-mainbar', 'aria-hidden': 'true', style: `--w:${(it[7] / best) * 100}%` })),
       cols.map((c, i) => { const r = row.find(([id]) => id === c.id); return el('td', { class: `is-num is-col${i === 0 ? ' is-c1' : ''}` }, r ? r[2] : '–'); }),
       el('td', { class: 'is-act' }, k === now ? el('span', { class: 'lo-fitted' }, m('slot.fitted')) : el('button', { type: 'button', class: 'lo-btn lo-fit', 'data-fit': k }, m('lo.fit'))));
@@ -796,7 +809,8 @@ function savedFacts(e) {
   if (!rows) return null;
   const list = shipSlots(rows);
   const t = tally((s) => [e.slots?.[s.key] ?? s.stock, rackSlot(s, e.racks?.[s.key], data.racks).count], list, e.ship);
-  const nums = [t.fire ? `${m('tot.fire')} ${nf.format(Math.round(t.fire))} DPS` : '', t.shield ? `${m('tot.shield')} ${nf.format(Math.round(t.shield))} HP` : ''].filter(Boolean).join(' · ');
+  // Nur Waffen ohne eindeutige DPS: Feuerkraft ohne Zahl („–“), nicht „≥ 0“
+  const nums = [t.fire || t.fireOffen ? `${m('tot.fire')} ${t.fire ? `${t.fireOffen ? '≥ ' : ''}${nf.format(Math.round(t.fire))} DPS` : '–'}` : '', t.shield ? `${m('tot.shield')} ${nf.format(Math.round(t.shield))} HP` : ''].filter(Boolean).join(' · ');
   const used = new Map();
   for (const k of Object.values(e.slots ?? {})) used.set(k, (used.get(k) ?? 0) + 1);
   const named = [...used].map(([k, c]) => `${c > 1 ? `${nf.format(c)}×\u00a0` : ''}${itemName(k)}`);

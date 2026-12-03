@@ -9,12 +9,12 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  encodeLayout, decodeLayout, EMPTY_CODE, shipSlots, cleanSlots, candidates, deltaPct, groupTotals,
+  encodeLayout, decodeLayout, EMPTY_CODE, shipSlots, cleanSlots, candidates, deltaPct, groupTotals, feuerOffen,
   sameLayout, createStore, STORE_KEY, MAX_NAME, rackSlot, rackMissile, changeCount, activeShields,
   syncLayouts, layoutKey, sessionUid, accountStore, classRank, classStrip, LOWER, figure, mainWeapon, loadoutName, shipShort,
   holoKacheln, platzGruppe,
 } from '../../assets/hangar-layouts.js';
-import { EMPTY_LAYOUT, parseState, serializeState } from '../../assets/hangar-overview.js';
+import { EMPTY_LAYOUT, parseState, serializeState, holoWert } from '../../assets/hangar-overview.js';
 
 // Ein Ausschnitt im Format von /hangar-layouts.json (src/lib/hangar/layouts.ts).
 const items = {
@@ -191,6 +191,32 @@ describe('Werkstatt: passende Teile', () => {
     assert.deepEqual(t.get('pilot'), { now: 1054 + 546, stock: 853 + 546 });
     assert.deepEqual(t.get('manned'), { now: 853 * 2, stock: 546 * 2 });
     assert.deepEqual(t.get('shield'), { now: 3168, stock: 3168 });
+  });
+
+  test('Bordwaffen ohne eindeutige DPS zaehlen 0 und machen die Summe zur Untergrenze', () => {
+    // Singe: Ladewaffe, Schaden je Schuss bekannt, DPS nicht (scripts/lib/waffen-feuer.mjs)
+    const singe = { singe: ['Singe Cannon', 0, 'gun', 3, 'Kroneg', 0, 'A', 0, { dt: 'e', offen: 1 }, 0] };
+    const rhino = { rhino: ['CF-447 Rhino Repeater', 0, 'gun', 4, 'Klaus & Werner', 0, 'A', 818, { dt: 'e', dps: 817.88 }, 0] };
+    const two = shipSlots([['gun_l', 'gun', 3, 'singe', 'pilot', 1], ['gun_r', 'gun', 4, 'rhino', 'pilot', 2]]);
+    assert.deepEqual(groupTotals(two, {}, { ...singe, ...rhino }).get('pilot'), { now: 817.88 * 2, stock: 817.88 * 2, offen: 1, offenSerie: 1 });
+    // Tausch, der eine offene Waffe beruehrt: der Abstand zur Serie ist unbekannt
+    assert.deepEqual(groupTotals(two, { gun_l: 'rhino' }, { ...singe, ...rhino }).get('pilot'), { now: 817.88 * 3, stock: 817.88 * 2, offenSerie: 1, offenTausch: true });
+    assert.deepEqual(groupTotals(two, { gun_r: 'singe' }, { ...singe, ...rhino }).get('pilot'), { now: 0, stock: 817.88 * 2, offen: 3, offenSerie: 1, offenTausch: true });
+    // dieselbe offene Waffe auf beiden Seiten: der Abstand bleibt bestimmt
+    assert.equal(groupTotals(two, {}, { ...singe, ...rhino }).get('pilot').offenTausch, undefined);
+    // die Kacheln der Halle tragen dieselben Marken
+    const k = holoKacheln(two, { gun_l: 'rhino' }, { ...singe, ...rhino }, new Set());
+    assert.deepEqual(k.dps, { now: 817.88 * 3, stock: 817.88 * 2, offenSerie: 1, offenTausch: true });
+    // ... und die Kachel der Halle zeigt daraus (Kennwert x der Serie, null wenn offen)
+    assert.deepEqual(holoWert(null, k.dps), { wert: Math.round(817.88 * 3), ab: false, d: 0 }, 'offene Serienwaffe ersetzt: die Zahl des Stands');
+    assert.deepEqual(holoWert(1636, groupTotals(two, { gun_r: 'singe' }, { ...singe, ...rhino }).get('pilot')), { wert: null, ab: false, d: 0 }, 'nur offene Waffen: keine Zahl');
+    assert.deepEqual(holoWert(null, { now: 900, stock: 300, offen: 1, offenSerie: 1, offenTausch: true }), { wert: 900, ab: true, d: 0 });
+    assert.deepEqual(holoWert(1000, { now: 1200, stock: 1000, offen: 1, offenTausch: true }), { wert: 1200, ab: true, d: 0 });
+    assert.deepEqual(holoWert(1000, { now: 1200, stock: 1000 }), { wert: 1200, ab: false, d: 200 });
+    assert.deepEqual(holoWert(null, { now: 1200, stock: 1000, offen: 1, offenSerie: 1 }), { wert: null, ab: false, d: 0 }, 'Serie offen, kein Tausch an ihr: keine Zahl');
+    assert.equal(feuerOffen(singe.singe), true);
+    assert.equal(feuerOffen(rhino.rhino), false);
+    assert.equal(feuerOffen(undefined), false);
   });
 
   test('Gruppensummen rechnen mit der genauen DPS, nicht mit dem gerundeten Kennwert', () => {

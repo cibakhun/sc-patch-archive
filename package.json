@@ -100,6 +100,8 @@
     "apply:loot-fundorte": "node scripts/apply-loot-fundorte.mjs",
     "verify:loot-fundorte": "node scripts/verify-loot-fundorte.mjs",
     "verify:bezugswege": "node scripts/verify-bezugswege.mjs",
+    "verify:item-felder": "node scripts/verify-item-felder.mjs",
+    "verify:item-spieldaten": "node scripts/verify-item-spieldaten.mjs",
     "verify:namen-aliase": "node scripts/verify-namen-aliase.mjs",
     "verify:geschwister": "node scripts/verify-geschwister.mjs",
     "verify:hersteller": "node scripts/verify-hersteller.mjs",

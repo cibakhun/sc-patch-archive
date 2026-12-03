@@ -40,7 +40,9 @@ const TOTAL_SPEC_ROWS = 1599;
 // 4.10.2-Datenlauf 11.10.2026: 504 -> 506, beide aus game.class (404 -> 406,
 // s. scripts/verify-crafting-specs.mjs).
 // 4.10.3-Datenlauf 12.11.2026: 506 -> 511 (+2 game.class, +3 Raider-Camo-Kanonen aus dem Pfad).
-const TOTAL_TONE_CHIPS = 511;
+// 03.12.2026: 511 -> 590 (+79 Handwaffen mit Energie-Klasse aus dem Spieltext,
+// Ursache in scripts/verify-crafting-specs.mjs).
+const TOTAL_TONE_CHIPS = 590;
 
 /** Schneidet das <article class="cbp" …>…</article> heraus, das den Karten-
  * Namen <name> als Linktext im h3.cbp__name traegt. Wirft, wenn keine
@@ -115,7 +117,11 @@ function specChips(card) {
 // behauptet eine Einstufung, die es nicht gibt. Siehe GRADE_BEARING_TYPES in
 // src/lib/crafting.ts.
 const REFERENCE_CARDS = [
-  ['Allegro', 'S4', 'A', 'Civilian'],
+  // Allegro: Spieltext „Grade: Bespoke" -> kein Grade-Chip (bis 03.12.2026 "A",
+  // der Vorgabewert aus AttachDef.Grade)
+  ['Allegro', 'S4', null, 'Civilian'],
+  // Draug: Spieltext „Grade: C" schlaegt AttachDef.Grade 1
+  ['Draug', 'S3', 'C', 'Civilian'],
   ['Atlas', 'S1', 'A', 'Civilian'],
   ['Hemera', 'S2', 'A', 'Civilian'],
   ['Erebos', 'S3', 'A', 'Civilian'],
@@ -154,7 +160,7 @@ for (const [label, html] of [['EN', enHtml], ['DE', deHtml]]) {
         if (grade === null) {
           assert.ok(
             !chips.some((c) => !c.tone && /^[A-D]$/.test(c.text)),
-            `${name}: traegt einen Grade-Chip, obwohl diese Bauteilart keinen aussagekraeftigen Grade hat`,
+            `${name}: traegt einen Grade-Chip, obwohl das Spiel hier keine Stufe nennt (Bauteilart ohne Grade oder „Bespoke")`,
           );
         } else {
           assert.strictEqual(chips[1].text, grade);
@@ -179,7 +185,7 @@ for (const [label, html] of [['EN', enHtml], ['DE', deHtml]]) {
       assert.strictEqual(count, TOTAL_SPEC_ROWS);
     });
 
-    test(`die Seite enthaelt genau ${TOTAL_TONE_CHIPS} Ton-Chips (400 aus game.class + 96 aus dem Kategorie-Pfad)`, () => {
+    test(`die Seite enthaelt genau ${TOTAL_TONE_CHIPS} Ton-Chips (491 aus game.class + 99 aus dem Kategorie-Pfad)`, () => {
       const count = (html.match(/class="tone"/g) || []).length;
       assert.strictEqual(count, TOTAL_TONE_CHIPS);
     });

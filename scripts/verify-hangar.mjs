@@ -985,11 +985,15 @@
     fs  im Manifest die Länge der Javelin (am Rumpf gemessen) auf
         59,96 m: gebaut mit 800.000, die Regel gibt 400.000 (59,96 m);
         auf genau 60 m wieder grün (Review von #504)               -> [27]
-    ft  dist/assets/hangar-viewer.js: in schirmTakt zaehlt der Abstand
+    ft  src/data/vehicles.json: pilotDps der RSI Meteor (Leonids
+        Cannon ohne eindeutige DPS) zurueck auf 5046,8 („rsi-meteor
+        dps offen (Waffe ohne eindeutige DPS) statt 5047“, Kacheln
+        243 unter 244)                                              -> [28]
+    fu  dist/assets/hangar-viewer.js: in schirmTakt zaehlt der Abstand
         nach einem gezeichneten Bild wieder mit (wie vor dem
         03.12.2026): „240 Hz …: 12.00 ms statt 6.00 ms“, 3 von 4
         Folgen stimmen                                              -> [29]
-    fu  dist/assets/hangar-viewer.js: schirmTakt umbenannt: „[29] der
+    fv  dist/assets/hangar-viewer.js: schirmTakt umbenannt: „[29] der
         ausgelieferte Viewer nennt schirmTakt nicht mehr …“, Ist „0 von
         4 stimmen, 0 Aufrufe“ (vor dem Review von #517: „4 von 4“)  -> [29]
 
@@ -4096,8 +4100,9 @@ say('\n[28] Fernsteuer-Türme des Piloten: Gruppe je Turm nach der Steuerkette d
 // einmal, unabhaengig von src/lib/hangar/layouts.ts (pilotSteers); das Tor
 // prueft jeden Waffenslot an einem Fernsteuer-Turm in dist/hangar-layouts.json
 // dagegen. Daten: src/data/ship-turret-control.json (npm run datamine:turrets).
-// Klinken aus dem Bau am 28.11.2026.
-const TUERME = { slots: 89, pilot: 34, schiffe: 28, kacheln: 238 };
+// Klinken aus dem Bau am 28.11.2026; kacheln am 03.12.2026 auf 244, seit
+// offene Kacheln (Waffe ohne eindeutige DPS, Kennwert null) mitzaehlen.
+const TUERME = { slots: 89, pilot: 34, schiffe: 28, kacheln: 244 };
 // Wohin eine Kachel gehoert, die den Kennwert nicht trifft: der Reihe nach pruefen.
 const KACHEL_WEG = 'erst die Befunde zu Gruppe, pilotTurm und holoTiles hier und in [15] (Art des Slots) beheben; bleibt sie, rechnet entweder holoTiles anders als der Kennwert in vehicles.json (dann angleichen) oder ein Datenlauf hat Teileliste oder Kennwert nur auf einer Seite geaendert (dann beide Laeufe nachziehen oder die Klinke per Commit mit der Ursache senken)';
 {
@@ -4172,11 +4177,15 @@ const KACHEL_WEG = 'erst die Befunde zu Gruppe, pilotTurm und holoTiles hier und
   // gesondert: ohne Waffen dieser Art prueft sie nichts). Sie zaehlt ueber alle
   // Schiffe, damit ein Datenlauf, der einem Schiff einen Turm des Piloten oder
   // einen Werfer gibt oder nimmt, sie nicht verschiebt.
-  let kacheln = 0, kachelnRegel = 0, leer = 0, regelSchiffe = 0, schildKacheln = 0;
+  // Eine Kachel mit einer Waffe ohne eindeutige DPS in Serie (feuerOffen)
+  // ist stimmig, wenn auch der Kennwert offen ist (null): die Halle zeigt
+  // dann „—“, die Werkstatt „≥“. Traegt der Kennwert trotzdem eine Zahl,
+  // weicht sie ab (29.11.2026, Krisz: jeder Datenpunkt muss stimmen).
+  let kacheln = 0, kachelnRegel = 0, kachelnOffen = 0, leer = 0, regelSchiffe = 0, schildKacheln = 0;
   const kachelAb = [], regelAb = [];
   let lib = null;
   try { lib = await import(pathToFileURL(join(DIST, 'assets', 'hangar-layouts.js')).href); } catch (e) { bad.push(`dist/assets/hangar-layouts.js laedt nicht als Modul (${e.message})`); }
-  for (const fn of ['holoTiles', 'holoKacheln', 'groupTotals', 'shipSlots', 'figure', 'platzGruppe', 'mainWeapon']) if (lib && typeof lib[fn] !== 'function') { bad.push(`dist/assets/hangar-layouts.js liefert ${fn} nicht — assets/hangar-layouts.js`); lib = null; }
+  for (const fn of ['holoTiles', 'holoKacheln', 'groupTotals', 'shipSlots', 'figure', 'feuerOffen', 'platzGruppe', 'mainWeapon']) if (lib && typeof lib[fn] !== 'function') { bad.push(`dist/assets/hangar-layouts.js liefert ${fn} nicht — assets/hangar-layouts.js`); lib = null; }
   if (lib) {
     const probe = lib.holoTiles([
       { key: 'fest', type: 'gun', group: 'pilot' }, { key: 'turm', type: 'gun', group: 'pilot' }, { key: 'werfer', type: 'rocket', group: 'pilot' },
@@ -4223,10 +4232,11 @@ const KACHEL_WEG = 'erst die Befunde zu Gruppe, pilotTurm und holoTiles hier und
       const meine = new Set(pt?.[id] ?? []);
       const t = lib.holoKacheln(sl, {}, items, meine);
       const gun = sl.filter((x) => x.type === 'gun');
-      const eigen = {
-        dps: serie(gun.filter((x) => x.group === 'pilot' && !meine.has(x.key))),
-        tdps: serie(gun.filter((x) => x.group === 'manned' || x.group === 'remote' || (x.group === 'pilot' && meine.has(x.key)))),
+      const liste = {
+        dps: gun.filter((x) => x.group === 'pilot' && !meine.has(x.key)),
+        tdps: gun.filter((x) => x.group === 'manned' || x.group === 'remote' || (x.group === 'pilot' && meine.has(x.key))),
       };
+      const eigen = { dps: serie(liste.dps), tdps: serie(liste.tdps) };
       // Der Schild der Kachel ist der von groupTotals mit shieldAct ([25] prueft den)
       const sa = ld.shieldAct?.[id] ?? 0;
       const ks = lib.holoKacheln(sl, {}, items, meine, null, null, sa).shield?.stock ?? null;
@@ -4238,8 +4248,14 @@ const KACHEL_WEG = 'erst die Befunde zu Gruppe, pilotTurm und holoTiles hier und
       for (const [k, f] of [['dps', 'pilotDps'], ['tdps', 'turretDps']]) {
         const a = t[k]?.stock ?? null, e = eigen[k];
         if ((a === null) !== (e === null) || Math.abs((a ?? 0) - (e ?? 0)) > 0.01) bad.push(`${id} ${k}: holoKacheln ${a === null ? 'ohne Kachel' : Math.round(a)}, nach der Regel ${e === null ? 'ohne Kachel' : Math.round(e)} — assets/hangar-layouts.js holoTiles/holoKacheln`);
-        const b = veh.get(id)?.[f] ?? 0;
-        if ((a ?? 0) === 0 && b === 0) leer++;
+        const kw = veh.get(id)?.[f] ?? null, b = kw ?? 0;
+        if (liste[k].some((x) => lib.feuerOffen(items[x.stock]))) {
+          // Stimmig nur, wenn auch die Kachel sich als offen ausweist (sonst
+          // naehme die Halle die Teilsumme fuer die Feuerkraft) — das ist Code
+          if (!(t[k]?.offenSerie > 0)) bad.push(`${id} ${k}: Waffe ohne eindeutige DPS in Serie, holoKacheln weist die Kachel nicht als offen aus (offenSerie) — assets/hangar-layouts.js holoKacheln/groupTotals`);
+          if (kw === null && t[k]?.offenSerie > 0) { kacheln++; kachelnOffen++; if (regel) kachelnRegel++; }
+          else (regel ? regelAb : kachelAb).push(`${id} ${k} offen (Waffe ohne eindeutige DPS) statt ${Math.round(b)}`);
+        } else if ((a ?? 0) === 0 && b === 0) leer++;
         else if (Math.abs((a ?? 0) - b) <= 1) { kacheln++; if (regel) kachelnRegel++; }
         else (regel ? regelAb : kachelAb).push(`${id} ${k} ${Math.round(a ?? 0)} statt ${Math.round(b)}`);
       }
@@ -4352,7 +4368,7 @@ const KACHEL_WEG = 'erst die Befunde zu Gruppe, pilotTurm und holoTiles hier und
   if (!/const t = lo\?\.tiles\?\.\[k\]/.test(ovSrc)) bad.push('dist/assets/hangar-overview.js: die Kachel liest lo.tiles nicht — assets/hangar-overview.js holoData');
   for (const t of bad.slice(0, 8)) fail(`[28] ${t}`);
   if (bad.length > 8) fail(`[28] … und ${bad.length - 8} weitere`);
-  say(`    Waffenslots an Fernsteuer-Tuermen: ${slots}   davon beim Piloten: ${pilot} (${schiffe.size} Schiffe)   Kacheln gleich dem Kennwert: ${kacheln}, davon ${kachelnRegel} an ${regelSchiffe} Schiffen mit Turm des Piloten oder Werfer (dazu ${leer} mit 0 gleich 0)   Schild-Kacheln gleich groupTotals: ${schildKacheln}   abweichend: ${bad.length}`);
+  say(`    Waffenslots an Fernsteuer-Tuermen: ${slots}   davon beim Piloten: ${pilot} (${schiffe.size} Schiffe)   Kacheln gleich dem Kennwert: ${kacheln} (${kachelnOffen} offen gleich offen), davon ${kachelnRegel} an ${regelSchiffe} Schiffen mit Turm des Piloten oder Werfer (dazu ${leer} mit 0 gleich 0)   Schild-Kacheln gleich groupTotals: ${schildKacheln}   abweichend: ${bad.length}`);
   sollIst(`Slots >= ${TUERME.slots}, beim Piloten >= ${TUERME.pilot} auf >= ${TUERME.schiffe} Schiffen, Kacheln >= ${TUERME.kacheln}, abweichend 0`, `${slots}, ${pilot}, ${schiffe.size}, ${kacheln}, ${bad.length}`);
   if (slots < TUERME.slots || pilot < TUERME.pilot || schiffe.size < TUERME.schiffe) fail(`[28] nur ${slots} Slots an Fernsteuer-Tuermen, ${pilot} beim Piloten auf ${schiffe.size} Schiffen (Klinken ${TUERME.slots}, ${TUERME.pilot}, ${TUERME.schiffe}): erst die WARNUNG oben zu Staenden ohne Steuerdaten pruefen (nach datamine:loadouts auch datamine:turrets laufen lassen) und ob das Tor Loadout und Steuerdaten noch liest; hat ein Datenlauf Tuerme oder Sitze wirklich geaendert, die Klinke per Commit mit der Ursache senken`);
   if (kacheln < TUERME.kacheln) fail(`[28] nur ${kacheln} Kacheln Feuerkraft treffen in Serie den Kennwert (Klinke ${TUERME.kacheln}; abweichend an Schiffen mit Turm des Piloten oder Werfer: ${regelAb.join(', ') || 'keine'}; an den uebrigen: ${kachelAb.slice(0, 6).join(', ') || 'keine'}${kachelAb.length > 6 ? ', …' : ''}): ${KACHEL_WEG}`);

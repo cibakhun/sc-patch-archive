@@ -267,14 +267,27 @@ export const GUN_TYPES = new Set(['gun', 'rocket']);
  * 3 DPS zu viel), sonst der Kennwert.
  */
 export const figure = (it) => (it ? (GUN_TYPES.has(it[2]) ? it[8]?.dps ?? it[7] : it[7]) : 0);
+/**
+ * Bordwaffe mit Schaden, aber ohne eindeutige DPS (Ladewaffe, offene
+ * Feuerfolge, Treffer plus Explosion): sie zaehlt in der Feuerkraft 0, die
+ * Summe ist dann nur eine Untergrenze und steht mit „≥“ (29.11.2026).
+ */
+export const feuerOffen = (it) => !!it && GUN_TYPES.has(it[2]) && it[8]?.offen === 1;
+// Ihr Kennwert 0 heisst „nicht bestimmt", nicht „kein Schaden": die Zeile
+// zeigt „–", und kein Prozentvergleich rechnet mit ihm (sonst stuende „▼ 100 %")
+export const figOffen = (it) => !!it && !it[7] && feuerOffen(it);
 // Komponenten, die der Hangar als Teil ans Schiff setzt (wie die Bordwaffen)
 const COMPONENT_TYPES = new Set(['power', 'cooler', 'shield', 'quantum', 'radar']);
 
 /**
  * Summe des Kennwerts je Gruppe, jetzt und in Serie (Kennwert mal Stueckzahl;
  * jetzt mit der Anzahl der gewaehlten Halterung). Slots ohne bekanntes Teil
- * zaehlen 0.
- * @returns {Map<string, { now: number, stock: number }>}
+ * zaehlen 0. offen (nur wenn > 0): Waffen ohne eindeutige DPS in der Summe
+ * (jetzt), offenSerie dasselbe in Serie; die Summe ist dann eine Untergrenze.
+ * offenTausch: ein getauschter Slot traegt auf einer Seite eine solche Waffe,
+ * der Abstand jetzt − Serie ist dann unbekannt (sonst hebt sich die
+ * Unbekannte auf, weil sie auf beiden Seiten dieselbe ist).
+ * @returns {Map<string, { now: number, stock: number, offen?: number, offenSerie?: number, offenTausch?: true }>}
  */
 export function groupTotals(slots, layout, items, rackSel = null, racks = null, shieldAct = 0) {
   const out = new Map();
@@ -292,6 +305,10 @@ export function groupTotals(slots, layout, items, rackSel = null, racks = null, 
     const t = out.get(s.group) ?? { now: 0, stock: 0 };
     t.now += figure(items[now]) * n;
     t.stock += figure(items[s.stock]) * s.count;
+    const oJetzt = feuerOffen(items[now]), oSerie = feuerOffen(items[s.stock]);
+    if (oJetzt) t.offen = (t.offen ?? 0) + n;
+    if (oSerie) t.offenSerie = (t.offenSerie ?? 0) + s.count;
+    if ((oJetzt || oSerie) && (now !== s.stock || n !== s.count)) t.offenTausch = true;
     out.set(s.group, t);
   }
   if (out.has('shield')) out.set('shield', { now: activeShields(gens.now, shieldAct)[0], stock: activeShields(gens.stock, shieldAct)[0] });
@@ -321,14 +338,22 @@ export function holoTiles(slots, turm, sum) {
  * holoTiles, je Kachel die Summe ueber alle Waffengruppen der Auswahl,
  * jetzt und in Serie, dazu der Schild wie in groupTotals. layout, items,
  * rackSel, racks und shieldAct wie dort; turm: die Schluessel aus pilotTurm.
- * board() reicht das Ergebnis unveraendert als tiles an die Tafel.
- * @returns {{ dps: {now:number,stock:number}|null, tdps: {now:number,stock:number}|null, shield: {now:number,stock:number}|null }}
+ * board() reicht das Ergebnis unveraendert als tiles an die Tafel. Waffen
+ * ohne eindeutige DPS stehen wie in groupTotals dabei (offen, offenSerie,
+ * offenTausch): die Summe ist dann nur eine Untergrenze.
+ * @returns {{ dps: {now:number,stock:number,offen?:number,offenSerie?:number,offenTausch?:true}|null, tdps: dasselbe|null, shield: {now:number,stock:number}|null }}
  */
 export function holoKacheln(slots, layout, items, turm, rackSel = null, racks = null, shieldAct = 0) {
   const sum = (list) => {
     const m = groupTotals(list, layout, items, rackSel, racks);
     const ts = MAIN_WEAPON_GROUPS.map((g) => m.get(g)).filter(Boolean);
-    return ts.length ? { now: ts.reduce((a, t) => a + t.now, 0), stock: ts.reduce((a, t) => a + t.stock, 0) } : null;
+    if (!ts.length) return null;
+    const r = { now: ts.reduce((a, t) => a + t.now, 0), stock: ts.reduce((a, t) => a + t.stock, 0) };
+    const offen = ts.reduce((a, t) => a + (t.offen ?? 0), 0), offenSerie = ts.reduce((a, t) => a + (t.offenSerie ?? 0), 0);
+    if (offen) r.offen = offen;
+    if (offenSerie) r.offenSerie = offenSerie;
+    if (ts.some((t) => t.offenTausch)) r.offenTausch = true;
+    return r;
   };
   return { ...holoTiles(slots, turm, sum), shield: groupTotals(slots, layout, items, rackSel, racks, shieldAct).get('shield') ?? null };
 }
@@ -1099,7 +1124,7 @@ export function initWorkshop(doc, bridge) {
     was.hidden = !changed;
     was.textContent = changed ? fill(m('slot.was'), { name: slot.stock ? `${times(slot.count)}${itemName(slot.stock)}` : m(slot.empty ? 'slot.empty' : 'slot.unknown') }) : '';
     const fig = li.querySelector('.hgl-fig');
-    fig.replaceChildren(it ? nf.format(it[7]) : '–', el('small', {}, UNIT[e.type]()));
+    fig.replaceChildren(it && !figOffen(it) ? nf.format(it[7]) : '–', el('small', {}, UNIT[e.type]()));
     li.querySelector('.hgl-slot__btn').setAttribute('aria-label', `${fill(m('slot.swap'), { slot: `S${e.size} ${name}` })}`);
     if (flash) {
       li.classList.remove('is-flash');
@@ -1274,10 +1299,15 @@ export function initWorkshop(doc, bridge) {
     const totals = groupTotals(slots, draft.slots, data.items, draft.racks, data.racks, data.shieldAct?.[draft.ship]);
     for (const [g, t] of totals) {
       const b = slotsHost.querySelector(`[data-total="${g}"]`);
-      if (b) b.textContent = `${nf.format(Math.round(t.now))} ${groupUnit(g)}`;
+      if (b) {
+        b.textContent = `${t.offen ? '≥ ' : ''}${nf.format(Math.round(t.now))} ${groupUnit(g)}`;
+        if (t.offen) b.title = m('tot.offen');
+        else b.removeAttribute('title');
+      }
       const gd = slotsHost.querySelector(`[data-gd="${g}"]`);
       if (!gd) continue;
-      const d = Math.round(t.now - t.stock);
+      // Abstand zur Serie nur, wo kein Tausch eine Waffe ohne eindeutige DPS beruehrt
+      const d = t.offenTausch ? 0 : Math.round(t.now - t.stock);
       gd.textContent = d ? new Intl.NumberFormat(loc, { signDisplay: 'exceptZero' }).format(d) : '';
       gd.className = `hgl-gd ${d > 0 ? 'is-up' : d < 0 ? 'is-down' : ''}`;
     }
@@ -1379,12 +1409,12 @@ export function initWorkshop(doc, bridge) {
     const empty = el('p', { class: 'hgl-msgline', hidden: true }, m('pick.empty'));
     const opts = keys.map((k) => {
       const it = data.items[k];
-      const d = k === now ? null : deltaPct(it[7], base);
+      const d = k === now || figOffen(it) || figOffen(data.items[now]) ? null : deltaPct(it[7], base);
       const tags = [k === now ? el('em', { class: 'is-fit' }, m('slot.fitted')) : null, k === slot.stock && k !== now ? el('em', {}, m('slot.stock')) : null];
       const b = el('button', { type: 'button', class: 'hgl-opt', 'data-item': k, 'aria-pressed': String(k === now) },
         el('span', { class: 'hgl-opt__nm' }, el('span', {}, itemName(k)), ...tags),
         el('span', { class: 'hgl-opt__sub' }, subLine(k, true)),
-        el('span', { class: 'hgl-opt__fig' }, nf.format(it[7])),
+        el('span', { class: 'hgl-opt__fig' }, figOffen(it) ? '–' : nf.format(it[7])),
         el('span', { class: `hgl-opt__d ${d == null ? '' : d > 0 ? 'is-up' : d < 0 ? 'is-down' : 'is-flat'}` }, d == null ? '' : `${d > 0 ? '▲ ' : d < 0 ? '▼ ' : ''}${nf.format(Math.abs(d))} %`),
         el('span', { class: 'hgl-opt__bar', 'aria-hidden': 'true' }, el('i', { style: `--w:${Math.round((it[7] / max) * 100)}%` })));
       // daneben der Weg zum Datenblatt des Teils: die Zeile selbst baut weiter ein
@@ -1976,8 +2006,9 @@ export function initWorkshop(doc, bridge) {
       const t = SUMMED.has(gid) ? totals.get(gid) : null;
       return {
         id: gid, title: m(`grp.${gid}`),
-        total: t ? `${nf.format(Math.round(t.now))} ${groupUnit(gid)}` : '',
-        ...(t ? pctOf(Math.round(t.now), Math.round(t.stock)) : { delta: '', dir: 0 }),
+        // Waffen ohne eindeutige DPS: Untergrenze („≥“) und kein Prozentvergleich
+        total: t ? `${t.offen ? '≥ ' : ''}${nf.format(Math.round(t.now))} ${groupUnit(gid)}` : '',
+        ...(t && !t.offen && !t.offenSerie ? pctOf(Math.round(t.now), Math.round(t.stock)) : { delta: '', dir: 0 }),
         rows: mine.map((s) => {
           const now = current(s), it = data.items[now], st = s.stock ? data.items[s.stock] : null;
           const e = eff(s), changed = isChanged(s), rk = draft.racks?.[s.key];
@@ -1986,8 +2017,8 @@ export function initWorkshop(doc, bridge) {
             name: slotName(s, now, e.count),
             sub: [rk ? rackShort(rk) || rackName(rk) : null, subLine(now, false)].filter(Boolean).join(' · '),
             was: changed ? fill(m('slot.was'), { name: s.stock ? `${times(s.count)}${itemName(s.stock)}` : m(s.empty ? 'slot.empty' : 'slot.unknown') }) : '',
-            figure: it ? nf.format(it[7]) : '–', unit: UNIT[e.type](),
-            ...(changed && it && st ? pctOf(it[7] * e.count, st[7] * s.count) : { delta: '', dir: 0 }),
+            figure: it && !figOffen(it) ? nf.format(it[7]) : '–', unit: UNIT[e.type](),
+            ...(changed && it && st && !figOffen(it) && !figOffen(st) ? pctOf(it[7] * e.count, st[7] * s.count) : { delta: '', dir: 0 }),
             changed,
           };
         }),

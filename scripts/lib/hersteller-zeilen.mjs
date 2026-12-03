@@ -23,7 +23,9 @@
 /** Kopfzeilen, die einen gemessenen Wert doppeln: Kennzahl -> Zeilenmuster. */
 export const DOPPELTE_KOPFZEILEN = [
   { wert: 'fireRate', muster: /^\s*(?:Rate of Fire|Feuerrate)\s*:/i },
-  { wert: 'magazine', muster: /^\s*(?:Magazine Size|Battery Size|Magazingr(?:ö|oe)(?:ß|ss)e|Batteriegr(?:ö|oe)(?:ß|ss)e)\s*:/i },
+  // Raketenkapseln: Der Kopf nennt die Haelfte der Munition im Record
+  // (Yebira I „Rockets: 3xS3", maxAmmoCount 6; alle acht Kapseln, 29.11.2026)
+  { wert: 'magazine', muster: /^\s*(?:Magazine Size|Battery Size|Rockets|Raketen|Magazingr(?:ö|oe)(?:ß|ss)e|Batteriegr(?:ö|oe)(?:ß|ss)e)\s*:/i },
 ];
 
 /** Steht dieser Wert als Kennzahl am Item (oben oder in einer Ausfuehrung)? */

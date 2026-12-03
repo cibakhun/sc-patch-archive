@@ -183,6 +183,17 @@ export function statRows(s: ItemStats | null | undefined, lang: Locale): Row[] {
     const d = formatDamage(s.damage, lang);
     if (d) out.push([t('statDamage'), d]);
   }
+  // Schaden je Schuss zaehlt alle Kugeln (29.11.2026); die Zahl der Kugeln
+  // steht daneben, damit „120" bei einer Schrotflinte lesbar bleibt.
+  if (s.pellets) out.push([t('statPellets'), n(s.pellets)]);
+  if (s.damageCharged) {
+    const d = formatDamage(s.damageCharged, lang);
+    if (d) out.push([t('statDamageCharged'), d]);
+  }
+  if (s.explosionDamage) {
+    const d = formatDamage(s.explosionDamage, lang);
+    if (d) out.push([t('statExplosion'), d]);
+  }
   if (s.blastRadius) out.push([t('statBlast'), `${n(s.blastRadius)} m`]);
   if (s.fireRate) out.push([t('statFireRate'), `${n(s.fireRate)} ${t('unitRpm')}`]);
   if (s.dps) out.push([t('statDps'), n(s.dps)]);
@@ -218,7 +229,8 @@ export function statRows(s: ItemStats | null | undefined, lang: Locale): Row[] {
   // Zeile "Sauerstoff-Vorrat 0,02 s" war falsch und unterschied nichts.
   if (s.ndr) out.push([t('statNdr'), n(s.ndr)]);
   if (s.effects && s.effects.length) out.push([t('statEffects'), s.effects.join(', ')]);
-  if (s.storageScu) out.push([t('statStorage'), `${n(s.storageScu)} SCU`]);
+  // µSCU-genau wie das Volumen-Chip (0,0105 SCU = 10.500 µSCU), nicht auf drei Stellen gerundet
+  if (s.storageScu) out.push([t('statStorage'), `${num(s.storageScu, lang, 6)} SCU`]);
   if (s.lifetime) out.push([t('statLifetime'), `${n(s.lifetime)} s`]);
   if (s.health) out.push([t('statHealth'), n(s.health)]);
   return out;
@@ -250,7 +262,7 @@ export function primaryStat(i: Item, lang: Locale): Row | null {
     return [t('statResist'), `${Math.round((1 - s.resist.physical) * 100)}%`];
   if (s.ndr) return [t('statNdr'), `${n(s.ndr)} NDR`];
   if (s.sensitivity) return [t('statSensitivity'), n(s.sensitivity)];
-  if (s.storageScu) return [t('statStorage'), `${n(s.storageScu)} SCU`];
+  if (s.storageScu) return [t('statStorage'), `${num(s.storageScu, lang, 6)} SCU`];
   if (s.health) return [t('statHealth'), `${n(s.health)} HP`];
   return null;
 }
