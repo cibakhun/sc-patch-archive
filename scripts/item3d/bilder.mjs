@@ -137,51 +137,61 @@ async function rendere({ OUT, liste, QUELLE, NUR, PAR, NEU }) {
   ].filter(Boolean);
   const BROWSER = KANDIDATEN.find((p) => existsSync(p));
   if (!BROWSER) { console.error('Kein Browser gefunden; CHROME_PATH setzen.'); process.exit(2); }
-  // Software-WebGL: auf jedem Rechner dasselbe Bild, und bis 32 Texturen je
-  // Shader (die Grafikkarte unter Windows kann nur 16, CLAUDE.md).
-  const browser = await chromium.launch({ executablePath: BROWSER, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const t0 = Date.now();
   let fertig = 0, kaputt = 0, bytes = 0;
-  const arbeiter = async () => {
-    const page = await browser.newPage();
-    page.on('pageerror', (e) => console.log(`! Seite: ${e.message}`));
-    if (process.env.BILDER_DEBUG) { page.on('console', (m) => console.log('konsole:', m.text())); page.on('requestfailed', (r) => console.log('abruf:', r.url())); page.on('response', (r) => { if (r.status() >= 400) console.log('http', r.status(), r.url()); }); }
-    await page.goto(`http://127.0.0.1:${port}/__bilder.html`);
-    await page.waitForFunction(() => window.__bereit === true || typeof window.__bereit === 'string', null, { timeout: 60000 });
-    const start = await page.evaluate(() => window.__bereit);
-    if (start !== true) throw new Error(`Bühne nicht bereit: ${start}`);
-    for (;;) {
-      const datei = offen.shift();
-      if (!datei) break;
-      const stamm = stammVon(datei);
-      const bild = `${ORDNER}${stamm}.webp`;
-      const t = Date.now();
-      try {
-        const r = await page.evaluate(({ url, g, u, rand, zrand, q, lang, winkel }) => window.__rendere(url, g, u, rand, zrand, q, lang, winkel),
-          { url: `/ablage/${datei}`, g: GROESSE, u: UEBER, rand: RAND, zrand: ZUSCHNITT_RAND, q: QUALITAET, lang: LANG, winkel: WINKEL });
-        if (r.leer) throw new Error(`${LEER} (kein sichtbares Pixel)`);
-        const buf = Buffer.from(r.webp.slice(r.webp.indexOf(',') + 1), 'base64');
-        if (buf.subarray(8, 12).toString('latin1') !== 'WEBP') throw new Error('kein WebP');
-        const ziel = join(OUT, bild);
-        writeFileSync(`${ziel}.tmp`, buf);
-        renameSync(`${ziel}.tmp`, ziel);
-        appendFileSync(log, `${JSON.stringify({ datei, bild, bytes: buf.length, deckung: r.deckung, schraeg: r.schraeg, ms: Date.now() - t, fassung: BILD_FASSUNG, zeit: Date.now() })}\n`);
-        fertig++; bytes += buf.length;
-      } catch (e) {
-        kaputt++;
-        appendFileSync(log, `${JSON.stringify({ datei, fehler: String(e?.message ?? e).slice(0, 300), fassung: BILD_FASSUNG, zeit: Date.now() })}\n`);
-        console.log(`! ${datei}: ${String(e?.message ?? e).slice(0, 160)}`);
+  // Browser und Server schließen auch, wenn der Start oder ein Arbeiter
+  // scheitert; sonst hält der offene Server den Lauf am Leben.
+  let browser = null, ergebnisse = [];
+  try {
+    // Software-WebGL: auf jedem Rechner dasselbe Bild, und bis 32 Texturen je
+    // Shader (die Grafikkarte unter Windows kann nur 16, CLAUDE.md).
+    browser = await chromium.launch({ executablePath: BROWSER, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+    const arbeiter = async () => {
+      const page = await browser.newPage();
+      page.on('pageerror', (e) => console.log(`! Seite: ${e.message}`));
+      if (process.env.BILDER_DEBUG) { page.on('console', (m) => console.log('konsole:', m.text())); page.on('requestfailed', (r) => console.log('abruf:', r.url())); page.on('response', (r) => { if (r.status() >= 400) console.log('http', r.status(), r.url()); }); }
+      await page.goto(`http://127.0.0.1:${port}/__bilder.html`);
+      await page.waitForFunction(() => window.__bereit === true || typeof window.__bereit === 'string', null, { timeout: 60000 });
+      const start = await page.evaluate(() => window.__bereit);
+      if (start !== true) throw new Error(`Bühne nicht bereit: ${start}`);
+      for (;;) {
+        const datei = offen.shift();
+        if (!datei) break;
+        const stamm = stammVon(datei);
+        const bild = `${ORDNER}${stamm}.webp`;
+        const t = Date.now();
+        try {
+          const r = await page.evaluate(({ url, g, u, rand, zrand, q, lang, winkel }) => window.__rendere(url, g, u, rand, zrand, q, lang, winkel),
+            { url: `/ablage/${datei}`, g: GROESSE, u: UEBER, rand: RAND, zrand: ZUSCHNITT_RAND, q: QUALITAET, lang: LANG, winkel: WINKEL });
+          if (r.leer) throw new Error(`${LEER} (kein sichtbares Pixel)`);
+          const buf = Buffer.from(r.webp.slice(r.webp.indexOf(',') + 1), 'base64');
+          if (buf.subarray(8, 12).toString('latin1') !== 'WEBP') throw new Error('kein WebP');
+          const ziel = join(OUT, bild);
+          writeFileSync(`${ziel}.tmp`, buf);
+          renameSync(`${ziel}.tmp`, ziel);
+          appendFileSync(log, `${JSON.stringify({ datei, bild, bytes: buf.length, deckung: r.deckung, schraeg: r.schraeg, ms: Date.now() - t, fassung: BILD_FASSUNG, zeit: Date.now() })}\n`);
+          fertig++; bytes += buf.length;
+        } catch (e) {
+          kaputt++;
+          appendFileSync(log, `${JSON.stringify({ datei, fehler: String(e?.message ?? e).slice(0, 300), fassung: BILD_FASSUNG, zeit: Date.now() })}\n`);
+          console.log(`! ${datei}: ${String(e?.message ?? e).slice(0, 160)}`);
+        }
+        const n = fertig + kaputt;
+        if (n % 100 === 0) console.log(`${n} gerendert (${kaputt} Fehler), ${(bytes / 1024 / Math.max(1, fertig)).toFixed(1)} KB je Bild, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
       }
-      const n = fertig + kaputt;
-      if (n % 100 === 0) console.log(`${n} gerendert (${kaputt} Fehler), ${(bytes / 1024 / Math.max(1, fertig)).toFixed(1)} KB je Bild, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
-    }
-    await page.close();
-  };
-  await Promise.all(Array.from({ length: Math.min(PAR, offen.length) }, arbeiter));
-  await browser.close();
-  server.close();
+      await page.close();
+    };
+    // allSettled: ein Arbeiter, dessen Bühne nicht startet, reißt den anderen
+    // kein Bild mitten im Rendern ab (das stünde sonst als Fehler im Protokoll).
+    ergebnisse = await Promise.allSettled(Array.from({ length: Math.min(PAR, offen.length) }, arbeiter));
+  } finally {
+    await browser?.close().catch(() => {});
+    server.close();
+  }
+  const abgebrochen = ergebnisse.filter((r) => r.status === 'rejected');
+  for (const r of abgebrochen) console.log(`! Arbeiter: ${String(r.reason?.message ?? r.reason).slice(0, 160)}`);
   console.log(`fertig: ${fertig} Bilder (${(bytes / 1048576).toFixed(1)} MB, ${(bytes / 1024 / Math.max(1, fertig)).toFixed(1)} KB je Bild), ${kaputt} Fehler, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
-  process.exitCode = kaputt ? 1 : 0;
+  process.exitCode = kaputt || abgebrochen.length ? 1 : 0;
 }
 
 const TYPEN = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.glb': 'model/gltf-binary', '.webp': 'image/webp', '.png': 'image/png', '.html': 'text/html; charset=utf-8', '.json': 'application/json' };
