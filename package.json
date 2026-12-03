@@ -103,6 +103,8 @@
     "verify:item-felder": "node scripts/verify-item-felder.mjs",
     "verify:item-spieldaten": "node scripts/verify-item-spieldaten.mjs",
     "verify:namen-aliase": "node scripts/verify-namen-aliase.mjs",
+    "verify:katalog-namensreste": "node scripts/verify-katalog-namensreste.mjs",
+    "apply:namensreste": "node scripts/namensreste-nachziehen.mjs",
     "verify:geschwister": "node scripts/verify-geschwister.mjs",
     "verify:hersteller": "node scripts/verify-hersteller.mjs",
     "apply:namen-aliase": "node scripts/namen-zusammenfuehren.mjs",
