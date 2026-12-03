@@ -997,7 +997,18 @@
        denen die Messung die Wand trifft …, Klinke 6“; der Boden 5 m zu
        hoch: sechsmal „… steht nicht auf dem Boden …“. Ungestellt: 6 von 6
        Plätzen ohne Befund, 150 von 150 Messpunkten auf Boden, 6 mit Gerät
-       oder Zufahrt am Blickpunkt, hinter 6 die Wand.
+       oder Zufahrt am Blickpunkt, hinter 6 die Wand. Nach dem ersten
+       Review (das Tor rechnet die Teilung jetzt mit crewTeilung des
+       Moduls) im Crew-Modul crewTeilung ohne Abzug der Szenen und amSchiff
+       an teil vorbei, dazu zufahrt-nord auf z 35, 5 FEHLER: „[10] das
+       Crew-Modul teilt die Figuren nicht mehr mit crewTeilung …“, „[10]
+       util-lrgtop: auf der Stufe mittel verspricht CREW_ZAHL 10 Figuren,
+       davon 4 an den Szenen; … so stuenden 8 am Schiff und 4 an den
+       Szenen …“, „[10] util-lrgtop: zufahrt-nord steht in der Fahrt durch
+       den Durchgang (z 35, 5.03 m neben der Achse 40.03; ihre Mitte
+       braucht wenigstens 5.29 m, halbe Tuer plus halbe Figur) …“ und die
+       Klinken „5 Plaetze ohne Befund, Klinke 6“, „nur 0 Halle(n) …,
+       Klinke 1“.
    KONTROLLE, bleibt grün: das Gehäuse
    comms_screenroom_large_screens_1_mtl_plastic_black_02 hell (0.9). Die
    erste Fassung zählte jedes Material mit „screen“ im Namen und meldete
@@ -2198,11 +2209,16 @@ else {
   try { crewSrc = readFileSync(inDist(crewUrl), 'utf8'); crewMod = await import(pathToFileURL(inDist(crewUrl)).href); } catch (e) { fail(`[10] das Crew-Modul ${String(crewUrl).split('?')[0]} laedt nicht (${e.message})`); }
 }
 const C_SCHIFF = crewMod?.CREW_SCHIFF, C_SZENE = crewMod?.CREW_SZENE, ARBEIT = Array.isArray(crewMod?.SZENE_ARBEIT) ? crewMod.SZENE_ARBEIT : null;
+// Teilung auf Szenen und Schiff aus dem ausgelieferten Modul selbst (crewTeilung, damit rechnen setCount und layout)
+const teilen = typeof crewMod?.crewTeilung === 'function' ? crewMod.crewTeilung : null;
+if (crewMod && !teilen) fail('[10] das Crew-Modul nennt nicht mehr, wie es die Figuren auf Schiff und Szenen teilt (crewTeilung) — ob jede Stufe ihre Zahl zeigt, liesse sich nur raten');
 if (crewMod && !(Number.isInteger(C_SCHIFF) && C_SCHIFF > 0 && Number.isInteger(C_SZENE) && C_SZENE >= 0)) fail(`[10] das Crew-Modul nennt nicht, wie viele Figuren es am Schiff und an den Szenen fuehrt (CREW_SCHIFF ${C_SCHIFF}, CREW_SZENE ${C_SZENE})`);
 // jeder Ablauf, den ein Platz spielen darf, steht im Ablaufplan WORK des Moduls (sonst brichte die Figur beim ersten Wechsel ab)
 const workBlock = /^const WORK = \{([\s\S]*?)^\};/m.exec(crewSrc)?.[1] ?? '';
 const ohneAblauf = (ARBEIT ?? []).filter((k) => !new RegExp(`^\\s*${k}: \\(`, 'm').test(workBlock));
 if (crewMod && !ARBEIT?.length) fail('[10] das Crew-Modul nennt keine Ablaeufe fuer feste Plaetze (SZENE_ARBEIT)');
+// setCount und layout des Moduls teilen mit crewTeilung (sonst prüfte das Tor eine Rechnung, die die Crew nicht nimmt)
+if (crewMod && !(/^\s*const anSzenen = \(\) => teil\.szenen, amSchiff = \(\) => teil\.schiff;/m.test(crewSrc) && (crewSrc.match(/^\s*teil = crewTeilung\(alle, szN, szenen\.length\);/gm) ?? []).length === 2)) fail('[10] das Crew-Modul teilt die Figuren nicht mehr mit crewTeilung (teil in setCount und layout, anSzenen und amSchiff daraus) — das Tor rechnete anders, als die Crew steht');
 if (ohneAblauf.length) fail(`[10] SZENE_ARBEIT nennt ${ohneAblauf.join(', ')}, WORK im Crew-Modul kennt ${ohneAblauf.length > 1 ? 'sie' : 'ihn'} nicht — die Figur bliebe beim ersten Wechsel mit einem Fehler stehen`);
 // Figuren je Stufe: alle zusammen, davon an den Szenen
 const ZAHL = viewer?.CREW_ZAHL;
@@ -2216,8 +2232,6 @@ else {
   }
   for (const [a, b] of [['hoch', 'mittel'], ['mittel', 'niedrig']]) if (ZAHL[b].alle > ZAHL[a].alle || ZAHL[b].szenen > ZAHL[a].szenen) fail(`[10] CREW_ZAHL: die Stufe ${b} zeigt mehr Figuren als ${a} (${JSON.stringify(ZAHL[b])} gegen ${JSON.stringify(ZAHL[a])}) — beim Abstieg kaemen Figuren dazu`);
 }
-// Wie die Figuren sich auf Schiff und Szenen teilen (setCount im Crew-Modul): an den Szenen, soweit Plaetze da sind, der Rest am Schiff
-const teilen = (z, frei) => { const sz = Math.min(z.szenen, frei, C_SZENE ?? 0, z.alle); return { sz, schiff: Math.max(0, Math.min(C_SCHIFF ?? 0, z.alle - sz)) }; };
 // Grundflaeche einer stehenden Figur (halbe Kante, m), ihre Hoehe, Abstand zweier Figuren, Blick zum Geraet
 const szZeilen = [];
 let szHallen = 0;
@@ -2251,15 +2265,17 @@ for (const [id, liste] of Object.entries(SZENEN ?? {})) {
     if (fremd.length) bruch(`${wer}: ${fremd.join(', ')} prueft dieses Tor nicht — erst das Tor erweitern, dann stellen`);
   }
   if (!heil) continue;
-  // Je Stufe: Figuren insgesamt, wie das Crew-Modul sie teilt. Auf hoch stehen alle Zonen, auf mittel die der
-  // mittleren Stufe, auf niedrig und am Telefon keine Deko (WORK_BUDGET ohne Requisiten); die Zufahrt steht immer
+  // Je Stufe: Figuren insgesamt, wie das ausgelieferte Crew-Modul sie teilt (crewTeilung). Welche Zonen eine Stufe
+  // stellt, sagt der Viewer (dekoSteht: hohe Zonen nur auf hoch, auf niedrig und am Telefon keine Deko); die
+  // Zufahrt steht immer
   const zoneVon = (s) => zonen.find((z) => z.name === s.zone);
-  const frei = { hoch: liste.length, mittel: liste.filter((s) => s.werk || zoneVon(s).stufe === 'mittel').length, niedrig: liste.filter((s) => s.werk).length, telefon: liste.filter((s) => s.werk).length };
+  if (typeof viewer?.dekoSteht !== 'function') { fail(`${tag}: der ausgelieferte Viewer nennt nicht mehr, welche Zonen der Deko eine Stufe stellt (dekoSteht) — welche Plaetze je Stufe besetzt werden, liesse sich nur raten`); continue; }
+  const frei = Object.fromEntries(STUFEN_CREW.map((k) => [k, liste.filter((s) => s.werk || viewer.dekoSteht(zoneVon(s), k === 'telefon' ? 'hoch' : k, k === 'telefon')).length]));
   const proStufe = [];
-  if (zahlGut && Number.isInteger(C_SCHIFF)) for (const k of STUFEN_CREW) {
-    const t = teilen(ZAHL[k], frei[k]);
-    proStufe.push(`${k} ${t.schiff} + ${t.sz}`);
-    if (t.schiff + t.sz !== ZAHL[k].alle) fail(`${tag}: auf der Stufe ${k} verspricht CREW_ZAHL ${ZAHL[k].alle} Figuren, davon ${ZAHL[k].szenen} an den Szenen; die Halle bietet auf dieser Stufe ${frei[k]} Plaetze, so stuenden ${t.schiff} am Schiff und ${t.sz} an den Szenen — Plaetze dazu oder CREW_ZAHL anpassen`);
+  if (zahlGut && teilen) for (const k of STUFEN_CREW) {
+    const t = teilen(ZAHL[k].alle, ZAHL[k].szenen, frei[k]);
+    proStufe.push(`${k} ${t.schiff} + ${t.szenen}`);
+    if (t.schiff + t.szenen !== ZAHL[k].alle) fail(`${tag}: auf der Stufe ${k} verspricht CREW_ZAHL ${ZAHL[k].alle} Figuren, davon ${ZAHL[k].szenen} an den Szenen; die Halle bietet auf dieser Stufe ${frei[k]} Plaetze, so stuenden ${t.schiff} am Schiff und ${t.szenen} an den Szenen — Plaetze dazu oder CREW_ZAHL anpassen`);
   }
   // Lage im Modellraum: Zone mit der Rechnung des Viewers (szenePunkte), Zufahrt in Hallenmetern plus Ursprung der Halle
   const A = AUFZUG.get(id), doc = DOCS.get(id), Og = typeof viewer?.hallOrigin === 'function' ? viewer.hallOrigin(H.hall) : null;
@@ -2332,7 +2348,7 @@ for (const [id, liste] of Object.entries(SZENEN ?? {})) {
       // an der Zufahrt: auf der Seite der Halle, neben der Fahrt durch den Durchgang, mit Blick zur Muendung
       const vz = Wo.versatz[2], ax = m.s.at[0], bz = m.s.blick, rand = (Zf.z[1] - Zf.z[0]) / 2;
       if (ax - SZ_FIGUR.halb <= Zf.x) bruchZ.push(`${wer} steht nicht vor der Muendung (x ${ax}, Muendung bei ${Zf.x}) — im Tunnel stuende sie der Kamera im Weg`);
-      if (Math.abs(m.s.at[1] - vz) - SZ_FIGUR.halb < Wo.tuer.b / 2) bruchZ.push(`${wer} steht in der Fahrt durch den Durchgang (z ${m.s.at[1]}, Achse ${vz}, frei ab ${(Wo.tuer.b / 2).toFixed(2)} m daneben) — die Kamera fuehre durch sie hindurch`);
+      if (Math.abs(m.s.at[1] - vz) - SZ_FIGUR.halb < Wo.tuer.b / 2) bruchZ.push(`${wer} steht in der Fahrt durch den Durchgang (z ${m.s.at[1]}, ${Math.abs(m.s.at[1] - vz).toFixed(2)} m neben der Achse ${vz}; ihre Mitte braucht wenigstens ${(Wo.tuer.b / 2 + SZ_FIGUR.halb).toFixed(2)} m, halbe Tuer plus halbe Figur) — die Kamera fuehre durch sie hindurch`);
       if (!(bz[0] >= Zf.x && bz[0] <= Zf.x + SZ_BLICK.max && Math.abs(bz[1] - vz) <= rand)) bruchZ.push(`${wer} schaut nicht zur Zufahrt (Blickpunkt ${bz.join(', ')}, Muendung x ${Zf.x}, z ${Zf.z.join('..')})`);
       else ist.geraet++;
     }

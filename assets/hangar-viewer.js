@@ -3451,6 +3451,12 @@ function scaleFurniture(list, s) {
 // Budget je Stufe zählt Materialien, also Zeichenbefehle nach dem
 // Zusammenlegen (mergeFurniture).
 const WORK_BUDGET = { hoch: { props: 96, decals: 24 }, mittel: { props: 40, decals: 16 }, niedrig: { props: 0, decals: 10 } };
+// Steht eine Zone der Deko auf dieser Stufe (telefon: am Telefon, gleich
+// welche Stufe)? Den Satz lädt die Bühne nur, wo die Stufe Requisiten trägt
+// (WORK_BUDGET, dekoReady), Zonen der hohen Stufe stellt sie nur dort
+// (buildDeko). verify:hangar-hallen [10] rechnet damit, welche Plätze der
+// Crew je Stufe besetzt werden können.
+export const dekoSteht = (zn, stufe, telefon = false) => (WORK_BUDGET[telefon ? 'niedrig' : stufe]?.props ?? 0) > 0 && (zn.stufe !== 'hoch' || stufe === 'hoch');
 const WORK_CELL = 0.5;          // Raster der Bodenbelegung, m
 const WORK_BAND = [0.12, 2.4];  // belegt ist, was so hoch über dem Boden liegt, m
 const WORK_EDGE = 1;            // Requisiten mindestens so weit vom Feldrand, m
@@ -4218,7 +4224,8 @@ export function dekoGlieder(zn, groesse) {
 // WERK_ORTE.zufahrt. Die Folge ist die Rangfolge: Eine Stufe mit weniger
 // Figuren an den Szenen (CREW_ZAHL) besetzt die ersten. Steht eine Zone
 // auf dieser Stufe nicht (hoch) oder fehlt die Werkhalle, bleibt ihr Platz
-// leer, und die Figur geht ans Schiff.
+// leer; die Figur geht ans Schiff, soweit dort unter CREW_SCHIFF Platz ist
+// (crewTeilung im Crew-Modul), sonst fehlt sie.
 // verify:hangar-hallen [10] liest diesen Block und prüft jeden Platz am
 // ausgelieferten Modell: frei von Halle und Deko, Boden darunter, außerhalb
 // des Aufzugs, am Blickpunkt ein Gerät der Szene.
@@ -8516,8 +8523,7 @@ export async function initHangar(container, opts = {}) {
   const life = buildLife(scene, reduceMotion, !REAL);
   // In der echten Halle werfen die Arbeiter keinen Schatten (sie laufen: die
   // Karten müssten sonst jedes Bild neu, in hoch 315 Aufrufe und 2 ms
-  // Prozessorzeit je Bild mit der Gladius), in der niedrigen Stufe gehen
-  // vier statt acht
+  // Prozessorzeit je Bild mit der Gladius)
   if (Q0 !== 'hoch' || REAL) life.setShadows(false);
   // Figuren je Stufe (CREW_ZAHL), am Telefon die des Telefons
   const crewZahl = CREW_ZAHL[SMALL ? 'telefon' : Q0] ?? CREW_ZAHL.niedrig;
@@ -11280,7 +11286,7 @@ mat3 dienstTbn( vec3 q0, vec3 q1, vec2 st0, vec2 st1, vec3 N ) {
     let missing = 0, zones = 0;
     const ext = (e, a, sc = 1) => [(Math.abs(Math.cos(a)) * e.size.x + Math.abs(Math.sin(a)) * e.size.z) * sc / 2, (Math.abs(Math.sin(a)) * e.size.x + Math.abs(Math.cos(a)) * e.size.z) * sc / 2];
     plan.zonen.forEach((zn, zi) => {
-      if (zn.stufe === 'hoch' && stufe !== 'hoch') return;
+      if (!dekoSteht(zn, stufe)) return;
       const th = DEKO_WAND[zn.wand] * R, c = Math.cos(th), s = Math.sin(th), [ax, az] = zn.at, own = [], bo = zn.boden ?? 0;
       const at = (x, z) => [ax + x * c + z * s, az - x * s + z * c];
       const gl = dekoGlieder(zn, (n) => parts.get(n)?.size);
@@ -11394,8 +11400,9 @@ mat3 dienstTbn( vec3 q0, vec3 q1, vec2 st0, vec2 st1, vec3 N ) {
   }
   // Plätze der Crew an den Szenen dieser Halle (CREW_SZENEN) in der Welt,
   // in ihrer Rangfolge, mit der Drehung zum Blickpunkt; gelegt wie die Deko
-  // (dekoBoxes). Ohne die, deren Zone die Stufe nicht gebaut hat oder deren
-  // Zufahrt fehlt: Diese Figuren gehen ans Schiff.
+  // (dekoBoxes), y auf dem Boden ihrer Zone. Ohne die, deren Zone die Stufe
+  // nicht gebaut hat oder deren Zufahrt fehlt (wohin diese Figuren gehen,
+  // sagt crewTeilung im Crew-Modul).
   const szV = new THREE.Vector3(), szB = new THREE.Vector3();
   function szenenWelt(k = hallRoot.scale.x, gd = grow.d) {
     const liste = crewSzenen(realHall?.id), out = [];
@@ -11415,7 +11422,7 @@ mat3 dienstTbn( vec3 q0, vec3 q1, vec2 st0, vec2 st1, vec3 N ) {
         szV.set(s.at[0], 0, s.at[1]).applyMatrix4(Z.matrixWorld);
         szB.set(s.blick[0], 0, s.blick[1]).applyMatrix4(Z.matrixWorld);
       } else continue;
-      out.push({ name: s.name, x: szV.x, z: szV.z, yaw: Math.atan2(szB.x - szV.x, szB.z - szV.z), arbeit: s.arbeit });
+      out.push({ name: s.name, x: szV.x, y: szV.y, z: szV.z, yaw: Math.atan2(szB.x - szV.x, szB.z - szV.z), arbeit: s.arbeit });
     }
     return out;
   }
@@ -16656,16 +16663,20 @@ void main() {
   const holoIn = (p) => holoRoom.containsPoint(p), holoHall = (p) => holoRoom.containsPoint(p) && hallOk(p);
   // je Crew ein Quader um die Figur, so hoch wie CREW_HEAD mit Luft
   const holoCrew = [], holoV = new THREE.Vector3(), holoS = new THREE.Vector3();
+  // (nur die sichtbaren: eine Stufe mit weniger Figuren verbirgt die
+  // übrigen, und die stehen nirgends; holoPool hält die Quader vor)
+  const holoPool = [];
   function crewBoxes() {
-    const list = life.root.children;
-    while (holoCrew.length < list.length) holoCrew.push(new THREE.Box3());
-    holoCrew.length = list.length;
-    list.forEach((w, i) => {
+    holoCrew.length = 0;
+    for (const w of life.root.children) {
+      if (!w.visible) continue;
+      const b = holoPool[holoCrew.length] ??= new THREE.Box3();
       w.getWorldPosition(holoV);
       const s = w.getWorldScale(holoS).y, r = 0.45 * s;
-      holoCrew[i].min.set(holoV.x - r, holoV.y, holoV.z - r);
-      holoCrew[i].max.set(holoV.x + r, holoV.y + (CREW_HEAD + 0.1) * s, holoV.z + r);
-    });
+      b.min.set(holoV.x - r, holoV.y, holoV.z - r);
+      b.max.set(holoV.x + r, holoV.y + (CREW_HEAD + 0.1) * s, holoV.z + r);
+      holoCrew.push(b);
+    }
     return holoCrew;
   }
   function holoStep(now) {
@@ -16818,6 +16829,8 @@ void main() {
       for (const w of life.root.children) {
         const u = w.userData;
         if (pick) u.ride = Math.abs(w.position.x) < hx && Math.abs(w.position.z) < hz;
+        // verborgen (eine Stufe mit weniger Figuren): steht nirgends, fährt nicht mit
+        if (!w.visible) continue;
         if (!u.ride) {
           // stand vorher auf dem Feld und jetzt daneben: zurück auf den Boden
           if (u.dim && (u.dim.f !== 1 || u.dim.cool)) { dimIn(u.dim, 1); w.position.y = 0; }

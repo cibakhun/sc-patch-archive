@@ -30,7 +30,7 @@
 // CREW_SZENEN). Dort gehen sie nicht, sie drehen sich zu ihrer Arbeit ein
 // und spielen deren Abläufe in Folge. Wie viele es je Stufe sind, nennt
 // setCount(alle, szenen): die Szenen zuerst, soweit die Halle Plätze hat,
-// der Rest am Schiff.
+// der Rest am Schiff, dort höchstens CREW_SCHIFF (crewTeilung).
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 
@@ -351,6 +351,14 @@ const WORK = {
 };
 // Figuren am Schiff und an den Szenen der Halle (siehe Kopf)
 export const CREW_SCHIFF = 8, CREW_SZENE = 6;
+// Wie sich alle Figuren teilen: an den Szenen so viele, wie die Stufe
+// (szenen) und die Halle (plaetze) hergeben, nie mehr als alle; am Schiff
+// der Rest, höchstens CREW_SCHIFF. Was darüber liegt, fehlt. setCount und
+// layout rechnen damit, verify:hangar-hallen [10] auch.
+export function crewTeilung(alle, szenen, plaetze) {
+  const sz = Math.max(0, Math.min(szenen, plaetze, CREW_SZENE, alle));
+  return { szenen: sz, schiff: Math.max(0, Math.min(CREW_SCHIFF, alle - sz)) };
+}
 // Abläufe, die eine Figur an einem Platz der Szenen spielen kann: alle aus
 // WORK. Keiner geht; Gehen und die Ein- und Ausgänge mit Wurzelbewegung legt
 // assign davor und dahinter, und das läuft an einer Szene nicht (szeneAn).
@@ -428,10 +436,9 @@ export async function crewRig(gltf, { reduceMotion = false, seed = 7 } = {}) {
   // alle: so viele Figuren insgesamt, szN: davon höchstens an den Szenen
   // (setCount); szenen: deren Plätze aus dem letzten layout
   let alle = CREW_SCHIFF, szN = 0, szenen = [], castOn = false, built = null, world = null, lastHold = false, clock = 0;
-  // an den Szenen: so viele, wie Plätze und Stufe hergeben (nie mehr als
-  // alle); am Schiff der Rest
-  const anSzenen = () => Math.min(szN, szenen.length, CREW_SZENE, alle);
-  const amSchiff = () => Math.max(0, Math.min(CREW_SCHIFF, alle - anSzenen()));
+  // Teilung auf Szenen und Schiff (crewTeilung), neu bei setCount und layout
+  let teil = crewTeilung(alle, szN, 0);
+  const anSzenen = () => teil.szenen, amSchiff = () => teil.schiff;
   const v = new THREE.Vector3(), w3 = new THREE.Vector3();
 
   const action = (n, name) => {
@@ -627,7 +634,8 @@ export async function crewRig(gltf, { reduceMotion = false, seed = 7 } = {}) {
     // an einer Tafel steht man gleich davor (ohne Eingang: kein Weg dorthin)
     const lead = PANEL.has(kind) && kind !== 'unten' ? [{ clip: 'panel', dur: 1.2 }] : [];
     if (snap) {
-      n.root.position.x = s.x; n.root.position.z = s.z; n.yaw = s.yaw;
+      // y: Boden der Zone (eine Plattform über dem Hallenboden)
+      n.root.position.set(s.x, s.y ?? 0, s.z); n.yaw = s.yaw;
       n.steps = [...work, { linger: 1 + n.rnd() * 2.5 }];
       n.mixer.stopAllAction(); n.cur = null;
       const s0 = n.steps.find((q) => q.dur) ?? n.steps[0];
@@ -812,6 +820,7 @@ export async function crewRig(gltf, { reduceMotion = false, seed = 7 } = {}) {
     // Plätze an den Szenen (in der Folge, in der die Stufe sie besetzt)
     const vorher = szenen;
     szenen = (w.szenen ?? []).slice(0, CREW_SZENE);
+    teil = crewTeilung(alle, szN, szenen.length);
     // vor dem ersten Bild oder unten im Schacht beim Tausch: gleich an den
     // neuen Platz, mitten in der Arbeit. Sonst geht jeder zum neuen Auftrag.
     const snap = fresh || w.snap || !w.visible || lastHold;
@@ -824,7 +833,7 @@ export async function crewRig(gltf, { reduceMotion = false, seed = 7 } = {}) {
         // Bleibt ihr Platz, arbeitet sie weiter; sonst steht sie gleich am
         // neuen (an einer Szene geht niemand quer durch die Halle)
         const a = vorher[n.i - CREW_SCHIFF], b = szenen[n.i - CREW_SCHIFF];
-        const bleibt = war && n.job && a && a.name === b.name && Math.hypot(a.x - b.x, a.z - b.z) < 0.01 && Math.abs(wrapPi(a.yaw - b.yaw)) < 0.01;
+        const bleibt = war && n.job && a && a.name === b.name && Math.hypot(a.x - b.x, a.z - b.z) < 0.01 && Math.abs((a.y ?? 0) - (b.y ?? 0)) < 0.01 && Math.abs(wrapPi(a.yaw - b.yaw)) < 0.01;
         if (!bleibt) { szeneAn(n, true); n.root.rotation.y = n.yaw; }
         continue;
       }
@@ -861,6 +870,7 @@ export async function crewRig(gltf, { reduceMotion = false, seed = 7 } = {}) {
   // Plätze hat), der Rest am Schiff (höchstens CREW_SCHIFF)
   function setCount(k, sz = 0) {
     alle = Math.max(0, Math.min(k, MAX)); szN = Math.max(0, Math.min(sz, CREW_SZENE));
+    teil = crewTeilung(alle, szN, szenen.length);
     for (const n of npcs) {
       const war = n.root.visible;
       n.root.visible = active(n);

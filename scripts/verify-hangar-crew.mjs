@@ -25,7 +25,8 @@
          jede Ecke an hoechstens 4 Knochen mit Summe 1, Teilmaterial jeder
          Ecke in der Farbtafel, Texturkoordinaten im Atlas; Farbtafel
          passt zu Stellungen x Teilmaterialien; Obergrenzen fuer Bytes,
-         Dreiecke und Knochen (Leistung: acht Figuren zugleich).
+         Dreiecke und Knochen (Leistung: bis 14 Figuren zugleich, seit
+         dem 03.12.2026 acht am Schiff und sechs an den Szenen der Halle).
      [3] Animationsblock: Kopf CRW1, so viele Clips wie der Kopf nennt,
          jede Spur an einem Knochen der Liste, Bilder steigend und in der
          Clipdauer, Drehungen Einheitsquaternionen; Bahnen der Wurzel
@@ -79,7 +80,7 @@ import * as THREE from 'three';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(ROOT, 'dist');
 const PAGE = join('de', 'hangar.html');
-// Obergrenzen je Figur (acht laufen zugleich, jede ein Zeichenaufruf)
+// Obergrenzen je Figur (bis 14 laufen zugleich, jede ein Zeichenaufruf; 03.12.2026 wiegt eine 24 960 Dreiecke)
 const CAP = { bytes: 2.4e6, tris: 30000, bones: 100 };
 // 30.10.2026, erster Stand: 39 Clips, 20 Farbstellungen der Deckcrew
 const KLINKE = { clips: 39, variants: 20, umgehen: 60 };
