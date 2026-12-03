@@ -671,7 +671,11 @@ async function probeMenueKnopf(page) {
    Wurzelschrift, die Kopfleiste und ihr Logo-Zeichen (Groesse im Attribut)
    wachsen im selben Verhaeltnis mit (ein px-Rest bliebe stehen), und die
    Seite laeuft nicht seitlich ueber. 1920 x 1080 ist der Bezug und bleibt
-   bei 18 px. Selbstauskunft: grossFenster zaehlt die gemessenen Fenster. */
+   bei 18 px. Selbstauskunft: grossFenster zaehlt die gemessenen Fenster.
+   Vorgefuehrt rot (03.12.2026), gegen zwei aeltere Builds: vor dem Umbau
+   „Grossbild 2560 x 1440: Wurzelschrift 18 px, erwartet 22.5 px“; mit
+   Umbau, aber ohne die Regeln fuer Groessen im Attribut „Grossbild
+   2560 x 1440: Logo-Zeichen 24 px breit, erwartet 30 px“. */
 const GROSS_FENSTER = [
   // Breite, Hoehe, Wurzelschrift in px (Hoehe deckelt: 1,77vh)
   [1920, 1080, 18],
