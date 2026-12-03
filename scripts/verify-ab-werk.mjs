@@ -57,14 +57,18 @@ const readJson = (p) => JSON.parse(readFileSync(p, 'utf8'));
 // 03.12.2026, Datenlauf CL 13220821: 2.612 von 5.269 Klassen ab Werk mit
 // Namen, 578 Items ab Werk, 16 davon unter altem Namen, 296 ohne jeden
 // anderen Bezugsweg.
+// 578 -> 577 (03.12.2026): „Seat" faellt mit #533 als Namensrest aus dem
+// Katalog (Sitze sind im Spiel feste Schiffsteile, kein Item;
+// scripts/lib/katalog-namensreste.mjs).
 const MIN_KLASSEN_NAMEN = 2612;
-const MIN_AB_WERK = 578;
+const MIN_AB_WERK = 577;
 const MIN_ALTE_NAMEN = 16;
 // [5] Item-Seiten mit Abschnitt „Ab Werk verbaut“, EN + DE (03.12.2026: 982,
-// vorher 554 ueber Name plus Groesse)
-const MIN_SEITEN = 982;
-// [6] Eintraege der Werkbank mit Schiffen ab Werk, EN + DE
-const MIN_WEGE = 1156;
+// vorher 554 ueber Name plus Groesse; 986 nach dem Merge von #529/#533)
+const MIN_SEITEN = 986;
+// [6] Eintraege der Werkbank mit Schiffen ab Werk, EN + DE. 1156 -> 1154
+// (03.12.2026): „Seat" faellt mit #533 als Namensrest aus dem Katalog, EN + DE.
+const MIN_WEGE = 1154;
 
 const fehler = [];
 const warnungen = [];
