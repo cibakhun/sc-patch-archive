@@ -52,6 +52,16 @@
          einem verschmolzen) und die Liberator (Decoy-Werfer als Einbau
          aussortiert), beide in scripts/datamine-ship-loadouts.mjs
 
+   [7] Hologramm der Schiffsseiten (dist/, EN und DE): ein Teil, dessen
+       Ausfuehrungen verschiedene Kategorien tragen („Internal Tank“ ist
+       Wasserstoff- und Quantentank, „Turret“ auch ein Behaelter), zeigt die
+       Kategorie SEINER Ausfuehrung (ueber die Record-Klasse, wie der
+       Hangar); und jeder Quantentank-Knochen in
+       src/data/ship-hardpoints.json ist ein Tank (Art fuel), kein
+       Quantenantrieb. Beides stand bis zum 03.12.2026 falsch: der Tank der
+       Cutter hiess im Hologramm „Quantum drive“, Kategorie „Hydrogen Fuel
+       Tank“.
+
    Seit dem 03.12.2026 trennt die Regel auch nach Werten: ein Spieler-Record
    mit anderen Kennzahlen ist eine eigene Ausfuehrung (PyroBurst Scattergun
    der Sabre Comet, Panzerung je Schiff). Der Nachweis traegt dafuer je
@@ -112,6 +122,10 @@ const MIN_MIT_SCHIFF = 334;
 // [6] Bauteile ab Werk, deren Klasse der Nachweis kennt (03.12.2026: 1034,
 // mit den Tuerkanonen von Asgard, Valkyrie, Cutlass Steel und Starlancer TAC 1038)
 const MIN_BAUTEILE = 1038;
+// [7] Knochen mit Quantentank im Namen (03.12.2026: 190) und Hologramm-Marker
+// an Teilen mehrerer Kategorien, EN + DE (03.12.2026: 946)
+const MIN_TANK_KNOCHEN = 190;
+const MIN_HOLO_TEILE = 946;
 // Kategorien des Nachweises, die ship-loadouts.json als Bauteil fuehrt
 // (REAL in scripts/datamine-ship-loadouts.mjs). Traeger und Einbauten
 // (Tuerme, Halter, Panzerung, Lebenserhaltung, Werkzeugarme, Module) stehen
@@ -423,6 +437,74 @@ console.log('\n[6] Serienbelegung: jedes Bauteil ab Werk steht in der Belegung d
   console.log(`    ${Object.keys(klassen).length} Schiffe, ${geprueft} Bauteile ab Werk mit bekannter Klasse (Klinke ${MIN_BAUTEILE})   nicht in der Belegung — Soll: 0   Ist: ${fehlend.length}`);
   if (geprueft < MIN_BAUTEILE) fehler.push(`[6] nur ${geprueft} Bauteile ab Werk geprueft (Klinke ${MIN_BAUTEILE}) — fehlt src/data/ship-klassen.json, oder fuehrt der Nachweis die Kategorie nicht mehr?`);
   if (fehlend.length) fehler.push(`[6] ${fehlend.length} Bauteil(e) traegt das Schiff ab Werk, die Belegung nennt sie nicht — gleichnamige Teile verschmolzen oder als Einbau aussortiert (extractLoadout/itemCat in scripts/datamine-ship-loadouts.mjs), danach datamine:loadouts und datamine:vehicles: ${liste(fehlend)}`);
+}
+
+// [7]
+console.log('\n[7] Hologramm: Art und Kategorie je Ausfuehrung');
+{
+  // (a) Knochen-Regel (KINDS in scripts/extract-hardpoints.mjs): acht Schiffe
+  // nennen den Tank hardpoint_quantum_tank, die uebrigen
+  // hardpoint_quantum_fuel_tank und Verwandte.
+  const knochen = JSON.parse(readFileSync(resolve(ROOT, 'src', 'data', 'ship-hardpoints.json'), 'utf8')).ships ?? {};
+  const TANK = /quantum_?(?:fuel|tank)|fuel_?tank_?quantum/i;
+  let tanks = 0;
+  const falscheArt = [];
+  for (const [id, s] of Object.entries(knochen)) for (const h of s.hp ?? []) {
+    if (!TANK.test(h.n)) continue;
+    tanks++;
+    if (h.k !== 'fuel') falscheArt.push(`${id}: ${h.n} (${h.k})`);
+  }
+  console.log(`    Quantentank-Knochen: ${tanks} (Klinke ${MIN_TANK_KNOCHEN})   nicht als Tank — Soll: 0   Ist: ${falscheArt.length}`);
+  if (tanks < MIN_TANK_KNOCHEN) fehler.push(`[7] nur ${tanks} Quantentank-Knochen (Klinke ${MIN_TANK_KNOCHEN}) — src/data/ship-hardpoints.json gekuerzt?`);
+  if (falscheArt.length) fehler.push(`[7] ${falscheArt.length} Quantentank-Knochen nicht als Tank eingeordnet — KINDS in scripts/extract-hardpoints.mjs, dann extract:hardpoints --add <id>: ${liste(falscheArt)}`);
+
+  // (b) Kategorie je Ausfuehrung: dieselbe Zuordnung wie src/lib/holoDaten.ts
+  // (Knochen = Portname, ein Teil je Port) und src/lib/holoItems.ts (Name,
+  // sonst kuerzer; Ausfuehrung ueber die Record-Klasse, src/lib/ausfuehrungKlasse.ts).
+  const belegung = JSON.parse(readFileSync(resolve(ROOT, 'src', 'data', 'ship-loadouts.json'), 'utf8')).ships ?? {};
+  const kat = katalog.items ?? [];
+  const norm = (x) => String(x).toLowerCase().replace(/["'`„“”‚‘’]/g, '').replace(/\s+/g, ' ').trim();
+  const nachName = new Map();
+  for (const it of kat) if (it.category?.startsWith('Vehiclegear') && !nachName.has(norm(it.name))) nachName.set(norm(it.name), it);
+  const finde = (name) => {
+    let it = nachName.get(norm(name));
+    const t = norm(name).split(' ');
+    for (let i = t.length - 1; i >= 1 && !it; i--) it = nachName.get(t.slice(0, i).join(' '));
+    return it ?? null;
+  };
+  const mehrKat = new Set(kat.filter((it) => new Set((it.game?.variants ?? []).map((v) => v.category ?? it.category)).size > 1).map((it) => it.id));
+  const stammVon = new Map();
+  for (const g of gruppen) for (const r of g.recs) stammVon.set(r.id, stamm(r.file));
+  const katDerKlasse = (it, cls) => {
+    const c = String(cls ?? '').toLowerCase();
+    const v = (it.game?.variants ?? []).find((x) => x.cls === c || (x.guidAliases ?? []).some((gd) => stammVon.get(gd) === c));
+    return (v?.category ?? it.category).replace(/^Vehiclegear \/\s*/, '');
+  };
+  const HOLO = /<script type="application\/json" id="holodata">([\s\S]*?)<\/script>/;
+  let teile = 0, seitenMitHolo = 0;
+  const abw = [];
+  for (const p of ['', 'de/']) for (const id of Object.keys(knochen)) {
+    const f = resolve(DIST, `${p}schiffe`, `${id}.html`);
+    if (!existsSync(f)) continue;
+    const m = HOLO.exec(readFileSync(f, 'utf8'));
+    if (!m) continue;
+    seitenMitHolo++;
+    const ist = JSON.parse(m[1]).ports.filter((x) => mehrKat.has(x.iid)).map((x) => `${x.iid}: ${x.cat}`).sort();
+    const soll = [];
+    for (const h of knochen[id].hp ?? []) {
+      const teil = belegung[id]?.[String(h.n).toLowerCase()];
+      if (teil?.length !== 1 || !teil[0].name) continue;
+      const it = finde(teil[0].name);
+      if (it && mehrKat.has(it.id)) soll.push(`${it.id}: ${katDerKlasse(it, teil[0].cls)}`);
+    }
+    soll.sort();
+    teile += ist.length;
+    if (JSON.stringify(ist) !== JSON.stringify(soll)) abw.push(`/${p}schiffe/${id}.html zeigt [${ist.join(', ')}] statt [${soll.join(', ')}]`);
+  }
+  console.log(`    Seiten mit Hologramm (EN + DE): ${seitenMitHolo}, Marker an Teilen mehrerer Kategorien: ${teile} (Klinke ${MIN_HOLO_TEILE})   andere Kategorie als die Ausfuehrung — Soll: 0   Ist: ${abw.length}`);
+  if (existsSync(resolve(DIST, 'schiffe')) && teile < MIN_HOLO_TEILE) fehler.push(`[7] nur ${teile} Hologramm-Marker an Teilen mehrerer Kategorien (Klinke ${MIN_HOLO_TEILE}) — Hologramm-Daten (id="holodata") umbenannt oder weggefallen?`);
+  if (!existsSync(resolve(DIST, 'schiffe'))) fehler.push('[7] dist/schiffe fehlt — erst bauen (npm run build), dann pruefen');
+  if (abw.length) fehler.push(`[7] ${abw.length} Hologramm(e) zeigen eine andere Kategorie als die Ausfuehrung des Teils — itemInfo(name, cls) in src/lib/holoItems.ts: ${liste(abw, 4)}`);
 }
 
 for (const w of warnungen) console.warn(`  WARNUNG ${w}`);

@@ -45,12 +45,12 @@ const ASSEMBLED = [
 
 /* ---------- Klassifikation (identisch zu extract-hardpoints.mjs) ---------- */
 const KINDS = [
-  ['quantum', /quantum_?drive|hardpoint_quantum(?!_fuel)/i],
+  ['quantum', /quantum_?drive|hardpoint_quantum(?!_fuel|_tank)/i],
   ['power', /power_?plant/i],
   ['shield', /shield_?gen/i],
   ['cooler', /cooler/i],
   ['radar', /radar/i],
-  ['fuel', /fuel_?(tank|intake|port)|quantum_fuel|hydrogen/i],
+  ['fuel', /fuel_?(tank|intake|port)|quantum_fuel|quantum_tank|hydrogen/i],
   ['thruster_main', /(main_?thruster|thruster_main|engine(?!er))/i],
   ['thruster_retro', /retro/i],
   ['thruster_vtol', /vtol/i],
