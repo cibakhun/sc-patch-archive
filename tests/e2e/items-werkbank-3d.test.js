@@ -68,6 +68,11 @@ const ITEMS = [
   teil('Arms', 'Arms', 'Raider Camo'),
   teil('Legs', 'Legs', 'Raider Camo'), teil('Legs', 'Legs', 'Smolder'), teil('Legs', 'Legs', 'Halcyon'),
   { id: 'tcs-4-undersuit', name: 'TCS-4 Undersuit', category: RUESTUNG, obtain: [], game: { setId: 'tcs-4', part: 'FullBody', weight: 'Undersuit' } },
+  // ADP: der Helm heisst im Spiel „Balor HCH Helmet“ (eigene Reihe im selben
+  // Set, Krisz 03.12.2026 „hat dieser set zb kein helm?“).
+  ...[['adp-arms-aqua', 'ADP Arms Aqua', 'Arms'], ['adp-core-aqua', 'ADP Core Aqua', 'Core'], ['adp-legs-aqua', 'ADP Legs Aqua', 'Legs'],
+    ['balor-hch-helmet', 'Balor HCH Helmet', 'Helmet'], ['balor-hch-helmet-aqua', 'Balor HCH Helmet Aqua', 'Helmet'], ['balor-hch-helmet-black', 'Balor HCH Helmet Black', 'Helmet']]
+    .map(([id, name, part]) => ({ id, name, category: RUESTUNG, obtain: [], game: { setId: 'adp', part, weight: 'Heavy' } })),
   { id: 'karna-rifle', name: 'Karna Rifle', category: 'Weapons / Rifle', obtain: [] },
   { id: 'karna-alpine-sunset-rifle', name: 'Karna "Alpine Sunset" Rifle', category: 'Weapons / Rifle', obtain: [] },
   { id: 'karna-valor-rifle', name: 'Karna "Valor" Rifle', category: 'Weapons / Rifle', obtain: [] },
@@ -84,6 +89,10 @@ const SETS = [
     },
   },
   { id: 'tcs-4', name: 'TCS-4', manufacturer: 'Clark Defense Systems', weight: 'Undersuit', source: 'prefix', parts: 1, coreSlots: 0, slots: { Undersuit: ['TCS-4 Undersuit'] } },
+  {
+    id: 'adp', name: 'ADP', manufacturer: 'Clark Defense Systems', weight: 'Heavy', source: 'prefix', parts: 6, coreSlots: 4,
+    slots: { Helmet: ['Balor HCH Helmet', 'Balor HCH Helmet Aqua', 'Balor HCH Helmet Black'], Torso: ['ADP Core Aqua'], Arms: ['ADP Arms Aqua'], Legs: ['ADP Legs Aqua'] },
+  },
 ];
 // Modelle: jedes Item ausser dem Smolder-Torso, je 512 kB.
 const MODELLE = Object.fromEntries(ITEMS.filter((i) => i.id !== 'corbel-core-smolder').map((i) => [i.id, [`${i.id}.gltf`, 512]]));
@@ -291,6 +300,28 @@ describe('Werkbank: Auswahl im 3D-Dialog', () => {
     await s.klick(s.chip('Corbel Raider Camo worn'));
     assert.strictEqual(s.groesse(), '5 parts · 2.5 MB');
     assert.deepStrictEqual(s.p.fehler, []);
+  });
+
+  test('12. Helm aus einer Reihe mit eigenem Namen (ADP-Set, Balor HCH Helmet): Farbe erkannt, Set getragen mit Helm', async () => {
+    const s = await seite({ item: 'adp-arms-aqua' });
+    await s.oeffne3d();
+    const slot = s.p.window.__WZI.t;
+    let r = s.reihen();
+    assert.deepStrictEqual(r.find((x) => x.lbl === s.W.i3dSet).chips, [s.W.i3dGetragen.replace('{name}', 'ADP Aqua')]);
+    assert.deepStrictEqual(r.find((x) => x.lbl === s.W.i3dTeile).chips, [slot.slotHelmet, slot.slotTorso, slot.slotLegs, 'TCS-4 Undersuit']);
+    await s.klick(s.chip(s.W.i3dGetragen.replace('{name}', 'ADP Aqua')));
+    assert.deepStrictEqual(s.letzte().modelle,
+      ['balor-hch-helmet-aqua', 'adp-core-aqua', 'adp-arms-aqua', 'adp-legs-aqua', 'tcs-4-undersuit'].map(url));
+    // Im Blatt des Helms: die anderen Farben heissen nach ihrer Farbe, nicht
+    // „Balor HCH Black“, und nebeneinander steht der Name der Helm-Reihe.
+    const h = await seite({ item: 'balor-hch-helmet-aqua' });
+    await h.oeffne3d();
+    r = h.reihen();
+    assert.deepStrictEqual(r.find((x) => x.lbl === h.W.i3dFarben).chips, [h.W.i3dGrund, 'Black', h.W.i3dAlle.replace('{n}', '3')]);
+    assert.deepStrictEqual(r.find((x) => x.lbl === h.W.i3dSet).chips, [h.W.i3dGetragen.replace('{name}', 'ADP Aqua')]);
+    await h.klick(h.chip(h.W.i3dAlle.replace('{n}', '3')));
+    assert.strictEqual(h.titel(), `Balor HCH Helmet: Aqua, ${h.W.i3dGrund}, Black`);
+    assert.deepStrictEqual(h.p.fehler, []);
   });
 
   test('11. Mit der Kopie des Dialogs laeuft dasselbe (wie im Live-Bau)', async () => {

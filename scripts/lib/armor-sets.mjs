@@ -23,6 +23,14 @@
 //      Das ist KEINE Namens-Heuristik im verbotenen Sinn: geraten wird nichts,
 //      die Namen sind game-authored und dienen nur zum Trennen und Beschriften.
 //
+//   5) HELME MIT EIGENEM NAMEN dem Set ihres Stamms zuordnen — gemessen noetig,
+//      weil Schritt 4 sonst den Helm abtrennt: `cds_legacy_armor_heavy#01` fuehrt
+//      „ADP Arms/Core/Legs" UND „Balor HCH Helmet", und die Helme tragen dieselbe
+//      Varianten-Nummer wie die Teile in derselben Farbe (`…_helmet_01_01_17`
+//      „Balor HCH Helmet Aqua" neben `…_arms_01_01_17` „ADP Arms Aqua"). Ohne
+//      diesen Schritt stand ADP ohne Helm da und daneben ein Helm-„Set" Balor HCH.
+//      Belegt wird je Stamm-Gruppe, siehe helmeZuordnen().
+//
 // Bei Widerspruch gewinnen Stamm + `_short`; abweichende Tags landen im
 // Build-Log (`conflicts`), nicht in der UI — so faellt ein neues Fehl-Tag nach
 // einem Patch beim naechsten Build auf, statt still live zu gehen.
@@ -33,7 +41,7 @@
 // Slot-Woerter, die zwischen Set-Stamm und Varianten-Nummer stehen. `armor`/`combat`
 // sind mit drin, weil die `_short`-Schluessel genau die als Platzhalter benutzen.
 const SLOT_WORDS = 'helmet|core|torso|arms|legs|backpack|undersuit|armor|armour|suit|combat';
-const STEM_RE = new RegExp(`^(.*?)_(?:${SLOT_WORDS})_(\\d+)(?:_\\d+)*$`, 'i');
+const STEM_RE = new RegExp(`^(.*?)_(?:${SLOT_WORDS})_(\\d+)((?:_\\d+)*)$`, 'i');
 const SHORT_RE = new RegExp(`^item_name_?(.+?)_(?:${SLOT_WORDS})_(\\d+)(?:_\\d+)*_short$`, 'i');
 const SET_TAG_PREFIX = 'Armor.FPS.Set.';
 // CIG-Konvention fuer unfertige Eintraege; dieselbe Logik wie in build-universal-db.
@@ -57,6 +65,13 @@ export function setHersteller(roh) {
 export function stemOf(fileBase) {
   const m = STEM_RE.exec(String(fileBase || '').toLowerCase());
   return m ? `${m[1]}#${m[2]}` : null;
+}
+
+/** `srvl_armor_heavy_legs_02_01_01` -> `02_01_01`: die Varianten-Nummer im Stamm.
+ *  Teile derselben Farbe tragen sie quer ueber alle Slots (oder null). */
+export function variantOf(fileBase) {
+  const m = STEM_RE.exec(String(fileBase || '').toLowerCase());
+  return m ? `${m[2]}${m[3]}` : null;
 }
 
 /** global.ini -> Map(stem -> Set-Anzeigename) aus den `item_name*_short`-Schluesseln. */
@@ -90,6 +105,67 @@ function commonNamePrefix(names) {
   while (out.length > 1 && SLOT_DISPLAY.test(out[out.length - 1])) out.pop();
   if (!out.length || (out.length === 1 && SLOT_DISPLAY.test(out[0]))) return null;
   return out.join(' ');
+}
+
+const HELM = 'Char_Armor_Helmet';
+const KOERPER = new Set(['Char_Armor_Torso', 'Char_Armor_Arms', 'Char_Armor_Legs']);
+
+/**
+ * Schritt 2a: Ein Cluster nur aus Helmen geht in das Ruestungs-Set seines
+ * Dateistamms auf, wenn das Spiel die Zugehoerigkeit selbst belegt:
+ *   - Wirt ist ein Cluster DERSELBEN Stamm-Gruppe mit Torso, Armen oder Beinen
+ *     und ohne eigenen Helm (ein Set mit Helm bekommt keinen zweiten).
+ *   - Mehr als die Haelfte der Helme teilt ihre Varianten-Nummer mit Teilen
+ *     dieses Wirts, und es gibt genau einen solchen Wirt. Gemessen 4.10.3: alle
+ *     echten Faelle liegen bei 20/20, 32/32 oder 19/20 (Argus: ein Helm mehr
+ *     als TrueDef-Pro Farben hat); der Morozov-SH-C-Helm, eine eigene Reihe
+ *     neben dem Morozov-SH, nur bei 1/7 — er bleibt ein eigenes Set.
+ * Helm-Cluster ohne Stamm (Sondereditionen wie `…_helmet_01_01_gld`, ueber den
+ * Set-Tag gruppiert) folgen ihrem Namen, wenn alle Helme dieses Namens in
+ * Sets EINES Namens gegangen sind.
+ * @returns {{kept: object[], zuordnung: {helm: string, set: string, stamm: string|null, teile: number, belege: string}[]}}
+ */
+export function helmeZuordnen(clusters) {
+  const nurHelm = (c) => c.parts.length > 0 && c.parts.every((p) => p.gameType === HELM);
+  const wirtFaehig = (c) => c.parts.some((p) => KOERPER.has(p.gameType)) && !c.parts.some((p) => p.gameType === HELM);
+  const varianten = (c) => new Set(c.parts.map((p) => variantOf(p.file)).filter(Boolean));
+  const weg = new Set();
+  const zuordnung = [];
+  const zielJeName = new Map(); // norm(Helm-Name) -> Map(norm(Set-Name) -> Wirt)
+  const anWirt = (h, wirt, stamm, belege) => {
+    wirt.parts = wirt.parts.concat(h.parts);
+    if (!wirt.itemMfr && h.itemMfr) { wirt.itemMfr = h.itemMfr; wirt.mfr = h.itemMfr; }
+    weg.add(h);
+    zuordnung.push({ helm: h.name, set: wirt.name, stamm, teile: h.parts.length, belege });
+  };
+
+  const jeStamm = new Map();
+  for (const c of clusters) if (c.stem) (jeStamm.get(c.stem) || jeStamm.set(c.stem, []).get(c.stem)).push(c);
+  for (const [stamm, liste] of jeStamm) {
+    if (liste.length < 2) continue;
+    const wirte = liste.filter(wirtFaehig);
+    if (!wirte.length) continue;
+    for (const h of liste.filter(nurHelm)) {
+      const hv = varianten(h);
+      if (!hv.size) continue;
+      const treffer = wirte
+        .map((w) => { const wv = varianten(w); let n = 0; for (const v of hv) if (wv.has(v)) n++; return { w, n }; })
+        .filter((t) => t.n * 2 > hv.size);
+      if (treffer.length !== 1) continue;
+      const { w, n } = treffer[0];
+      anWirt(h, w, stamm, `${n}/${hv.size}`);
+      const k = norm(h.name);
+      const ziele = zielJeName.get(k) || zielJeName.set(k, new Map()).get(k);
+      if (!ziele.has(norm(w.name))) ziele.set(norm(w.name), w);
+    }
+  }
+  for (const c of clusters) {
+    if (weg.has(c) || c.stem || !nurHelm(c)) continue;
+    const ziele = zielJeName.get(norm(c.name));
+    if (!ziele || ziele.size !== 1) continue;
+    anWirt(c, [...ziele.values()][0], null, 'Name');
+  }
+  return { kept: clusters.filter((c) => !weg.has(c)), zuordnung };
 }
 
 /**
@@ -191,6 +267,13 @@ export function resolveArmorSets(parts, shortByStem) {
     }
   }
 
+  // --- 2a) Helme mit eigenem Namen dem Ruestungs-Set ihres Stamms zuordnen ---
+  // Muss VOR 2b laufen: sonst saugt ein Set mit gleichem Set-Tag den Helm auf
+  // („The Butcher Helmet" lag so bei Clash statt bei Stitcher, seinem Stamm).
+  const helme = helmeZuordnen(clusters);
+  clusters.length = 0;
+  clusters.push(...helme.kept);
+
   // --- 2b) Einzelgaenger absorbieren ---
   // Ein Cluster mit 1–2 Teilen, der denselben Set-Tag traegt wie ein deutlich
   // groesserer Cluster, ist praktisch immer eine Variante davon („TruDef-Pro Legs
@@ -274,10 +357,11 @@ export function resolveArmorSets(parts, shortByStem) {
 
   sets.sort((a, b) => (a.manufacturer || 'zzz').localeCompare(b.manufacturer || 'zzz', 'en') || a.name.localeCompare(b.name, 'en'));
   return {
-    sets, setIdByKey, conflicts,
+    sets, setIdByKey, conflicts, helmZuordnung: helme.zuordnung,
     stats: {
       partsIn: parts.length, grouped: stemmed + viaTag, viaStem: stemmed, viaTagOnly: viaTag, ungrouped,
       groups: groups.size, splitGroups: split, clusters: clusters.length, absorbed,
+      helmeZugeordnet: helme.zuordnung.reduce((n, z) => n + z.teile, 0),
       sets: sets.length, namedByShort, namedByPrefix, namedByTag, unnamedClusters: unnamed,
       complete: sets.filter((s) => s.coreSlots === 4).length,
       conflicts: conflicts.length,
