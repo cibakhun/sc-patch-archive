@@ -2975,7 +2975,11 @@
     };
     while (fehlt() && GEZEIGT < TREFFER.length && n++ < 200) mehr();
     if (r.g > 0) g.scrollTop = r.g;
-    if (r.y > 0) window.scrollTo(0, r.y);
+    // Sofort, nicht weich: detail.css setzt html{scroll-behavior:smooth},
+    // und das Blatt sperrt gleich danach mit dem Rollstand dieses Moments.
+    if (r.y > 0) {
+      try { window.scrollTo({ top: r.y, behavior: 'instant' }); } catch (e) { window.scrollTo(0, r.y); }
+    }
   }
   function leseUrl() {
     var p = new URLSearchParams(location.search);

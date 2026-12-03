@@ -475,12 +475,18 @@ async function probeCraftKnopf(page) {
     }
     craftKnoepfe += an + aus;
     if (!an || !aus) return `Crafting-Knopf: in den ersten Blaettern ${an ? 'kein ausgegrauter' : 'kein Link ins Rezept'} gesehen (${an} Links, ${aus} ausgegraut); die Probe braucht beide Arten`;
-    // Schreibtisch: zurueck aufs Item, dann die Liste ein Stueck weiterrollen,
+    // Schreibtisch: zurueck aufs Item, dann die Liste 150 px weiterrollen,
     // damit der Rollstand nicht zufaellig dort steht, wo die Auswahl ihn
-    // hinziehen wuerde.
+    // hinziehen wuerde. Er muss ueber 0 liegen: 0 gegen 0 bewiese nichts.
     await tisch.locator(`#wz-gitter .wz-k[data-id="${id}"]`).click();
     await tisch.waitForFunction(() => !!document.querySelector('#wzb-akt a.wzb-neben[href*="crafting"]'), null, { timeout: 15000 });
-    await tisch.evaluate(() => { const g = document.getElementById('wz-gitter'); g.scrollTop = Math.max(0, g.scrollTop - 150); });
+    const rollstand = await tisch.evaluate(() => {
+      const g = document.getElementById('wz-gitter');
+      const max = g.scrollHeight - g.clientHeight;
+      g.scrollTop = g.scrollTop > 150 ? g.scrollTop - 150 : Math.min(g.scrollTop + 150, max);
+      return Math.round(g.scrollTop);
+    });
+    if (rollstand <= 0) return 'Schreibtisch: die Liste liess sich fuer den Rueckweg nicht rollen (Rollstand 0); ohne Rollstand prueft der Vergleich nichts';
     await tisch.waitForTimeout(300);
     const vor = await tisch.evaluate(() => ({ suche: location.search, oben: Math.round(document.getElementById('wz-gitter').scrollTop) }));
     await tisch.click('#wzb-akt a.wzb-neben[href*="crafting"]');
