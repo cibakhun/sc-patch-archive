@@ -238,7 +238,7 @@ const erklaert = [];
 const ZAEHLER_HOST = /stats\.verse-base\.com/;
 
 const fehler = [];
-let refineryGast = 0, refineryVergleich = 0, miningFundorte = 0, miningHandy = 0, aufrufe = 0, geprueftePunkte = 0, erwarteteCsp = 0, hiddenGeprueft = 0, syncAnzeigen = 0, schubladen = 0, fussBreiten = 0, fussEng = 0, fussNeben = 0, probenLaeufe = 0, probenAntworten = 0, probenRahmen = 0, probenEingespielt = 0, leitKnoepfe = 0, stilblaetter = 0, stilDokumente = 0, stilGehoert = 0, stilRahmen = 0, cspGehoertGesamt = 0, cspSpaetGesamt = 0;
+let refineryGast = 0, refineryVergleich = 0, miningFundorte = 0, miningHandy = 0, aufrufe = 0, geprueftePunkte = 0, erwarteteCsp = 0, hiddenGeprueft = 0, syncAnzeigen = 0, schubladen = 0, fussBreiten = 0, fussEng = 0, itemsFenster = 0, fussNeben = 0, probenLaeufe = 0, probenAntworten = 0, probenRahmen = 0, probenEingespielt = 0, leitKnoepfe = 0, stilblaetter = 0, stilDokumente = 0, stilGehoert = 0, stilRahmen = 0, cspGehoertGesamt = 0, cspSpaetGesamt = 0;
 
 /* ---------- Was „sichtbar“ heisst ----------
    EINE Bestimmung fuer die Frage „sieht man das?“, damit keine Probe ihre
@@ -1040,6 +1040,54 @@ const SYNC_BREITEN = [360, 1280];
 const TERM_PROBE_KASTEN = { l: 96, t: 110, r: 1176, b: 650 };
 // Breiten des Monitors im Bild, an denen die Leiste angemeldet keinen Bereich abschneiden darf (23.11.2026: vom schmalsten Kasten 840 px bis 1324 px, dem Monitor bei 1600 x 900)
 const TERM_LEISTE_BREITEN = [560, 700, 760, 1000, 1080, 1240, 1324];
+// Kaesten, in denen die Items-Werkbank im Fenster steht (probeItemsImFenster): der der Probe
+// (Seite 1184 x 546 px, drei Spalten) und der kleinste, den leitFit und termFrame ergeben (1024 x 600
+// mit offener Schiffsauswahl: Bild 676 x 402, Seite 901 x 490 px, zwei Spalten mit Gruppenchips)
+const TERM_ITEMS_KAESTEN = [TERM_PROBE_KASTEN, { l: 96, t: 110, r: 772, b: 512 }];
+
+/* Die Items-Werkbank im Fenster des Terminals (Krisz 03.12.2026: „in der
+   halle im control room, auf der items seite die seite an sich nicht
+   scrollen kann nur die einzelne listen, und achte drauf dass nichts
+   abgeschnitten ist“). Das Fenster ist fast nie 720 px hoch, die Grenze,
+   ab der die Seite am Schreibtisch steht; vorher rollte sie dort als Ganzes
+   (7.581 px bei 1454 x 681), und Leiste und Blatt endeten unter dem Rand.
+   Je Kasten: die Seite ragt nicht unter das Fenster, Liste, Leiste und
+   Blatt enden darin, die Liste rollt fuer sich, Impressum und Datenschutz
+   stehen sichtbar in der Fusszeile. Danach steht der Kasten der Probe
+   wieder. */
+async function probeItemsImFenster(page, warte, wo) {
+  for (const kasten of TERM_ITEMS_KAESTEN) {
+    await page.evaluate((k) => window.__term.place(k), kasten);
+    if (!(await warte(() => {
+      const d = document.getElementById('hgx-term-frame').contentDocument;
+      return !!d?.querySelector('.wz-seite--fest #wz-gitter .wz-k:not(.wz-k--leer)');
+    }, 30000))) return `${wo}: die Items-Werkbank im Fenster zeigt nach 30 s keine Karten`;
+    // Die Werkbank misst nach dem neuen Kasten im naechsten Bild nach (resize, messen)
+    await page.waitForTimeout(500);
+    const m = await page.evaluate(() => {
+      const f = document.getElementById('hgx-term-frame'), w = f.contentWindow, d = f.contentDocument, H = w.innerHeight;
+      const unten = (s) => { const e = d.querySelector(s); const r = e?.getBoundingClientRect(); return r && r.height > 0 ? Math.round(r.bottom) : null; };
+      const imBild = (s) => { const e = d.querySelector(s); const r = e?.getBoundingClientRect(); return !!r && r.height > 0 && r.top >= 0 && r.bottom <= H + 0.5 && w.getComputedStyle(e).visibility !== 'hidden'; };
+      const g = d.getElementById('wz-gitter');
+      return {
+        fenster: `${w.innerWidth} x ${H}`, H, ueber: d.documentElement.scrollHeight - H,
+        unten: Object.entries({ Liste: unten('#wz-gitter'), Leiste: unten('.wz-rail'), Blatt: unten('.wz-blatt__box') }).filter(([, b]) => b !== null),
+        rollt: /^(auto|scroll)$/.test(w.getComputedStyle(g).overflowY) && g.scrollHeight > g.clientHeight + 1,
+        fehlt: [['Impressum', '/impressum.html'], ['Datenschutz', '/datenschutz.html']].filter(([, p]) => !imBild(`.wz-fuss a[href$="${p}"]`)).map(([n]) => n),
+      };
+    });
+    const hier = `${wo}, Items-Werkbank im Fenster ${m.fenster} px`;
+    if (m.ueber > 1) return `${hier}: die Seite ragt ${m.ueber} px unter das Fenster (sie rollt als Ganzes oder ist unten abgeschnitten) — im Leitstand sollen nur Liste, Leiste und Blatt rollen`;
+    const raus = m.unten.filter(([, b]) => b > m.H + 1);
+    if (raus.length) return `${hier}: ${raus.map(([n, b]) => `${n} endet bei ${b} px`).join(', ')}, unter dem Rand des Fensters — abgeschnitten`;
+    if (!m.unten.some(([n]) => n === 'Liste')) return `${hier}: die Liste (#wz-gitter) ist nicht zu sehen`;
+    if (!m.rollt) return `${hier}: die Liste rollt nicht fuer sich (overflow-y oder kein Ueberlauf) — die Karten unter dem Rand waeren unerreichbar`;
+    if (m.fehlt.length) return `${hier}: ${m.fehlt.join(' und ')} steht nicht sichtbar in der Fusszeile (.wz-fuss)`;
+    itemsFenster++;
+  }
+  await page.evaluate((k) => window.__term.place(k), TERM_PROBE_KASTEN);
+  return null;
+}
 
 /* Anmeldung am Terminal (14.11.2026, Krisz: „son user anmeldung kurz loadin
    animation beim bildschirm also wenn man sich davor hockt, und dann soll
@@ -1511,6 +1559,10 @@ async function probeTerminal(page) {
     return h;
   });
   if (anker !== '#probe') return `${wo}: „In eigenem Tab öffnen“ folgt einer Adresse nicht, die die Seite im Fenster ohne Neuladen aendert (Anker „${anker}“ statt „#probe“)`;
+
+  // 2b · die Items-Werkbank steht im Fenster, nur ihre Listen rollen
+  const itemsFest = await probeItemsImFenster(page, warte, wo);
+  if (itemsFest) return itemsFest;
 
   // 2a · eine schlanke Datenseite (Kopfleiste .dp-bar, Suche ueber
   // data-scs-boot) im Fenster. Keine Seite der Leiste ist mehr eine; die
@@ -4100,6 +4152,11 @@ if (mitMining) {
 if (mitMining && miningHandy < MINING_HANDY_SOLL && !fehler.some((f) => f.includes('Mining-Werkbank am Telefon')))
   fehler.push(`Mining-Werkbank am Telefon: nur ${miningHandy} von ${MINING_HANDY_SOLL} Messungen der Signaturen-Spalte — leerlaufende Probe? Ursache klaeren, nicht die Untergrenze senken`);
 if (seiten.some((x) => x.id === 'hangar-layout')) console.log(`  Fussleiste des Hangars: ${fussBreiten} Breiten gemessen, an ${fussEng} wichen Namen den Zeichen (Untergrenze ${FUSS_MIN_ENG} je Sprache), an ${fussNeben} rueckte sie neben die Zeichen der Buehne (Untergrenze 1 je Sprache)`);
+if (seiten.some((x) => x.id === 'hangar-layout')) {
+  console.log(`  Items-Werkbank im Fenster des Terminals: ${itemsFenster} Kaesten gemessen, ohne Seitenrollen und Anschnitt   Untergrenze: ${TERM_ITEMS_KAESTEN.length}`);
+  if (itemsFenster < TERM_ITEMS_KAESTEN.length && !fehler.some((f) => f.includes('Terminal')))
+    fehler.push(`Terminal: die Items-Werkbank im Fenster wurde nur in ${itemsFenster} Kaesten gemessen, Untergrenze ${TERM_ITEMS_KAESTEN.length} — leerlaufende Probe? Ursache klaeren, nicht die Untergrenze senken`);
+}
 if (seiten.some((x) => x.id === 'hangar-layout')) console.log(`  Leitstand: ${leitKnoepfe} Bedienelemente in der Tab-Reihenfolge auf ihren Platz im Bild geprueft (Untergrenze ${LEIT_MIN_KNOEPFE} je Sprache)`);
 if (probenLaeufe) console.log(`  Proben: ${probenLaeufe} gefahren, dabei ${probenAntworten} Antworten eigener Ressourcen mitgelesen, ${probenRahmen} davon aus Seiten in einem Rahmen; ${probenEingespielt} Fehlantwort(en) hat eine Probe selbst eingespielt, wie am Szenario erklaert (nicht gewertet)`);
 console.log(`  [8] Stilblaetter: ${stilGehoert} beim Laden gehoert, ${stilRahmen} davon in Seiten in einem Rahmen; am Ende ${stilblaetter} mit lesbarem Blatt in ${stilDokumente} Dokumenten   Untergrenze beider Zaehler: eines je Seitenaufruf (${aufrufe})`);
