@@ -1,0 +1,138 @@
+/* ============================================================
+   verify-skala.mjs — wächst die Seite auf großen Schirmen mit?
+
+   Pruefverfahren gegen den QUELLBESTAND (Stilblätter, <style>-Blöcke,
+   style-Attribute, die Stil-Konstanten in src/lib/*.ts). Braucht keinen
+   Build; Schiene A.
+
+   WARUM ES DEN GIBT (03.12.2026, Krisz: „bei höheren auflösungsmonitore
+   sind die schriften zu klein … ich habe 1080p da sieht alles richtig aus
+   aber kumpel hat zb 2k und bei ihm ist alles klein"): Ab 1921 px
+   Fensterbreite wächst die Wurzelschrift (Layout.astro, „Großbild"). Was in
+   rem steht, wächst mit; ein px-Kasten nicht, und auf 2560 px stand dann
+   22,5-px-Schrift in einem Kasten für 18 px. Deshalb stehen 3 479 Maße als
+   calc(Nrem / 18) da (scripts/_px-zu-rem.mjs). Ein neues `width: 240px`
+   in einer Komponente fiele niemandem auf, der an einem 1080p-Schirm baut:
+   dort sieht es genauso aus. Erst auf 1440p bricht der Kasten.
+
+   Vier Zusicherungen, jede mit Soll/Ist-Zeile:
+
+     1  Kein px-Rest: In keiner Eigenschaft, die Platz, Abstand oder Schrift
+        macht (scripts/lib/css-skala.mjs: SKALA_PROPS, eigene
+        Eigenschaften), steht ein px-Wert ab 3 px. Was wirklich px bleiben
+        muss, trägt im Wert /* skala: Anlass *\/ und wird aufgezählt.
+     2  Ausnahmen mit Anlass (Zombie-Wächter): Jede benannte Ausnahme hält
+        noch mindestens einen px-Wert; sonst ist sie eine Leiche.
+     3  Lesestellen: Liest ein Skript eine mitwachsende Stilvariable mit
+        parseFloat/parseInt(getPropertyValue('--x')), bekommt es NaN
+        („calc(68rem / 18)") und fällt auf seinen Ersatzwert. Solche Stellen
+        gehen über cssPx (calc(Nrem / 18) → px) oder sind ein Befund.
+     4  Selbstauskunft + Klinke: Das Tor druckt, wie viele Dateien, Blöcke
+        und Deklarationen es gelesen hat und wie viele Maße mitwachsen; es
+        reißt, wenn es weniger sieht als die Klinke (leerlaufender Leser).
+
+       node scripts/verify-skala.mjs
+   ============================================================ */
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { resolve, dirname, relative, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { restPx, cssStuecke, durchlaufeCss, skaliert } from './lib/css-skala.mjs';
+import { skalaDateien } from './lib/skala-dateien.mjs';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+// Klinken (Grundsatz 5): nur nach oben, nach unten nur per Commit mit Ursache.
+// Stand 03.12.2026: 3 479 umgestellte Maße in 124 Dateien (147 mit Stil),
+// 3 455 davon in Platz-, Abstands- und Schrift-Eigenschaften, 9 Lesestellen.
+const MIN_DATEIEN = 120;
+const MIN_MITWACHSEND = 3400;
+const MIN_DEKLARATIONEN = 20000;
+
+const fail = [];
+const zeile = (ok, was, soll, ist) => console.log(`  ${ok ? 'OK    ' : 'FEHLER'}  ${was}\n          Soll: ${soll}\n          Ist:  ${ist}`);
+const zeileVon = (text, at) => text.slice(0, at).split('\n').length;
+
+let dateien = 0, stuecke = 0, deklarationen = 0, mitwachsend = 0;
+const rest = [], ausnahmen = [], skalaVars = new Set();
+for (const f of skalaDateien(ROOT)) {
+  const text = readFileSync(f, 'utf8');
+  const st = cssStuecke(f, text);
+  if (!st.length) continue;
+  dateien++;
+  for (const [a, e] of st) {
+    stuecke++;
+    const css = text.slice(a, e);
+    durchlaufeCss(css, {
+      fuerWert(prop, va, vb) {
+        deklarationen++;
+        const w = css.slice(va, vb);
+        const n = (w.match(/-?[\d.]+rem\s*\/\s*18\b/g) ?? []).length;
+        if (n && skaliert(prop)) mitwachsend += n;
+        if (n && prop.startsWith('--')) skalaVars.add(prop.trim());
+      },
+    });
+    const aus = [];
+    for (const r of restPx(css, aus)) rest.push({ datei: relative(ROOT, f), zeile: zeileVon(text, a + r.at), ...r });
+    for (const x of aus) ausnahmen.push({ datei: relative(ROOT, f), zeile: zeileVon(text, a + x.at), ...x });
+  }
+}
+
+console.log('verify:skala — Großbild: mitwachsende Maße im Quellbestand\n');
+console.log(`  gelesen: ${dateien} Dateien, ${stuecke} Stilblöcke, ${deklarationen} Deklarationen; mitwachsend (calc(Nrem / 18)): ${mitwachsend}\n`);
+
+// 1 — kein px-Rest
+{
+  const ok = rest.length === 0;
+  zeile(ok, '[1] kein px-Maß ab 3 px in Platz-, Abstands- und Schrift-Eigenschaften', '0', `${rest.length}`);
+  for (const r of rest.slice(0, 40)) console.log(`          ${r.datei}:${r.zeile}  ${r.prop}: … ${r.wert} …  → calc(${r.wert.replace('px', '')}rem / 18) oder /* skala: Anlass */`);
+  if (rest.length > 40) console.log(`          … und ${rest.length - 40} weitere (node scripts/_px-zu-rem.mjs zeigt alle)`);
+  if (!ok) fail.push('[1]');
+}
+
+// 2 — benannte Ausnahmen, keine Leichen
+{
+  const leichen = ausnahmen.filter((x) => x.px === 0 || !x.anlass);
+  zeile(leichen.length === 0, '[2] jede Ausnahme /* skala: … */ hat einen Anlass und hält noch px', `${ausnahmen.length} Ausnahmen, 0 Leichen`, `${ausnahmen.length} Ausnahmen, ${leichen.length} Leichen`);
+  for (const x of ausnahmen) console.log(`          ${x.datei}:${x.zeile}  ${x.prop} — ${x.anlass || '(kein Anlass)'} (${x.px} px-Werte)${x.px === 0 || !x.anlass ? '  ← Leiche' : ''}`);
+  if (leichen.length) fail.push('[2]');
+}
+
+// 3 — Skripte lesen mitwachsende Variablen nicht mit parseFloat
+{
+  const quellen = [
+    ...readdirSync(join(ROOT, 'assets')).filter((n) => n.endsWith('.js')).map((n) => join(ROOT, 'assets', n)),
+    ...alle(join(ROOT, 'src'), (n) => /\.(astro|ts)$/.test(n)),
+  ];
+  const re = /\bparse(?:Float|Int)\(\s*(?:[\w$.]+\s*\(\s*[^()]*\)\s*\.\s*)?getPropertyValue\(\s*['"](--[\w-]+)['"]/g;
+  const lese = /getPropertyValue\(\s*['"](--[\w-]+)['"]/g;
+  const befunde = [];
+  let gelesen = 0;
+  for (const f of quellen) {
+    const t = readFileSync(f, 'utf8');
+    let m;
+    while ((m = lese.exec(t))) if (skalaVars.has(m[1])) gelesen++;
+    while ((m = re.exec(t))) if (skalaVars.has(m[1])) befunde.push(`${relative(ROOT, f)}:${zeileVon(t, m.index)}  ${m[0]}…`);
+  }
+  zeile(befunde.length === 0, '[3] mitwachsende Stilvariablen werden über cssPx gelesen, nicht mit parseFloat', `0 Lesestellen mit NaN (von ${gelesen})`, `${befunde.length}`);
+  for (const b of befunde) console.log(`          ${b}`);
+  if (befunde.length) fail.push('[3]');
+}
+
+// 4 — Selbstauskunft + Klinke
+{
+  const ok = dateien >= MIN_DATEIEN && mitwachsend >= MIN_MITWACHSEND && deklarationen >= MIN_DEKLARATIONEN;
+  zeile(ok, '[4] der Leser sieht den Bestand (Klinke)', `≥ ${MIN_DATEIEN} Dateien, ≥ ${MIN_DEKLARATIONEN} Deklarationen, ≥ ${MIN_MITWACHSEND} mitwachsende Maße`, `${dateien} / ${deklarationen} / ${mitwachsend}`);
+  if (!ok) fail.push('[4]');
+}
+
+console.log(`\n${fail.length ? `ROT: ${fail.join(' ')}` : 'GRÜN'} — verify:skala`);
+process.exit(fail.length ? 1 : 0);
+
+function alle(dir, test, out = []) {
+  for (const n of readdirSync(dir)) {
+    const p = join(dir, n);
+    if (statSync(p).isDirectory()) alle(p, test, out);
+    else if (test(n)) out.push(p);
+  }
+  return out;
+}

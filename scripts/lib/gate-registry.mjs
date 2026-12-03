@@ -175,6 +175,14 @@ export const CHECKS = [
       'Spaltenrezepte koennen unter ihre eigene Mindestbreite schrumpfen (minmax(min(x,100%),…)) und jede eigenstaendige Seite unter public/ traegt eigene Mobilregeln — beides gemessene Ursachen abgeschnittener Seiten auf 320px',
   },
   {
+    id: 'verify:skala',
+    npm: 'verify:skala',
+    script: 'scripts/verify-skala.mjs',
+    rail: 'A',
+    checks:
+      'Grossbild: Platz-, Abstands- und Schriftmasse stehen als calc(Nrem / 18) und wachsen ab 1921 px mit der Wurzelschrift; kein px-Rest ab 3 px, benannte Ausnahmen ohne Leichen, Skripte lesen mitwachsende Stilvariablen ueber cssPx statt parseFloat (Krisz 03.12.2026: auf 2560 px war alles zu klein)',
+  },
+  {
     id: 'verify:sprachpaar-css',
     npm: 'verify:sprachpaar-css',
     script: 'scripts/verify-sprachpaar-css.mjs',

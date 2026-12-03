@@ -106,7 +106,11 @@ import { layoutList, shipLabel } from './account-layouts';
       const main = document.querySelector('.acc-main') as HTMLElement | null;
       if (!main) return;
       main.scrollTop = 0;
-      const navH = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--nav')) || 64;
+      // --nav steht als calc(Nrem / 18) da (wächst auf großen Schirmen mit,
+      // verify:skala); parseInt las daraus NaN.
+      const navRoh = getComputedStyle(document.documentElement).getPropertyValue('--nav');
+      const navRem = /^\s*calc\(\s*(-?[\d.]+)rem\s*\/\s*18\s*\)\s*$/.exec(navRoh);
+      const navH = (navRem ? Number(navRem[1]) * parseFloat(getComputedStyle(document.documentElement).fontSize) / 18 : parseInt(navRoh)) || 64;
       const y = Math.max(0, main.getBoundingClientRect().top + window.pageYOffset - navH - 8);
       if (window.pageYOffset > y + 4) { try { window.scrollTo({ top: y, behavior: 'smooth' }); } catch { window.scrollTo(0, y); } }
     };

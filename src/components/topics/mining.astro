@@ -21,7 +21,7 @@ const verShort = ver.split('-')[0]; // "4.9.0-live.12248363" -> "4.9.0"
 ---
 <TopicSeo slug="mining" image="/assets/img-mole.jpg" dataVersion={ver} />
 <style is:inline>
-:root{--bg:#14181a;--bg-2:#181d1f;--surface:#1e2427;--surface-2:#252c30;--accent:#2FBFA4;--accent-2:#E0A526;--hot:#A970FF;--text:#eaf2f1;--muted:#8fa3a0;--line:rgba(47,191,164,.22);--line-soft:rgba(234,242,241,.10);--glow:0 0 44px rgba(47,191,164,.26);--ink:#0e1214;--maxw:1240px;}
+:root{--bg:#14181a;--bg-2:#181d1f;--surface:#1e2427;--surface-2:#252c30;--accent:#2FBFA4;--accent-2:#E0A526;--hot:#A970FF;--text:#eaf2f1;--muted:#8fa3a0;--line:rgba(47,191,164,.22);--line-soft:rgba(234,242,241,.10);--glow:0 0 44px rgba(47,191,164,.26);--ink:#0e1214;--maxw:calc(1240rem / 18);}
 
 
 
@@ -47,8 +47,8 @@ const verShort = ver.split('-')[0]; // "4.9.0-live.12248363" -> "4.9.0"
 /* Seit UX-Audit A6 (24.11.2026) steht unter der Kopfleiste die lokale
    Mining-Leiste; die Polsterung folgt deshalb --nav-h (68 px ohne, 104 px
    mit Zeile) statt fester 4,4rem. Ohne Zeile ergibt das dieselben 79 px. */
-main > .wb{padding-top:calc(var(--nav-h,68px) + .6rem)}
-@media(max-width:1180px){main > .wb{padding-top:calc(var(--nav-h,116px) + .6rem)}}
+main > .wb{padding-top:calc(var(--nav-h,calc(68rem / 18)) + .6rem)}
+@media(max-width:1180px){main > .wb{padding-top:calc(var(--nav-h,calc(116rem / 18)) + .6rem)}}
 
 /* ══════════ EIN BILDSCHIRM, KEIN DOKUMENT ══════════
    Ansage 18.08.2026: „ich will einfach nur das tool haben ohne dass ich nach
@@ -103,7 +103,7 @@ main > .wb{padding-top:calc(var(--nav-h,68px) + .6rem)}
      18.08.2026). Unterhalb von 1181 px steht der Block normal unter dem
      Werkzeug, die Seite scrollt dort ohnehin. */
   main > .wb{padding-bottom:.6rem}
-  main > .vb-stand{flex:none;width:auto;margin:0 clamp(16px,2.6vw,56px) .7rem;padding:.4rem 0 0;display:flex;flex-wrap:wrap;align-items:baseline;gap:.15rem 1.4rem}
+  main > .vb-stand{flex:none;width:auto;margin:0 clamp(16rem / 18,2.6vw,56rem / 18) .7rem;padding:.4rem 0 0;display:flex;flex-wrap:wrap;align-items:baseline;gap:.15rem 1.4rem}
   main > .vb-stand .vb-stand__h{margin:0}
   main > .vb-stand .vb-stand__zeilen{display:flex;flex-wrap:wrap;gap:.15rem 1.4rem}
 }</style>

@@ -106,7 +106,7 @@ const COPY = {
     padding: clamp(1.3rem, 3.5vw, 2.2rem);
   }
   .dsc__mark {
-    width: clamp(46px, 6vw, 66px);
+    width: clamp(46rem / 18, 6vw, 66rem / 18);
     color: var(--accent);
     line-height: 0;
   }
@@ -165,7 +165,7 @@ const COPY = {
   }
   .dsc__lines li::before {
     content: "";
-    width: 14px;
+    width: calc(14rem / 18);
     height: 1px;
     background: var(--accent);
     flex: none;
@@ -221,7 +221,7 @@ const COPY = {
   /* Breite Karte (Startseite): dritte Spalte für die Aktion. Ohne sie stand
      der Knopf unter einem Text, der bei 58ch endet — rechts blieb ein Drittel
      der Karte leer. Gemessen an der KARTE, nicht am Fenster. */
-  @container (min-width: 860px) {
+  @container (min-width: 47.777777rem) {
     .dsc { grid-template-columns: auto 1fr auto; }
     .dsc__actions {
       grid-column: 3;
@@ -243,6 +243,6 @@ const COPY = {
     /* Schmales Raster hat nur 1rem Zeilenabstand — hier traegt der Rand
        wieder mehr, sonst klebt der Knopf am Text. */
     .dsc__actions { grid-column: 1; margin-top: 0.8rem; }
-    .dsc__mark { width: 40px; }
+    .dsc__mark { width: calc(40rem / 18); }
   }
 </style>

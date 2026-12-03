@@ -3,6 +3,13 @@
    Vanilla, kein Framework, laeuft ohne Buildschritt. */
 (function () {
   'use strict';
+  // Eine Stilvariable in px. Maße stehen als calc(Nrem / 18) da: N px bei
+  // 18-px-Wurzel, auf großen Schirmen wachsen sie mit (verify:skala).
+  // parseFloat las daraus NaN.
+  function cssPx(v) {
+    var m = /^\s*calc\(\s*(-?[\d.]+)rem\s*\/\s*18\s*\)\s*$/.exec(v);
+    return m ? m[1] * parseFloat(getComputedStyle(document.documentElement).fontSize) / 18 : parseFloat(v);
+  }
   var CFG = window.__MX || {};
   var T = CFG.t || {};
   // Zahlen im Format der Seite: „1366 Treffer" stand neben „3.852" im Kopf.
@@ -433,7 +440,7 @@
           return;
         }
         nachZu = false;
-        var nav = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--nav-h')) || 68;
+        var nav = cssPx(getComputedStyle(document.documentElement).getPropertyValue('--nav-h')) || 68;
         var ziel = Math.max(0, oben(kopf) - Math.round(nav));
         if (yOffen > ziel + 1) window.scrollTo(0, ziel);
       }, 0);

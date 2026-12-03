@@ -262,6 +262,18 @@ export function termFrame(w, h, min = TERM_MIN_W) {
   return { w: lw, h: Math.round(bh / k), k };
 }
 
+/**
+ * Massstab der Halle gegenueber einem 1080p-Fenster: Wurzelschrift / 18 px,
+ * nie unter 1 (Layout.astro, „Grossbild“ ab 1921 px Fensterbreite).
+ *   termSkala(document) → 1 bei 1920 px, 1.25 bei 2560 px
+ * @param {Document} d
+ * @returns {number}
+ */
+export function termSkala(d) {
+  const px = parseFloat(d.defaultView?.getComputedStyle(d.documentElement).fontSize ?? '');
+  return Number.isFinite(px) && px > 18 ? px / 18 : 1;
+}
+
 const ohneSprache = (pathname) => pathname.replace(/^\/de(?=\/|$)/, '') || '/';
 
 /**
@@ -452,7 +464,7 @@ export const TERM_CSS = [
   'html[data-vb-terminal] .hero--acct+.acwrap .acx-links{margin-top:.9rem!important}',
   // Anmelden: der Schirm ist breit, nicht hoch. E-Mail links, Discord rechts
   // daneben (in der Folge des Dokuments), die Links darunter ueber beide Spalten.
-  'html[data-vb-terminal] .hero--acct+.acwrap:has(#loginForm){max-width:880px!important}',
+  'html[data-vb-terminal] .hero--acct+.acwrap:has(#loginForm){max-width:calc(880rem / 18)!important}',
   'html[data-vb-terminal] .acx-card:has(>#loginForm){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:2rem;align-items:start}',
   'html[data-vb-terminal] .acx-card:has(>#loginForm)>*{grid-column:1/-1}',
   'html[data-vb-terminal] .acx-card>#loginForm{grid-column:1;grid-row:3/span 2;padding-right:2rem;border-right:1px solid rgb(255 255 255/.12)}',
@@ -462,7 +474,7 @@ export const TERM_CSS = [
   'html[data-vb-terminal] .acx-card:has(>#loginForm)>.acx-links{grid-row:5}',
   // Registrieren: Discord links (der schnellste Weg, in der Folge des
   // Dokuments zuerst), rechts daneben die vier Felder in zwei Spalten.
-  'html[data-vb-terminal] .hero--acct+.acwrap:has(#regForm){max-width:1080px!important}',
+  'html[data-vb-terminal] .hero--acct+.acwrap:has(#regForm){max-width:calc(1080rem / 18)!important}',
   'html[data-vb-terminal] .acx-card:has(>#regForm){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.2fr);column-gap:2rem;align-items:start}',
   'html[data-vb-terminal] .acx-card:has(>#regForm)>*{grid-column:1/-1}',
   'html[data-vb-terminal] .acx-card>#regDiscordBtn{grid-column:1;grid-row:1;margin-top:1.5rem!important}',
@@ -1371,12 +1383,20 @@ export function initTerminal(box, hooks = {}) {
       return;
     }
     const l = Math.round(rect.l), t = Math.round(rect.t);
-    const f = termFrame(rect.r - rect.l, rect.b - rect.t);
-    box.style.width = `${f.w}px`;
-    box.style.height = `${f.h}px`;
+    // Auf grossen Schirmen waechst die Schrift der Halle (Wurzel ueber 18 px,
+    // Layout.astro „Grossbild“). Der Schirm rechnet in den Pixeln eines
+    // 1080p-Fensters (s = 1) und steht s-fach gross da: Leiste und Ueberblick
+    // wachsen ueber ihre rem-Masse mit, die Seite im Fenster ueber den
+    // Massstab des Rahmens (--term-s). So sieht das Terminal auf 2560 px aus
+    // wie auf 1920 px, nur groesser, statt kleine Schrift in grosser Halle.
+    const s = termSkala(doc);
+    const f = termFrame((rect.r - rect.l) / s, (rect.b - rect.t) / s);
+    box.style.width = `${f.w * s}px`;
+    box.style.height = `${f.h * s}px`;
     box.style.transform = `translate(${l}px,${t}px) scale(${f.k})`;
+    box.style.setProperty('--term-s', String(s));
     // Hoehe fuer den Stil des Ueberblicks (Liste der Suche, enge Fassung)
-    box.style.setProperty('--term-h', `${f.h}px`);
+    box.style.setProperty('--term-h', `${f.h * s}px`);
     box.toggleAttribute('data-niedrig', f.h < TERM_NIEDRIG_H);
     if (box.hidden) {
       box.hidden = false;

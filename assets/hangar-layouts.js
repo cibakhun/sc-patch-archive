@@ -1277,7 +1277,7 @@ export function initWorkshop(doc, bridge) {
       if (k) p.names.push(itemName(k));
     }
     modStyle.textContent = [...byPort].map(([sel, { gun, names }]) => (!names.length ? `${sel}{display:block}${gun ? '' : `${sel} b{display:none}`}`
-      : `${sel}{display:block;width:22px;height:22px;margin:-11px 0 0 -11px;opacity:1;background:var(--hg-amber);box-shadow:0 0 0 3px color-mix(in srgb,var(--hg-amber) 35%,transparent),0 0 18px var(--hg-amber)}`
+      : `${sel}{display:block;width:calc(22rem / 18);height:calc(22rem / 18);margin:calc(-11rem / 18) 0 0 calc(-11rem / 18);opacity:1;background:var(--hg-amber);box-shadow:0 0 0 3px color-mix(in srgb,var(--hg-amber) 35%,transparent),0 0 18px var(--hg-amber)}`
       + `${sel} b{display:none}${sel}::after{content:${cssStr([...new Set(names)].join(' + '))}}`)).join('\n');
     // Am Modell: getauschte Bordwaffen und Komponenten, deren 3D-Modell es
     // gibt (der Viewer laesst Ports ohne Tauschteile von selbst in Serie und

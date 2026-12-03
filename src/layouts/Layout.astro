@@ -307,6 +307,14 @@ d.setAttribute('data-perf',m||'full');if(why)d.setAttribute('data-perf-why',why)
        rem relativ zu genau diesem Wert — ein Token, das selbst in rem
        rechnet, waere hier ein Zirkelbezug. */
     html { font-size: 112.5%; }
+    /* Großbild (03.12.2026): ab 1921 px wächst die Wurzel mit der Breite,
+       1920 → 18 px (unverändert), 2560 → 22,5 px, 3840 → 31,5 px; die Höhe
+       deckelt (Breitbild 3440 × 1440 liest wie 1440p). Pixelmaße wachsen als
+       calc(Nrem / 18) mit (Tor verify:skala). Erst ab 1921 px, damit 1920
+       exakt der alte Stand bleibt. Begründung: scripts/lib/css-skala.mjs. */
+    @media (min-width: 1921px) {
+      html { font-size: max(112.5%, min(calc(0.703125vw + 4.5px), 1.77vh, 40px)) /* skala: Wurzel, rem waere hier ein Zirkel */; }
+    }
     /* Parallax-/Deko-Bleeds (data-par, Ken-Burns) dürfen das Dokument nie
        seitlich aufweiten — clip statt hidden: erzeugt keinen Scroll-Container. */
     html, body { overflow-x: clip; }
@@ -461,7 +469,7 @@ d.setAttribute('data-perf',m||'full');if(why)d.setAttribute('data-perf-why',why)
   {IS_STAGING && (
     <div
       lang="de"
-      style="position:fixed;top:0;left:0;z-index:2147483647;background:#b4342a;color:#fff;font:700 11px/1 system-ui,sans-serif;letter-spacing:var(--ls-10);padding:5px 9px;border-bottom-right-radius:4px;pointer-events:none"
+      style="position:fixed;top:0;left:0;z-index:2147483647;background:#b4342a;color:#fff;font:700 calc(11rem / 18)/1 system-ui,sans-serif;letter-spacing:var(--ls-10);padding:calc(5rem / 18) calc(9rem / 18);border-bottom-right-radius:4px;pointer-events:none"
     >VORSCHAU — NICHT LIVE</div>
   )}
   <Fragment set:html={inhalt} />

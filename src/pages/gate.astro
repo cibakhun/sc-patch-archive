@@ -120,9 +120,9 @@ import { recht } from '../lib/bereiche';
     .steps li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.3rem .7rem;align-items:center}
     .steps .n{grid-row:span 2;align-self:start;width:1.5rem;height:1.5rem;display:grid;place-items:center;border-radius:50%;background:var(--accent);color:var(--ink);font-family:var(--font-ui);font-weight:700;font-size:var(--fs-6)}
     .steps .t{font-size:var(--fs-7);line-height:1.35}
-    .keys{display:inline-flex;gap:4px}
+    .keys{display:inline-flex;gap:calc(4rem / 18)}
     .keys:empty{display:none}
-    kbd{min-width:1.6rem;padding:2px 6px;border-radius:5px;border:1px solid var(--line);border-bottom-width:2px;font-family:var(--font-ui);font-weight:700;font-size:var(--fs-6);text-align:center;color:var(--text)}
+    kbd{min-width:1.6rem;padding:2px calc(6rem / 18);border-radius:5px;border:1px solid var(--line);border-bottom-width:2px;font-family:var(--font-ui);font-weight:700;font-size:var(--fs-6);text-align:center;color:var(--text)}
     .copy{justify-self:start;padding:.35rem .8rem;border-radius:6px;background:var(--accent);color:var(--ink);font-family:var(--font-ui);font-weight:700;font-size:var(--fs-6);letter-spacing:var(--ls-6);text-transform:uppercase;text-decoration:none}
     .copy.is-off{opacity:.5;pointer-events:none}
     .note{font-size:var(--fs-6);color:var(--muted);line-height:1.4}
