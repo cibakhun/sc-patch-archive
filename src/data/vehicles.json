@@ -1,5 +1,5 @@
 {
-  "fetchedAt": "2026-11-24",
+  "fetchedAt": "2026-12-03",
   "gameVersion": "sc-alpha-4.10.3@13220821",
   "source": "Data.p4k — DataCore (Game2.dcb), Fahrzeug-Implementierungen (CryXmlB), InventoryContainer",
   "external": "src/data/vehicle-external.json (msrpUSD, pledgeUrl, Abmessungen, image, crewMax, statusEn/De, fociDe — nicht in den Spieldateien)",
@@ -425,7 +425,7 @@
       "insClaimMin": 7.8,
       "insExpediteMin": 2.6,
       "insExpediteCost": 3618,
-      "pilotDps": 1433.6,
+      "pilotDps": 1808.6,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -440,7 +440,7 @@
           "size": 3,
           "count": 2,
           "cls": "BEHR_BallisticRepeater_S3",
-          "dps": 375
+          "dps": 562.5
         }
       ],
       "fixedWeaponMounts": [
@@ -556,7 +556,7 @@
       "insClaimMin": 5.2,
       "insExpediteMin": 1.7,
       "insExpediteCost": 2579,
-      "pilotDps": 750,
+      "pilotDps": 1125,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -564,7 +564,7 @@
           "size": 3,
           "count": 2,
           "cls": "BEHR_BallisticRepeater_S3",
-          "dps": 375
+          "dps": 562.5
         }
       ],
       "fixedWeaponMounts": [
@@ -709,7 +709,7 @@
       "insClaimMin": 6.2,
       "insExpediteMin": 2.1,
       "insExpediteCost": 3900,
-      "pilotDps": 1775.5,
+      "pilotDps": 2150.5,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -724,7 +724,7 @@
           "size": 3,
           "count": 2,
           "cls": "BEHR_BallisticRepeater_S3",
-          "dps": 375
+          "dps": 562.5
         }
       ],
       "fixedWeaponMounts": [
@@ -1541,7 +1541,7 @@
       "insClaimMin": 1,
       "insExpediteMin": 0,
       "insExpediteCost": 510,
-      "pilotDps": 1093.4,
+      "pilotDps": 1093.6,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -1556,7 +1556,7 @@
           "size": 2,
           "count": 2,
           "cls": "KLWE_LaserRepeater_S2",
-          "dps": 328
+          "dps": 328.1
         }
       ],
       "fixedWeaponMounts": [
@@ -1851,7 +1851,7 @@
       "insExpediteMin": 2.3,
       "insExpediteCost": 3375,
       "pilotDps": 2734.4,
-      "turretDps": 656,
+      "turretDps": 656.2,
       "fixedWeapons": [
         {
           "name": "M5A Cannon",
@@ -1883,7 +1883,7 @@
           "size": 2,
           "count": 2,
           "cls": "KLWE_LaserRepeater_S2",
-          "dps": 328
+          "dps": 328.1
         }
       ],
       "turrets": [
@@ -1901,11 +1901,11 @@
               "name": "CF-227 Badger Repeater",
               "size": 2,
               "count": 2,
-              "dps": 328
+              "dps": 328.1
             }
           ],
           "payloadTypes": [],
-          "dps": 656
+          "dps": 656.2
         }
       ],
       "missileCount": 14,
@@ -2655,7 +2655,7 @@
       "insClaimMin": 10.3,
       "insExpediteMin": 3.4,
       "insExpediteCost": 7311,
-      "pilotDps": 4720.8,
+      "pilotDps": null,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -2663,7 +2663,7 @@
           "size": 7,
           "count": 1,
           "cls": "BEHR_LaserCannon_SF7E_S7",
-          "dps": 4720.8
+          "dps": null
         }
       ],
       "fixedWeaponMounts": [
@@ -3834,7 +3834,7 @@
       "insClaimMin": 5.8,
       "insExpediteMin": 1.5,
       "insExpediteCost": 5480,
-      "pilotDps": 1312,
+      "pilotDps": 1312.4,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -3842,7 +3842,7 @@
           "size": 2,
           "count": 4,
           "cls": "KLWE_LaserRepeater_S2",
-          "dps": 328
+          "dps": 328.1
         }
       ],
       "fixedWeaponMounts": [
@@ -3959,7 +3959,7 @@
       "insClaimMin": 4.9,
       "insExpediteMin": 1.6,
       "insExpediteCost": 2658,
-      "pilotDps": 2359.4,
+      "pilotDps": 2359.6,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -3974,7 +3974,7 @@
           "size": 3,
           "count": 2,
           "cls": "AMRS_LaserCannon_S3",
-          "dps": 546.7
+          "dps": 546.8
         }
       ],
       "fixedWeaponMounts": [
@@ -4103,7 +4103,7 @@
       "insClaimMin": 4.1,
       "insExpediteMin": 1.4,
       "insExpediteCost": 2343,
-      "pilotDps": 2359.4,
+      "pilotDps": 2359.6,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -4118,7 +4118,7 @@
           "size": 3,
           "count": 2,
           "cls": "AMRS_LaserCannon_S3",
-          "dps": 546.7
+          "dps": 546.8
         }
       ],
       "fixedWeaponMounts": [
@@ -4242,7 +4242,7 @@
       "insClaimMin": 4.1,
       "insExpediteMin": 1.4,
       "insExpediteCost": 2343,
-      "pilotDps": 1548.7,
+      "pilotDps": 1548.9,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -4257,7 +4257,7 @@
           "size": 3,
           "count": 2,
           "cls": "AMRS_LaserCannon_S3",
-          "dps": 546.7
+          "dps": 546.8
         }
       ],
       "fixedWeaponMounts": [
@@ -4377,7 +4377,7 @@
       "insClaimMin": 4.9,
       "insExpediteMin": 1.6,
       "insExpediteCost": 2724,
-      "pilotDps": 2359.4,
+      "pilotDps": 2359.6,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -4392,7 +4392,7 @@
           "size": 3,
           "count": 2,
           "cls": "AMRS_LaserCannon_S3",
-          "dps": 546.7
+          "dps": 546.8
         },
         {
           "name": "REP-8 EMP Generator",
@@ -6812,7 +6812,7 @@
       "insClaimMin": 8.2,
       "insExpediteMin": 2,
       "insExpediteCost": 6910,
-      "pilotDps": 2800,
+      "pilotDps": 2800.2,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -6827,7 +6827,7 @@
           "size": 3,
           "count": 2,
           "cls": "AMRS_LaserCannon_S3",
-          "dps": 546.7
+          "dps": 546.8
         }
       ],
       "fixedWeaponMounts": [
@@ -7615,8 +7615,8 @@
       "insClaimMin": 17,
       "insExpediteMin": 5.7,
       "insExpediteCost": 6805,
-      "pilotDps": 7830.6,
-      "turretDps": 1312,
+      "pilotDps": 7830.8,
+      "turretDps": 1312.4,
       "fixedWeapons": [
         {
           "name": "M6A Cannon",
@@ -7637,7 +7637,7 @@
           "size": 2,
           "count": 2,
           "cls": "KLWE_LaserRepeater_S2",
-          "dps": 328
+          "dps": 328.1
         }
       ],
       "fixedWeaponMounts": [
@@ -7670,7 +7670,7 @@
           "size": 2,
           "count": 4,
           "cls": "KLWE_LaserRepeater_S2",
-          "dps": 328
+          "dps": 328.1
         }
       ],
       "turrets": [
@@ -7688,11 +7688,11 @@
               "name": "CF-227 Badger Repeater",
               "size": 2,
               "count": 4,
-              "dps": 328
+              "dps": 328.1
             }
           ],
           "payloadTypes": [],
-          "dps": 1312
+          "dps": 1312.4
         }
       ],
       "missileCount": 8,
@@ -8075,7 +8075,7 @@
       "insClaimMin": 10,
       "insExpediteMin": 3.3,
       "insExpediteCost": 6643,
-      "pilotDps": 1706.6,
+      "pilotDps": 2382.2,
       "turretDps": 1091.2,
       "fixedWeapons": [
         {
@@ -8090,7 +8090,7 @@
           "size": 3,
           "count": 2,
           "cls": "ASAD_DistortionRepeater_S3",
-          "dps": 0
+          "dps": 337.8
         }
       ],
       "fixedWeaponMounts": [
@@ -8360,7 +8360,7 @@
       "insClaimMin": 12,
       "insExpediteMin": 4,
       "insExpediteCost": 7051,
-      "pilotDps": 3453.8,
+      "pilotDps": 3454,
       "turretDps": 1091.2,
       "fixedWeapons": [
         {
@@ -8368,7 +8368,7 @@
           "size": 2,
           "count": 2,
           "cls": "KLWE_LaserRepeater_S2",
-          "dps": 328
+          "dps": 328.1
         },
         {
           "name": "Mantis GT-220 Gatling",
@@ -8536,7 +8536,7 @@
       "insClaimMin": 3.4,
       "insExpediteMin": 1.1,
       "insExpediteCost": 2280,
-      "pilotDps": 656,
+      "pilotDps": 656.2,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -8544,7 +8544,7 @@
           "size": 2,
           "count": 2,
           "cls": "KLWE_LaserRepeater_S2",
-          "dps": 328
+          "dps": 328.1
         }
       ],
       "fixedWeaponMounts": [
@@ -8661,7 +8661,7 @@
       "insClaimMin": 1.3,
       "insExpediteMin": 0,
       "insExpediteCost": 480,
-      "pilotDps": 656,
+      "pilotDps": 656.2,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -8669,7 +8669,7 @@
           "size": 2,
           "count": 2,
           "cls": "KLWE_LaserRepeater_S2",
-          "dps": 328
+          "dps": 328.1
         }
       ],
       "fixedWeaponMounts": [
@@ -8785,7 +8785,7 @@
       "insClaimMin": 3.9,
       "insExpediteMin": 1.3,
       "insExpediteCost": 2622,
-      "pilotDps": 656,
+      "pilotDps": 656.2,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -8793,7 +8793,7 @@
           "size": 2,
           "count": 2,
           "cls": "KLWE_LaserRepeater_S2",
-          "dps": 328
+          "dps": 328.1
         }
       ],
       "fixedWeaponMounts": [
@@ -9524,7 +9524,7 @@
       "insClaimMin": 13.6,
       "insExpediteMin": 4.5,
       "insExpediteCost": 6168,
-      "pilotDps": 6075.2,
+      "pilotDps": null,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -9532,7 +9532,7 @@
           "size": 3,
           "count": 4,
           "cls": "BANU_TachyonCannon_S3",
-          "dps": 1518.8
+          "dps": null
         }
       ],
       "fixedWeaponMounts": [
@@ -9648,7 +9648,7 @@
       "insClaimMin": 0.1,
       "insExpediteMin": 0,
       "insExpediteCost": 55,
-      "pilotDps": 93.6,
+      "pilotDps": 748.8,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -9656,7 +9656,7 @@
           "size": 1,
           "count": 2,
           "cls": "APAR_BallisticScatterGun_S1",
-          "dps": 46.8
+          "dps": 374.4
         }
       ],
       "fixedWeaponMounts": [
@@ -9754,7 +9754,7 @@
       "insClaimMin": 0.1,
       "insExpediteMin": 0,
       "insExpediteCost": 55,
-      "pilotDps": 93.6,
+      "pilotDps": 748.8,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -9762,7 +9762,7 @@
           "size": 1,
           "count": 2,
           "cls": "APAR_BallisticScatterGun_S1",
-          "dps": 46.8
+          "dps": 374.4
         }
       ],
       "fixedWeaponMounts": [
@@ -9860,7 +9860,7 @@
       "insClaimMin": 16.5,
       "insExpediteMin": 5.5,
       "insExpediteCost": 17643,
-      "pilotDps": 656,
+      "pilotDps": 656.2,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -9868,7 +9868,7 @@
           "size": 2,
           "count": 2,
           "cls": "KLWE_LaserRepeater_S2",
-          "dps": 328
+          "dps": 328.1
         }
       ],
       "fixedWeaponMounts": [
@@ -9978,7 +9978,7 @@
       "insClaimMin": 6.8,
       "insExpediteMin": 2.3,
       "insExpediteCost": 3375,
-      "pilotDps": 4279.2,
+      "pilotDps": 4279.4,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -9986,7 +9986,7 @@
           "size": 2,
           "count": 2,
           "cls": "KLWE_LaserRepeater_S2",
-          "dps": 328
+          "dps": 328.1
         },
         {
           "name": "AD4B Ballistic Gatling",
@@ -10127,7 +10127,7 @@
       "insClaimMin": 11.3,
       "insExpediteMin": 3.6,
       "insExpediteCost": 5104,
-      "pilotDps": 4718.8,
+      "pilotDps": 4719.2,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -10135,7 +10135,7 @@
           "size": 3,
           "count": 4,
           "cls": "AMRS_LaserCannon_S3",
-          "dps": 546.7
+          "dps": 546.8
         },
         {
           "name": "Revenant Gatling",
@@ -10936,7 +10936,7 @@
       "insClaimMin": 9.7,
       "insExpediteMin": 3.2,
       "insExpediteCost": 4789,
-      "pilotDps": 2800,
+      "pilotDps": 2800.2,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -10958,7 +10958,7 @@
           "size": 2,
           "count": 2,
           "cls": "KLWE_LaserRepeater_S2",
-          "dps": 328
+          "dps": 328.1
         }
       ],
       "fixedWeaponMounts": [
@@ -11475,7 +11475,7 @@
       "insClaimMin": 9.7,
       "insExpediteMin": 3.2,
       "insExpediteCost": 4905,
-      "pilotDps": 1093.4,
+      "pilotDps": 1093.6,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -11483,7 +11483,7 @@
           "size": 3,
           "count": 2,
           "cls": "AMRS_LaserCannon_S3",
-          "dps": 546.7
+          "dps": 546.8
         }
       ],
       "fixedWeaponMounts": [
@@ -11876,7 +11876,7 @@
       "insClaimMin": 16,
       "insExpediteMin": 5.3,
       "insExpediteCost": 8020,
-      "pilotDps": 3266.4,
+      "pilotDps": 3266.6,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -11905,7 +11905,7 @@
           "size": 2,
           "count": 2,
           "cls": "KLWE_LaserRepeater_S2",
-          "dps": 328
+          "dps": 328.1
         }
       ],
       "fixedWeaponMounts": [
@@ -12027,7 +12027,7 @@
       "insClaimMin": 16,
       "insExpediteMin": 5.3,
       "insExpediteCost": 8020,
-      "pilotDps": 3266.4,
+      "pilotDps": 3266.6,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -12056,7 +12056,7 @@
           "size": 2,
           "count": 2,
           "cls": "KLWE_LaserRepeater_S2",
-          "dps": 328
+          "dps": 328.1
         }
       ],
       "fixedWeaponMounts": [
@@ -12178,7 +12178,7 @@
       "insClaimMin": 1.9,
       "insExpediteMin": 0.6,
       "insExpediteCost": 1483,
-      "pilotDps": 1312,
+      "pilotDps": 1312.4,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -12186,7 +12186,7 @@
           "size": 2,
           "count": 4,
           "cls": "KLWE_LaserRepeater_S2",
-          "dps": 328
+          "dps": 328.1
         }
       ],
       "fixedWeaponMounts": [
@@ -12925,7 +12925,7 @@
       "insClaimMin": 5.8,
       "insExpediteMin": 1.9,
       "insExpediteCost": 2934,
-      "pilotDps": 1639,
+      "pilotDps": 1639.2,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -12940,7 +12940,7 @@
           "size": 3,
           "count": 2,
           "cls": "AMRS_LaserCannon_S3",
-          "dps": 546.7
+          "dps": 546.8
         }
       ],
       "fixedWeaponMounts": [
@@ -13061,7 +13061,7 @@
       "insClaimMin": 7.6,
       "insExpediteMin": 2.5,
       "insExpediteCost": 3800,
-      "pilotDps": 2200,
+      "pilotDps": null,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -13076,7 +13076,7 @@
           "size": 5,
           "count": 2,
           "cls": "VNCL_PlasmaCannon_S5",
-          "dps": 808.3
+          "dps": null
         }
       ],
       "fixedWeaponMounts": [
@@ -14002,7 +14002,7 @@
       "insClaimMin": 6.8,
       "insExpediteMin": 2.3,
       "insExpediteCost": 3040,
-      "pilotDps": 1312,
+      "pilotDps": 1582.4,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -14010,14 +14010,14 @@
           "size": 1,
           "count": 2,
           "cls": "JOKR_DistortionCannon_S1",
-          "dps": 0
+          "dps": 135
         },
         {
           "name": "CF-227 Badger Repeater",
           "size": 2,
           "count": 4,
           "cls": "KLWE_LaserRepeater_S2",
-          "dps": 328
+          "dps": 328.1
         },
         {
           "name": "TroMag Burst Generator",
@@ -14142,7 +14142,7 @@
       "insClaimMin": 2,
       "insExpediteMin": 0.7,
       "insExpediteCost": 1015,
-      "pilotDps": 1509.3,
+      "pilotDps": 1509.5,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -14157,7 +14157,7 @@
           "size": 2,
           "count": 2,
           "cls": "KLWE_LaserRepeater_S2",
-          "dps": 328
+          "dps": 328.1
         }
       ],
       "fixedWeaponMounts": [
@@ -14522,7 +14522,7 @@
       "insClaimMin": 253,
       "insExpediteMin": 63.3,
       "insExpediteCost": 150990,
-      "pilotDps": 14416,
+      "pilotDps": null,
       "turretDps": 31775.8,
       "fixedWeapons": [
         {
@@ -14530,7 +14530,7 @@
           "size": 10,
           "count": 1,
           "cls": "KLWE_MassDriver_S10",
-          "dps": 14416
+          "dps": null
         }
       ],
       "fixedWeaponMounts": [
@@ -15070,7 +15070,7 @@
       "insExpediteMin": 6,
       "insExpediteCost": 9000,
       "pilotDps": null,
-      "turretDps": 6002.4,
+      "turretDps": 7127.4,
       "fixedWeapons": [],
       "fixedWeaponMounts": [],
       "fixedWeaponSizes": [],
@@ -15087,7 +15087,7 @@
           "size": 3,
           "count": 6,
           "cls": "BEHR_BallisticRepeater_S3",
-          "dps": 375
+          "dps": 562.5
         },
         {
           "name": "Scorpion GT-215 Gatling",
@@ -15129,11 +15129,11 @@
               "name": "SW16BR3 “Shredder” Repeater",
               "size": 3,
               "count": 2,
-              "dps": 375
+              "dps": 562.5
             }
           ],
           "payloadTypes": [],
-          "dps": 3825
+          "dps": 4200
         },
         {
           "label": "Ferngesteuerte Türme",
@@ -15159,7 +15159,7 @@
               "name": "SW16BR3 “Shredder” Repeater",
               "size": 3,
               "count": 4,
-              "dps": 375
+              "dps": 562.5
             },
             {
               "name": "Scorpion GT-215 Gatling",
@@ -15169,7 +15169,7 @@
             }
           ],
           "payloadTypes": [],
-          "dps": 2177.4
+          "dps": 2927.4
         }
       ],
       "missileCount": 10,
@@ -15271,7 +15271,7 @@
       "insExpediteMin": 6,
       "insExpediteCost": 9000,
       "pilotDps": null,
-      "turretDps": 12827.4,
+      "turretDps": 15827.4,
       "fixedWeapons": [],
       "fixedWeaponMounts": [],
       "fixedWeaponSizes": [],
@@ -15281,7 +15281,7 @@
           "size": 3,
           "count": 16,
           "cls": "BEHR_BallisticRepeater_S3",
-          "dps": 375
+          "dps": 562.5
         },
         {
           "name": "Scorpion GT-215 Gatling",
@@ -15323,11 +15323,11 @@
               "name": "SW16BR3 “Shredder” Repeater",
               "size": 3,
               "count": 4,
-              "dps": 375
+              "dps": 562.5
             }
           ],
           "payloadTypes": [],
-          "dps": 7650
+          "dps": 8400
         },
         {
           "label": "Ferngesteuerte Türme",
@@ -15347,7 +15347,7 @@
               "name": "SW16BR3 “Shredder” Repeater",
               "size": 3,
               "count": 12,
-              "dps": 375
+              "dps": 562.5
             },
             {
               "name": "Scorpion GT-215 Gatling",
@@ -15357,7 +15357,7 @@
             }
           ],
           "payloadTypes": [],
-          "dps": 5177.4
+          "dps": 7427.4
         }
       ],
       "missileCount": 10,
@@ -15880,7 +15880,7 @@
       "insClaimMin": 8.8,
       "insExpediteMin": 2.2,
       "insExpediteCost": 7270,
-      "pilotDps": 2125,
+      "pilotDps": 1558.4,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -15888,7 +15888,7 @@
           "size": 4,
           "count": 2,
           "cls": "Krig_LaserRepeater_Bespoke_S4",
-          "dps": 1062.5
+          "dps": 779.2
         }
       ],
       "fixedWeaponMounts": [
@@ -16291,7 +16291,7 @@
       "insClaimMin": 6.1,
       "insExpediteMin": 2,
       "insExpediteCost": 3040,
-      "pilotDps": 656,
+      "pilotDps": 656.2,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -16299,7 +16299,7 @@
           "size": 2,
           "count": 2,
           "cls": "KLWE_LaserRepeater_S2",
-          "dps": 328
+          "dps": 328.1
         }
       ],
       "fixedWeaponMounts": [
@@ -16940,7 +16940,7 @@
       "insClaimMin": 13.5,
       "insExpediteMin": 4.5,
       "insExpediteCost": 6750,
-      "pilotDps": 5046.8,
+      "pilotDps": null,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -16955,7 +16955,7 @@
           "size": 5,
           "count": 2,
           "cls": "RSI_BallisticCannon_S5_Meteor_Bespoke",
-          "dps": 1600
+          "dps": null
         }
       ],
       "fixedWeaponMounts": [
@@ -17513,7 +17513,7 @@
       "insClaimMin": 16.5,
       "insExpediteMin": 5.5,
       "insExpediteCost": 8028,
-      "pilotDps": 2186.8,
+      "pilotDps": 2187.2,
       "turretDps": 1091.2,
       "fixedWeapons": [
         {
@@ -17521,7 +17521,7 @@
           "size": 3,
           "count": 4,
           "cls": "AMRS_LaserCannon_S3",
-          "dps": 546.7
+          "dps": 546.8
         }
       ],
       "fixedWeaponMounts": [
@@ -18396,7 +18396,7 @@
       "insClaimMin": 0.7,
       "insExpediteMin": 0,
       "insExpediteCost": 340,
-      "pilotDps": 1312,
+      "pilotDps": 1312.4,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -18404,7 +18404,7 @@
           "size": 2,
           "count": 4,
           "cls": "KLWE_LaserRepeater_S2",
-          "dps": 328
+          "dps": 328.1
         },
         {
           "name": "SureGrip S2 Tractor Beam",
@@ -18528,7 +18528,7 @@
       "insClaimMin": 5.4,
       "insExpediteMin": 1.8,
       "insExpediteCost": 2868,
-      "pilotDps": 656,
+      "pilotDps": 656.2,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -18536,7 +18536,7 @@
           "size": 2,
           "count": 2,
           "cls": "KLWE_LaserRepeater_S2",
-          "dps": 328
+          "dps": 328.1
         }
       ],
       "fixedWeaponMounts": [
@@ -18652,7 +18652,7 @@
       "insClaimMin": 4.8,
       "insExpediteMin": 1.6,
       "insExpediteCost": 2653,
-      "pilotDps": 656,
+      "pilotDps": 656.2,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -18660,7 +18660,7 @@
           "size": 2,
           "count": 2,
           "cls": "KLWE_LaserRepeater_S2",
-          "dps": 328
+          "dps": 328.1
         }
       ],
       "fixedWeaponMounts": [
@@ -18776,7 +18776,7 @@
       "insClaimMin": 4.8,
       "insExpediteMin": 1.6,
       "insExpediteCost": 3829,
-      "pilotDps": 1747.2,
+      "pilotDps": 1747.4,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -18784,7 +18784,7 @@
           "size": 2,
           "count": 2,
           "cls": "KLWE_LaserRepeater_S2",
-          "dps": 328
+          "dps": 328.1
         },
         {
           "name": "CF-337 Panther Repeater",
@@ -19571,15 +19571,15 @@
       "insClaimMin": 5.8,
       "insExpediteMin": 1.5,
       "insExpediteCost": 5530,
-      "pilotDps": 656,
-      "turretDps": 656,
+      "pilotDps": 656.2,
+      "turretDps": 656.2,
       "fixedWeapons": [
         {
           "name": "CF-227 Badger Repeater",
           "size": 2,
           "count": 2,
           "cls": "KLWE_LaserRepeater_S2",
-          "dps": 328
+          "dps": 328.1
         }
       ],
       "fixedWeaponMounts": [
@@ -19600,7 +19600,7 @@
           "size": 2,
           "count": 2,
           "cls": "KLWE_LaserRepeater_S2",
-          "dps": 328
+          "dps": 328.1
         }
       ],
       "turrets": [
@@ -19618,11 +19618,11 @@
               "name": "CF-227 Badger Repeater",
               "size": 2,
               "count": 2,
-              "dps": 328
+              "dps": 328.1
             }
           ],
           "payloadTypes": [],
-          "dps": 656
+          "dps": 656.2
         }
       ],
       "missileCount": 2,
@@ -19719,7 +19719,7 @@
       "insClaimMin": 13.5,
       "insExpediteMin": 4.5,
       "insExpediteCost": 5715,
-      "pilotDps": 656,
+      "pilotDps": 656.2,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -19727,7 +19727,7 @@
           "size": 2,
           "count": 2,
           "cls": "KLWE_LaserRepeater_S2",
-          "dps": 328
+          "dps": 328.1
         }
       ],
       "fixedWeaponMounts": [
@@ -19870,7 +19870,7 @@
       "insClaimMin": 12.5,
       "insExpediteMin": 3.1,
       "insExpediteCost": 9470,
-      "pilotDps": 656,
+      "pilotDps": 656.2,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -19878,7 +19878,7 @@
           "size": 2,
           "count": 2,
           "cls": "KLWE_LaserRepeater_S2",
-          "dps": 328
+          "dps": 328.1
         }
       ],
       "fixedWeaponMounts": [
@@ -20335,7 +20335,7 @@
       "insExpediteMin": 0.5,
       "insExpediteCost": 540,
       "pilotDps": null,
-      "turretDps": 656,
+      "turretDps": 656.2,
       "fixedWeapons": [],
       "fixedWeaponMounts": [],
       "fixedWeaponSizes": [],
@@ -20345,7 +20345,7 @@
           "size": 2,
           "count": 2,
           "cls": "KLWE_LaserRepeater_S2",
-          "dps": 328
+          "dps": 328.1
         }
       ],
       "turrets": [
@@ -20363,11 +20363,11 @@
               "name": "CF-227 Badger Repeater",
               "size": 2,
               "count": 2,
-              "dps": 328
+              "dps": 328.1
             }
           ],
           "payloadTypes": [],
-          "dps": 656
+          "dps": 656.2
         }
       ],
       "missileCount": null,
@@ -20545,7 +20545,7 @@
       "insClaimMin": 0.7,
       "insExpediteMin": 0,
       "insExpediteCost": 340,
-      "pilotDps": 656,
+      "pilotDps": 656.2,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -20553,7 +20553,7 @@
           "size": 2,
           "count": 2,
           "cls": "KLWE_LaserRepeater_S2",
-          "dps": 328
+          "dps": 328.1
         }
       ],
       "fixedWeaponMounts": [
@@ -20668,7 +20668,7 @@
       "insClaimMin": 3.7,
       "insExpediteMin": 1.2,
       "insExpediteCost": 1800,
-      "pilotDps": 656,
+      "pilotDps": 656.2,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -20676,7 +20676,7 @@
           "size": 2,
           "count": 2,
           "cls": "KLWE_LaserRepeater_S2",
-          "dps": 328
+          "dps": 328.1
         }
       ],
       "fixedWeaponMounts": [
@@ -20790,7 +20790,7 @@
       "insClaimMin": 0.7,
       "insExpediteMin": 0,
       "insExpediteCost": 340,
-      "pilotDps": 656,
+      "pilotDps": 656.2,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -20798,7 +20798,7 @@
           "size": 2,
           "count": 2,
           "cls": "KLWE_LaserRepeater_S2",
-          "dps": 328
+          "dps": 328.1
         }
       ],
       "fixedWeaponMounts": [
@@ -20913,7 +20913,7 @@
       "insClaimMin": 4,
       "insExpediteMin": 1.3,
       "insExpediteCost": 1920,
-      "pilotDps": 1312,
+      "pilotDps": 1612.4,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -20921,14 +20921,14 @@
           "size": 2,
           "count": 4,
           "cls": "KLWE_LaserRepeater_S2",
-          "dps": 328
+          "dps": 328.1
         },
         {
           "name": "Jericho XL",
           "size": 3,
           "count": 2,
           "cls": "RPOD_S3_HRST_18x_S1",
-          "dps": null
+          "dps": 150
         }
       ],
       "fixedWeaponMounts": [
@@ -21445,7 +21445,7 @@
       "insExpediteMin": 4.1,
       "insExpediteCost": 7398,
       "pilotDps": null,
-      "turretDps": 4356,
+      "turretDps": null,
       "fixedWeapons": [],
       "fixedWeaponMounts": [],
       "fixedWeaponSizes": [],
@@ -21455,14 +21455,14 @@
           "size": 5,
           "count": 1,
           "cls": "HRST_Nova_BallisticCannon_S5",
-          "dps": 3700
+          "dps": null
         },
         {
           "name": "CF-227 Badger Repeater",
           "size": 2,
           "count": 2,
           "cls": "KLWE_LaserRepeater_S2",
-          "dps": 328
+          "dps": 328.1
         }
       ],
       "turrets": [
@@ -21484,17 +21484,17 @@
               "name": "Slayer Cannon",
               "size": 5,
               "count": 1,
-              "dps": 3700
+              "dps": null
             },
             {
               "name": "CF-227 Badger Repeater",
               "size": 2,
               "count": 2,
-              "dps": 328
+              "dps": 328.1
             }
           ],
           "payloadTypes": [],
-          "dps": 4356
+          "dps": null
         }
       ],
       "missileCount": 24,
@@ -22483,7 +22483,7 @@
       "insClaimMin": 2,
       "insExpediteMin": 0.6,
       "insExpediteCost": 1400,
-      "pilotDps": 1530.8,
+      "pilotDps": 1531,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -22498,7 +22498,7 @@
           "size": 2,
           "count": 2,
           "cls": "KLWE_LaserRepeater_S2",
-          "dps": 328
+          "dps": 328.1
         }
       ],
       "fixedWeaponMounts": [
@@ -23755,7 +23755,7 @@
       "insClaimMin": 6.1,
       "insExpediteMin": 2,
       "insExpediteCost": 3040,
-      "pilotDps": 656,
+      "pilotDps": 656.2,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -23763,7 +23763,7 @@
           "size": 2,
           "count": 2,
           "cls": "KLWE_LaserRepeater_S2",
-          "dps": 328
+          "dps": 328.1
         }
       ],
       "fixedWeaponMounts": [
@@ -23879,7 +23879,7 @@
       "insClaimMin": 5.9,
       "insExpediteMin": 2,
       "insExpediteCost": 2740,
-      "pilotDps": 140,
+      "pilotDps": 1120,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -23887,7 +23887,7 @@
           "size": 2,
           "count": 2,
           "cls": "APAR_BallisticScatterGun_S2",
-          "dps": 70
+          "dps": 560
         }
       ],
       "fixedWeaponMounts": [
@@ -24003,7 +24003,7 @@
       "insClaimMin": 6.1,
       "insExpediteMin": 2,
       "insExpediteCost": 3040,
-      "pilotDps": 656,
+      "pilotDps": 656.2,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -24011,7 +24011,7 @@
           "size": 2,
           "count": 2,
           "cls": "KLWE_LaserRepeater_S2",
-          "dps": 328
+          "dps": 328.1
         }
       ],
       "fixedWeaponMounts": [
@@ -24493,7 +24493,7 @@
       "insClaimMin": 28.4,
       "insExpediteMin": 9.4,
       "insExpediteCost": 13199,
-      "pilotDps": 1625,
+      "pilotDps": 1300,
       "turretDps": 7798.4,
       "fixedWeapons": [
         {
@@ -24501,7 +24501,7 @@
           "size": 4,
           "count": 2,
           "cls": "BEHR_BallisticCannon_S4",
-          "dps": 812.5
+          "dps": 650
         }
       ],
       "fixedWeaponMounts": [
@@ -25153,7 +25153,7 @@
       "insClaimMin": 9.4,
       "insExpediteMin": 3.2,
       "insExpediteCost": 4689,
-      "pilotDps": 1209,
+      "pilotDps": 2017.6,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -25161,14 +25161,14 @@
           "size": 3,
           "count": 2,
           "cls": "AMRS_LaserCannon_S3",
-          "dps": 546.7
+          "dps": 546.8
         },
         {
           "name": "PyroBurst Scattergun",
           "size": 3,
           "count": 2,
           "cls": "AMRS_ScatterGun_S3",
-          "dps": 57.8
+          "dps": 462
         }
       ],
       "fixedWeaponMounts": [
@@ -25523,7 +25523,7 @@
       "insClaimMin": 7.6,
       "insExpediteMin": 2.5,
       "insExpediteCost": 3934,
-      "pilotDps": 1093.4,
+      "pilotDps": 1093.6,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -25531,7 +25531,7 @@
           "size": 3,
           "count": 2,
           "cls": "KRIG_LaserCannon_S3",
-          "dps": 546.7
+          "dps": 546.8
         },
         {
           "name": "TroMag Burst Generator",
@@ -26204,7 +26204,7 @@
       "insExpediteMin": 4.5,
       "insExpediteCost": 14820,
       "pilotDps": 1906.6,
-      "turretDps": 1975.2,
+      "turretDps": 2238.4,
       "fixedWeapons": [
         {
           "name": "Breakneck S4 Gatling",
@@ -26232,7 +26232,7 @@
           "size": 3,
           "count": 4,
           "cls": "GLSN_LaserRepeater_S3",
-          "dps": 493.8
+          "dps": 559.6
         }
       ],
       "turrets": [
@@ -26250,11 +26250,11 @@
               "name": "Tormenter S3 Repeater",
               "size": 3,
               "count": 4,
-              "dps": 493.8
+              "dps": 559.6
             }
           ],
           "payloadTypes": [],
-          "dps": 1975.2
+          "dps": 2238.4
         }
       ],
       "missileCount": 16,
@@ -26618,7 +26618,7 @@
       "insClaimMin": 25.3,
       "insExpediteMin": 6.3,
       "insExpediteCost": 19220,
-      "pilotDps": 4197.4,
+      "pilotDps": null,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -26640,7 +26640,7 @@
           "size": 5,
           "count": 1,
           "cls": "VNCL_Gen2_PlasmaCannon_S5",
-          "dps": 810
+          "dps": null
         }
       ],
       "fixedWeaponMounts": [
@@ -27461,7 +27461,7 @@
       "insClaimMin": 7.9,
       "insExpediteMin": 2.6,
       "insExpediteCost": 3940,
-      "pilotDps": 656,
+      "pilotDps": 656.2,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -27469,7 +27469,7 @@
           "size": 2,
           "count": 2,
           "cls": "KLWE_LaserRepeater_S2",
-          "dps": 328
+          "dps": 328.1
         }
       ],
       "fixedWeaponMounts": [],
@@ -27583,7 +27583,7 @@
       "insClaimMin": 9.5,
       "insExpediteMin": 2.4,
       "insExpediteCost": 4220,
-      "pilotDps": 656,
+      "pilotDps": 656.2,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -27591,7 +27591,7 @@
           "size": 2,
           "count": 2,
           "cls": "KLWE_LaserRepeater_S2",
-          "dps": 328
+          "dps": 328.1
         }
       ],
       "fixedWeaponMounts": [],
@@ -28708,7 +28708,7 @@
       "insClaimMin": 5.9,
       "insExpediteMin": 2,
       "insExpediteCost": 2955,
-      "pilotDps": 3281.7,
+      "pilotDps": null,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -28723,14 +28723,14 @@
           "size": 5,
           "count": 1,
           "cls": "VNCL_NeutronCannon_S5",
-          "dps": 1890
+          "dps": null
         },
         {
           "name": "'WRATH' Cannon",
           "size": 5,
           "count": 1,
           "cls": "VNCL_PlasmaCannon_S5",
-          "dps": 808.3
+          "dps": null
         }
       ],
       "fixedWeaponMounts": [
@@ -28850,7 +28850,7 @@
       "insExpediteMin": 5.5,
       "insExpediteCost": 8383,
       "pilotDps": 3203.3,
-      "turretDps": null,
+      "turretDps": 450,
       "fixedWeapons": [
         {
           "name": "Deadbolt V Cannon",
@@ -28893,7 +28893,7 @@
           "size": 3,
           "count": 3,
           "cls": "RPOD_S3_FSKI_9x_S3",
-          "dps": null
+          "dps": 150
         }
       ],
       "turrets": [
@@ -28911,11 +28911,11 @@
               "name": "Jericho XL",
               "size": 3,
               "count": 3,
-              "dps": null
+              "dps": 150
             }
           ],
           "payloadTypes": [],
-          "dps": null
+          "dps": 450
         }
       ],
       "missileCount": 15,
@@ -29033,8 +29033,8 @@
       "insClaimMin": 13.3,
       "insExpediteMin": 4.4,
       "insExpediteCost": 6603,
-      "pilotDps": 3383.3,
-      "turretDps": 750,
+      "pilotDps": 4553.3,
+      "turretDps": 1125,
       "fixedWeapons": [
         {
           "name": "Deadbolt V Cannon",
@@ -29048,7 +29048,7 @@
           "size": 2,
           "count": 4,
           "cls": "BEHR_BallisticRepeater_VNG_S2",
-          "dps": 450
+          "dps": 742.5
         }
       ],
       "fixedWeaponMounts": [
@@ -29077,7 +29077,7 @@
           "size": 3,
           "count": 2,
           "cls": "BEHR_BallisticRepeater_S3",
-          "dps": 375
+          "dps": 562.5
         }
       ],
       "turrets": [
@@ -29095,11 +29095,11 @@
               "name": "SW16BR3 “Shredder” Repeater",
               "size": 3,
               "count": 2,
-              "dps": 375
+              "dps": 562.5
             }
           ],
           "payloadTypes": [],
-          "dps": 750
+          "dps": 1125
         }
       ],
       "missileCount": 8,
@@ -29206,8 +29206,8 @@
       "insClaimMin": 18.2,
       "insExpediteMin": 6.1,
       "insExpediteCost": 9113,
-      "pilotDps": 875,
-      "turretDps": 0,
+      "pilotDps": 1775,
+      "turretDps": 608.4,
       "fixedWeapons": [
         {
           "name": "Attrition-5 Repeater",
@@ -29221,7 +29221,7 @@
           "size": 2,
           "count": 4,
           "cls": "BEHR_DistortionRepeater_VNG_S2",
-          "dps": 0
+          "dps": 225
         },
         {
           "name": "REP-VS EMP Generator",
@@ -29261,7 +29261,7 @@
           "size": 3,
           "count": 2,
           "cls": "JOKR_DistortionCannon_S3",
-          "dps": 0
+          "dps": 304.2
         }
       ],
       "turrets": [
@@ -29279,11 +29279,11 @@
               "name": "Suckerpunch-XL Cannon",
               "size": 3,
               "count": 2,
-              "dps": 0
+              "dps": 304.2
             }
           ],
           "payloadTypes": [],
-          "dps": 0
+          "dps": 608.4
         }
       ],
       "missileCount": 12,
@@ -29397,7 +29397,7 @@
       "insExpediteMin": 6.1,
       "insExpediteCost": 9113,
       "pilotDps": 3403.3,
-      "turretDps": 750,
+      "turretDps": 1125,
       "fixedWeapons": [
         {
           "name": "Deadbolt V Cannon",
@@ -29440,7 +29440,7 @@
           "size": 3,
           "count": 2,
           "cls": "BEHR_BallisticRepeater_S3",
-          "dps": 375
+          "dps": 562.5
         }
       ],
       "turrets": [
@@ -29458,11 +29458,11 @@
               "name": "SW16BR3 “Shredder” Repeater",
               "size": 3,
               "count": 2,
-              "dps": 375
+              "dps": 562.5
             }
           ],
           "payloadTypes": [],
-          "dps": 750
+          "dps": 1125
         }
       ],
       "missileCount": 12,
@@ -30297,7 +30297,7 @@
       "insClaimMin": 7.6,
       "insExpediteMin": 2.5,
       "insExpediteCost": 3934,
-      "pilotDps": 2184.6,
+      "pilotDps": 2184.8,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -30305,7 +30305,7 @@
           "size": 3,
           "count": 2,
           "cls": "AMRS_LaserCannon_S3",
-          "dps": 546.7
+          "dps": 546.8
         },
         {
           "name": "CF-337 Panther Repeater",
@@ -30428,7 +30428,7 @@
       "insClaimMin": 2,
       "insExpediteMin": 1,
       "insExpediteCost": 333,
-      "pilotDps": 2485,
+      "pilotDps": null,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -30436,14 +30436,14 @@
           "size": 2,
           "count": 4,
           "cls": "KRIG_LaserRepeater_Bespoke_S2",
-          "dps": 90
+          "dps": null
         },
         {
           "name": "Axiom L-22 Repeater",
           "size": 4,
           "count": 2,
           "cls": "Krig_LaserRepeater_Bespoke_S4",
-          "dps": 1062.5
+          "dps": 779.2
         }
       ],
       "fixedWeaponMounts": [
@@ -30703,7 +30703,7 @@
       "insClaimMin": 3.4,
       "insExpediteMin": 1.1,
       "insExpediteCost": 2280,
-      "pilotDps": 984,
+      "pilotDps": 984.3,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -30711,7 +30711,7 @@
           "size": 2,
           "count": 3,
           "cls": "KLWE_LaserRepeater_S2",
-          "dps": 328
+          "dps": 328.1
         }
       ],
       "fixedWeaponMounts": [
@@ -31698,7 +31698,7 @@
       "insClaimMin": 7.5,
       "insExpediteMin": 2.5,
       "insExpediteCost": 1520,
-      "pilotDps": 140,
+      "pilotDps": null,
       "turretDps": null,
       "fixedWeapons": [
         {
@@ -31706,7 +31706,7 @@
           "size": 1,
           "count": 2,
           "cls": "KLWE_LaserRepeater_S1_ATLS_NTLS",
-          "dps": 70
+          "dps": null
         }
       ],
       "fixedWeaponMounts": [],
