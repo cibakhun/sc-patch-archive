@@ -1488,11 +1488,13 @@ const LEVELS = ['niedrig', 'mittel', 'hoch'];
   // Seit 03.12.2026 (Handy-Halle) packt jeder Loader auf seinen eigenen
   // Deckel cap aus: max, für die Halle am Telefon höchstens HALL_TEL_KANTE,
   // nie größer als max und nur dort, wo max gilt. Vorgeführt rot am
-  // 03.12.2026 mit cap = kante || max im ausgelieferten Viewer: „am Telefon
-  // packt der Loader die Bilder nicht mehr klein aus …“
+  // 03.12.2026 mit cap = kante || max und mit fitImage(big, max) im
+  // ausgelieferten Viewer: „am Telefon packt der Loader die Bilder nicht mehr
+  // klein aus …“
+  // (nur noch cap: mit max fiele der Deckel der Halle weg, cubic zu PR #526)
   const packZeile = /const big = await decode\(\), small = await fitImage\(big, (max|cap)\);[^}]{0,160}big\.close\(\);/.exec(viewer);
   const kleinPacken = /const gate = max \? limiter\(FIT_AT_ONCE\) : null;/.test(viewer)
-    && !!packZeile && (packZeile[1] === 'max' || /const cap = max && kante \? Math\.min\(max, kante\) : max;/.test(viewer));
+    && packZeile?.[1] === 'cap' && /const cap = max && kante \? Math\.min\(max, kante\) : max;/.test(viewer);
   // Browser ohne createImageBitmap: fitImage gibt als letzten Ausweg eine
   // eigene Leinwand je Bild zurueck, nie die gemeinsame (fitCv), die das
   // naechste Bild ueberschreibt. Ohne den Ausweg blieb dort jedes Bild gross
@@ -1526,7 +1528,7 @@ const LEVELS = ['niedrig', 'mittel', 'hoch'];
   const packOk = ladeDeckel && kleinPacken && fitZugleich >= 1 && fitZugleich <= FIT_MAX && fitOk && limOk;
   sollIst(`Telefon: Bilder kommen verkleinert aus dem Loader, hoechstens ${FIT_MAX} zugleich in voller Groesse`,
     !ladeDeckel ? 'der Loader bekommt den Deckel nicht' : !kleinPacken ? 'das Auspacken verkleinert nicht mehr oder gibt das grosse Bild nicht frei' : `${Number.isFinite(fitZugleich) ? fitZugleich : 'ohne Zahl'} zugleich; ${fitIst}; ${limIst}`);
-  if (!packOk) fail(`[12] dist/assets/hangar-viewer.js: am Telefon packt der Loader die Bilder nicht mehr klein aus (erwartet: embeddedImages(…, SMALL ? TEX_MAX : 0), darin limiter(FIT_AT_ONCE) mit hoechstens ${FIT_MAX}, fitImage(big, max) oder fitImage(big, cap) mit cap = max && kante ? Math.min(max, kante) : max, und big.close(); fitSize und limiter rechnen wie beschrieben): jede Datei laege wieder mit allen Bildern in voller Groesse im Speicher, 818 MB zugleich statt 129 MB, in jeder Stufe gleich`);
+  if (!packOk) fail(`[12] dist/assets/hangar-viewer.js: am Telefon packt der Loader die Bilder nicht mehr klein aus (erwartet: embeddedImages(…, SMALL ? TEX_MAX : 0), darin limiter(FIT_AT_ONCE) mit hoechstens ${FIT_MAX}, fitImage(big, cap) mit cap = max && kante ? Math.min(max, kante) : max, und big.close(); fitSize und limiter rechnen wie beschrieben): jede Datei laege wieder mit allen Bildern in voller Groesse im Speicher, 818 MB zugleich statt 129 MB, in jeder Stufe gleich`);
   sollIst('fitImage ohne createImageBitmap: eigene Leinwand je Bild als letzter Ausweg, nie die gemeinsame', !fitKoerper ? 'fitImage nicht gefunden' : eigeneLeinwand ? 'eigene Leinwand, fitCv bleibt intern' : 'kein Ausweg, oder die gemeinsame Leinwand wird selbst zurueckgegeben');
   if (!eigeneLeinwand) fail('[12] dist/assets/hangar-viewer.js: fitImage() hat keinen Ausweg mehr fuer Browser ohne createImageBitmap (erwartet: eine eigene Leinwand je Bild, gezeichnet von fitCv, und fitCv selbst wird nie zurueckgegeben): shrinkTextures() liesse dort jedes Bild in voller Groesse, im Telefonformat 903 statt 198 MB Texturen');
   // Drei Leerlaeufe des Zeichners (Krisz, 13.11.2026: „es braucht viel zu

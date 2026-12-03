@@ -31,7 +31,8 @@
         Stirnwand, der Umgebung der Halle an der Garage und genau einer
         Zufahrt, und fährt hinein ("Fahrt in
         die Werkhalle: L m in T s"), T höchstens WERK_TRIP_TEL.max des
-        ausgelieferten Viewers; das Licht geht an.
+        ausgelieferten Viewers und höchstens FAHRT_KLINKE_S; das Licht
+        geht an.
      5. Tippen auf „Schiffsfeld“: Fahrt aus der Werkhalle.
      6. Noch einmal „Werkhalle“: Fahrt hinein, ohne dass die Seite die
         Garage noch einmal holt oder der Viewer sie noch einmal baut.
@@ -84,6 +85,13 @@
        · nach dem Einhängen stehen 2 Zufahrten in der Halle statt einer:
          Schild und Pfeile doppelt, oder keine
      13 Prüfpunkte ohne Befund (Klinke 14).
+   Klinke der Fahrt (03.12.2026, nach cubic zu PR #526): Viewer mit
+   WERK_TRIP_TEL.max 5.0:
+       · der ausgelieferte Viewer deckelt die Fahrt am Telefon bei 5 s
+         (WERK_TRIP_TEL.max), die Klinke steht bei 4.6 s: die Fahrt wurde
+         wieder länger
+       · die Fahrt in die Werkhalle dauert 5 s, am Telefon höchstens 4.6 s
+         (WERK_TRIP_TEL, Klinke 4.6 s)
    ============================================================ */
 import { existsSync } from 'node:fs';
 import { chromium } from 'playwright-core';
@@ -106,6 +114,11 @@ const WARTE_MS = 10 * 60 * 1000;
 const PRUEF_MIN = 14;
 // Zeichen der Ortsleiste: so breit höchstens (min-width 44 px in HangarPage.astro)
 const ZEICHEN_MAX = 48;
+// Klinke der Fahrt am Telefon (Bildtafel: „Fahrt kürzer“; am Rechner
+// höchstens 6,4 s): Der Lauf nimmt das kleinere von ihr und WERK_TRIP_TEL.max
+// des ausgelieferten Viewers. Hebt der Viewer seinen Deckel darüber, ist das
+// ein FEHLER; nach oben nur per Commit, der den Grund nennt (cubic zu PR #526)
+const FAHRT_KLINKE_S = 4.6;
 
 const KANDIDATEN = [
   process.env.CHROME_PATH,
@@ -183,9 +196,11 @@ function zeile(re, ab = zeilen.length) {
   const da = zeilen.slice(ab).find((t) => re.test(t));
   if (da) return Promise.resolve(da);
   return new Promise((ja) => {
-    const w = { re, ja };
+    // die Frist geht mit der Zeile (sonst hielte sie Node nach einem
+    // grünen Lauf bis zu WARTE_MS am Leben; cubic zu PR #526)
+    const w = { re, ja: (t) => { clearTimeout(w.frist); ja(t); } };
+    w.frist = setTimeout(() => { if (warter.delete(w)) ja(null); }, WARTE_MS);
     warter.add(w);
-    setTimeout(() => { if (warter.delete(w)) ja(null); }, WARTE_MS);
   });
 }
 const tippe = (ort) => page.locator(`#hgx-orte [data-ort="${ort}"]`).tap({ timeout: 60e3 });
@@ -203,6 +218,8 @@ try {
   const tripMax = Number(/const WERK_TRIP_TEL = \{[^}]*\bmax:\s*([\d.]+)/.exec(Q)?.[1] ?? NaN);
   const crewMax = Number(/CREW_ZAHL = \{[^;]*?\btelefon:\s*\{\s*alle:\s*(\d+)/.exec(Q)?.[1] ?? NaN);
   if (!Number.isFinite(tripMax)) rot('im ausgelieferten Viewer steht kein WERK_TRIP_TEL mit max: die Fahrt am Telefon ist nicht mehr eigens gedeckelt');
+  else if (tripMax > FAHRT_KLINKE_S) rot(`der ausgelieferte Viewer deckelt die Fahrt am Telefon bei ${tripMax} s (WERK_TRIP_TEL.max), die Klinke steht bei ${FAHRT_KLINKE_S} s: die Fahrt wurde wieder länger`);
+  const fahrtMax = Number.isFinite(tripMax) ? Math.min(tripMax, FAHRT_KLINKE_S) : FAHRT_KLINKE_S;
   if (!Number.isFinite(crewMax)) rot('im ausgelieferten Viewer steht kein CREW_ZAHL.telefon.alle');
 
   // 1. Werkhalle auf Abruf, die Garage bleibt weg. Gewartet wird auf die
@@ -275,7 +292,7 @@ try {
   const hin = await zeile(/^\[hangar\] Fahrt in die Werkhalle: /, ab);
   const T = Number(/ in ([\d.]+) s,/.exec(hin ?? '')?.[1] ?? NaN);
   if (!hin) rot('keine Fahrt in die Werkhalle ("[hangar] Fahrt in die Werkhalle: …")');
-  else if (Number.isFinite(tripMax) && !(T <= tripMax + 1e-9)) rot(`die Fahrt in die Werkhalle dauert ${T} s, am Telefon höchstens ${tripMax} s (WERK_TRIP_TEL)`);
+  else if (!(T <= fahrtMax + 1e-9)) rot(`die Fahrt in die Werkhalle dauert ${T} s, am Telefon höchstens ${fahrtMax} s (WERK_TRIP_TEL, Klinke ${FAHRT_KLINKE_S} s)`);
   else ok('Fahrt hinein', hin.slice(9, 120));
   const licht = await zeile(/^\[hangar\] Werkhalle: Licht an /, ab);
   if (!licht) rot('in der Werkhalle geht das Licht nicht an ("[hangar] Werkhalle: Licht an …")');
