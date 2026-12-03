@@ -76,6 +76,13 @@
          crewSzenen(realHall?.id), realHall traegt id: h.id)
        · [7] im Viewer fehlt: Zufahrt der Plaetze (szenenWelt mit
          realHall.werk.zufahrt.group, werkZufahrt gibt group)
+   Handy-Halle (03.12.2026, Werkhalle am Telefon auf Abruf): im
+   ausgelieferten Viewer einmal die Zufahrt in werkNach umbenannt
+   (zf: zufahrt), einmal zufahrtJetzt ohne den Rueckgriff auf werkNach;
+   beide Male:
+       · [7] im Viewer fehlt: Zufahrt der Plaetze (szenenWelt mit
+         zufahrtJetzt: die der Werkhalle, am Telefon bis zu ihrem Abruf
+         die vorab gestellte; werkZufahrt gibt group)
    ============================================================ */
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -315,7 +322,8 @@ const NAHT = [
   ['Figuren je Stufe beim Abstieg (stepDown mit CREW_ZAHL)', /function stepDown\([\s\S]{0,2500}life\.setCount\(CREW_ZAHL\[level\]\.alle, CREW_ZAHL\[level\]\.szenen\)/],
   // Zweites Review: ohne Id der Halle oder Gruppe der Zufahrt liefert szenenWelt still keine Plaetze, die Figuren dort fehlten
   ['Halle der Plaetze (szenenWelt fragt crewSzenen(realHall?.id), realHall traegt id: h.id)', /function szenenWelt\([^)]*\) \{\s*const liste = crewSzenen\(realHall\?\.id\)[\s\S]*realHall = \{ id: h\.id,/],
-  ['Zufahrt der Plaetze (szenenWelt mit realHall.werk.zufahrt.group, werkZufahrt gibt group)', /Z = realHall\.werk\?\.zufahrt\?\.group;[\s\S]*const zufahrt = wkOrt\.zufahrt \? werkZufahrt\([^\n]*\n\s*return \{\s*[^}]*\bzufahrt,[\s\S]*function werkZufahrt\([\s\S]{0,400}const out = \{ Z, group: g,/],
+  // Handy-Halle (03.12.2026): Am Telefon steht die Zufahrt vorab (werkNach), bis die Werkhalle auf Abruf kommt
+  ['Zufahrt der Plaetze (szenenWelt mit zufahrtJetzt: die der Werkhalle, am Telefon bis zu ihrem Abruf die vorab gestellte; werkZufahrt gibt group)', /const zufahrtJetzt = \(\) => realHall\?\.werk\?\.zufahrt \?\? realHall\?\.werkNach\?\.zufahrt\b[\s\S]*Z = zufahrtJetzt\(\)\?\.group;[\s\S]*const zufahrt = zufahrtDa \?\? \(wkOrt\.zufahrt \? werkZufahrt\([^\n]*\n\s*return \{\s*[^}]*\bzufahrt,[\s\S]*function werkZufahrt\([\s\S]{0,400}const out = \{ Z, group: g,[\s\S]*werkZufahrt\(wkOrt\.zufahrt, vorab,[\s\S]{0,400}werkNach = \{[^}]*[{,]\s*zufahrt\s*[,}]/],
 ];
 const torn = NAHT.filter(([, re]) => !re.test(viewer));
 if (viewer && !/if \(rig\) \{[\s\S]{0,200}rig\.update\(dt, t, hold\)/.test(viewer)) torn.push(['update an die Crew (if (rig) { rig.update(…) })']);
