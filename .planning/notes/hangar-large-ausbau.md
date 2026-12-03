@@ -21,6 +21,8 @@ Danach dieselben Schritte für XL, Medium und Small.
 
 ## Wo der Stand liegt
 
+Pfade unter `/mnt/project-files/…` liegen in der Projektablage, Pfade unter `G:\…` auf Krisz' PC, die Memory-Dateien im Projekt-Memory: alles nur lokal, nicht im Repo. Wer sie nicht erreicht, findet den Bau selbst vollständig im Repo (Viewer, Tor, diese Notiz).
+
 - Projekt-Memory: `hangar-hallen-offen.md` (Status, Reihenfolge, PC), `hangar-hallen-ausbau.md` (Architektur `HALL_OF_SIZE`, `HALL_FEST`, Bildgalerie), `hangar-hallen-review-lehren.md` (vor jedem Hallen-PR lesen), `hangar-werkhalle*.md`, `hangar-handy-*.md`, `hangar-politur*.md`.
 - Letzte Urteile: WINDOWS #159 und #164 behoben (PR #419). Bilder vom 24.11.: `/mnt/project-files/hangar-naechste-stufe/urteil-2026-11-24/`.
 - Seit dem 24.11. haben andere Threads am Hangar weitergebaut (u. a. gemeinsame Bildablage der Hallen, Import-Map, Layout-Grenzen; staging bad045f2 am 28.11.). Vor dem Bild den aktuellen Stand lesen.
@@ -48,6 +50,7 @@ Danach dieselben Schritte für XL, Medium und Small.
 - Bedienung: Zeigen auf die Mündung nennt sie (nicht, wenn ein Schiff davor steht: 1×1-Pixel-Bild), ein Klick fährt hinein, danach 8 s Sperre bis zum Start der Fahrt. „Werkhalle“ in der Ortsleiste nimmt denselben Weg. Bei verlorener Grafik geht die Hilfe zu und die Hinweiskarte weg.
 - Tor: `verify:hangar-hallen [9]` (Schnitt, vier Abschnitte des Fahrwegs × fünf Strahlen, Schild, Torlicht, Pfeile; Sperrklinken in `KLINKE_WERK_FEST`), sechsfach vorgeführt rot. `check:hangar-shader` kennt die Werkhalle (`--ship anvl-ballista`: höchstens 15 Texturen je Shader).
 - Geprüft auf a68ae17a in der Cloud: `STAGING=1` Bau + Tor 60 von 60, Live-Bau + Tor 51 von 51. Fünf Opus-Runden, die fünfte ohne Befund. CodeRabbit im zugeteilten Platz 29.11. 07:33 UTC.
+- Stand 03.12.: CodeRabbit fand auf 03cfd8e1 zwei kleine Lücken, beide behoben (6c9ea1f3): Ziehen verwirft den Klick (Finger und Stift 12 px Spielraum, Maus 6), und `[9]` zählt Treffer genau auf Wegpunkten, die zwei Strecken teilen (Klinke `zu` 5, Selbstprobe). Sechs frische Opus-Runden, die letzte ohne Befund. staging bis #507 geholt (e7b53948), Vorschau 63 von 63, Live 54 von 54, Shader ok. cubic (Kontingent seit 01.12. wieder da) prüft den ganzen PR.
 - Bewusst gelassen: Die Garage (6,6 MB) lädt mit jeder Large-Halle mit; das gehört in den Handy-PR. Die Halle von Revel & York trägt weiter ihre Garage, lädt aber für kein Fahrzeug mehr.
 - Nächste Schritte nach dem Merge: neuer Thread mit Zugriff auf den PC. Erst Bildrate der Large-Halle messen (sichtbares Fenster), dann Crew an Fracht, Munition, Betankung und Tunnel (Rig-Crew aus `assets/hangar-crew.js`, Vorschlag hoch 14 / mittel 10 / Handy 4), danach die leichtere Large-Halle fürs Telefon mit Orten als Zeichen und Test auf Krisz' iPhone. Danach XL, Medium, Small genauso.
-- Werkzeug für Bilder aus der Cloud: `/mnt/project-files/hangar-large-ausbau/werkzeug/` (keeper.mjs mit CDP, lib-render.js). Die 1,8 Mio. Dreiecke der Halle nie in der Seite strahlen (Container stirbt), Klicks als synthetische PointerEvents, Bilder über `toDataURL`.
+- Werkzeug für Bilder aus der Cloud (nur lokal, in der Projektablage): `/mnt/project-files/hangar-large-ausbau/werkzeug/` (keeper.mjs mit CDP, lib-render.js). Die 1,8 Mio. Dreiecke der Halle nie in der Seite strahlen (Container stirbt), Klicks als synthetische PointerEvents, Bilder über `toDataURL`.

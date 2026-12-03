@@ -68,11 +68,17 @@ in `HangarPage.astro`; beide Seitenhüllen (`src/pages/hangar.astro`,
    `models[id] = [glb, Werkslack-glb oder null, Herstellerkürzel, Ort,
    Hangargröße]` für jede Id aus `HANGAR_IDS`. Ort ist `'werk'` für die
    Bodenfahrzeuge (`vehicles.json` `isSpaceship === false`, seit 24.10.2026):
-   Sie stehen in der Werkhalle hinter der Westnische, die Kamera fliegt
-   hinüber. Sonst `'halle'`. Die Garage dafür kommt in `opts.hall.werk` (glb,
-   Maße, Bühnen). Hangargröße (seit 13.11.2026) ist `'S'`, `'M'`, `'L'` oder
-   `'XL'` nach der Größenklasse des Schiffs (`hangarOfClass` in `stage.ts`),
-   `null` in der Werkhalle und ohne Größenklasse.
+   Sie stehen in der Werkhalle, die Kamera fährt hinüber. Sonst `'halle'`.
+   Welche Halle die Werkhalle trägt, nennt `werkHalle` (seit 29.11.2026 die
+   Stufe `'L'`, `WERK_SIZE` in `stage.ts`): Die Garage kommt dann in
+   `halls[werkHalle].werk` und steht hinter der Drohnenbucht West, die Kamera
+   fährt durch deren Tunnel hinein (Lage je Halle: `WERK_ORTE`, `werkOrt` im
+   Viewer). Fehlt `werkHalle`, kommt sie wie bisher in `opts.hall.werk` und
+   steht hinter der Westnische. `werk` trägt glb, Maße, Bühnen und `schild`
+   (die Worte über der Zufahrt in der Sprache der Seite). Hangargröße (seit
+   13.11.2026) ist `'S'`, `'M'`, `'L'` oder `'XL'` nach der Größenklasse des
+   Schiffs (`hangarOfClass` in `stage.ts`), `null` in der Werkhalle und ohne
+   Größenklasse.
 3. Die Import-Map für three.js, vor jedem Modul-Skript der Seite.
 
 Die Modellpolitik bleibt in der Szene: `HOLD`, die Werkslack-Fassungen, Halle
