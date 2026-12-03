@@ -39,10 +39,18 @@
 //   ihrer Belegung, und die Himmelskoerper folgen der Variante: entsteht ein Item
 //   nur an einem Teil der Platzierungen, steht es unter "<Belegung>#<kennung>"
 //   mit genau deren Koerpern. Die Tags der Entity selbst zaehlen nicht
-//   (ignoreAttachableTagsForTaggedConfigs, ein Feld der MultiConfig selbst,
-//   SubHarvestableMultiConfig; die Platzierung nennt nur multiConfigRef.
-//   4.10.3: alle 104 MultiConfigs mit Varianten tragen sie. Fehlt sie, waehlt
-//   keine Platzierung dieser Belegung etwas: meta.counts.platzierungenOhneMarke).
+//   (Marke ignoreAttachableTagsForTaggedConfigs). Sie ist ein Feld der
+//   MultiConfig (SubHarvestableMultiConfig); 4.10.3 tragen sie alle 104
+//   MultiConfigs mit Varianten, und weder eine Platzierung (.entxml) noch die
+//   Entity-Klasse ihrer looseSubConfigBase nennt sie. Ob ein Wert an der
+//   Platzierung den der MultiConfig ersetzt, ist nicht belegt. Darum waehlt
+//   eine Platzierung an einer MultiConfig mit Varianten nur, wenn die
+//   MultiConfig die Marke traegt und der Wert an der Platzierung nicht „aus"
+//   ist: das Attribut in der .entxml, sonst der Wert der Entity-Klasse (fuehrt
+//   sie das Feld nicht, zaehlt nur die MultiConfig; ist sie nicht aufloesbar,
+//   waehlt die Platzierung nichts). Zaehler: meta.counts.platzierungenMitVarianten
+//   (Grundmenge), platzierungenOhneMarke und platzierungenMitVariantenKlasseAus,
+//   -KlasseUnbekannt, -EigeneMarke.
 //   Beispiel: LootContents.ShipWeapon/ShipMissiles und LootSize.S5/S9 traegt
 //   kein Spawnpunkt, die Varianten „Ship Weapon S1-S6" und „S1-S9 Ship Missile"
 //   waehlt das Spiel also nie. Spawnpunkte stehen in zwei Formen im socpak:
@@ -146,6 +154,9 @@ const refsIn = (o) => [...new Set([...JSON.stringify(o).matchAll(/"__ref":"([0-9
 const tagIds = (arr) => (arr || []).map(refId).filter(Boolean);
 const byId = db.recordById;
 const isScItem = (r) => sName(r) === 'EntityClassDefinition' && /entities[\\/]scitem[\\/]/i.test(r.fileName || '');
+// Wert der Marke ignoreAttachableTagsForTaggedConfigs: null = nicht genannt,
+// sonst an (true, 1, "1", "true") oder aus (jeder andere Wert).
+const alsMarke = (v) => (v == null ? null : v === true || v === 1 || /^(1|true)$/i.test(String(v)));
 // Die socpaks nennen GUIDs in der ueblichen Schreibweise (8-4-4-4-12); der
 // DataCore fuehrt sie als 32 Hex in Byte-Reihenfolge. Gegenprobe: ein
 // Tag-Record traegt seine GUID im Namen (Tag.<guid>).
@@ -294,8 +305,7 @@ const mitGrund = new Map(); // MultiConfig id mit Varianten -> hat defaultConfig
 const mitMarke = new Map();
 function variantenVon(owner, o) {
   if (varianten.has(owner)) throw new Error(`${kurz(byId.get(owner))}: zwei Variantenlisten unter einer Belegung — die Spawnpunkte waeren nicht eindeutig zuzuordnen`);
-  const marke = o.ignoreAttachableTagsForTaggedConfigs;
-  mitMarke.set(owner, marke === true || marke === 1 || /^(1|true)$/i.test(String(marke ?? '')));
+  mitMarke.set(owner, alsMarke(o.ignoreAttachableTagsForTaggedConfigs) === true);
   varianten.set(owner, o.taggedConfigs.map((tc) => {
     const tl = tc?.tagList;
     if (tl && tl.__type !== 'HarvestableTagListTagEditor') throw new Error(`${kurz(byId.get(owner))}: Variante „${tc?.name}" nennt ihre Tags als ${tl.__type} — dieser Vergleich ist nicht nachgemessen`);
@@ -449,12 +459,14 @@ function harvestableEntity(x) {
   walk(x);
   if (!base) return null;
   const g = base.attr.multiConfigRef ?? base.attr.subConfigRef ?? null;
-  // Die Marke steht an der MultiConfig (mitMarke). Nennt eine Platzierung sie
-  // selbst (4.10.3: nie), ist nicht belegt, ob sie die der MultiConfig
-  // ersetzt: gezaehlt, und „aus" an der Platzierung waehlt dort nichts.
-  const m = base.attr.ignoreAttachableTagsForTaggedConfigs;
-  const markeOrt = m == null ? null : /^(1|true)$/i.test(String(m));
-  return { cry: String(x.attr.EntityCryGUID || '').toLowerCase(), ziel: g ? zielGuid.get(g.toLowerCase()) ?? null : null, oc, markeOrt };
+  // Die Marke steht an der MultiConfig (mitMarke). Angenommen, eine .entxml
+  // speichert nur, was von der Entity-Klasse abweicht (nicht nachgemessen):
+  // nennt die Platzierung die Marke nicht (4.10.3: keine), gilt der Wert der
+  // Klasse (markeDerKlasse, Abschnitt 8).
+  // Ob ein Wert an der Platzierung den der MultiConfig ersetzt, ist nicht
+  // belegt: „aus" an der Platzierung oder ihrer Klasse waehlt dort nichts.
+  const markeOrt = alsMarke(base.attr.ignoreAttachableTagsForTaggedConfigs);
+  return { cry: String(x.attr.EntityCryGUID || '').toLowerCase(), ziel: g ? zielGuid.get(g.toLowerCase()) ?? null : null, oc, klasse: x.attr.EntityClass ?? null, markeOrt };
 }
 
 const socs = p4k.entries(/objectcontainers[\\/].*\.socpak$/i);
@@ -477,7 +489,7 @@ const umzaeunt = (pfad, oc) => { if (!zaun.has(pfad)) zaun.set(pfad, new Set());
 // Eine Entity, deren objectContainer nicht gelesen ist: jedes Kind-socpak,
 // das ihr Text nennt, bleibt fuer die umschliessende Platzierung umzaeunt.
 const kinderUmzaeunen = (pfad, text) => { for (const m of text.matchAll(KINDRX)) { const k = normPfad(m[0]); if (k !== pfad) umzaeunt(pfad, k); } };
-const plaetze = [];          // { soc, ziel, oc: [socpakPfad], markeOrt: boolean|null, fuellt?, nr? } je Harvestable-Entity mit bekannter Belegung
+const plaetze = [];          // { soc, ziel, oc: [socpakPfad], klasse: EntityClass|null, markeOrt: boolean|null, fuellt?, nr? } je Harvestable-Entity mit bekannter Belegung
 let dateien = 0, fehler = 0, i = 0, entities = 0, ohneZiel = 0, punkteN = 0, ausKlasse = 0, ohneContainer = 0;
 const fehlerOrte = []; // die ersten unlesbaren socpaks/Dateien fuer die Abbruchmeldung
 const fehlerBei = (wo) => { fehler++; if (fehlerOrte.length < 5) fehlerOrte.push(wo); };
@@ -527,7 +539,7 @@ for (const e of socs) {
           // Kein objectContainer gelesen (etwa unter einer verschachtelten
           // Entity): jedes Kind-socpak, das die Datei nennt, umzaeunen.
           if (!h.oc.length) { ohneContainer++; kinderUmzaeunen(pfad, s); }
-          if (h.ziel) plaetze.push({ soc: pfad, ziel: h.ziel, oc: h.oc, markeOrt: h.markeOrt }); else ohneZiel++;
+          if (h.ziel) plaetze.push({ soc: pfad, ziel: h.ziel, oc: h.oc, klasse: h.klasse, markeOrt: h.markeOrt }); else ohneZiel++;
         }
       } else entxmlOhne.push(s);
       for (const m of s.matchAll(KLASSERX)) { const id = zielKlasse.get(m[1].toLowerCase()); if (id) treffer(id, pfad); }
@@ -619,13 +631,55 @@ function punkteUnter(oc) {
 const wahl = new Map(); // MultiConfig id -> { varianten:Set(n), grund:boolean }
 let gleichstandN = 0, uneinigN = 0, unlesbarGezaehlt = 0;
 const uneinigNachN = { unterTags: 0, wahl: 0, leer: 0 };
-let ohneMarkeN = 0, markeAmOrtN = 0;
+// Marke an der Entity-Klasse einer Platzierung: das Feld an jeder
+// looseSubConfigBase ihres EntityClassDefinition-Records (Verweise nicht
+// verfolgt). undefined = Klasse nicht aufloesbar, null = Feld fehlt (4.10.3
+// bei allen drei Klassen: ihre looseSubConfigBase ist ein SubHarvestableConfigRef),
+// false = an mindestens einer Stelle aus, sonst true.
+const klassenNachName = new Map();
+for (const r of db.records) {
+  if (sName(r) !== 'EntityClassDefinition') continue;
+  const k = kurz(r).toLowerCase();
+  if (!klassenNachName.has(k)) klassenNachName.set(k, []);
+  klassenNachName.get(k).push(r);
+}
+const markeKlasse = new Map();
+function markeDerKlasse(name) {
+  const k = String(name ?? '').toLowerCase();
+  if (markeKlasse.has(k)) return markeKlasse.get(k);
+  const recs = klassenNachName.get(k) ?? [];
+  const werte = [];
+  const suche = (o) => {
+    if (!o || typeof o !== 'object') return;
+    if (Array.isArray(o)) { for (const x of o) suche(x); return; }
+    for (const [key, v] of Object.entries(o)) {
+      if (key === 'looseSubConfigBase' && v && typeof v === 'object') { const m = alsMarke(v.ignoreAttachableTagsForTaggedConfigs); if (m != null) werte.push(m); }
+      if (v && typeof v === 'object' && !v.__ref) suche(v);
+    }
+  };
+  let wert = recs.length ? null : undefined;
+  for (const r of recs) {
+    try { suche(rd(r, 12)); } catch { wert = undefined; break; }
+  }
+  if (wert === null && werte.length) wert = werte.every(Boolean);
+  markeKlasse.set(k, wert);
+  return wert;
+}
+// Je Platzierung an einer MultiConfig mit Varianten (nur diese zaehlen hier):
+let mitVariantenN = 0, ohneMarkeN = 0, klasseAusN = 0, klasseUnbekanntN = 0, eigeneMarkeN = 0;
 for (const p of plaetze) {
   const vs = varianten.get(p.ziel);
   if (!vs) continue;
   if (!wahl.has(p.ziel)) wahl.set(p.ziel, { varianten: new Set(), grund: false });
-  if (p.markeOrt != null) markeAmOrtN++;
-  if (!mitMarke.get(p.ziel) || p.markeOrt === false) { p.fuellt = { varianten: new Set(), grund: false }; ohneMarkeN++; continue; }
+  mitVariantenN++;
+  const mk = markeDerKlasse(p.klasse);
+  if (mk === false) klasseAusN++;
+  if (mk === undefined) klasseUnbekanntN++;
+  if (p.markeOrt != null) eigeneMarkeN++;
+  // Wert an der Platzierung: das Attribut der .entxml, sonst der der Klasse;
+  // null (keiner nennt ihn) laesst allein die MultiConfig entscheiden.
+  const amOrt = p.markeOrt ?? mk ?? null;
+  if (!mitMarke.get(p.ziel) || amOrt === false || mk === undefined) { p.fuellt = { varianten: new Set(), grund: false }; ohneMarkeN++; continue; }
   const { gewaehlt, ohneTreffer, gleichstand, uneinig, unlesbar, uneinigNach } = waehleVarianten(vs, p.oc.flatMap((oc) => punkteUnter(oc)));
   gleichstandN += gleichstand;
   uneinigN += uneinig;
@@ -661,7 +715,8 @@ for (const [m, vs] of [...varianten].sort((a, b) => kurz(byId.get(a[0])).localeC
   }
   console.log(`  ${kurz(byId.get(m))}: ${voll.length}/${pl.length}, ${w.varianten.size}/${vs.length}, ${mitGrund.get(m) ? (w.grund ? 'ja' : 'nie') : '—'}`);
 }
-console.log(`Varianten gewaehlt: ${variantenGewaehlt} von ${variantenN} (unklare Varianten ${variantenUnklar}); Spawnpunkte je Platzierung (ein Punkt unter mehreren Platzierungen zaehlt mehrfach), an denen die Lesarten uneins sind: ${uneinigN} (es kippt, mehrfach moeglich: Unter-Tags ${uneinigNachN.unterTags}, spezifischste/erste ${uneinigNachN.wahl}, Varianten ohne oder mit unklaren Tags ${uneinigNachN.leer}; mit Gleichstand ${gleichstandN}), mit unlesbaren Tags ${unlesbarGezaehlt}; Platzierungen ohne Marke ignoreAttachableTagsForTaggedConfigs: ${ohneMarkeN} (mit eigener Marke an der Platzierung ${markeAmOrtN}); Varianten nur an einem Teil der Himmelskoerper ihrer Belegung: ${enger} (${[...engerBel].join(', ') || '—'})`);
+console.log(`Varianten gewaehlt: ${variantenGewaehlt} von ${variantenN} (unklare Varianten ${variantenUnklar}); Spawnpunkte je Platzierung (ein Punkt unter mehreren Platzierungen zaehlt mehrfach), an denen die Lesarten uneins sind: ${uneinigN} (es kippt, mehrfach moeglich: Unter-Tags ${uneinigNachN.unterTags}, spezifischste/erste ${uneinigNachN.wahl}, Varianten ohne oder mit unklaren Tags ${uneinigNachN.leer}; mit Gleichstand ${gleichstandN}), mit unlesbaren Tags ${unlesbarGezaehlt}; Varianten nur an einem Teil der Himmelskoerper ihrer Belegung: ${enger} (${[...engerBel].join(', ') || '—'})`);
+console.log(`Marke ignoreAttachableTagsForTaggedConfigs, je Platzierung an einer MultiConfig mit Varianten (${mitVariantenN}): waehlen ihretwegen nichts ${ohneMarkeN}; Entity-Klasse auf aus ${klasseAusN}; Entity-Klasse nicht aufloesbar ${klasseUnbekanntN}; eigene Marke an der Platzierung ${eigeneMarkeN}`);
 
 /* ---------------- 9) Orte je Belegung (nach unten vererbt) ---------------- */
 const ortDirekt = new Map(); // id -> { socpaks:Set, wurzeln:Map(w->n) }
@@ -972,8 +1027,13 @@ const fd = {
       platzierungen: plaetze.length,
       platzierungenOhneFuellung: plaetze.filter((p) => !fuelltEtwas(p)).length,
       platzierungenAusKlasse: ausKlasse,
+      // je Platzierung an einer MultiConfig mit Varianten (Marke
+      // ignoreAttachableTagsForTaggedConfigs); OhneMarke: waehlt ihretwegen nichts:
+      platzierungenMitVarianten: mitVariantenN,
       platzierungenOhneMarke: ohneMarkeN,
-      platzierungenMitEigenerMarke: markeAmOrtN,
+      platzierungenMitVariantenKlasseAus: klasseAusN,
+      platzierungenMitVariantenKlasseUnbekannt: klasseUnbekanntN,
+      platzierungenMitVariantenEigeneMarke: eigeneMarkeN,
       entitaetSlotsGesperrt: entitaetGesperrt,
       entitaetSlotsOhneOrt: entitaetOhneOrt,
       slotsGesperrt,
