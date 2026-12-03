@@ -15,7 +15,7 @@
    in einer Komponente fiele niemandem auf, der an einem 1080p-Schirm baut:
    dort sieht es genauso aus. Erst auf 1440p bricht der Kasten.
 
-   Vier Zusicherungen, jede mit Soll/Ist-Zeile:
+   Fünf Zusicherungen, jede mit Soll/Ist-Zeile:
 
      1  Kein px-Rest: In keiner Eigenschaft, die Platz, Abstand oder Schrift
         macht (scripts/lib/css-skala.mjs: SKALA_PROPS, eigene
@@ -30,6 +30,12 @@
      4  Selbstauskunft + Klinke: Das Tor druckt, wie viele Dateien, Blöcke
         und Deklarationen es gelesen hat und wie viele Maße mitwachsen; es
         reißt, wenn es weniger sieht als die Klinke (leerlaufender Leser).
+     5  Größen im Attribut: <svg width="14"> ist px und keine Stilregel; so
+        blieben Logo, Suche, Konto und Menü-X der Kopfleiste auf 2560 px in
+        1080p-Größe. Layout.astro hebt jeden festen Wert ab 1921 px über eine
+        :where()-Regel an. Jeder feste Wert ab 3 px an <svg>/<img> im
+        Quellbestand hat seine Regel, jede Regel noch einen Wert (Leichen),
+        und der Leser sieht mindestens die Klinke an Attributen.
 
    VORGEFUEHRT ROT (03.12.2026), jede Zusicherung einmal, danach
    zurückgesetzt:
@@ -46,6 +52,12 @@
      [4] Leser blind gemacht (<style> in cssStuecke zu <stil verschrieben):
          gelesen 19 Dateien, 13 618 Deklarationen, 1 594 mitwachsend;
          Ist: 19 / 13618 / 1594 unter der Klinke
+     [5] <svg width="19" height="19"> in Attribution.astro und eine Regel
+         für width="77" in Layout.astro:
+         Ist: 2 ohne Regel, 1 Leichen — Attribution.astro:40 <svg width="19">,
+         <svg height="19">; „Regel width=77 … ← Leiche"
+         Leser blind (<svgx|imgx> in bildAttribute): Ist: 0 ohne Regel,
+         39 Leichen, 0 Attribute unter der Klinke
      jeweils „ROT: [n] — verify:skala", Ausgang 1.
 
        node scripts/verify-skala.mjs
@@ -53,7 +65,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { resolve, dirname, relative, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { restPx, cssStuecke, durchlaufeCss, skaliert } from './lib/css-skala.mjs';
+import { restPx, cssStuecke, durchlaufeCss, skaliert, bildAttribute, ATTRIBUT_REGEL } from './lib/css-skala.mjs';
 import { skalaDateien } from './lib/skala-dateien.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -64,6 +76,9 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const MIN_DATEIEN = 120;
 const MIN_MITWACHSEND = 3400;
 const MIN_DEKLARATIONEN = 20000;
+// 196 feste Größen an <svg>/<img> in 39 Werten (Stand 03.12.2026).
+const MIN_ATTRIBUTE = 190;
+const LAYOUT = 'src/layouts/Layout.astro';
 
 const fail = [];
 const zeile = (ok, was, soll, ist) => console.log(`  ${ok ? 'OK    ' : 'FEHLER'}  ${was}\n          Soll: ${soll}\n          Ist:  ${ist}`);
@@ -140,6 +155,38 @@ console.log(`  gelesen: ${dateien} Dateien, ${stuecke} Stilblöcke, ${deklaratio
   const ok = dateien >= MIN_DATEIEN && mitwachsend >= MIN_MITWACHSEND && deklarationen >= MIN_DEKLARATIONEN;
   zeile(ok, '[4] der Leser sieht den Bestand (Klinke)', `≥ ${MIN_DATEIEN} Dateien, ≥ ${MIN_DEKLARATIONEN} Deklarationen, ≥ ${MIN_MITWACHSEND} mitwachsende Maße`, `${dateien} / ${deklarationen} / ${mitwachsend}`);
   if (!ok) fail.push('[4]');
+}
+
+// 5 — Größen im Attribut wachsen über die Regeln in Layout.astro mit
+{
+  const quellen = [
+    ...readdirSync(join(ROOT, 'assets')).filter((n) => n.endsWith('.js')).map((n) => join(ROOT, 'assets', n)),
+    ...alle(join(ROOT, 'src'), (n) => /\.(astro|ts)$/.test(n)),
+  ];
+  const regeln = new Set();
+  for (const m of readFileSync(join(ROOT, LAYOUT), 'utf8').matchAll(ATTRIBUT_REGEL)) regeln.add(`${m[1]}=${Number(m[2])}`);
+  const genutzt = new Set();
+  const ohne = [];
+  let fest = 0, offen = 0;
+  for (const f of quellen) {
+    const t = readFileSync(f, 'utf8');
+    for (const a of bildAttribute(t)) {
+      if (a.fest === null) { offen++; continue; }
+      if (a.fest < 3) continue;
+      fest++;
+      const k = `${a.attr}=${a.fest}`;
+      if (regeln.has(k)) genutzt.add(k);
+      else ohne.push(`${relative(ROOT, f)}:${zeileVon(t, a.at)}  <${a.tag} ${a.attr}="${a.wert}">`);
+    }
+  }
+  const leichen = [...regeln].filter((k) => !genutzt.has(k));
+  const ok = !ohne.length && !leichen.length && fest >= MIN_ATTRIBUTE;
+  zeile(ok, '[5] feste Größen im Attribut von <svg>/<img> wachsen über eine Regel in Layout.astro mit',
+    `0 ohne Regel, 0 Leichen, ≥ ${MIN_ATTRIBUTE} Attribute`,
+    `${ohne.length} ohne Regel, ${leichen.length} Leichen, ${fest} Attribute in ${regeln.size} Regeln (${offen} als Ausdruck, %, em: nicht fest, nicht gezählt)`);
+  for (const o of ohne.slice(0, 20)) console.log(`          ${o}  → :where(svg[…],img[…]) in ${LAYOUT} ergänzen`);
+  for (const l of leichen) console.log(`          Regel ${l} in ${LAYOUT}: kein Attribut nutzt sie mehr  ← Leiche`);
+  if (!ok) fail.push('[5]');
 }
 
 console.log(`\n${fail.length ? `ROT: ${fail.join(' ')}` : 'GRÜN'} — verify:skala`);

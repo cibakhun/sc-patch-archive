@@ -309,11 +309,54 @@ d.setAttribute('data-perf',m||'full');if(why)d.setAttribute('data-perf-why',why)
     html { font-size: 112.5%; }
     /* Großbild (03.12.2026): ab 1921 px wächst die Wurzel mit der Breite,
        1920 → 18 px (unverändert), 2560 → 22,5 px, 3840 → 31,5 px; die Höhe
-       deckelt (Breitbild 3440 × 1440 liest wie 1440p). Pixelmaße wachsen als
+       deckelt (Breitbild 3440 × 1440: 25,5 px statt 28,7 px). Pixelmaße wachsen als
        calc(Nrem / 18) mit (Tor verify:skala). Erst ab 1921 px, damit 1920
        exakt der alte Stand bleibt. Begründung: scripts/lib/css-skala.mjs. */
     @media (min-width: 1921px) {
       html { font-size: max(112.5%, min(calc(0.703125vw + 4.5px), 1.77vh, 40px)) /* skala: Wurzel, rem waere hier ein Zirkel */; }
+      /* Zeichen mit Größe im Attribut (<svg width="14">, <img width="46">)
+         wachsen mit: ein Attribut ist px, keine Stilregel. :where() hat
+         Spezifität 0, jede Regel, die ein Zeichen selbst bemisst, gewinnt
+         weiter. Jeder Wert aus dem Quellbestand steht hier (verify:skala [5]). */
+      :where(svg[width="9"],img[width="9"]){width:calc(9rem / 18)}
+      :where(svg[width="12"],img[width="12"]){width:calc(12rem / 18)}
+      :where(svg[width="13"],img[width="13"]){width:calc(13rem / 18)}
+      :where(svg[width="14"],img[width="14"]){width:calc(14rem / 18)}
+      :where(svg[width="15"],img[width="15"]){width:calc(15rem / 18)}
+      :where(svg[width="16"],img[width="16"]){width:calc(16rem / 18)}
+      :where(svg[width="17"],img[width="17"]){width:calc(17rem / 18)}
+      :where(svg[width="18"],img[width="18"]){width:calc(18rem / 18)}
+      :where(svg[width="22"],img[width="22"]){width:calc(22rem / 18)}
+      :where(svg[width="24"],img[width="24"]){width:calc(24rem / 18)}
+      :where(svg[width="26"],img[width="26"]){width:calc(26rem / 18)}
+      :where(svg[width="30"],img[width="30"]){width:calc(30rem / 18)}
+      :where(svg[width="46"],img[width="46"]){width:calc(46rem / 18)}
+      :where(svg[width="56"],img[width="56"]){width:calc(56rem / 18)}
+      :where(svg[width="76"],img[width="76"]){width:calc(76rem / 18)}
+      :where(svg[width="160"],img[width="160"]){width:calc(160rem / 18)}
+      :where(svg[width="168"],img[width="168"]){width:calc(168rem / 18)}
+      :where(svg[width="320"],img[width="320"]){width:calc(320rem / 18)}
+      :where(svg[width="480"],img[width="480"]){width:calc(480rem / 18)}
+      :where(svg[height="9"],img[height="9"]){height:calc(9rem / 18)}
+      :where(svg[height="11"],img[height="11"]){height:calc(11rem / 18)}
+      :where(svg[height="12"],img[height="12"]){height:calc(12rem / 18)}
+      :where(svg[height="13"],img[height="13"]){height:calc(13rem / 18)}
+      :where(svg[height="14"],img[height="14"]){height:calc(14rem / 18)}
+      :where(svg[height="15"],img[height="15"]){height:calc(15rem / 18)}
+      :where(svg[height="16"],img[height="16"]){height:calc(16rem / 18)}
+      :where(svg[height="17"],img[height="17"]){height:calc(17rem / 18)}
+      :where(svg[height="18"],img[height="18"]){height:calc(18rem / 18)}
+      :where(svg[height="22"],img[height="22"]){height:calc(22rem / 18)}
+      :where(svg[height="24"],img[height="24"]){height:calc(24rem / 18)}
+      :where(svg[height="26"],img[height="26"]){height:calc(26rem / 18)}
+      :where(svg[height="30"],img[height="30"]){height:calc(30rem / 18)}
+      :where(svg[height="46"],img[height="46"]){height:calc(46rem / 18)}
+      :where(svg[height="56"],img[height="56"]){height:calc(56rem / 18)}
+      :where(svg[height="76"],img[height="76"]){height:calc(76rem / 18)}
+      :where(svg[height="90"],img[height="90"]){height:calc(90rem / 18)}
+      :where(svg[height="168"],img[height="168"]){height:calc(168rem / 18)}
+      :where(svg[height="180"],img[height="180"]){height:calc(180rem / 18)}
+      :where(svg[height="270"],img[height="270"]){height:calc(270rem / 18)}
     }
     /* Parallax-/Deko-Bleeds (data-par, Ken-Burns) dürfen das Dokument nie
        seitlich aufweiten — clip statt hidden: erzeugt keinen Scroll-Container. */

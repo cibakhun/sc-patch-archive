@@ -305,3 +305,30 @@ export function cssStuecke(datei, text) {
   }
   return st;
 }
+
+/**
+ * Größen im Attribut von <svg> und <img> (width="14", height={w}). Ein
+ * Attribut ist px und wächst nicht mit; Layout.astro hebt jeden festen Wert
+ * ab 1921 px über eine :where()-Regel an (verify:skala [5]).
+ * @returns {{tag: string, attr: string, wert: string, fest: number|null, at: number}[]}
+ *   fest: die Zahl bei einem festen Wert in px (auch "24px"), sonst null
+ *   (Ausdruck, %, em).
+ */
+export function bildAttribute(text) {
+  const out = [];
+  const re = /<(svg|img)\b([^>]*)>/g;
+  let m;
+  while ((m = re.exec(text))) {
+    const ra = /(?:^|\s)(width|height)\s*=\s*(?:\\?["']([^"'\\]*)\\?["']|\{([^}]*)\})/g;
+    let a;
+    while ((a = ra.exec(m[2]))) {
+      const wert = a[2] ?? `{${a[3]}}`;
+      const z = /^\s*(\d+(?:\.\d+)?)(?:px)?\s*$/.exec(a[2] ?? '');
+      out.push({ tag: m[1], attr: a[1], wert, fest: z ? Number(z[1]) : null, at: m.index + 1 + m[1].length + a.index });
+    }
+  }
+  return out;
+}
+
+/** Die Regeln aus Layout.astro: Map "width=14" → Anzahl Regeln. */
+export const ATTRIBUT_REGEL = /:where\(svg\[(width|height)="(\d+(?:\.\d+)?)"\],img\[\1="\2"\]\)\{\1:calc\(\2rem \/ 18\)\}/g;
