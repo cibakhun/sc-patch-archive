@@ -247,6 +247,12 @@ else {
   need(st.katalog === katalog.gameVersion, `[5] Stempel gilt fuer ${st.katalog}, der Katalog ist ${katalog.gameVersion} — npm run verify:item-spieldaten gegen diesen Stand`);
   // Items mit Spieldaten im Quellkatalog: jedes muss auch im ausgelieferten stehen
   const mitSumme = new Set(katalog.items.filter((it) => schnittSumme(it)).map((it) => it.id));
+  // Gegengeprueft und noch im Katalog, aber ohne Spieldaten: die Werte sind
+  // seit der Gegenprobe verloren gegangen (ein Datenlauf, der ein Item
+  // wirklich verliert, schreibt mit gate:data auch den Stempel neu)
+  const verloren = stempelIds.filter((id) => ids.has(id) && !mitSumme.has(id));
+  console.log(`[5] gegengeprueft, aber ohne Spieldaten im Katalog — Soll: 0   Ist: ${verloren.length}`);
+  need(!verloren.length, `[5] ${verloren.length} Item(s) hatten bei der letzten Gegenprobe Spieldaten und haben im Katalog keine mehr — Datenlauf pruefen, dann npm run gate:data (schreibt den Stempel) — ${liste(verloren)}`);
   for (const rel of ['assets/universal-items.json', 'dist/assets/universal-items.json']) {
     if (!existsSync(resolve(ROOT, rel))) { fail.push(`[5] ${rel} fehlt`); continue; }
     const db = rel.startsWith('assets/') ? katalog : JSON.parse(lies(rel));

@@ -88,7 +88,11 @@ export function kadenz(a) {
   const t = art(a);
   if (t === 'FireSingle' || t === 'FireRapid') return { rate: zahl(a.fireRate), art: t === 'FireRapid' ? 'rapid' : 'single' };
   if (t === 'FireBurst') return { rate: zahl(a.fireRate), art: 'burst', schuesse: zahl(a.shotCount), pause: zahl(a.cooldownTime) };
-  if (t === 'FireCharged') return { rate: null, art: 'geladen', ladezeit: zahl(a.chargeTime), ladeFaktor: zahl(a.maxChargeModifier?.damageMultiplier) };
+  if (t === 'FireCharged') {
+    // Laeufe mit ungleichem Schaden bleiben auch unter der Ladung offen
+    const innen = kadenz(a.weaponAction);
+    return { rate: null, art: 'geladen', ladezeit: zahl(a.chargeTime), ladeFaktor: zahl(a.maxChargeModifier?.damageMultiplier), ...(innen.uneinheitlich ? { uneinheitlich: true } : {}) };
+  }
   if (t === 'DynamicCondition') return { ...kadenz(a.defaultWeaponAction), dynamisch: true };
   if (t === 'Parallel') {
     const teile = (a.weaponActions || []).filter(Boolean);
