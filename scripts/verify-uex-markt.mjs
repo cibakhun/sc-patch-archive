@@ -209,8 +209,11 @@ for (const lang of ['en', 'de']) {
     // Angebote, dann der Stand der Datendatei.
     const nebenSoll = `${e.stufen.length > 1 || h.stufe !== 0 ? `${UEX_STUFEN[h.stufe]} · ` : ''}${angebote(h.angebote, lang)} · ${STAND_WORT[lang]} ${standTag(lang)}`;
     if (!neben || text(neben[2]) !== nebenSoll) fail.push(`[4] ${rel}: unter der Ueberschrift „${neben ? text(neben[2]) : '—'}“, Soll „${nebenSoll}“`);
-    // Ein Span mit `hidden` zeigt niemandem das 30-Tage-Fenster (CodeRabbit #542).
-    const erklaerung = [...k.matchAll(/<span class="bw-neben"(?![^>]*data-markt-angebote)(?![^>]*\shidden(?:[\s=>]|$))[^>]*>([\s\S]*?)<\/span>/g)].map((m) => text(m[1]));
+    // Ein Span mit `hidden` (jede Schreibweise) oder inline `display:none` zeigt
+    // niemandem das 30-Tage-Fenster (CodeRabbit, cubic #542). Grenze: versteckt
+    // eine Klasse, ein Stylesheet oder ein Elternelement die Erklaerung, sieht
+    // dieses Tor es nicht: es liest HTML, keine Darstellung.
+    const erklaerung = [...k.matchAll(/<span class="bw-neben"(?![^>]*data-markt-angebote)(?![^>]*(?:\shidden(?:[\s=>]|$)|\sstyle\s*=\s*["'][^"']*display\s*:\s*none))[^>]*>([\s\S]*?)<\/span>/gi)].map((m) => text(m[1]));
     if (!erklaerung.includes(ERKLAERUNG[lang])) fail.push(`[4] ${rel}: Erklaerung „${ERKLAERUNG[lang]}“ fehlt (gefunden: ${erklaerung.map((x) => `„${x}“`).join(', ') || '—'})`);
     const andere = [...k.matchAll(/<li data-markt-stufe="(\d+)" data-markt-angebote="(\d+)"[^>]*>([\s\S]*?)<\/li>/g)].map((m) => `${m[1]}/${m[2]}/${text(m[3])}`).join('|');
     const andereSoll = e.stufen.filter((s) => s.stufe !== h.stufe).map((s) => `${s.stufe}/${s.angebote}/${UEX_STUFEN[s.stufe]} · ${preis(s.schnitt, lang)} · ${angebote(s.angebote, lang)}`).join('|');

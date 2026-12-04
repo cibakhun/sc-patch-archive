@@ -27,11 +27,13 @@ $OutputEncoding = [Text.Encoding]::UTF8
 $base = $PSScriptRoot
 $repo = Join-Path $base 'repo'
 $logs = Join-Path $base 'logs'
-New-Item -ItemType Directory -Force $logs | Out-Null
+# Protokoll ist Pflicht: scheitert es, endet der Lauf, bevor etwas geschoben
+# wird (-ErrorAction Stop trotz 'Continue' oben, cubic #542).
+New-Item -ItemType Directory -Force $logs -ErrorAction Stop | Out-Null
 $log = Join-Path $logs ('{0}.log' -f (Get-Date -Format 'yyyy-MM'))
 
 function Schreib($text) {
-    Add-Content -Path $log -Value ('[{0}] {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $text) -Encoding UTF8
+    Add-Content -Path $log -Value ('[{0}] {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $text) -Encoding UTF8 -ErrorAction Stop
 }
 
 Schreib '--- Lauf gestartet ---'

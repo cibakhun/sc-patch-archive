@@ -178,8 +178,9 @@ const out = {
   // Stand = Abruf: der Schnitt gilt fuer die Angebote, die zu dem Zeitpunkt offen und hoechstens 30 Tage alt waren.
   stand: new Date(roh.jetzt * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z'),
   quelle: 'UEX Corp (uexcorp.space) — Spielermarkt, Durchschnitt der offenen Verkaufsangebote der letzten 30 Tage je Item und Qualitätsstufe',
-  // Wie abgerufen wurde, steht in den Rohdaten; aeltere --roh-Dateien kennen es nicht.
-  endpunkte: roh.endpunkte ?? [KATALOG, ANGEBOTE + '{id}'],
+  // Wie abgerufen wurde, steht in den Rohdaten. Aeltere --roh-Dateien kennen es
+  // nicht: dann null statt einer Anfrage, die womoeglich nie so lief (cubic #542).
+  endpunkte: roh.endpunkte ?? null,
   spielversion: roh.spielversion ?? null,
   fenster: FENSTER_TAGE,
   filter: 'operation=sell, currency=UEC, unit=unit, is_sold_out=0, date_approved gesetzt, date_added höchstens 30 Tage vor dem Stand, price mindestens 1',
