@@ -14,7 +14,7 @@
 import type { Locale } from '../i18n/ui';
 import { categoryLabel } from '../i18n/itemText';
 import { categories, categorySlug, roots, type CategoryNode, type Item } from './items';
-import { WAFFEN_KLASSEN } from '../../scripts/lib/waffen-klasse.mjs';
+import { WAFFEN_KLASSEN, MINEN } from '../../scripts/lib/waffen-klasse.mjs';
 
 type Namen = { de: string; en: string };
 
@@ -87,8 +87,9 @@ const BLATT: Record<string, Namen> = {
   'Vehiclegear / Weapons / Turrets': { de: 'Geschütztürme', en: 'Turrets' },
   'Weapons / Grenades': { de: 'Granaten', en: 'Grenades' },
   'Weapons / Melee': { de: 'Nahkampf', en: 'Melee' },
-  // Waffenarten aus dem Tag-Baum des Spiels (scripts/lib/waffen-klasse.mjs)
+  // Waffenarten aus dem Tag-Baum des Spiels und Minen (scripts/lib/waffen-klasse.mjs)
   ...Object.fromEntries(WAFFEN_KLASSEN.map((k) => [k.kategorie, { de: k.de, en: k.en }])),
+  [MINEN.kategorie]: { de: MINEN.de, en: MINEN.en },
 };
 
 /** Items, die nur die Gruppe tragen („Weapons“ ohne Unterkategorie). */
@@ -178,6 +179,7 @@ export const ZEICHEN_BLATT: Record<string, string> = {
   'Vehiclegear / Weapons / Turrets': 'turret',
   'Weapons / Grenades': 'grenade', 'Weapons / Melee': 'knife',
   ...Object.fromEntries(WAFFEN_KLASSEN.map((k) => [k.kategorie, k.zeichen])),
+  [MINEN.kategorie]: MINEN.zeichen,
 };
 export const ZEICHEN_GRUPPE: Record<string, string> = {
   Armour: 'helm', Clothing: 'shirt', Weapons: 'rifle', Vehiclegear: 'module', Vehicle: 'ship',

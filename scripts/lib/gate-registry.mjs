@@ -994,7 +994,7 @@ export const CHECKS = [
     script: 'scripts/verify-waffenarten.mjs',
     rail: 'A',
     checks:
-      'der Nachweis src/data/waffen-klassen.json (je Katalog-Eintrag der Vertreter und jeder mitreisende Record) stammt aus demselben Datenlauf wie der Katalog; jeder Handwaffen-Record darin ist Messer, Granate, Werkzeug oder hat genau eine Art, und die Regel ergibt aus ihrem Tag ihre Kategorie (Groesse im AttachDef anders als die der Art: WARNUNG); in assets/ und dist/assets/universal-items.json steht jeder Record des Nachweises mit Waffenart per Record-Id unter genau dieser Kategorie (eine Ausfuehrung mit eigener Kategorie unter dieser), jedes Item unter einer Waffenart ist eine Handwaffe des Nachweises mit Tag (keine Art aus dem Namen), unter der Sammelkategorie „Weapons“ steht kein Item mit Spieldaten (ohne Spieldaten: WARNUNG); die Leiste der Items-Werkbank (dist/items.html, dist/de/items.html) nennt jede belegte Art mit ihrem Namen und der Zahl des Katalogs und keine Sammelkategorie „Weapons“; 13 benannte Zeugen (je Art eine Waffe, ParaMed bei den Gadgets) und drei Namen ohne Waffen-Record nicht unter Waffen, ein fehlender Zeuge reisst (Zombie-Waechter); die Art aus dem Namen (scripts/lib/waffen-art.mjs, Rangfolge „Ähnliche Items“) weicht von der des Spiels nur in ihren Sonderfaellen ab, sonst WARNUNG; Klinken fuer Handwaffen im Nachweis, Waffen mit Art und belegte Arten',
+      'der Nachweis src/data/waffen-klassen.json (je Katalog-Eintrag der Vertreter und jeder mitreisende Record) stammt aus demselben Datenlauf wie der Katalog; jeder Handwaffen-Record darin ist Messer, Werkzeug, Wurfgegenstand mit Beleg aus dem Spiel (Granate = Tag Weapon.FPS.Grenade, Leuchtstab = Tag Item.Light.GlowStick bei den Gadgets, Mine = Komponente SSensorMineComponentParams unter Weapons / Mines; ohne Beleg FEHLER) oder hat genau eine Art, und die Regel ergibt aus Tag bzw. Beleg ihre Kategorie (Groesse im AttachDef anders als die der Art: WARNUNG); in assets/ und dist/assets/universal-items.json steht jeder Record des Nachweises mit Waffenart per Record-Id unter genau dieser Kategorie (eine Ausfuehrung mit eigener Kategorie unter dieser), jedes Item unter einer Waffenart ist eine Handwaffe des Nachweises mit Tag (keine Art aus dem Namen), jedes Item unter Granaten oder Minen hat einen Record, dessen Beleg genau dorthin fuehrt, unter der Sammelkategorie „Weapons“ steht kein Item mit Spieldaten (ohne Spieldaten: WARNUNG); die Leiste der Items-Werkbank (dist/items.html, dist/de/items.html) nennt jede belegte Art mit ihrem Namen und der Zahl des Katalogs und keine Sammelkategorie „Weapons“; 16 benannte Zeugen (je Art eine Waffe, ParaMed und ein Leuchtstab bei den Gadgets, eine Granate, eine Mine) und drei Namen ohne Waffen-Record nicht unter Waffen, ein fehlender Zeuge reisst (Zombie-Waechter); die Art aus dem Namen (scripts/lib/waffen-art.mjs, Rangfolge „Ähnliche Items“) weicht von der des Spiels nur in ihren Sonderfaellen ab, sonst WARNUNG; die Seiten der Mine und der Leuchtstaebe (dist/items/<id>.html, dist/de/items/<id>.html) nennen sie in Beschreibung und Einleitung nicht Granate (ausser im eigenen Namen); Klinken fuer Handwaffen im Nachweis, Waffen mit Art, belegte Arten, Wurfgegenstaende mit Beleg und gepruefte Seiten der Wurfgegenstaende',
     // VORGEFUEHRT ROT am 03.12.2026 gegen eine Kopie von dist/items.html,
     // dist/de/items.html und dist/assets (Nachweis per sha256 byte-gleich
     // zurueckgeschrieben). Lauf 1, exit 1, 6 FEHLER: Tag einer A03 auf
@@ -1015,6 +1015,27 @@ export const CHECKS = [
     // 3e4be17d…): Weapons / Shotgun statt Weapons / Rifle“, exit 1; Nachweis
     // per sha256 byte-gleich zurueck. Gruen: 453 Records, 35 mitreisend,
     // 432 verglichen.
+    // Nachtrag 04.12.2026 (Krisz: ADO-5 Laser Mine „steht bei granaten?“):
+    // das Spiel fuehrt die Mine als Typ „Grenade“ und acht Leuchtstaebe mit
+    // SubType „Grenade“; Granate ist nur, was den Tag Weapon.FPS.Grenade
+    // traegt. VORGEFUEHRT ROT mit dem neuen Tor gegen den alten Katalog und
+    // Nachweis (staging 217b5d48), exit 1: [1] 15 Records ohne Art, [3]
+    // 11 Items unter Granaten ohne Beleg (ADO-5, Leuchtstaebe), [5] „ADO-5
+    // Laser Mine unter Weapons / Grenades statt Weapons / Mines“ und
+    // „Luminalia Light Stick … statt Utility / Gadgets“; gegen ein altes
+    // dist/ zusaetzlich [2] 16 Records nicht unter ihrer Art. Gruen: 456
+    // Records, 11 Wurfgegenstaende mit Beleg (2 Granaten, 1 Mine, 8 Gadgets).
+    // [7] dazu: der Einleitungssatz nannte die Mine „Small Grenade“ und die
+    // Leuchtstaebe „Grenade Personal Weapon“ (Spieltyp statt Kategorie).
+    // VORGEFUEHRT ROT gegen dist/ vor dem Fix in src/lib/itemSeo.ts, exit 1:
+    // [7] „18 Seite(n) … nennen ihn Granate“, u. a. „ADO-5 Laser Mine —
+    // Small Grenade in Star Citizen 4.10.3“. Gruen nach dem Neubau: 18 Seiten.
+    // Nachtrag cubic-Review #543: [7] findet Records auch in Ausfuehrungen
+    // und verlangt Beschreibung UND Einleitung je Seite (vorher trug die
+    // doppelte Beschreibung eine fehlende Einleitung). VORGEFUEHRT ROT gegen
+    // eine Kopie von dist/ (Einleitung der DE-Seite der ADO-5 umbenannt,
+    // Pink QuikFlare als „Grenade Personal Weapon“), exit 1: [7] „Einleitung
+    // nicht gefunden“ und „Pink QuikFlare … nennen ihn Granate“.
   },
   {
     // UX-Audit 24.11.2026, Paket D (Item- und Bauplan-Blaetter): Item ->

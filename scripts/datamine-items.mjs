@@ -24,7 +24,7 @@ import { ausfuehrungen, schadensarten, werteKennung, schiffeJeKlasse, schiffeVon
 import { herstellerOrdnen, kopfHersteller, kopierteKoepfe } from './lib/hersteller-ordnung.mjs';
 import { primaerFeuerart, feuerart, abdrueckende, schadenJeSchuss, dpsAus } from './lib/waffen-feuer.mjs';
 import { nichtSpieler } from './lib/record-art.mjs';
-import { waffenKategorie, waffenKlasse, istWerkzeug } from './lib/waffen-klasse.mjs';
+import { waffenKategorie, waffenKlasse, istWerkzeug, wurfArt, MINE_KOMPONENTE } from './lib/waffen-klasse.mjs';
 import { bergbauAus, KOPF_BERGBAU, uebersetzungVeraltet } from './lib/bergbau-wirkung.mjs';
 import { namensHerkunft } from './lib/namens-schluessel.mjs';
 
@@ -223,7 +223,10 @@ const TYPE_CAT = {
   // waffenKategorie(SubType, Tags) auf (scripts/lib/waffen-klasse.mjs). Diese
   // Zeile ist nur der Rueckfall ohne Tags.
   WeaponPersonal: (s) => waffenKategorie(s, []),
-  Grenade: () => 'Weapons / Grenades',
+  // AttachDef.Type „Grenade“ traegt im Spiel die Mine (ADO-5), nicht die
+  // Granaten (die sind WeaponPersonal/Grenade): Pass 2 entscheidet ueber
+  // wurfArt mit der Minen-Komponente. Diese Zeile ist nur der Rueckfall.
+  Grenade: () => waffenKategorie('Grenade', []),
   WeaponMining: () => 'Utility / Mining Tools',
   WeaponAttachment: (s) => s && s !== 'UNDEFINED' ? `Attachment / ${s}` : 'Attachment',
   WeaponGun: (s) => s === 'Rocket' ? 'Vehiclegear / Weapons / Rockets' : 'Vehiclegear / Weapons / Guns',
@@ -781,8 +784,11 @@ for (const c of candidates) {
   const depth = NEED_DEEP.has(att.Type) ? 14 : 8;
   let deep; try { deep = db.readRecord(r, { maxDepth: depth, typed: true }); } catch { deep = null; }
   const catFn = TYPE_CAT[att.Type];
-  const category = att.Type === 'WeaponPersonal'
-    ? waffenKategorie(att.SubType, tagPaths)
+  // Mine: erkennbar an ihrer Sensor-Komponente, nicht am Typ (scripts/lib/waffen-klasse.mjs)
+  const wurf = att.Type === 'Grenade' || (att.Type === 'WeaponPersonal' && att.SubType === 'Grenade');
+  const mine = wurf && !!(deep && first(deep, new RegExp(`^${MINE_KOMPONENTE}$`)));
+  const category = att.Type === 'WeaponPersonal' || att.Type === 'Grenade'
+    ? waffenKategorie(att.Type === 'Grenade' ? 'Grenade' : att.SubType, tagPaths, mine)
     : (typeof catFn === 'function' ? catFn(att.SubType) : catFn) || 'Other';
   const manRec = herstellerRec(att.Manufacturer);
   const volMicro = num(findKey(att, 'inventoryOccupancyVolume') && att.inventoryOccupancyVolume?.microSCU);
@@ -813,6 +819,9 @@ for (const c of candidates) {
     ...facetsFrom(tagPaths),
     // nur für die Set-Auflösung unten, wird vor dem Schreiben entfernt
     _tags: tagPaths,
+    // Wurfgegenstand bzw. Mine (Nachweis waffen-klassen.json), ebenso
+    _wurf: wurf || undefined,
+    _mine: mine || undefined,
     // nur für die Hersteller-Regel und den Dedupe, ebenso
     _manRec: manRec,
     _kopf: kopfHersteller(descRaw),
@@ -1089,28 +1098,35 @@ const { sets, setIdByKey, conflicts, helmZuordnung, helmStrittig, stats: setStat
 const waffenNachweis = [];
 const nachweisZeile = (x, vertreter) => {
   const { tag, treffer } = waffenKlasse(x._tags);
+  // Granate, Leuchtstab, Mine: Beleg ist der Tag bzw. die Minen-Komponente
+  const wurf = x._wurf ? wurfArt(x._tags, x._mine) : null;
   return clean({
     guid: x.id,
     name: x.name.trim(), // einige Spielnamen tragen ein Leerzeichen am Ende („Tripledown Pistol “)
     groesse: x.subType ?? null,
     kategorie: x.category,
-    tag,
+    tag: wurf ? null : tag,
+    wurf: wurf ? true : null,
+    beleg: wurf?.beleg ?? null,
     werkzeug: istWerkzeug(x._tags) || null,
     // nur, wenn KEINE oder MEHRERE Arten passen (dann bleibt „Weapons")
-    arten: !tag && !istWerkzeug(x._tags) && !['Knife', 'Grenade', 'Gadget'].includes(x.subType) ? treffer.map((k) => k.kategorie) : null,
+    arten: !wurf && !tag && !istWerkzeug(x._tags) && !['Knife', 'Gadget'].includes(x.subType) ? treffer.map((k) => k.kategorie) : null,
     zu: x === vertreter ? null : vertreter.id,
   });
 };
 for (const e of [...byName.values()].sort((a, b) => a.best.name.localeCompare(b.best.name, 'en'))) {
-  if (e.best.gameType !== 'WeaponPersonal') continue;
+  const handwaffe = (x) => x.gameType === 'WeaponPersonal' || x.gameType === 'Grenade';
+  if (!handwaffe(e.best)) continue;
   const mit = e.ausf?.length ? e.ausf.flatMap((a) => a.recs) : [e.best];
-  for (const x of [e.best, ...mit.filter((x) => x !== e.best)]) if (x.gameType === 'WeaponPersonal') waffenNachweis.push(nachweisZeile(x, e.best));
+  for (const x of [e.best, ...mit.filter((x) => x !== e.best)]) if (handwaffe(x)) waffenNachweis.push(nachweisZeile(x, e.best));
 }
 
 for (const it of items) {
   const sid = setIdByKey.get(it.id);
   if (sid) it.setId = sid;
   delete it._tags;
+  delete it._wurf;
+  delete it._mine;
   delete it._manRec;
   delete it._kopf;
 }
