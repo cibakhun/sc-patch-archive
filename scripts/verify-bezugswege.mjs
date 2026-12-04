@@ -115,7 +115,8 @@ const DIST = resolve(ROOT, 'dist');
 // nennt, die unter diesem Namen aber an keinem sitzen. Blaetter ganz ohne
 // Weg gibt es danach 144; die Decke ohneWeg sinkt mit (290 -> 144).
 // katalogItems 9000 -> 8500 am 04.12.2026: Krisz' Auswahl vom 03.12.2026 nimmt
-// 692 Namen ohne Gegenstand im Spiel aus dem Katalog (9.282 -> 8.595,
+// 687 Eintraege ohne Gegenstand im Spiel aus dem Katalog (9.282 -> 8.595; von
+// ihren 692 Namen hatte der Etiketten-Schritt 5 schon ausgelassen,
 // scripts/lib/katalog-namensreste-auswahl.json).
 const KLINKEN = {
   itemBlaetter: 11500, mitMission: 1350, bauplanSeiten: 3200, fahrzeugBlaetter: 350, katalogItems: 8500,

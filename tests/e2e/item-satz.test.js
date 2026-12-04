@@ -44,7 +44,7 @@ describe('Item-Einleitung EN', () => {
   const plurale = new Set(ITEMS.map((i) => M.leafCategory(i.category)).filter((c) => /^[A-Z][a-z]*[^s]s$/.test(c)));
 
   test('nach "is a/an" steht kein Plural aus den Kategorien', () => {
-    // Klinke 04.12.2026 von 9.000 auf 8.500: Krisz' Auswahl nimmt 692 Namen ohne Gegenstand aus dem Katalog (9.282 -> 8.595).
+    // Klinke 04.12.2026 von 9.000 auf 8.500: Krisz' Auswahl nimmt 687 Eintraege ohne Gegenstand aus dem Katalog (9.282 -> 8.595; 5 ihrer 692 Namen fehlten schon).
     assert.ok(ITEMS.length >= 8500, `nur ${ITEMS.length} Items (Klinke 8.500)`);
     assert.ok(plurale.size >= 10, `nur ${plurale.size} Plural-Kategorien — die Pruefung liefe leer`);
     const falsch = [];

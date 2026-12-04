@@ -55,6 +55,12 @@ const DIST = arg('--dist') ? resolve(arg('--dist')) : resolve(ROOT, 'dist');
 // (9.282 -> 8.595 Items; 5 der Namen hatte der Etiketten-Schritt schon ausgelassen).
 const MIN_KATALOG = 8500; // 04.12.2026: 8.595 Items nach Sitzen und Auswahl
 const MIN_ZEILEN = 17000; // Zeilen aller Kategorie-Listenseiten, EN + DE (04.12.2026: 2 x 8.595)
+// Krisz' Auswahl vom 03.12.2026: 692 „raus“ und 445 „bleibt“, zusammen 1.137
+// durchgesehene Namen. Faellt ein „raus“-Name still aus der Liste, kommt sein
+// leerer Eintrag beim naechsten Bau zurueck, und [2]-[4] erkennen ihn nicht
+// mehr. Kleiner wird die Auswahl nur per Commit, der Krisz' neue Entscheidung nennt.
+const MIN_AUSWAHL_RAUS = 692;
+const MIN_AUSWAHL_GESAMT = 1137;
 
 const fehler = [];
 const liste = (xs, n = 8) => xs.slice(0, n).join(', ') + (xs.length > n ? ` … (+${xs.length - n})` : '');
@@ -77,6 +83,9 @@ const stand = String(AUSWAHL.stand ?? '');
 const standDatum = /^\d{4}-\d{2}-\d{2}$/.test(stand) ? new Date(`${stand}T00:00:00Z`) : null;
 if (!standDatum || Number.isNaN(standDatum.valueOf()) || standDatum.toISOString().slice(0, 10) !== stand) regelFehler.push(`Auswahl ohne gueltigen Stand (JJJJ-MM-TT, ist: ${stand || '—'}) — wann hat Krisz entschieden?`);
 if (!AUSWAHL_RAUS.size) regelFehler.push('Auswahl ohne „raus“-Namen — dann gehoert sie gestrichen, nicht leer gelassen');
+else if (AUSWAHL_RAUS.size < MIN_AUSWAHL_RAUS) regelFehler.push(`Auswahl: nur ${AUSWAHL_RAUS.size} „raus“-Namen (Klinke ${MIN_AUSWAHL_RAUS}) — ein Name fiel aus der Liste, sein leerer Eintrag kaeme zurueck in den Katalog; senken nur mit Krisz' Entscheidung im Commit`);
+const auswahlGesamt = AUSWAHL_RAUS.size + new Set(auswahlBleibt.filter(Boolean)).size;
+if (auswahlGesamt < MIN_AUSWAHL_GESAMT) regelFehler.push(`Auswahl: nur ${auswahlGesamt} durchgesehene Namen (Klinke ${MIN_AUSWAHL_GESAMT}) — ein Name fiel aus der Liste; senken nur mit Krisz' Entscheidung im Commit`);
 const leer = [...auswahlRausRoh, ...auswahlBleibt].filter((n) => !n).length;
 if (leer) regelFehler.push(`Auswahl: ${leer} leere(r) Name(n)`);
 const doppelt = (xs) => xs.filter((n, i) => n && xs.indexOf(n) !== i);
@@ -87,7 +96,7 @@ const beides = auswahlBleibt.filter((n) => AUSWAHL_RAUS.has(n));
 if (beides.length) regelFehler.push(`Auswahl: zugleich „raus“ und „bleibt“: ${liste(beides)}`);
 const bleibtTrifft = auswahlBleibt.filter((n) => NAMENSRESTE.some((r) => r.re.test(n)));
 if (bleibtTrifft.length) regelFehler.push(`Auswahl: „bleibt“-Name trifft ein Muster und fiele trotzdem: ${liste(bleibtTrifft)}`);
-console.log(`    Regeln: ${NAMENSRESTE.length}   Auswahl: ${AUSWAHL_RAUS.size} raus, ${auswahlBleibt.length} bleibt   Widersprueche — Soll: 0   Ist: ${regelFehler.length}`);
+console.log(`    Regeln: ${NAMENSRESTE.length}   Auswahl: ${AUSWAHL_RAUS.size} raus (Klinke ${MIN_AUSWAHL_RAUS}), ${auswahlGesamt} durchgesehen (Klinke ${MIN_AUSWAHL_GESAMT})   Widersprueche — Soll: 0   Ist: ${regelFehler.length}`);
 if (regelFehler.length) fehler.push(`[1] ${liste(regelFehler)}`);
 
 // [2] + [3]

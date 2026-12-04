@@ -98,7 +98,7 @@ if (!existsSync(DIST)) { console.error(`${DIST} fehlt — erst npm run build.`);
 // Rendern gefragte tr()-Schluessel. Schluessel und Laufzeit-Schluessel
 // sinken, weil die Werkbank ihre eigenen Woerter im Textsatz w() fuehrt
 // statt im Katalog tr() — Ursache benannt, Klinken nach unten.
-const MIN_ITEMS = 8_500; // 04.12.2026 von 9.000 gesenkt: Krisz' Auswahl nimmt 692 Namen ohne Gegenstand im Spiel aus dem Katalog (9.282 -> 8.595)
+const MIN_ITEMS = 8_500; // 04.12.2026 von 9.000 gesenkt: Krisz' Auswahl nimmt 687 Eintraege ohne Gegenstand im Spiel aus dem Katalog (9.282 -> 8.595; 5 ihrer 692 Namen fehlten schon)
 const MIN_SETS = 120;
 const MIN_MODAL_CRAFT = 1_400;
 const MIN_STELLEN = 1_200_000;
