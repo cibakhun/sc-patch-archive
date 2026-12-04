@@ -41,6 +41,7 @@ import WIKELO from '../../assets/wikelo-trades.meta.json';
 import HALO from '../../assets/aaron-halo-gamefiles.json';
 import HANGAR from '../data/hangar-assets.json';
 import HALO_BAENDER from '../../assets/aaron-halo-bands.json';
+import MARKT from '../data/uex-markt.json';
 
 export type StandArt = 'spiel' | 'fremd' | 'hand' | 'pflege' | 'schnappschuss' | 'quelle';
 
@@ -82,6 +83,7 @@ const T = {
     aufbereitung: 'eigene Aufbereitung',
     spielwerte: 'Spielwerte',
     kaufpreise: 'Kaufpreise',
+    marktpreise: 'Spielermarkt-Preise',
     fundorte: 'Fundorte',
     fundorteSpiel: 'Bestätigte Fundorte',
     rezepte: 'Rezepte und Drop-Chancen',
@@ -122,6 +124,7 @@ const T = {
     aufbereitung: 'processed in-house',
     spielwerte: 'Game values',
     kaufpreise: 'Purchase prices',
+    marktpreise: 'Player market prices',
     fundorte: 'Loot locations',
     fundorteSpiel: 'Confirmed loot locations',
     rezepte: 'Recipes and drop chances',
@@ -210,6 +213,7 @@ const ITEM_F = fassung((ITEMS as { gameVersion?: string }).gameVersion, 'assets/
 // Erst bei Bedarf: ohne bestaetigte Fundorte im Katalog braucht keine Seite den Stand.
 const fundortF = () => fassung((ITEMS as { fundorte?: { patch?: string } }).fundorte?.patch, 'assets/universal-items.json fundorte.patch');
 const ITEM_PREISE = isoAus((ITEMS as { pricesAsOf?: string }).pricesAsOf, 'assets/universal-items.json pricesAsOf');
+const MARKT_PREISE = isoAus((MARKT as { stand?: string }).stand, 'src/data/uex-markt.json stand');
 const CRAFT_F = fassung((CRAFT as { version?: string }).version, 'assets/crafting-db.json version');
 const MISSION_F = fassung((MISSIONS as { meta?: { patch?: string } }).meta?.patch, 'src/data/missions.json meta.patch');
 const FAHRZEUG_F = fassung((VEHICLES as { gameVersion?: string }).gameVersion, 'src/data/vehicles.json gameVersion');
@@ -234,12 +238,16 @@ const UEX = { name: 'UEX Corp', link: 'https://uexcorp.space' };
  * `schnappschuss`: sie zeigt Kaufpreise aus dem eigenen Shop-Schnappschuss (Bezugszeilen mit
  * src "schnappschuss", nur fuer Items, die UEX nicht fuehrt); `fundorte`: sie zeigt Loot-Fundorte
  * aus der eigenen Recherche; `fundorteSpiel`: sie zeigt bestaetigte Fundorte (Zeilen mit `ort`,
- * Spielstand aus assets/universal-items.json fundorte.patch, eigener Datenlauf datamine:loot).
+ * Spielstand aus assets/universal-items.json fundorte.patch, eigener Datenlauf datamine:loot);
+ * `markt`: sie zeigt Spielermarkt-Preise von UEX (src/lib/uexMarkt.ts).
  */
-export function standItems(lang: Locale, o: { preise: boolean; schnappschuss?: boolean; fundorte: boolean; fundorteSpiel?: boolean }): StandZeile[] {
+export function standItems(lang: Locale, o: { preise: boolean; schnappschuss?: boolean; fundorte: boolean; fundorteSpiel?: boolean; markt?: boolean }): StandZeile[] {
   const t = T[lang];
   const z = [spiel(lang, 'items', t.spielwerte, ITEM_F)];
   if (o.preise) z.push(fremd(lang, 'uex-items', t.kaufpreise, UEX.name, UEX.link, ITEM_PREISE));
+  // Spielermarkt (Krisz 03.12.2026): Durchschnitt der Spieler-Angebote auf
+  // UEX fuer Items ohne Shop im Spiel (src/data/uex-markt.json stand).
+  if (o.markt) z.push(fremd(lang, 'uex-markt', t.marktpreise, UEX.name, UEX.link, MARKT_PREISE));
   if (o.schnappschuss) z.push({ quelle: 'shop-schnappschuss', art: 'quelle', was: t.kaufpreise, text: t.shopSchnappschuss, aelter: false });
   if (o.fundorteSpiel) z.push(spiel(lang, 'fundorte-spiel', t.fundorteSpiel, fundortF(), ITEM_F));
   if (o.fundorte) z.push({ quelle: 'fundorte', art: 'quelle', was: t.fundorte, text: t.recherche, aelter: false });

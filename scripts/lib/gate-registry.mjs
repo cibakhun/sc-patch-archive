@@ -1612,6 +1612,70 @@ export const CHECKS = [
       'die Items-Werkbank beantwortet fuer jedes Item mit Datenblatt beider Sprachen, was das gebaute Blatt beantwortet: dieselben Bezugswege, dieselbe Zahl Missionen zum Bauplan, dieselben Schiffe ab Werk (Namen, mehrfache mehrfach, jedes verlinkt), dieselben aehnlichen Items in derselben Reihenfolge, dieselben gleichnamigen Items, derselbe Set-Preis-Text, gleich viele Wege in die Werkzeuge, der Fahrzeug-Hinweis, dieselbe Preisspanne, je Bezugszeile (gepaart ueber ihren Ort) dasselbe Sternsystem, ein Ort mit zwei Systemen auf einem Blatt als eigener FEHLER, und dieselben technischen Daten (Bezeichnung und Wert in Folge, Varianten eingeschlossen); kein Blatt der Werkbank (jedes Item, jedes Set) verlinkt ein Item-, Schiffs-, Missions- oder Bauplan-Datenblatt, eine Kategorieliste oder ein Verzeichnis, gleich wie das href zitiert ist und aufgeloest gegen die Werkbank-Seite; jedes Item-Blatt der Werkbank traegt „Falschen Wert melden“; /items-wege.json passt zum Katalog; Klinken je Sprache fuer Items, Blaetter, Wege, Missionen, ab Werk, aehnliche, Set-Preise, Werkzeuge, Fahrzeuge, Spannen, Systemzeilen, Werte-Blaetter, Wertezeilen und Sets',
   },
   {
+    // Neuzugang 03.12.2026 (Krisz: „bei items die nicht in ingamestore zu
+    // kaufen sind, möchte ich gerne durchschnittspreis sehen von uex“). Der
+    // Spielerpreis ist eine Fremdangabe (UEX-Spielermarkt, Durchschnitt der
+    // Angebote); das Tor haelt ihn auf Items ohne Shop im Spiel und haelt
+    // Datenblatt und Werkbank gegen die Datendatei src/data/uex-markt.json
+    // (Regel: scripts/lib/uex-markt.mjs). Kein git, kein Netz, kein
+    // Kindprozess; liest dist/ und die Datendatei.
+    // VORGEFUEHRT ROT am 03.12.2026 (Live-Bau dieses Stands) zweimal:
+    // (a) dist/de/items/600i-flight-jacket.html, Ueberschrift der Karte von
+    // „Ø 5.000.000 aUEC“ auf „Ø 5.000.001 aUEC“: 1 FEHLER [4] „Ueberschrift
+    // Stufe 0 … Soll …“; Exit 1; Blatt per Sicherung zurueck. (b) uexUuid in
+    // scripts/lib/uex-markt.mjs ohne das Umdrehen der Bytes: 2273 FEHLER,
+    // darunter [2] das gemessene Paar, [2] „nur 472 Items mit Spielerpreis,
+    // Klinke 950“ und [4] je Blatt „Karte … die Regel kennt fuer dieses Item
+    // keinen Spielerpreis“; Exit 1; Datei per Sicherung zurueck. Nach Regel 6
+    // (keine Waren) zweimal: (c) Tor gegen den Bau von davor: 100 FEHLER,
+    // [4] items/tin.html „Karte … die Regel kennt … keinen Spielerpreis“ und
+    // [5] mk fuer agricium, aluminum … „Soll null“; Exit 1. (d) Regel 6 aus
+    // scripts/lib/uex-markt.mjs genommen: 49 FEHLER [3] „Spielerpreis fuer
+    // eine Ware (Kategorie Commodity, UEX 5848)“ …; Exit 1; Datei per
+    // Sicherung zurueck. Nach Review #530 (cubic) dreimal: (e) Tor gegen den
+    // Bau von davor, Regel 3 auch fuer die Kennung der Seite: 12 FEHLER, [4]
+    // und [5] fuer adp-mk4-core-justified, antium-core-jet, slayer-cannon;
+    // (f) dist/de/items/ace-interceptor-helmet.html mit „54 aktuelle
+    // Angebote“ und „Q900–949“ statt „Q950–1000“: 2 FEHLER [4] „unter der
+    // Ueberschrift … Soll beginnt mit …“ und „andere Stufen …“; (g) zaehler
+    // gefiltert 745 statt 746: 1 FEHLER [1] „zaehler … geht nicht auf“; je
+    // Exit 1, Dateien per Sicherung zurueck. Zweite Runde cubic: (h) Stand
+    // „2. Dezember 2026“ in einem Blatt und „December 2, 2026“ in der
+    // Konfiguration von dist/items.html: 2 FEHLER, [4] „unter der
+    // Ueberschrift … Soll …“ und [5] „Werkbank nennt Stand …“; Exit 1,
+    // Dateien per Sicherung zurueck. Review #530 (CodeRabbit): (i) in
+    // dist/de/items/ace-interceptor-helmet.html die Marke data-stand-q der
+    // Karte und die Zeile „uex-markt“ im Datenstand entfernt:
+    // verify:patch-angaben 1 FEHLER [6] „die Seite zeigt
+    // Spielermarkt-Preise, die Zeile „uex-markt“ fehlt im Datenstand“;
+    // (j) dieselbe Karte in einen HTML-Kommentar gelegt: 1 FEHLER [4]
+    // „Spielerpreis bekannt (UEX 4453), die Karte „Spielermarkt“ fehlt“;
+    // je Exit 1, Datei per Sicherung zurueck. Vierte Runde cubic: (k) die
+    // Zeile „uex-markt“ im Datenstand desselben Blatts in einen
+    // HTML-Kommentar gelegt: verify:patch-angaben vorher Exit 0, nachher
+    // 1 FEHLER [6] „… die Zeile „uex-markt“ fehlt im Datenstand“; eine
+    // auskommentierte Karte auf einem Blatt ohne Spielerpreis
+    // (a03-akuma-sniper-rifle) verlangt die Zeile nicht mehr; Ausgabe am
+    // echten Bau unveraendert; Datei per Sicherung zurueck. Beide Tore
+    // entfernen Kommentare ueber ohneKommentare (scripts/lib/textregeln.mjs),
+    // wiederholt bis nichts mehr wegfaellt (CodeQL). (l) „<!-->“ vor den
+    // Datenstand desselben Blatts gesetzt: vorher 1 FEHLER [6] „kein
+    // Datenstand-Baustein“, obwohl der Browser ihn zeigt; jetzt schliesst
+    // „<!-->“ wie „<!--->“ sofort (CodeRabbit #530), Exit 0; Datei per
+    // Sicherung zurueck. Gesamtreview cubic: (m) eine einzige Stufe ausser
+    // Q0 nennt ihren Namen; auf dist/de/items/artimex-helmet-elysium.html
+    // „Q500–599 · “ vor den Angeboten entfernt: 1 FEHLER [4] „unter der
+    // Ueberschrift „1 aktuelles Angebot · Stand …“, Soll „Q500–599 · …““;
+    // Exit 1, Datei per Sicherung zurueck. Am echten Bau: 988 Items mit
+    // Spielerpreis.
+    id: 'verify:uex-markt',
+    npm: 'verify:uex-markt',
+    script: 'scripts/verify-uex-markt.mjs',
+    rail: 'A',
+    checks:
+      'die Spielermarkt-Preise von UEX (src/data/uex-markt.json) sind vollstaendig (Stand als ISO-Zeitpunkt, Spalten wie die Regel, jede Zeile mit UEX-Nummer, Kennung oder null, Name, Stufe 0–7, Angeboten und drei Durchschnitten, keine Stufe doppelt); die Umrechnung Record-Id -> UEX-Kennung trifft das gemessene Paar; kein Item mit Spielerpreis hat eine Shop- oder Haendlerzeile oder ist eine Ware (Kategorie Commodity, oder ein UEX-Eintrag, den Spieler auch je SCU/cSCU anbieten); jedes Datenblatt beider Sprachen zeigt die Karte „Spielermarkt“ genau dann, wenn die Regel einen Spielerpreis kennt, mit UEX-Nummer, Ø der Hauptstufe im Zahlenformat der Sprache, Zahl der Angebote (Attribut und sichtbarer Text samt Stufenname), den anderen Stufen (Name, Ø, Angebote) und dem Link auf die Angebote bei UEX; /items-wege.json beider Sprachen traegt mk genau fuer diese Items; Klinken fuer Items mit Spielerpreis und Datenblaetter mit Karte',
+  },
+  {
     // Neuzugang 03.12.2026 (Krisz: „bei mining modules, sollte noch eine
     // filter option geben wofür die da sind. zb Rieger module ist für laser
     // power, oder focus module für optimal charge window size etc. dann gibts

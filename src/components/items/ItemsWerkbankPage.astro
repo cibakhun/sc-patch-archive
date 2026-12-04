@@ -21,6 +21,7 @@ import { feedbackHref } from '../../lib/bereiche';
 import { versioned } from '../../lib/assetVersion';
 import { ITEM_KENNUNG, db, num, roots } from '../../lib/items';
 import { patchLinkFromKennung } from '../../lib/patchPages';
+import { MARKT_ITEMS } from '../../lib/uexMarkt';
 
 const lang = localeFromPath(Astro.url.pathname);
 const de = lang === 'de';
@@ -171,7 +172,7 @@ body{background:var(--bg)}
         : <><b>{n(unsourced)} of {n(total)} items ({unsourcedPct}%)</b> have no verified shop or loot source yet. Their sheet says so instead of guessing a location; the "Catalog only" filter lists them.</>}</p>
       <p class="wz-about__note">{de ? 'Preise und Fundorte sind ' : 'Prices and locations are '}<b>{de ? 'Patch-volatil, ingame prüfen' : 'patch-volatile, verify in game'}</b> {de ? `(Preisstand: ${datumLang(db.pricesAsOf, lang)}).` : `(prices as of ${datumLang(db.pricesAsOf, lang)}).`}</p>
     </div>
-    <Datenstand lang={lang} innen zeilen={standItems(lang, { preise: true, schnappschuss: mitSchnappschuss, fundorte: true, fundorteSpiel: mitFundortSpiel })} />
+    <Datenstand lang={lang} innen zeilen={standItems(lang, { preise: true, schnappschuss: mitSchnappschuss, fundorte: true, fundorteSpiel: mitFundortSpiel, markt: MARKT_ITEMS > 0 })} />
   </aside>
   <Attribution sources={[]} />
 </div>

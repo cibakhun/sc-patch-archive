@@ -69,6 +69,8 @@ export const WZ_BEDIEN: Record<string, string> = {
   tag: '<path d="M3.5 12.5v-8h8l9 9-8 8z"/><circle cx="7.8" cy="8.8" r="1.4"/>',
   layers: '<path d="M12 4l8.5 4.5L12 13 3.5 8.5z"/><path d="M3.5 12.5 12 17l8.5-4.5"/>',
   gem: '<path d="M7 4h10l3.5 5L12 20.5 3.5 9z"/><path d="M3.5 9h17M9.5 4 12 9l2.5-5M12 9v11.5"/>',
+  // Spielermarkt: zwei Pfeile gegeneinander (Ware gegen Geld unter Spielern).
+  markt: '<path d="M4 8.5h14.5M15 5l3.5 3.5L15 12"/><path d="M20 15.5H5.5M9 12l-3.5 3.5L9 19"/>',
   ship: NEU.ship,
   grid4: NEU.grid4,
   // Erze: Verweis auf die Mining-Seite (Kartenzeile und Haupthandlung im Datenblatt).
