@@ -4,16 +4,20 @@
    „bei items die nicht in ingamestore zu kaufen sind, möchte ich gerne
    durchschnittspreis sehen von uex“ — und seit dem 29.11.2026: „bei jedem
    item MUSS jede datenpunkt IMMER stimmen!“. Der Spielerpreis ist eine
-   Fremdangabe (Durchschnitt der Spieler-Angebote auf UEX); dieses Tor haelt
-   fest, dass er nur dort steht, wo er hingehoert, und dass er dort genau das
-   sagt, was die Datendatei sagt.
+   Fremdangabe (Durchschnitt der offenen Spieler-Angebote der letzten 30 Tage
+   auf UEX, Krisz 04.12.2026: „nichts was länger als ein monat ist“); dieses
+   Tor haelt fest, dass er nur dort steht, wo er hingehoert, und dass er dort
+   genau das sagt, was die Datendatei sagt.
 
    Gegen den gebauten Stand (dist/), je Sprache:
-   [1] Datendatei src/data/uex-markt.json: Stand als ISO-Zeitpunkt, Spalten
-       wie in scripts/lib/uex-markt.mjs, jede Zeile vollstaendig (UEX-Item-
-       Nummer, Kennung oder null, Name, Stufe 0–7, Angebote >= 0, drei
-       Durchschnitte > 0), keine Stufe eines UEX-Items doppelt; `ware` eine
-       aufsteigende Liste von UEX-Nummern.
+   [1] Datendatei src/data/uex-markt.json: Stand als ISO-Zeitpunkt, Fenster
+       30 Tage (FENSTER_TAGE), Spalten wie in scripts/lib/uex-markt.mjs, jede
+       Zeile vollstaendig (UEX-Item-Nummer, Kennung oder null, Name, Stufe
+       0–7, Angebote >= 1, Durchschnitt > 0), keine Stufe eines UEX-Items
+       doppelt; die Zaehler gehen auf (jedes abgerufene Angebot genau einem
+       Grund zugeordnet, die behaltenen = Summe der Angebote aller Zeilen);
+       `ware` eine aufsteigende Liste von UEX-Nummern. Ist der Stand aelter
+       als STAND_WARNUNG_TAGE, eine WARNUNG (Verzug ist nie FEHLER).
    [2] Kennungen: die Umrechnung Record-Id -> UEX-Kennung stimmt an dem am
        03.12.2026 gemessenen Paar (C-788 Cannon). Dreht jemand die Bytes
        anders, traefe keine Kennung mehr — oder die falsche.
@@ -25,7 +29,8 @@
        „Spielermarkt“ (data-weg="spielermarkt"); sie nennt die UEX-Item-
        Nummer, die Ueberschrift ist Ø der Hauptstufe im Zahlenformat der
        Sprache, die Zahl der Angebote stimmt (Attribut und sichtbarer Text
-       samt Stufenname und Stand der Datendatei), die anderen Stufen stehen mit Name, Ø und Angeboten
+       samt Stufenname und Stand der Datendatei), die Erklaerung nennt das
+       30-Tage-Fenster, die anderen Stufen stehen mit Name, Ø und Angeboten
        darunter, der Link fuehrt auf die Angebote bei UEX.
    [5] Items-Werkbank: /items-wege.json traegt mk genau fuer diese Items, in
        Katalog-Reihenfolge, mit UEX-Nummer und jeder Stufe [Stufe, Angebote, Ø];
@@ -44,7 +49,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve, join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { marktZuordnung, hauptStufe, uexUuid, uexMarktLink, SPALTEN, UEX_STUFEN } from './lib/uex-markt.mjs';
+import { marktZuordnung, hauptStufe, uexUuid, uexMarktLink, SPALTEN, UEX_STUFEN, FENSTER_TAGE } from './lib/uex-markt.mjs';
 import { ohneKommentare } from './lib/textregeln.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -54,10 +59,15 @@ if (!existsSync(DIST)) { console.error(`verify:uex-markt: ${DIST} fehlt — erst
 
 // Klinken (Grundsatz 5): nur nach oben; nach unten nur per Commit mit Ursache.
 // Gemessen 03.12.2026 (UEX-Stand 2026-12-03T18:09Z, Katalog 4.10.3): 988
-// Items mit Spielerpreis, davon 933 mit Datenblatt. Knapp darunter: ein
-// neuer Abruf darf ein paar Items verlieren, die keiner mehr anbietet.
-const MIN_ITEMS = 950;
-const MIN_BLAETTER = 900;
+// Items mit Spielerpreis, davon 933 mit Datenblatt.
+// GESENKT 04.12.2026 (Krisz: nur Angebote der letzten 30 Tage): Stand
+// 2026-12-04T12:22Z 578 Items, davon 541 mit Datenblatt — 410 Items haben
+// nur noch aeltere Angebote und zeigen keinen Spielerpreis mehr. Der Abruf
+// laeuft jetzt taeglich (scripts/markt-lauf/); das Fenster schwankt mit dem
+// Markt, deshalb gut 13 % Luft: die Klinke soll eine kaputte Zuordnung oder
+// einen leeren Lauf fangen, nicht einen ruhigen Markttag.
+const MIN_ITEMS = 500;
+const MIN_BLAETTER = 470;
 
 const fail = [];
 const rd = (p) => JSON.parse(readFileSync(p, 'utf8'));
@@ -69,17 +79,19 @@ console.log(`verify:uex-markt — gegen ${DIST}`);
 
 /* [1] Datendatei */
 if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(markt.stand ?? '')) fail.push(`[1] stand ${JSON.stringify(markt.stand)} ist kein ISO-Zeitpunkt`);
+// Das Fenster steht in der Erklaerung auf jeder Karte; aendert es sich, muessen Text und Tor mit.
+if (markt.fenster !== 30 || FENSTER_TAGE !== 30) fail.push(`[1] fenster ${JSON.stringify(markt.fenster)} / FENSTER_TAGE ${FENSTER_TAGE}, Soll 30 (Krisz 04.12.2026; Kartentext nennt 30 Tage)`);
 if (JSON.stringify(markt.spalten) !== JSON.stringify(SPALTEN)) fail.push(`[1] spalten ${JSON.stringify(markt.spalten)} passen nicht zu scripts/lib/uex-markt.mjs (${JSON.stringify(SPALTEN)})`);
 const zeilen = Array.isArray(markt.zeilen) ? markt.zeilen : [];
 const stufenJeItem = new Set();
 let kaputt = 0;
 for (const z of zeilen) {
-  const [idItem, uuid, name, stufe, angebote, schnitt, woche, monat] = Array.isArray(z) ? z : [];
+  const [idItem, uuid, name, stufe, angebote, schnitt] = Array.isArray(z) ? z : [];
   const ok = Array.isArray(z) && z.length === SPALTEN.length && Number.isInteger(idItem) && idItem > 0
     && (uuid === null || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(uuid))
     && typeof name === 'string' && name.trim() === name && name.length > 0
     && Number.isInteger(stufe) && stufe >= 0 && stufe < UEX_STUFEN.length
-    && Number.isInteger(angebote) && angebote >= 0 && [schnitt, woche, monat].every((n) => Number.isFinite(n) && n > 0);
+    && Number.isInteger(angebote) && angebote >= 1 && Number.isInteger(schnitt) && schnitt > 0;
   if (!ok) { if (kaputt++ < 5) fail.push(`[1] Zeile unvollstaendig: ${JSON.stringify(z)}`); continue; }
   const k = `${idItem}/${stufe}`;
   if (stufenJeItem.has(k)) fail.push(`[1] UEX-Item ${idItem} traegt Stufe ${UEX_STUFEN[stufe]} doppelt`);
@@ -87,12 +99,19 @@ for (const z of zeilen) {
 }
 if (kaputt > 5) fail.push(`[1] … und ${kaputt - 5} weitere unvollstaendige Zeilen`);
 const zl = markt.zaehler ?? {};
-if (zl.behalten !== zeilen.length || zl.geliefert !== zl.gefiltert + zl.behalten + zl.verworfen)
-  fail.push(`[1] zaehler ${JSON.stringify(zl)} geht nicht auf (geliefert = gefiltert + behalten + verworfen, behalten = ${zeilen.length} Zeilen)`);
+const GRUENDE = ['andereArt', 'unvollstaendig', 'ausverkauft', 'nichtFreigegeben', 'zuAlt', 'behalten'];
+const summeAngebote = zeilen.reduce((n, z) => n + (Number.isInteger(z?.[4]) ? z[4] : 0), 0);
+if (!GRUENDE.every((k) => Number.isInteger(zl[k]) && zl[k] >= 0) || zl.angebote !== GRUENDE.reduce((n, k) => n + zl[k], 0)
+  || zl.behalten !== summeAngebote || zl.zeilen !== zeilen.length || !(Number.isInteger(zl.items) && zl.items > 0))
+  fail.push(`[1] zaehler ${JSON.stringify(zl)} geht nicht auf (angebote = ${GRUENDE.join(' + ')}, behalten = ${summeAngebote} Angebote der Zeilen, zeilen = ${zeilen.length})`);
 const ware = Array.isArray(markt.ware) ? markt.ware : null;
 if (!ware || !ware.every((n, i) => Number.isInteger(n) && n > 0 && (i === 0 || n > ware[i - 1])))
   fail.push(`[1] ware ${JSON.stringify(markt.ware)?.slice(0, 60)} ist keine aufsteigende Liste von UEX-Nummern (scripts/fetch-uex-markt.mjs)`);
-console.log(`[1] Datendatei: ${zeilen.length} Zeilen, Stand ${markt.stand}, Spielversion ${markt.spielversion ?? '?'}, ${kaputt} unvollstaendig, ${ware?.length ?? '?'} Waren (auch je SCU/cSCU angeboten)`);
+console.log(`[1] Datendatei: ${zeilen.length} Zeilen, Stand ${markt.stand}, Fenster ${markt.fenster} Tage, ${zl.items} Items abgefragt, ${zl.angebote} Angebote, davon ${zl.behalten} im Schnitt (${zl.zuAlt} aelter als ${markt.fenster} Tage, ${zl.ausverkauft} ausverkauft), ${kaputt} Zeilen unvollstaendig, ${ware?.length ?? '?'} Waren (auch je SCU/cSCU angeboten)`);
+// Verzug der Fremdquelle (Grundsatz 3): nur WARNUNG. Der Stand steht mit Datum auf jeder Karte.
+const STAND_WARNUNG_TAGE = 3;
+const standAlter = (Date.now() - Date.parse(markt.stand ?? '')) / 86400000;
+if (standAlter > STAND_WARNUNG_TAGE) console.log(`    WARNUNG Spielermarkt-Stand ${markt.stand} ist ${Math.floor(standAlter)} Tage alt — laeuft der taegliche Abruf (scripts/markt-lauf/README.md)?`);
 
 /* [2] Kennung */
 const PAAR = ['724bcddf5fdc356652038220368d9d9d', '6635dc5f-dfcd-4b72-9d9d-8d3620820352'];
@@ -125,8 +144,14 @@ const preis = (n, lang) => `Ø ${n.toLocaleString(NF[lang])} aUEC`;
 // src/i18n/bezugswegeText.ts festgehalten: nur die Attribute zu pruefen
 // liesse einen falschen sichtbaren Text durch (cubic #530).
 const ANGEBOTE = {
-  de: { 0: 'kein aktuelles Angebot, Schnitt der letzten 30 Tage', 1: '1 aktuelles Angebot', n: '{n} aktuelle Angebote' },
-  en: { 0: 'no current offer, average of the last 30 days', 1: '1 current offer', n: '{n} current offers' },
+  de: { 1: '1 aktuelles Angebot', n: '{n} aktuelle Angebote' },
+  en: { 1: '1 current offer', n: '{n} current offers' },
+};
+// Was der Schnitt ist: offene Angebote der letzten 30 Tage (Krisz 04.12.2026).
+// Ohne diesen Satz waere die Zahl eine andere Aussage als die der Datendatei.
+const ERKLAERUNG = {
+  de: 'Durchschnitt der offenen Verkaufsangebote von Spielern auf UEX aus den letzten 30 Tagen, kein Shop-Preis.',
+  en: 'Average of open player sell offers on UEX from the last 30 days, not a shop price.',
 };
 const angebote = (n, lang) => ANGEBOTE[lang][n] ?? ANGEBOTE[lang].n.replace('{n}', n.toLocaleString(NF[lang]));
 // Stand der Datendatei, wie ihn die Karte und die Werkbank nennen (Form wie
@@ -184,6 +209,8 @@ for (const lang of ['en', 'de']) {
     // Angebote, dann der Stand der Datendatei.
     const nebenSoll = `${e.stufen.length > 1 || h.stufe !== 0 ? `${UEX_STUFEN[h.stufe]} · ` : ''}${angebote(h.angebote, lang)} · ${STAND_WORT[lang]} ${standTag(lang)}`;
     if (!neben || text(neben[2]) !== nebenSoll) fail.push(`[4] ${rel}: unter der Ueberschrift „${neben ? text(neben[2]) : '—'}“, Soll „${nebenSoll}“`);
+    const erklaerung = [...k.matchAll(/<span class="bw-neben"(?![^>]*data-markt-angebote)[^>]*>([\s\S]*?)<\/span>/g)].map((m) => text(m[1]));
+    if (!erklaerung.includes(ERKLAERUNG[lang])) fail.push(`[4] ${rel}: Erklaerung „${ERKLAERUNG[lang]}“ fehlt (gefunden: ${erklaerung.map((x) => `„${x}“`).join(', ') || '—'})`);
     const andere = [...k.matchAll(/<li data-markt-stufe="(\d+)" data-markt-angebote="(\d+)"[^>]*>([\s\S]*?)<\/li>/g)].map((m) => `${m[1]}/${m[2]}/${text(m[3])}`).join('|');
     const andereSoll = e.stufen.filter((s) => s.stufe !== h.stufe).map((s) => `${s.stufe}/${s.angebote}/${UEX_STUFEN[s.stufe]} · ${preis(s.schnitt, lang)} · ${angebote(s.angebote, lang)}`).join('|');
     if (andere !== andereSoll) fail.push(`[4] ${rel}: andere Stufen [${andere}], Soll [${andereSoll}]`);

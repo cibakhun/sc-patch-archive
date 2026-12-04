@@ -1726,12 +1726,26 @@ export const CHECKS = [
     // Ueberschrift „1 aktuelles Angebot · Stand …“, Soll „Q500–599 · …““;
     // Exit 1, Datei per Sicherung zurueck. Am echten Bau: 988 Items mit
     // Spielerpreis.
+    // 04.12.2026 (Krisz: „nur die aktuelsten angebote …, nichts was länger
+    // als ein monat ist“, dazu taeglicher Abruf): eigener Schnitt aus den
+    // offenen Angeboten der letzten 30 Tage, sechs Spalten, Zaehler je Grund.
+    // Vorgefuehrt rot: (n) erste Zeile mit 0 Angeboten: 2 FEHLER [1] „Zeile
+    // unvollstaendig … Omnisky XII Cannon …“ und „zaehler … behalten = 3543
+    // Angebote der Zeilen“; (o) zaehler zuAlt + 1: 1 FEHLER [1] „zaehler …
+    // geht nicht auf“; (q) fenster 31: 1 FEHLER [1] „fenster 31 /
+    // FENSTER_TAGE 30, Soll 30“; (p) auf dist/de/items/antium-legs.html die
+    // alte Erklaerung ohne 30 Tage: 1 FEHLER [4] „Erklaerung … fehlt
+    // (gefunden: „Durchschnitt der Verkaufsangebote …“)“; je Exit 1, Dateien
+    // per Sicherung zurueck. (r) Uhr 5 Tage vorgestellt: WARNUNG „Stand … ist
+    // 5 Tage alt“, Exit 0 (Verzug ist nie FEHLER). Am echten Bau: 578 Items
+    // mit Spielerpreis, 541 Blaetter je Sprache; Klinken gesenkt (Ursache im
+    // Skript).
     id: 'verify:uex-markt',
     npm: 'verify:uex-markt',
     script: 'scripts/verify-uex-markt.mjs',
     rail: 'A',
     checks:
-      'die Spielermarkt-Preise von UEX (src/data/uex-markt.json) sind vollstaendig (Stand als ISO-Zeitpunkt, Spalten wie die Regel, jede Zeile mit UEX-Nummer, Kennung oder null, Name, Stufe 0–7, Angeboten und drei Durchschnitten, keine Stufe doppelt); die Umrechnung Record-Id -> UEX-Kennung trifft das gemessene Paar; kein Item mit Spielerpreis hat eine Shop- oder Haendlerzeile oder ist eine Ware (Kategorie Commodity, oder ein UEX-Eintrag, den Spieler auch je SCU/cSCU anbieten); jedes Datenblatt beider Sprachen zeigt die Karte „Spielermarkt“ genau dann, wenn die Regel einen Spielerpreis kennt, mit UEX-Nummer, Ø der Hauptstufe im Zahlenformat der Sprache, Zahl der Angebote (Attribut und sichtbarer Text samt Stufenname), den anderen Stufen (Name, Ø, Angebote) und dem Link auf die Angebote bei UEX; /items-wege.json beider Sprachen traegt mk genau fuer diese Items; Klinken fuer Items mit Spielerpreis und Datenblaetter mit Karte',
+      'die Spielermarkt-Preise von UEX (src/data/uex-markt.json) sind vollstaendig (Stand als ISO-Zeitpunkt, Fenster 30 Tage, Spalten wie die Regel, jede Zeile mit UEX-Nummer, Kennung oder null, Name, Stufe 0–7, mindestens einem Angebot und einem Durchschnitt, keine Stufe doppelt, Zaehler gehen auf: jedes abgerufene Angebot genau einem Grund zugeordnet, die behaltenen = Angebote aller Zeilen; Stand aelter als drei Tage = WARNUNG); die Umrechnung Record-Id -> UEX-Kennung trifft das gemessene Paar; kein Item mit Spielerpreis hat eine Shop- oder Haendlerzeile oder ist eine Ware (Kategorie Commodity, oder ein UEX-Eintrag, den Spieler auch je SCU/cSCU anbieten); jedes Datenblatt beider Sprachen zeigt die Karte „Spielermarkt“ genau dann, wenn die Regel einen Spielerpreis kennt, mit UEX-Nummer, Ø der Hauptstufe im Zahlenformat der Sprache, Zahl der Angebote (Attribut und sichtbarer Text samt Stufenname), der Erklaerung mit dem 30-Tage-Fenster, den anderen Stufen (Name, Ø, Angebote) und dem Link auf die Angebote bei UEX; /items-wege.json beider Sprachen traegt mk genau fuer diese Items; Klinken fuer Items mit Spielerpreis und Datenblaetter mit Karte',
   },
   {
     // Neuzugang 03.12.2026 (Krisz: „bei mining modules, sollte noch eine

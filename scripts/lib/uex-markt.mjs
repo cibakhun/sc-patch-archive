@@ -3,8 +3,14 @@
 // WARUM ES DAS GIBT (Krisz 03.12.2026): „bei items die nicht in ingamestore zu
 // kaufen sind, möchte ich gerne durchschnittspreis sehen von uex“. Fuer solche
 // Items ist der UEX-Spielermarkt der einzige Preis, den es gibt: Spieler bieten
-// sie dort an, UEX mittelt die Angebote je Item und Qualitaetsstufe
-// (/2.0/marketplace_prices_averages_all, geholt von scripts/fetch-uex-markt.mjs).
+// sie dort an. Den Durchschnitt je Item und Qualitaetsstufe rechnet
+// scripts/fetch-uex-markt.mjs selbst aus den einzelnen Angeboten (marktZeilen
+// unten), und zwar nur aus offenen Angeboten der letzten 30 Tage — Krisz
+// 04.12.2026: „es soll nur die aktuelsten angebote nehmen, nichts was länger
+// als ein monat ist. die kommen ziemlich sicher aus alten patch.“ UEX selbst
+// mittelt alle offenen Angebote, auch monatealte: gemessen 04.12.2026 waren
+// von 7.804 offenen Verkaufsangeboten je Stueck 4.259 (55 %) aelter als 30
+// Tage, das aelteste 527 Tage.
 //
 // Eine Regel fuer alle Leser: Seitenbau (src/lib/uexMarkt.ts: Datenblatt,
 // Items-Werkbank, Datenstand) und das Tor verify:uex-markt rechnen hiermit.
@@ -74,13 +80,67 @@ export const istWare = (item) => /^Commodity(?:\s*\/|$)/.test(String(item.catego
 export const WAREN_EINHEITEN = ['scu', 'cscu'];
 
 /** Spalten einer Zeile in src/data/uex-markt.json (`zeilen`); daneben `ware`: UEX-Nummern, die auch je SCU/cSCU angeboten werden. */
-export const SPALTEN = ['idItem', 'uuid', 'name', 'stufe', 'angebote', 'schnitt', 'woche', 'monat'];
+export const SPALTEN = ['idItem', 'uuid', 'name', 'stufe', 'angebote', 'schnitt'];
+
+/** Nur Angebote, die hoechstens so viele Tage vor dem Abruf eingestellt wurden (Krisz 04.12.2026). */
+export const FENSTER_TAGE = 30;
+
+/**
+ * Qualitaetswert eines Angebots (0–1000, leer = ohne Qualitaet) -> UEX-Stufe
+ * 0–7, Grenzen wie UEX_STUFEN. Alles andere: null (Angebot unvollstaendig).
+ */
+export function stufeAus(q) {
+  if (q === null || q === undefined || q === '') return 0;
+  const n = Number(q);
+  if (!Number.isInteger(n) || n < 0 || n > 1000) return null;
+  if (n === 0) return 0;
+  if (n < 500) return 1;
+  if (n < 900) return 2 + Math.floor((n - 500) / 100);
+  return n < 950 ? 6 : 7;
+}
+
+/**
+ * Durchschnitt je UEX-Item und Qualitaetsstufe aus den einzelnen Angeboten.
+ * Behalten wird nur, was die Seite als „Spielerpreis zum Kaufen“ zeigen darf:
+ *   operation sell, currency UEC, unit unit   Verkauf je Stueck in der Spielwaehrung
+ *   nicht ausverkauft, freigegeben             ein offenes, sichtbares Angebot
+ *   eingestellt hoechstens FENSTER_TAGE vor `jetzt`
+ *   Preis > 0, Qualitaet lesbar
+ * @param {{jetzt: number, eintraege: Array<{idItem:number, uuid:string|null, name:string}>, angebote: Array<object>}} roh
+ *   jetzt in Sekunden (Abrufzeit); angebote: {idItem, quality, price, isSoldOut, dateAdded, dateApproved, operation, currency, unit}
+ * @returns {{zeilen: Array<Array>, zaehler: Record<string, number>}}
+ */
+export function marktZeilen({ jetzt, eintraege, angebote }) {
+  const z = { angebote: 0, andereArt: 0, ausverkauft: 0, nichtFreigegeben: 0, zuAlt: 0, unvollstaendig: 0, behalten: 0 };
+  const ab = jetzt - FENSTER_TAGE * 86400;
+  const kopf = new Map(eintraege.map((e) => [e.idItem, e]));
+  const summe = new Map();
+  for (const a of angebote) {
+    z.angebote++;
+    if (a.operation !== 'sell' || a.currency !== 'UEC' || a.unit !== 'unit') { z.andereArt++; continue; }
+    const stufe = stufeAus(a.quality);
+    const preis = Number(a.price), seit = Number(a.dateAdded);
+    if (!kopf.has(a.idItem) || stufe === null || !(preis > 0) || !Number.isFinite(seit) || seit <= 0) { z.unvollstaendig++; continue; }
+    if (Number(a.isSoldOut) !== 0) { z.ausverkauft++; continue; }
+    if (!(Number(a.dateApproved) > 0)) { z.nichtFreigegeben++; continue; }
+    if (seit < ab) { z.zuAlt++; continue; }
+    z.behalten++;
+    const k = `${a.idItem}/${stufe}`;
+    const s = summe.get(k) ?? { idItem: a.idItem, stufe, n: 0, preis: 0 };
+    s.n++; s.preis += preis;
+    summe.set(k, s);
+  }
+  const zeilen = [...summe.values()]
+    .map((s) => { const e = kopf.get(s.idItem); return [s.idItem, e.uuid, e.name, s.stufe, s.n, Math.round(s.preis / s.n)]; })
+    .sort((a, b) => a[0] - b[0] || a[3] - b[3]);
+  return { zeilen, zaehler: z };
+}
 
 /**
  * Ordnet die Zeilen der Datendatei den Items des Katalogs zu.
  * @param {Array<object>} items  assets/universal-items.json `items`
  * @param {{zeilen: Array<Array>, ware?: number[]}} markt  src/data/uex-markt.json
- * @returns {{ je: Map<string, {idItem: number, ueber: 'uuid'|'name', stufen: Array<{stufe:number, angebote:number, schnitt:number, woche:number, monat:number}>}>, zaehler: Record<string, number> }}
+ * @returns {{ je: Map<string, {idItem: number, ueber: 'uuid'|'name', stufen: Array<{stufe:number, angebote:number, schnitt:number}>}>, zaehler: Record<string, number> }}
  */
 export function marktZuordnung(items, markt) {
   const z = {
@@ -109,7 +169,7 @@ export function marktZuordnung(items, markt) {
     if (!m) kandidaten.set(it.id, (m = new Map()));
     let e = m.get(r.idItem);
     if (!e) m.set(r.idItem, (e = { idItem: r.idItem, ueber, stufen: [] }));
-    e.stufen.push({ stufe: r.stufe, angebote: r.angebote, schnitt: r.schnitt, woche: r.woche, monat: r.monat });
+    e.stufen.push({ stufe: r.stufe, angebote: r.angebote, schnitt: r.schnitt });
   };
   for (const roh of markt?.zeilen ?? []) {
     const r = Object.fromEntries(SPALTEN.map((k, i) => [k, roh[i]]));

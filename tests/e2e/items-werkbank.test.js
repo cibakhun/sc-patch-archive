@@ -1457,7 +1457,7 @@ describe('Spielermarkt (UEX)', () => {
 
   test('113. Item ohne Shop: Knopf mit dem Schnitt, im Teil die Stufen, Angebote, Stand und der Link zu UEX', async () => {
     const db = makeDb();
-    const s = await seite({ db, wege: mitMarkt(db, 'delta-relic', [4937, [5, 0, 11250000], [0, 2, 63750]]) });
+    const s = await seite({ db, wege: mitMarkt(db, 'delta-relic', [4937, [5, 3, 11250000], [0, 2, 63750]]) });
     await s.klick(s.kachel('delta-relic'));
     const b = s.blatt();
     const knopf = b.querySelector('button[data-wegknopf="spielermarkt"]');
@@ -1467,12 +1467,13 @@ describe('Spielermarkt (UEX)', () => {
     assert.strictEqual(knopf.querySelector('small').textContent, 'Ø 63.750 aUEC');
     const teil = b.querySelector('[data-wegpanel="spielermarkt"]');
     assert.ok(teil && teil.hidden, 'Teil fehlt oder steht schon offen');
-    assert.ok(teil.textContent.includes('kein Shop-Preis'), teil.textContent);
+    // Was der Schnitt ist: nur offene Angebote der letzten 30 Tage (Krisz 04.12.2026).
+    assert.ok(teil.textContent.includes('offenen Verkaufsangebote von Spielern auf UEX aus den letzten 30 Tagen, kein Shop-Preis'), teil.textContent);
     const ul = teil.querySelector('ul.wzb-markt');
     assert.strictEqual(ul.getAttribute('data-markt'), '4937');
     const zeilen = [...ul.querySelectorAll('li')].map((li) => [li.getAttribute('data-markt-stufe'), li.getAttribute('data-markt-angebote'), li.textContent]);
     assert.deepStrictEqual(zeilen, [
-      ['5', '0', 'Q800–899Ø 11.250.000 aUECkein aktuelles Angebot, Schnitt der letzten 30 Tage'],
+      ['5', '3', 'Q800–899Ø 11.250.000 aUEC3 aktuelle Angebote'],
       ['0', '2', 'Q0Ø 63.750 aUEC2 aktuelle Angebote'],
     ]);
     assert.strictEqual(teil.querySelector('.wzb-note').textContent, `Stand ${s.p.window.__WZI.marktStand}.`);
@@ -1508,7 +1509,7 @@ describe('Spielermarkt (UEX)', () => {
     // Ohne Q0: die Stufe mit den meisten Angeboten.
     assert.strictEqual(k.querySelector('small').textContent, 'Ø 5,100 aUEC');
     const t = en.blatt().querySelector('[data-wegpanel="spielermarkt"]').textContent;
-    assert.ok(t.includes('not a shop price') && t.includes('7 current offers') && t.includes('Q700–799'), t);
+    assert.ok(t.includes('from the last 30 days, not a shop price') && t.includes('7 current offers') && t.includes('Q700–799'), t);
   });
 
   test('115. Nie neben einem Ladenpreis: mit Kaufzeile kein Spielermarkt, ohne mk auch nicht', async () => {

@@ -1,62 +1,62 @@
-// fetch-uex-markt.mjs — holt die Durchschnittspreise des UEX-Spielermarkts und
-// schreibt deterministisch src/data/uex-markt.json.
+// fetch-uex-markt.mjs — holt die Verkaufsangebote des UEX-Spielermarkts, rechnet
+// den Durchschnitt je Item und Qualitaetsstufe aus den offenen Angeboten der
+// letzten 30 Tage und schreibt deterministisch src/data/uex-markt.json.
 //
 // Wofuer (Krisz 03.12.2026): Items, die kein Shop im Spiel fuehrt, bekommen den
 // Durchschnittspreis der Spieler-Angebote auf UEX — klar als solcher benannt,
-// mit Zahl der Angebote und Stand. Welche Zeile zu welchem Item gehoert,
-// entscheidet scripts/lib/uex-markt.mjs beim Bau, nicht hier: der Katalog
-// aendert sich mit jedem Datenlauf, die Zuordnung soll immer zum gebauten
-// Katalog passen.
+// mit Zahl der Angebote und Stand. Seit 04.12.2026 nur aus Angeboten der
+// letzten 30 Tage: „es soll nur die aktuelsten angebote nehmen, nichts was
+// länger als ein monat ist. die kommen ziemlich sicher aus alten patch.“
+// Welche Zeile zu welchem Item gehoert, entscheidet scripts/lib/uex-markt.mjs
+// beim Bau, nicht hier: der Katalog aendert sich mit jedem Datenlauf, die
+// Zuordnung soll immer zum gebauten Katalog passen.
 //
-// QUELLE (gemessen 03.12.2026, Doku uexcorp.space/api/documentation):
-//   GET https://api.uexcorp.space/2.0/marketplace_prices_averages_all
-//   ein Datensatz je id_item + quality_tier + operation + currency + unit,
-//   stuendlich neu. price_avg = Schnitt der aktiven Angebote, bei
-//   listings_count 0 der Schnitt der letzten 30 Tage; price_avg_week /
-//   price_avg_month = gleitende 7- und 30-Tage-Schnitte. Ohne Schluessel
-//   abrufbar, ein Abruf je Lauf (Kontingent 172.800 am Tag). Freie Nutzung
-//   laut Doku; die Werte sind Meldungen der Community.
-//   UEX steht hinter Cloudflare und sperrt Rechenzentren (Cloud, CI): der
-//   Lauf gehoert wie sync:item-prices auf einen Rechner mit gewoehnlicher IP.
+// QUELLE (gemessen 04.12.2026, Doku uexcorp.space/api/documentation):
+//   1. GET /2.0/marketplace_prices_averages_all — ein Abruf: Name und Kennung
+//      je UEX-Item, welche Items Spieler je Stueck verkaufen (Kandidaten) und
+//      welche auch je SCU/cSCU (Waren, Regel 6). Die Durchschnitte dort mitteln
+//      ALLE offenen Angebote, auch monatealte — die nimmt die Seite nicht.
+//   2. GET /2.0/marketplace_listings?id_item=N — je Kandidat (ausser Waren) alle
+//      Angebote mit date_added, date_approved, is_sold_out, quality, price.
+//      Rund 1.550 Abrufe, mit 0,6 s Abstand (UEX erlaubt 120 je Minute,
+//      172.800 am Tag) gut eine Viertelstunde.
+//   Ohne Schluessel abrufbar; freie Nutzung laut Doku, die Werte sind Meldungen
+//   der Community. UEX steht hinter Cloudflare und sperrt Rechenzentren (Cloud,
+//   CI): der Lauf gehoert auf einen Rechner mit gewoehnlicher IP
+//   (scripts/markt-lauf/, taeglich).
+//   Angebote tragen Namen und Bild des Anbieters — davon wird NICHTS gelesen
+//   oder gespeichert, auch nicht in --roh.
 //
-// BEHALTEN wird nur, was die Seite als „Spielerpreis zum Kaufen“ zeigen darf:
-//   operation sell   Angebote zum Verkauf (was ein Kaeufer zahlt), keine Gesuche
-//   currency UEC     die Spielwaehrung (Verkaeufer schreiben „aUEC“ dazu)
-//   unit unit        Preis je Stueck, keine Sets, Paare, Kisten
+// Was in den Schnitt kommt, rechnet marktZeilen (scripts/lib/uex-markt.mjs):
+// Verkauf je Stueck in UEC, offen, freigegeben, hoechstens 30 Tage alt.
 //
-// Aufruf: node scripts/fetch-uex-markt.mjs              (npm run sync:markt)
-//         node scripts/fetch-uex-markt.mjs --aus <datei> (gespeicherte Antwort)
+// Aufruf: node scripts/fetch-uex-markt.mjs                 (npm run sync:markt)
+//         node scripts/fetch-uex-markt.mjs --roh <datei>   (Abruf zusaetzlich ohne Personenfelder sichern)
+//         node scripts/fetch-uex-markt.mjs --aus <datei>   (aus einer --roh-Datei rechnen, ohne Netz)
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SPALTEN, WAREN_EINHEITEN } from './lib/uex-markt.mjs';
+import { SPALTEN, WAREN_EINHEITEN, FENSTER_TAGE, marktZeilen } from './lib/uex-markt.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const OUT = resolve(__dirname, '..', 'src', 'data', 'uex-markt.json');
-const ENDPUNKT = '/2.0/marketplace_prices_averages_all';
-const argv = process.argv.slice(2);
-const ausDatei = argv.includes('--aus') ? argv[argv.indexOf('--aus') + 1] : null;
-// --aus ohne Datei holte sonst still live und ueberschriebe die Datendatei (cubic #530).
-if (argv.includes('--aus') && (!ausDatei || ausDatei.startsWith('--'))) {
-  console.error('--aus braucht eine Datei: node scripts/fetch-uex-markt.mjs --aus <antwort.json>');
-  process.exit(2);
-}
+const API = 'https://api.uexcorp.space';
+const KATALOG = '/2.0/marketplace_prices_averages_all';
+const ANGEBOTE = '/2.0/marketplace_listings?id_item=';
+const ABSTAND_MS = 600;
+const VERSUCHE = 4;
 
-let body;
-if (ausDatei) {
-  body = JSON.parse(readFileSync(resolve(ausDatei), 'utf8'));
-} else {
-  const res = await fetch(`https://api.uexcorp.space${ENDPUNKT}`);
-  if (!res.ok) {
-    console.error(`UEX ${ENDPUNKT}: HTTP ${res.status}${res.status === 403 ? ' — Cloudflare sperrt Rechenzentren; vom eigenen Rechner aus starten.' : ''}`);
-    process.exit(1);
-  }
-  body = await res.json();
-}
-if (body?.status !== 'ok' || !Array.isArray(body.data)) {
-  console.error(`UEX ${ENDPUNKT}: status ${body?.status ?? '?'} — Datei bleibt unveraendert.`);
-  process.exit(1);
-}
+const argv = process.argv.slice(2);
+const wert = (flag) => {
+  if (!argv.includes(flag)) return null;
+  const v = argv[argv.indexOf(flag) + 1];
+  // Ohne Datei holte --aus sonst still live und ueberschriebe die Datendatei (cubic #530).
+  if (!v || v.startsWith('--')) { console.error(`${flag} braucht eine Datei: node scripts/fetch-uex-markt.mjs ${flag} <datei>`); process.exit(2); }
+  return resolve(v);
+};
+const ausDatei = wert('--aus');
+const rohDatei = wert('--roh');
+const abbruch = (text) => { console.error(`${text} — Datei bleibt unveraendert.`); process.exit(1); };
 
 // null und '' sind keine Null (Number(null) === 0): sonst stuende eine fehlende
 // Stufe als Q0 und eine fehlende Angebotszahl als 0 da (CodeRabbit #530).
@@ -64,46 +64,110 @@ const zahl = (v) => { if (v === null || v === undefined || (typeof v === 'string
 // UEX-Nummern sind ganze Zahlen > 0; eine kaputte Zeile kaeme sonst in Zuordnung
 // und Link (cubic #530).
 const uexNr = (v) => { const n = zahl(v); return Number.isInteger(n) && n > 0 ? n : null; };
-const zeilen = [];
-let verworfen = 0;
-let neuester = 0;
-const versionen = new Map();
-// Waren (Regel 6 in scripts/lib/uex-markt.mjs): UEX-Eintraege, die Spieler
-// auch je SCU oder cSCU anbieten, ueber alle Zeilen, nicht nur die behaltenen.
-const ware = new Set();
-for (const r of body.data) {
-  if (WAREN_EINHEITEN.includes(r.unit) && uexNr(r.id_item)) ware.add(uexNr(r.id_item));
-  if (r.operation !== 'sell' || r.currency !== 'UEC' || r.unit !== 'unit') continue;
-  const idItem = uexNr(r.id_item), stufe = zahl(r.quality_tier), angebote = zahl(r.listings_count);
-  const schnitt = zahl(r.price_avg), woche = zahl(r.price_avg_week), monat = zahl(r.price_avg_month);
-  const name = typeof r.item_name === 'string' ? r.item_name.trim() : '';
-  const uuid = typeof r.item_uuid === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(r.item_uuid) ? r.item_uuid.toLowerCase() : null;
-  if (!idItem || !name || !Number.isInteger(stufe) || stufe < 0 || stufe > 7 || !Number.isInteger(angebote) || angebote < 0 || !(schnitt > 0) || !(woche > 0) || !(monat > 0)) { verworfen++; continue; }
-  zeilen.push([idItem, uuid, name, stufe, angebote, Math.round(schnitt), Math.round(woche), Math.round(monat)]);
-  const t = zahl(r.date_modified);
-  if (t && t > neuester) neuester = t;
-  if (r.game_version) versionen.set(r.game_version, (versionen.get(r.game_version) ?? 0) + 1);
+const warte = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function hole(pfad) {
+  let letzter = '';
+  for (let v = 1; v <= VERSUCHE; v++) {
+    const start = Date.now();
+    try {
+      const res = await fetch(API + pfad);
+      if (res.ok) {
+        const body = await res.json();
+        if (body?.status === 'ok' && Array.isArray(body.data)) return body.data;
+        letzter = `status ${body?.status ?? '?'}`;
+      } else {
+        letzter = `HTTP ${res.status}${res.status === 403 ? ' (Cloudflare sperrt Rechenzentren; vom eigenen Rechner aus starten)' : ''}`;
+        if (res.status === 403) break;
+      }
+    } catch (e) {
+      letzter = String(e?.message ?? e);
+    }
+    // Zuruecktreten: 5, 10, 20 s, dann aufgeben.
+    if (v < VERSUCHE) await warte(5000 * 2 ** (v - 1));
+    const rest = ABSTAND_MS - (Date.now() - start);
+    if (rest > 0) await warte(rest);
+  }
+  abbruch(`UEX ${pfad}: ${letzter}`);
 }
-if (zeilen.length === 0 || !neuester) {
-  console.error('UEX lieferte keine verwertbare Zeile — Datei bleibt unveraendert.');
-  process.exit(1);
+
+let roh;
+if (ausDatei) {
+  roh = JSON.parse(readFileSync(ausDatei, 'utf8'));
+} else {
+  const jetzt = Math.floor(Date.now() / 1000);
+  const liste = await hole(KATALOG);
+  const eintraege = new Map();
+  const ware = new Set();
+  const versionen = new Map();
+  let verworfen = 0;
+  for (const r of liste) {
+    const idItem = uexNr(r.id_item);
+    if (WAREN_EINHEITEN.includes(r.unit) && idItem) ware.add(idItem);
+    if (r.operation !== 'sell' || r.currency !== 'UEC' || r.unit !== 'unit') continue;
+    const name = typeof r.item_name === 'string' ? r.item_name.trim() : '';
+    const uuid = typeof r.item_uuid === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(r.item_uuid) ? r.item_uuid.toLowerCase() : null;
+    if (!idItem || !name) { verworfen++; continue; }
+    const alt = eintraege.get(idItem);
+    // Ein UEX-Item hat einen Namen und eine Kennung; zwei verschiedene waeren
+    // nicht zuzuordnen — dann lieber kein Preis.
+    if (alt) { if (alt.name !== name || alt.uuid !== uuid) alt.widerspruch = true; continue; }
+    eintraege.set(idItem, { idItem, uuid, name });
+    if (r.game_version) versionen.set(r.game_version, (versionen.get(r.game_version) ?? 0) + 1);
+  }
+  const alle = [...eintraege.values()];
+  const widerspruch = alle.filter((e) => e.widerspruch).length;
+  const kandidaten = alle.filter((e) => !e.widerspruch && !ware.has(e.idItem)).map(({ idItem, uuid, name }) => ({ idItem, uuid, name })).sort((a, b) => a.idItem - b.idItem);
+  console.log(`UEX: ${liste.length} Durchschnittszeilen, ${alle.length} Items je Stueck im Verkauf, davon ${alle.filter((e) => ware.has(e.idItem)).length} Waren, ${widerspruch} mit zwei Namen, ${verworfen} Zeilen ohne Nummer oder Namen; hole Angebote fuer ${kandidaten.length} Items …`);
+  const angebote = [];
+  let fremd = 0;
+  for (let i = 0; i < kandidaten.length; i++) {
+    const start = Date.now();
+    const id = kandidaten[i].idItem;
+    for (const a of await hole(ANGEBOTE + id)) {
+      // Nur diese Felder — keine Anbieter-Namen, -Bilder oder Freitexte.
+      if (uexNr(a.id_item) !== id) { fremd++; continue; }
+      angebote.push({
+        idItem: id, quality: a.quality ?? null, price: zahl(a.price), isSoldOut: zahl(a.is_sold_out),
+        dateAdded: zahl(a.date_added), dateApproved: zahl(a.date_approved),
+        operation: a.operation, currency: a.currency, unit: a.unit,
+      });
+    }
+    if ((i + 1) % 250 === 0) console.log(`  ${i + 1}/${kandidaten.length} Items, ${angebote.length} Angebote`);
+    const rest = ABSTAND_MS - (Date.now() - start);
+    if (rest > 0) await warte(rest);
+  }
+  if (fremd) abbruch(`UEX lieferte ${fremd} Angebote eines anderen Items als abgefragt`);
+  roh = {
+    jetzt,
+    spielversion: [...versionen.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null,
+    ware: [...ware].sort((a, b) => a - b),
+    eintraege: kandidaten,
+    angebote,
+  };
+  if (rohDatei) { writeFileSync(rohDatei, JSON.stringify(roh)); console.log(`Abruf gesichert: ${rohDatei}`); }
 }
-zeilen.sort((a, b) => a[0] - b[0] || a[3] - b[3]);
+
+if (!Number.isInteger(roh?.jetzt) || !Array.isArray(roh.eintraege) || !Array.isArray(roh.angebote) || !Array.isArray(roh.ware)) abbruch('Rohdaten unvollstaendig');
+const { zeilen, zaehler } = marktZeilen(roh);
+if (zeilen.length === 0) abbruch('Kein offenes Angebot der letzten 30 Tage');
 if (SPALTEN.length !== zeilen[0].length) throw new Error('Spalten passen nicht zu scripts/lib/uex-markt.mjs');
 
 const out = {
-  // Stand = juengste Aenderung bei UEX (date_modified), nicht der Abruf.
-  stand: new Date(neuester * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z'),
-  quelle: 'UEX Corp (uexcorp.space) — Spielermarkt, Durchschnitt der Verkaufsangebote je Item und Qualitätsstufe',
-  endpunkt: ENDPUNKT,
-  spielversion: [...versionen.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null,
-  filter: 'operation=sell, currency=UEC, unit=unit',
+  // Stand = Abruf: der Schnitt gilt fuer die Angebote, die zu dem Zeitpunkt offen und hoechstens 30 Tage alt waren.
+  stand: new Date(roh.jetzt * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z'),
+  quelle: 'UEX Corp (uexcorp.space) — Spielermarkt, Durchschnitt der offenen Verkaufsangebote der letzten 30 Tage je Item und Qualitätsstufe',
+  endpunkte: [KATALOG, ANGEBOTE + '{id}'],
+  spielversion: roh.spielversion ?? null,
+  fenster: FENSTER_TAGE,
+  filter: 'operation=sell, currency=UEC, unit=unit, is_sold_out=0, date_approved gesetzt, date_added höchstens 30 Tage vor dem Stand',
   spalten: SPALTEN,
-  // geliefert = gefiltert (andere operation/currency/unit) + behalten + verworfen
-  zaehler: { geliefert: body.data.length, gefiltert: body.data.length - zeilen.length - verworfen, behalten: zeilen.length, verworfen },
-  ware: [...ware].sort((a, b) => a - b),
+  // angebote = andereArt + unvollstaendig + ausverkauft + nichtFreigegeben + zuAlt + behalten;
+  // behalten = Summe der Angebote ueber alle Zeilen.
+  zaehler: { items: roh.eintraege.length, ...zaehler, zeilen: zeilen.length },
+  ware: roh.ware,
   zeilen,
 };
 writeFileSync(OUT, JSON.stringify(out, null, 0).replace(/\],\[/g, '],\n[') + '\n');
 console.log(`OK: ${OUT}`);
-console.log(`  Stand ${out.stand} · Spielversion ${out.spielversion} · ${zeilen.length} Zeilen behalten (von ${body.data.length}: ${out.zaehler.gefiltert} andere Art/Waehrung/Einheit, ${verworfen} unvollstaendig) · ${out.ware.length} Waren (auch je SCU angeboten)`);
+console.log(`  Stand ${out.stand} · ${roh.eintraege.length} Items abgefragt · ${zaehler.angebote} Angebote, davon ${zaehler.behalten} im Schnitt (${zaehler.zuAlt} aelter als ${FENSTER_TAGE} Tage, ${zaehler.ausverkauft} ausverkauft, ${zaehler.nichtFreigegeben} nicht freigegeben, ${zaehler.andereArt} andere Art/Waehrung/Einheit, ${zaehler.unvollstaendig} unvollstaendig) · ${zeilen.length} Zeilen · ${out.ware.length} Waren`);
