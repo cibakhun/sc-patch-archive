@@ -33,6 +33,7 @@ git -C "$basis\repo" checkout --quiet staging
 Copy-Item "$basis\repo\scripts\markt-lauf\lauf.ps1" "$basis\lauf.ps1"
 ```
 
+Läuft mit Windows PowerShell 5.1 (in Windows enthalten) wie mit PowerShell 7.
 Der Klon trägt nur `scripts/` und `src/data/` (sonst 3 GB). Gepusht wird mit
 den Git-Anmeldedaten des angemeldeten Benutzers — deshalb läuft die Aufgabe
 nur, wenn er angemeldet ist.
@@ -40,14 +41,14 @@ nur, wenn er angemeldet ist.
 Einmal von Hand laufen lassen und ins Protokoll sehen:
 
 ```powershell
-pwsh -NoProfile -File "$basis\lauf.ps1"; Get-Content "$basis\logs\$(Get-Date -Format 'yyyy-MM').log" -Tail 20
+powershell -NoProfile -ExecutionPolicy Bypass -File "$basis\lauf.ps1"; Get-Content "$basis\logs\$(Get-Date -Format 'yyyy-MM').log" -Tail 20
 ```
 
 Tägliche Aufgabe eintragen (05:30 Uhr; war der Rechner aus, läuft sie, sobald
 er wieder an ist):
 
 ```powershell
-$aktion = New-ScheduledTaskAction -Execute (Get-Command pwsh).Source -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$basis\lauf.ps1`"" -WorkingDirectory $basis
+$aktion = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$basis\lauf.ps1`"" -WorkingDirectory $basis
 $wann   = New-ScheduledTaskTrigger -Daily -At '05:30'
 $regeln = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Hours 1) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 Register-ScheduledTask -TaskName 'VerseBase-Spielerpreise' -Action $aktion -Trigger $wann -Settings $regeln -Description 'Taeglich: UEX-Spielermarkt (offene Angebote der letzten 30 Tage) nach data/uex-markt; GitHub baut, prueft und liefert auf staging aus'

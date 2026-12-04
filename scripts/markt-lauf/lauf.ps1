@@ -14,9 +14,12 @@
 # Faellt UEX aus oder ist der Rechner offline, passiert nichts: kein Commit,
 # ein Eintrag im Protokoll, der naechste Lauf versucht es wieder.
 
-$ErrorActionPreference = 'Stop'
-# Ab PowerShell 7.4 wuerfe 'Stop' auch bei Rueckgabewert != 0 nativer
-# Programme; `git diff --quiet` meldet 1, WENN es Aenderungen gibt. Selbst auswerten.
+# 'Continue', nicht 'Stop': In Windows PowerShell 5.1 wird jede stderr-Zeile
+# eines Programms unter 2>&1 zum Fehlerobjekt, und 'Stop' braeche den Lauf
+# dort ab (git und node schreiben Hinweise nach stderr). Ab PowerShell 7.4
+# wuerfe 'Stop' zudem bei Rueckgabewert != 0; `git diff --quiet` meldet 1, WENN
+# es Aenderungen gibt. Jeder Rueckgabewert wird unten selbst ausgewertet.
+$ErrorActionPreference = 'Continue'
 $PSNativeCommandUseErrorActionPreference = $false
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $OutputEncoding = [Text.Encoding]::UTF8
