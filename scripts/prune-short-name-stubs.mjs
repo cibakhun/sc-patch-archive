@@ -110,6 +110,14 @@ for (const it of items) {
     continue;
   }
 
+  // Und nichts, was ab Werk auf einem Schiff sitzt (`werk`, scripts/lib/ab-werk.mjs):
+  // dann ist der Name der eines verbauten Teils, kein Etikett.
+  if ((it.werk || []).length > 0) {
+    geschuetzt.push(`${name} (${it.category}) — ab Werk auf ${it.werk.length} Schiffen`);
+    behalten.push(it);
+    continue;
+  }
+
   // Regel A: Serien-/Kurznamen-Stumpf ohne jede Einordnung.
   if (it.category === 'Other') { entferntStumpf.push(name); continue; }
 

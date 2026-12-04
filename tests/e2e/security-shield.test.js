@@ -73,7 +73,9 @@ describe('Sicherheit: Schild „Konto-Schutz"', () => {
   });
 
   test('6. Breit drei Spalten, Zwei-Faktor über zwei', () => {
-    assert.match(css, /@container secx \(min-width:1000px\)\{\s*\.sec-grid\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)\}/);
+    // 1000 px bei 18-px-Wurzel; seit dem Großbild-Umbau (03.12.2026) in rem,
+    // damit die Schwelle mit dem Behälter mitwächst (verify:skala).
+    assert.match(css, /@container secx \(min-width:55\.5+rem\)\{\s*\.sec-grid\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)\}/);
     assert.match(css, /\.dsr \.sec-grid \.mfa-card\{grid-column:span 2\}/);
   });
 });

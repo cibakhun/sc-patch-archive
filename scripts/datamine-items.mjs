@@ -24,6 +24,8 @@ import { ausfuehrungen, schadensarten, werteKennung, schiffeJeKlasse, schiffeVon
 import { herstellerOrdnen, kopfHersteller, kopierteKoepfe } from './lib/hersteller-ordnung.mjs';
 import { primaerFeuerart, feuerart, abdrueckende, schadenJeSchuss, dpsAus } from './lib/waffen-feuer.mjs';
 import { nichtSpieler } from './lib/record-art.mjs';
+import { bergbauAus, KOPF_BERGBAU, uebersetzungVeraltet } from './lib/bergbau-wirkung.mjs';
+import { namensHerkunft } from './lib/namens-schluessel.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const OUT = resolve(__dirname, '..', 'assets', 'items-gamefiles.json');
@@ -108,6 +110,8 @@ const num = (v) => (typeof v === 'number' && isFinite(v) ? v : (typeof v === 'ob
 const round = (v, p = 2) => (v == null ? null : Math.round(v * 10 ** p) / 10 ** p);
 const clean = (obj) => { const o = {}; for (const [k, v] of Object.entries(obj)) if (v != null && v !== '' && !(typeof v === 'number' && v === 0 && ZERO_DROP.has(k))) o[k] = v; return o; };
 const ZERO_DROP = new Set(); // Felder, bei denen 0 „nicht gesetzt" bedeutet (aktuell keine)
+// Verfolgungssignale gelenkter Raketen, wie sie targetingParams.trackingSignalType fuehrt
+const TRACKING = new Set(['Infrared', 'Electromagnetic', 'CrossSection']);
 // Beschreibungen in global.ini tragen literale „\n"; für die Anzeige echte Zeilenumbrüche.
 const cleanDesc = (s) => (s ? s.replace(/\\n/g, '\n').replace(/\r/g, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim() : null);
 // Grade ist im Spiel ein Buchstabe (1→A, 2→B, 3→C, 4→D …); die Beschreibungen bestätigen das.
@@ -139,13 +143,24 @@ const KOPF_IMMER = 'I?tem Type|Manufacturer|Size|Grade|Class|Type|Damage Reducti
   + '|Gegenstand|Gegenstandstyp|Hersteller|Größe|Stufe|Klasse|Art|Schadensreduktion|Schadensreduzierung|Temperatureignung|Temperaturtoleranz|Temperaturbewertung'
   + '|Strahlenschutz|Strahlungsschutz|Strahlungsabbaurate|Strahlungsreinigungsrate|Strahlungswert|NDW|Nährwert|Effekte?';
 // Nur dann entfernt, wenn die Seite den Wert selbst zeigt (sonst bleibt der Spieltext die einzige Angabe)
-const KOPF_WENN = { fireRate: 'Rate Of Fire|Fire Rate|Feuerrate', magazine: 'Magazine Size|Magazingröße|Rockets|Raketen', storageScu: 'Carrying Capacity|Tragekapazität' };
-const kopfMuster = (stats) => new RegExp('^\\s*(?:' + [KOPF_IMMER, ...Object.entries(KOPF_WENN).filter(([k]) => stats?.[k] != null).map(([, v]) => v)].join('|') + ')\\s*:', 'i');
+// Halter: „Missiles: 4xS5“, „Torpedoes: 12xS3“, „Torpedo: 7xS10“ (DE „Raketen: 4xS5“,
+// „Torpedos: 12 (Gr. 3)“) stehen als Plaetze daneben; der Kopf widerspricht dem
+// Record teils (Sabre Firebird: Kopf 12xS3, Record 24 Plaetze), s. ordnance unten.
+const KOPF_WENN = { fireRate: 'Rate Of Fire|Fire Rate|Feuerrate', magazine: 'Magazine Size|Magazingröße|Rockets|Raketen', storageScu: 'Carrying Capacity|Tragekapazität', ordnance: 'Missiles?|Torpedo(?:es|s)?|Bombs?|Raketen|Bomben', tracking: 'Tracking Signal|Verfolgungssignal' };
+// Bergbau-Module und -Gadgets: Wirkung, Wirkdauer, Einsaetze (scripts/lib/bergbau-wirkung.mjs)
+const unterPfad = (o, pfad) => pfad.split('.').reduce((x, k) => (x && typeof x === 'object' ? x[k] : undefined), o);
+const kopfBergbau = (stats) => KOPF_BERGBAU.filter((r) => [r.wert, r.plus].some((p) => p && unterPfad(stats, p) != null)).map((r) => r.muster);
+const kopfMuster = (stats) => {
+  const grund = new RegExp('^\\s*(?:' + [KOPF_IMMER, ...Object.entries(KOPF_WENN).filter(([k]) => stats?.[k] != null).map(([, v]) => v)].join('|') + ')\\s*:', 'i');
+  const berg = stats ? kopfBergbau(stats) : [];
+  return berg.length ? { test: (l) => grund.test(l) || berg.some((rx) => rx.test(l)) } : grund;
+};
 const KOPFZEILE = /^\s*[^:\n]{1,40}?:\s*\S/;
 // Hinweis vor dem Kopf („ATTACHMENTS SOLD SEPARATELY!", 39 Texte): bleibt stehen, der Kopf darunter zaehlt
 const KOPF_NOTIZ = /^[A-ZÄÖÜ0-9][A-ZÄÖÜ0-9 !,.'’&-]{2,60}$/;
-// Kopfzeile ohne Doppelpunkt („Hersteller Lightning Power Ltd.", DuraJet DE), nur vor einer weiteren Kopfzeile
-const KOPF_OHNE_DP = /^\s*(?:Manufacturer|Hersteller)\s+\S[^:]{0,60}$/;
+// Kopfzeile ohne Doppelpunkt („Hersteller Lightning Power Ltd.", DuraJet DE), nur vor einer weiteren Kopfzeile;
+// ebenso „Größe 3" (MSD-341 und MSD-423 DE, vor „Raketen: 4 (Gr. 1)"; die Groesse zeigt die Seite selbst)
+const KOPF_OHNE_DP = /^\s*(?:(?:Manufacturer|Hersteller)\s+\S[^:]{0,60}|(?:Size|Größe)\s+S?\d+\s*)$/;
 function stripHeader(s, stats = null) {
   if (!s) return null;
   const weg = kopfMuster(stats);
@@ -248,6 +263,11 @@ const TYPE_CAT = {
   SalvageModifier: () => 'Vehiclegear / Salvage',
   MiningModifier: () => 'Vehiclegear / Mining Module',
   ToolArm: () => 'Vehiclegear / Tool Arm',
+  // Tankduesen (Bendix, Ezra, RN-7s …): im Spiel DockingCollar/Fuel. Bis zum
+  // 03.12.2026 nur als Identitaet gefuehrt — dort fiel die RN-7s weg, weil der
+  // Tankarm der Starfarer (ToolArm) denselben Namen traegt, und ihre Laeden
+  // standen am Arm. Andockkragen (andere SubTypes) bleiben draussen, siehe erlaubt().
+  DockingCollar: () => 'Vehiclegear / Refuelling / Nozzle',
   Food: () => 'Utility / Foods',
   Drink: () => 'Utility / Drinks',
   Bottle: () => 'Utility / Drinks',
@@ -267,6 +287,8 @@ const TYPE_CAT = {
   FlightController: () => 'Vehiclegear / Flight Blade',
 };
 const ALLOW = new Set(Object.keys(TYPE_CAT));
+// Von DockingCollar nur die Tankduesen (SubType Fuel)
+const erlaubt = (att) => ALLOW.has(att?.Type) && (att.Type !== 'DockingCollar' || att.SubType === 'Fuel');
 const FLIGHT_BLADE = /\b(?:PHB|TSB) Flight Blade$/i;
 
 // Junk-/Prop-/Debug-Dateien draußen halten
@@ -413,6 +435,47 @@ function containerMicroScu(ref) {
   return out;
 }
 
+// ---- Halter: Plaetze fuer Raketen, Torpedos und Bomben ----
+// Krisz 03.12.2026: „bei bomb racks könnte noch dabei stehen wie viele bombs da
+// reinkönnen … es sollte grundsätzlich dabei stehen". Quelle sind die Ports des
+// Halters (SItemPortContainerComponentParams.Ports), dieselben, an die das
+// Spiel die Munition haengt (scripts/datamine-missile-racks.mjs zaehlt sie so
+// fuer die Layout-Werkstatt). Ein Port zaehlt, wenn er Missile oder Bomb
+// aufnimmt; die Klappe der Polaris-Torpedohalter (AttachedPart) nicht. Je
+// Gruppe gleicher Groesse und Art: { count, sizeMin? (nur bei Spanne), size, kinds }.
+// Ein Port mit unbekannter Art oder ohne Groesse laesst den ganzen Halter ohne
+// Angabe; dann meldet verify:item-spieldaten die Luecke, statt dass die Seite
+// eine halbe Zahl zeigt.
+const HALTER = new Set(['MissileLauncher', 'BombLauncher', 'GroundVehicleMissileLauncher']);
+const MUNITIONS_ART = { Missile: 'missile', Torpedo: 'torpedo', GroundVehicleMissile: 'groundMissile' };
+const halterOffen = [];
+function halterPlaetze(deep) {
+  const ports = first(deep, /^SItemPortContainerComponentParams$/)?.Ports;
+  if (!Array.isArray(ports)) return null;
+  const gruppen = new Map();
+  for (const p of ports) {
+    const typen = (p?.Types || []).filter((t) => t?.Type === 'Missile' || t?.Type === 'Bomb');
+    if (!typen.length) continue;
+    const arten = new Set();
+    let offen = null;
+    for (const t of typen) {
+      if (t.Type === 'Bomb') { arten.add('bomb'); continue; }
+      const unter = (t.SubTypes || []).filter((x) => x && x !== 'UNDEFINED');
+      if (!unter.length) offen = 'Missile ohne Untertyp';
+      for (const x of unter) { if (MUNITIONS_ART[x]) arten.add(MUNITIONS_ART[x]); else offen = `Missile.${x}`; }
+    }
+    const lo = num(p.MinSize), hi = num(p.MaxSize);
+    if (!offen && !(hi >= 1 && (lo == null || (lo >= 1 && lo <= hi)))) offen = `Groesse ${lo}–${hi}`;
+    if (offen) { halterOffen.push(`${p?.Name ?? '?'}: ${offen}`); return null; }
+    const g = { count: 0, ...(lo != null && lo < hi ? { sizeMin: lo } : {}), size: hi, kinds: [...arten].sort() };
+    const k = JSON.stringify([g.sizeMin ?? null, g.size, g.kinds]);
+    if (!gruppen.has(k)) gruppen.set(k, g);
+    gruppen.get(k).count++;
+  }
+  if (!gruppen.size) return null;
+  return [...gruppen.values()].sort((a, b) => a.size - b.size || (a.sizeMin ?? a.size) - (b.sizeMin ?? b.size) || a.kinds.join('+').localeCompare(b.kinds.join('+')));
+}
+
 // ---- typ-spezifische Stats ----
 function extractStats(type, deep) {
   const s = {};
@@ -498,6 +561,14 @@ function extractStats(type, deep) {
     // gibt es keine Aufschaltung, und keiner der Werte gilt
     const lenkt = num(tp?.lockRangeMax) > 0;
     if (p) Object.assign(s, clean({ speed: round(num(p.GCSParams?.linearSpeed)), ...(lenkt ? { lockRange: round(num(tp?.lockRangeMax)), lockRangeMin: round(num(tp?.lockRangeMin)), lockTime: round(num(tp?.lockTime)), lockAngle: round(num(tp?.lockingAngle)) } : {}) }));
+    // Verfolgungssignal (Krisz 03.12.2026: „ob die nach crosssection,
+    // electromagnetic emission oder heat gehen"): targetingParams.trackingSignalType,
+    // nur bei gelenkten Raketen. Ungelenkte (Venom-Rakete, Boomtube, Animus)
+    // tragen dort auch einen Wert, das Spiel nutzt ihn aber nicht. Bomben
+    // haben keine targetingParams. Der Record gewinnt gegen den Text: bei
+    // Thunderbolt III-G nennt der Text Electromagnetic, der Record CrossSection.
+    const signal = lenkt ? tp?.trackingSignalType : null;
+    if (typeof signal === 'string' && TRACKING.has(signal)) s.tracking = signal;
     // Schaden = Sprengkopf (SCItemMissile/BombParams.explosionParams; Missiles haben keinen
     // Ammo-Container). Das erste typisierte ExplosionParams ist die Todes-Explosion
     // der Health-Komponente (Abschuss der Rakete) — nur Rückfall, wenn kein Sprengkopf steht.
@@ -509,6 +580,18 @@ function extractStats(type, deep) {
     if (type === 'WeaponGun') gunStats(s, deep);
   } else if (type === 'WeaponPersonal' || type === 'WeaponMining') {
     weaponStats(s, deep, /* direct */ false);
+  } else if (type === 'MiningModifier' || type === 'Gadget') {
+    // Bergbau-Module und -Gadgets: Wirkung auf Laser und Gestein (Krisz 03.12.2026)
+    const mod = first(deep, /^EntityComponentAttachableModifierParams$/);
+    if (mod) {
+      const w = bergbauAus(mod);
+      // Etwas nicht gelesen: keine halben Werte ausliefern (wie die Halter oben).
+      // Die Tore fangen die Luecke: verify:item-spieldaten rechnet die Wirkung
+      // unabhaengig und findet sie im Katalog nicht mehr (wert:bergbau), und
+      // verify:bergbau-wirkung kennt kein Modul ohne Wirkung ausser benannt.
+      if (w.offen.length) console.warn(`  WARNUNG Bergbau-Wirkung offen (${type}): ${w.offen.join('; ')} — keine Werte geschrieben; Lesart in scripts/lib/bergbau-wirkung.mjs nachtragen`);
+      else Object.assign(s, clean({ bergbau: w.bergbau, bergbauPlus: w.bergbauPlus, modDuration: w.modDuration, modUses: w.modUses }));
+    }
   } else if (type === 'FlightController') {
     // Flugblatt: dieselben Flugwerte wie auf dem Schiffsblatt
     // (datamine-vehicles.mjs liest den Serien-Controller genauso).
@@ -517,6 +600,7 @@ function extractStats(type, deep) {
     const ang = p?.maxAngularVelocity;
     if (p) Object.assign(s, clean({ scmSpeed: round(num(p.scmSpeed)), maxSpeed: round(num(p.maxSpeed)), boostForward: round(num(p.boostSpeedForward)), pitch: round(num(ang?.x)), yaw: round(num(ang?.z)), roll: round(num(ang?.y)) }));
   }
+  if (HALTER.has(type)) { const o = halterPlaetze(deep); if (o) s.ordnance = o; }
   if (RESOURCE_TYPES.has(type)) resourceStats(s, deep);
   // Stauraum auch ausserhalb von Ruestung und Kleidung (Kisten, Geschenkbox):
   // jedes Item mit eigenem Inventar traegt seine Kapazitaet
@@ -633,6 +717,17 @@ const identityCandidates = [];
 const junkIdentityCandidates = [];
 const junkNames = new Set();
 const PLACEHOLDER_NAME = /PLACEHOLDER|<=|=>/;
+// Items, die sich ihren Namen nur leihen (Aufschrift einer Bedienhandlung,
+// eines Steckplatzes, eines Missionsziels), bleiben draussen. Regel und
+// benannte Ausnahmen in scripts/lib/namens-schluessel.mjs. Gezaehlt je Name
+// und Schluessel. Die Identitaeten (ohne Werte, unten) beruehrt die Regel nicht.
+const geliehen = new Map();
+const nameGeliehen = (att, n) => {
+  if (!n || namensHerkunft(att?.Localization?.Name, n) !== 'geliehen') return false;
+  const k = `${n} (${att.Localization.Name})`;
+  geliehen.set(k, (geliehen.get(k) || 0) + 1);
+  return true;
+};
 for (const r of ECD) {
   const f = norm(r.fileName);
   if (isJunk(f)) {
@@ -644,7 +739,7 @@ for (const r of ECD) {
     const n = locEn(jAtt?.Localization?.Name);
     if (n && !PLACEHOLDER_NAME.test(n)) {
       junkNames.add(n.toLowerCase().trim());
-      if (!ALLOW.has(jAtt.Type)) junkIdentityCandidates.push({ r, f, att: jAtt, nameEn: n, neben: true, tagPaths: TAGS.pathsOf(sh.tags) });
+      if (!erlaubt(jAtt)) junkIdentityCandidates.push({ r, f, att: jAtt, nameEn: n, neben: true, tagPaths: TAGS.pathsOf(sh.tags) });
     }
     continue;
   }
@@ -653,23 +748,25 @@ for (const r of ECD) {
   const att = (first(shallow, /SAttachableComponentParams/) || {}).AttachDef;
   if (!att || !att.Type) { noAttach++; continue; }
   const nameEn = locEn(att.Localization?.Name);
-  if (!ALLOW.has(att.Type)) {
+  if (!erlaubt(att)) {
     notAllowed++;
     if (nameEn && !PLACEHOLDER_NAME.test(nameEn)) identityCandidates.push({ r, f, att, nameEn, tagPaths: TAGS.pathsOf(shallow.tags) });
     continue;
   }
   if (!nameEn) { noName++; continue; }
+  if (nameGeliehen(att, nameEn)) continue;
   // Serien-Flugcontroller der Schiffe: kein Item, siehe TYPE_CAT.FlightController
   if (att.Type === 'FlightController' && !FLIGHT_BLADE.test(nameEn)) { stockController++; continue; }
   // Tags hängen am Record-Wurzelknoten, sind also schon im flachen Read dabei.
   candidates.push({ r, f, att, nameEn, tagPaths: TAGS.pathsOf(shallow.tags) });
 }
+console.log(`Namen geliehen, kein Item: ${[...geliehen].map(([k, n]) => (n > 1 ? `${k} ×${n}` : k)).join(', ') || 'keiner'}`);
 if (DEBUG) console.log(`Pass1: ${candidates.length} Kandidaten (scanned ${scanned}, noAttach ${noAttach}, notAllowed ${notAllowed} davon benannt ${identityCandidates.length}, noName ${noName}, Serien-Flugcontroller ${stockController}, junk ${junk} davon Ersatz-Identitaet ${junkIdentityCandidates.length}) · ${Date.now() - t0}ms`);
 
 // =========================================================
 //  Pass 2: Deep-Read + Stats
 // =========================================================
-const NEED_DEEP = new Set(['WeaponPersonal', 'WeaponMining', 'WeaponGun', 'Turret', 'WeaponDefensive', 'MissileLauncher', 'Missile', 'Bomb', 'FuelTank', 'QuantumFuelTank', 'ExternalFuelTank', 'EMP', 'QuantumInterdictionGenerator', 'Radar', 'FlightController', ...RESOURCE_TYPES]);
+const NEED_DEEP = new Set(['MiningModifier', 'Gadget', 'WeaponPersonal', 'WeaponMining', 'WeaponGun', 'Turret', 'WeaponDefensive', 'MissileLauncher', 'Missile', 'Bomb', 'FuelTank', 'QuantumFuelTank', 'ExternalFuelTank', 'EMP', 'QuantumInterdictionGenerator', 'Radar', 'FlightController', ...RESOURCE_TYPES]);
 const built = [];
 for (const c of candidates) {
   const { r, f, att, nameEn, tagPaths } = c;
@@ -689,7 +786,8 @@ for (const c of candidates) {
     name: nameEn,
     nameDe: locDe(att.Localization?.Name) || null,
     desc: stripHeader(descRaw, stats),
-    descDe: stripHeader(cleanDesc(locDe(att.Localization?.Description)), stats),
+    // Bergbau: der deutsche Kopf nennt andere Zahlen als der englische -> veraltet, die Seite zeigt den englischen
+    descDe: (stats.bergbau || stats.bergbauPlus) && uebersetzungVeraltet(descRaw, cleanDesc(locDe(att.Localization?.Description))) ? null : stripHeader(cleanDesc(locDe(att.Localization?.Description)), stats),
     category,
     gameType: att.Type,
     subType: att.SubType && att.SubType !== 'UNDEFINED' ? att.SubType : null,
@@ -711,6 +809,11 @@ for (const c of candidates) {
   });
 }
 if (DEBUG) console.log(`Pass2: ${built.length} gebaut · ${Date.now() - t0}ms`);
+{
+  const halter = built.filter((it) => HALTER.has(it.gameType));
+  const mit = halter.filter((it) => it.stats?.ordnance);
+  console.log(`Halter: ${halter.length} Records, ${mit.length} mit Plaetzen (Raketen/Torpedos/Bomben), ${halter.length - mit.length} ohne (Kappen, Klingen)${halterOffen.length ? ` — WARNUNG ${halterOffen.length} Port(s) unbekannter Art oder Groesse, Halter ohne Angabe: ${halterOffen.slice(0, 5).join('; ')}` : ''}`);
+}
 
 
 // =========================================================
@@ -728,10 +831,16 @@ if (DEBUG) console.log(`Pass2: ${built.length} gebaut · ${Date.now() - t0}ms`);
 // Kopierte Texte zuerst: gleichnamige, gleich grosse Items mit wortgleichem
 // Text, aber anderem Record und anderen Werten (der Firestorm-Werfer „Jericho
 // XL“ traegt den Text des Hurston-Werfers) — ihr Kopf belegt nichts.
+// Die Plaetze der Halter zaehlen dabei nicht als Wert (03.12.2026): Behring
+// fertigt die MSD-Halter in Fassungen je Schiff mit anderer Bestueckung (die
+// MSD-442 der Redeemer hat 8 Plaetze, die der Nomad 4), alle mit dem Text
+// „Manufacturer: Behring“. Mit den Plaetzen galt der Kopf aller Fassungen
+// als kopiert, und die Nomad-Fassung wechselte zu Consolidated Outland.
+const ohnePlaetze = (st) => { if (!st?.ordnance) return st ?? null; const { ordnance: _o, ...rest } = st; return rest; };
 const kopiert = kopierteKoepfe(built.map((it) => ({
   name: it.name, size: it.size, rec: it._manRec,
   text: it._kopf ? `${it._kopf}|${it.desc ?? ''}` : null,
-  werte: JSON.stringify(it.stats ?? null),
+  werte: JSON.stringify(ohnePlaetze(it.stats)),
 })));
 const kopiertNamen = new Set();
 for (const i of kopiert) { if (built[i]._kopf) kopiertNamen.add(built[i].name); built[i]._kopf = null; }
@@ -815,7 +924,11 @@ const SCHIFFE = schiffeJeKlasse(
 // sprang so auf einen Record mit 120 SCU Volumen).
 // Ebenso die Werte der Nachrechnung vom 29.11.2026 (Kugeln, geladener Schuss,
 // Explosion, Stauraum): ohne sie sprang „BR-2 Shotgun" auf einen Referenz-Record.
-const DETAIL_KEYS = new Set(['speed', 'lifetime', 'range', 'heatPerShot', 'overheatTemperature', 'coolingPerSecond', 'overheatFixTime', 'spreadMin', 'spreadMax', 'ammoLoad', 'regenPerSec', 'regenCooldown', 'modes', 'powerDraw', 'em', 'ir', 'lockRange', 'lockRangeMin', 'lockTime', 'lockAngle', 'absorb', 'spoolTime', 'pellets', 'chargeTime', 'damageCharged', 'explosionDamage', 'blastRadius', 'storageScu']);
+// Und die Plaetze der Halter (03.12.2026): Halter und Abdeckkappe gleichen
+// Namens (MSD-683 an der Talon) trennt die Werte-Regel in zwei Ausfuehrungen,
+// der Vertreter des Namens bleibt derselbe wie vorher.
+// Und die Bergbau-Wirkungen (03.12.2026): sie kamen nach der Wahl der Vertreter dazu.
+const DETAIL_KEYS = new Set(['tracking', 'speed', 'lifetime', 'range', 'heatPerShot', 'overheatTemperature', 'coolingPerSecond', 'overheatFixTime', 'spreadMin', 'spreadMax', 'ammoLoad', 'regenPerSec', 'regenCooldown', 'modes', 'powerDraw', 'em', 'ir', 'lockRange', 'lockRangeMin', 'lockTime', 'lockAngle', 'absorb', 'spoolTime', 'pellets', 'chargeTime', 'damageCharged', 'explosionDamage', 'blastRadius', 'storageScu', 'ordnance', 'bergbau', 'bergbauPlus', 'modDuration', 'modUses']);
 // `lifetime` führten Raketen schon vorher, `resist` die Rüstungen — dort zählen sie weiter.
 const isDetail = (k, it) => (k === 'lifetime' ? it.gameType === 'WeaponGun' : k === 'resist' ? it.gameType === 'Shield' : DETAIL_KEYS.has(k));
 const scoreKeys = (it) => (it.stats ? Object.keys(it.stats).filter((k) => !isDetail(k, it)).length : 0);
@@ -913,6 +1026,9 @@ for (const e of byName.values()) {
         manufacturerCode: v.manufacturerCode ?? null,
         // nur, wo die Ausfuehrung ein anderes Teil ist als der Eintrag (Helm/Beine)
         category: v.category !== best.category ? v.category : null,
+        // ebenso die Art im Spiel (RN-7s: Tankduese und Tankarm der Starfarer);
+        // daran haengt build-universal-db die Laeden an die passende Ausfuehrung
+        gameType: v.gameType !== best.gameType ? v.gameType : null,
         stats: v.stats ?? null,
         // Schiffe, die einen Record dieser Ausfuehrung ab Werk tragen
         schiffe: schiffeVon(a.recs, SCHIFFE),
@@ -1082,6 +1198,8 @@ const payload = {
     identityFromSideFiles: identity.filter((i) => i.nebenDatei).length,
     identityByType,
     junkOnlyNames: junkOnlyNames.length,
+    // Records mit geliehenem Namen, draussen (scripts/lib/namens-schluessel.mjs)
+    nameGeliehen: [...geliehen.values()].reduce((a, b) => a + b, 0),
   },
   // Namen mit mehreren Records EINES Gegenstands (Protokoll, liest niemand)
   collapsed,

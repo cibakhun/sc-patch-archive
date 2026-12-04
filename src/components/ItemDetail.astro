@@ -25,7 +25,7 @@ import { blueprintPath, craftEntryPath, craftTime, recipeForItem, resourceNames 
 import { shipIdForVehicleItem } from '../lib/vehicleItems';
 import { patchLinkFromKennung } from '../lib/patchPages';
 import { patchesMentioning } from '../lib/patchMentions';
-import { stockShips, inFracturingCalc, wikeloTrades } from '../lib/itemLinks';
+import { stockShips, werkAlsItem, inFracturingCalc, wikeloTrades } from '../lib/itemLinks';
 import Item3d from './Item3d.astro';
 import Bezugswege from './Bezugswege.astro';
 import { marktFuer } from '../lib/uexMarkt';
@@ -52,6 +52,9 @@ const descLang = lang === 'de' && !item.game?.descDe ? 'en' : undefined;
 const chips = specChips(item, lang);
 const stats = statEntries(item, lang);
 const variants = item.game?.variants ?? [];
+// Gleichnamige Teile: fuehren die Laeden nur einige Ausfuehrungen, sagt die
+// Tabelle der Bezugsquellen welche (RN-7s: die Duese, nicht der Tankarm).
+const ladenKoepfe = variants.filter((v) => v.laden).map((v) => variantHead(item, v, lang));
 const key = primaryStat(item, lang);
 const rows = sortedObtain(item);
 const lo = minPrice(item);
@@ -120,6 +123,10 @@ const setSlots = set ? setItemsBySlot(set.id) : [];
 // Links im HTML, ohne Skript (die Huelle traegt bewusst keins).
 const STOCK_SHOWN = 12;
 const stock = stockShips(item);
+// Alter Name (scripts/lib/ab-werk.mjs): das Teil heisst im Spiel heute anders.
+const werkAls = item.werkAls ?? null;
+const werkAlsSeite = werkAlsItem(item);
+const [werkAlsVor, werkAlsNach] = t('stockAls').split('{name}');
 const stockLead = stock.length === 1
   ? (stock[0].spaceship ? t('stockOneShip') : t('stockOneVehicle'))
   : fill(
@@ -220,6 +227,7 @@ const crumbs = [
         {/* D5: Ø-Preis einmal ueber der Tabelle statt in jeder Zeile; Preis-
             spalte nur, wo eine Zeile einen Preis hat; Zeilen nach System
             gebuendelt, mit Filter, der sich das gewaehlte System merkt. */}
+        {ladenKoepfe.length > 0 && <p class="dp-avg" data-laden-ausf>{bwt('ladenAusf')} {ladenKoepfe.map((k, i) => <>{i > 0 && ' / '}<b data-laden-kopf>{k}</b></>)}</p>}
         {avg != null && <p class="dp-avg">{bwt('avgLine')} <b>{auec(avg, lang)}</b></p>}
         {mitFilter && (
           <div class="dp-sysfilter" role="group" aria-label={bwt('sysFilter')} data-sysfilter hidden>
@@ -373,11 +381,16 @@ const crumbs = [
   )}
 
   {/* -- Serienbelegung: von der Item-Seite zu den Schiffen, die das Teil
-         ab Werk tragen (src/lib/itemLinks.ts, Zuordnung ueber Name + Groesse). -- */}
+         ab Werk tragen (`werk` im Katalog, scripts/lib/ab-werk.mjs). -- */}
   {stock.length > 0 && (
     <section class="dp-sec" id="serie">
       <h2>{t('sectionStock')}</h2>
       <p class="dp-lead-s">{stockLead}</p>
+      {werkAls && (
+        <p class="dp-lead-s" data-werk-als>
+          {werkAlsVor}{werkAlsSeite ? <a href={href(itemPath(werkAlsSeite), lang)}>{werkAls}</a> : werkAls}{werkAlsNach}
+        </p>
+      )}
       <ul class="dp-chips dp-chips--links">
         {stock.slice(0, STOCK_SHOWN).map((s) => (
           <li><a class="dp-chip" href={href(`/schiffe/${s.id}.html`, lang)}>{s.name}</a></li>

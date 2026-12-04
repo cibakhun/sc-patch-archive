@@ -243,7 +243,7 @@ const t = useTranslations(lang);
       --bg: #0b0906; --bg-2: #110d08; --surface: #191309; --surface-2: #221a0e;
       --accent: #f5a524; --accent-2: #ffd79a; --hot: #ff7a45;
       --text: #f3ece1; --muted: #a1927c; --line: rgba(245, 165, 36, .22); --line-soft: rgba(243, 236, 225, .10);
-      --glow: 0 0 44px rgba(245, 165, 36, .26); --ink: #0b0906; --maxw: 1180px;
+      --glow: 0 0 44px rgba(245, 165, 36, .26); --ink: #0b0906; --maxw: calc(1180rem / 18);
     }
   </style>
 
@@ -580,7 +580,7 @@ const t = useTranslations(lang);
      Kopfleiste. Seit die Zurueck-Marke frei unter der Leiste haengt (SiteNav),
      ist der Freiraum nicht mehr konstant — --nav-h veroeffentlicht ihn. Ohne
      das lag die Marke auf der Rubrikzeile (.md__eyebrow). */
-  .md { padding: calc(var(--nav-h, 68px) + 1.5rem) 0 4rem; }
+  .md { padding: calc(var(--nav-h, calc(68rem / 18)) + 1.5rem) 0 4rem; }
   .md__wrap { width: min(var(--maxw), 100%); margin: 0 auto; padding: 0 clamp(1rem, 4vw, 3rem); }
 
   .md__head { padding-bottom: 1.3rem; border-bottom: 1px solid var(--line); margin-bottom: 1.6rem; }
@@ -678,7 +678,7 @@ const t = useTranslations(lang);
     color: var(--accent);
   }
   .md__mgDot {
-    width: 7px; height: 7px; border-radius: 50%; flex: none;
+    width: calc(7rem / 18); height: calc(7rem / 18); border-radius: 50%; flex: none;
     background: var(--accent); box-shadow: 0 0 9px var(--accent);
     animation: mdMgPulse 2.4s ease-in-out infinite;
   }

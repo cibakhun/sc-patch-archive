@@ -2345,7 +2345,17 @@ export function boot(doc) {
   const ortBox = $('hgx-orte');
   const ortBtns = [...(ortBox?.querySelectorAll('[data-ort]') ?? [])];
   let stageOrte = null;
-  const canOrte = () => !!ortBox && (stageOrte ?? guess3d()) && main.dataset.walk !== 'on';
+  // Am Telefon (Handy-Halle, Large-Ausbau 03.12.2026) hat keine Buehne einen
+  // Leitstand; dort stehen Schiffsfeld und Werkhalle als Zeichen vor den
+  // Reitern, sobald die Seite eine Halle mit Werkhalle und Bodenfahrzeuge
+  // hat (StageConfig.werkHalle). Nicht in der leichten Ansicht: Dort steht
+  // jedes Fahrzeug in der gebauten Halle, eine Werkhalle gibt es nicht.
+  const ortTelefon = doc.defaultView.matchMedia('(max-width: 760px), (pointer: coarse)').matches;
+  // ohne Buehne (noStage) keine Orte; buehneKann setzt das mit jeder neuen zurueck
+  let ortOhneBuehne = false;
+  const telOrte = () => ortTelefon && !ortOhneBuehne && !!stageCfg.werkHalle && ctx.werk.size > 0 && main.dataset.leicht !== 'on';
+  const leitOrt = () => !!(stageOrte ?? guess3d());
+  const canOrte = () => !!ortBox && (leitOrt() || telOrte()) && main.dataset.walk !== 'on';
   const placeNow = () => placeOf(state, ctx.werk);
   // Fuss der Buehne: Passt die Leiste nicht in den freien Streifen zwischen
   // Schiffsauswahl und Tafel (offene Auswahl im schmalen Fenster, flache
@@ -2381,7 +2391,8 @@ export function boot(doc) {
     stBar.style.paddingLeft = '';
     if (passt && pad && stBox.getBoundingClientRect().left < ab) stBar.style.paddingLeft = pad;
     for (const b of stBox.querySelectorAll('button')) {
-      if (eng === '2' || (eng === '1' && b.closest('.hgx-st__orte'))) b.title = b.textContent.trim();
+      // am Telefon zeigen die Orte immer nur ihr Zeichen (HangarPage.astro)
+      if (eng === '2' || ((eng === '1' || ortTelefon) && b.closest('.hgx-st__orte'))) b.title = b.textContent.trim();
       else b.removeAttribute('title');
     }
   }
@@ -2408,7 +2419,9 @@ export function boot(doc) {
     const holo = holoOn(), orte = canOrte(), at = placeNow(), leit = at === 'leit';
     if (ortBox) {
       ortBox.hidden = !orte;
+      const leitDa = leitOrt();
       for (const b of ortBtns) {
+        b.hidden = b.dataset.ort === 'leit' && !leitDa;
         const on = b.dataset.ort === at;
         if (on) b.setAttribute('aria-current', 'true');
         else b.removeAttribute('aria-current');
@@ -3101,6 +3114,7 @@ export function boot(doc) {
   function buehneKann(v) {
     stage3d = v.canStation?.() === true;
     stageOrte = stage3d && v.canPlace?.('leit') === true;
+    ortOhneBuehne = false;
     if (!stageOrte && state.ort === 'leit') setState({ ort: 'halle' });
   }
   // Hat die Buehne ihren Zeichenkontext verloren (onLost unten: Meldung,
@@ -3466,12 +3480,16 @@ export function boot(doc) {
   }
   function leichtZeigen() {
     main.dataset.leicht = 'on';
+    // die Orte am Telefon gelten nur der echten Halle (telOrte)
+    paintStation();
     if (!leichtEl) return;
     leichtEl.hidden = false;
     notiz(leichtEl, spurZeilen(waechterStand(lies(() => localStorage, STAND_KEY), Date.now()), 2));
   }
   function leichtWeg() {
+    const war = main.dataset.leicht === 'on';
     delete main.dataset.leicht;
+    if (war) paintStation();
     if (leichtEl) leichtEl.hidden = true;
   }
   $('hgx-leicht-voll')?.addEventListener('click', () => {
@@ -3488,10 +3506,12 @@ export function boot(doc) {
     leichtWeg();
     // ohne Buehne keine Stationen in der Halle: die Tafeln der Seite gelten
     // und keine Orte: ein ?ort=leit aus der Adresse faellt zurueck aufs Feld
+    const telWar = telOrte();
+    ortOhneBuehne = true;
     if (stage3d !== false || stageOrte !== false) {
       stage3d = false; stageOrte = false;
       queueMicrotask(() => { if (state.ort === 'leit') setState({ ort: 'halle' }); else paintStation(); });
-    }
+    } else if (telWar) queueMicrotask(paintStation);
     if (why && fallback.dataset[why]) fallback.textContent = fallback.dataset[why];
     // Vom Waechter abgestellt: ein Knopf versucht es in der niedrigen Stufe,
     // darunter die Spur der Abbrueche (sie bleibt ueber den Versuch stehen)

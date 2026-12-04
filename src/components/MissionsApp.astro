@@ -351,7 +351,7 @@ for (let i = 0; i < cards.length; i += GRP) groups.push(cards.slice(i, i + GRP))
 
   /* ---------- Hero ---------- */
   .mx__hero {
-    position: relative; min-height: clamp(320px, 42vh, 520px); display: flex; align-items: flex-end;
+    position: relative; min-height: clamp(320rem / 18, 42vh, 520rem / 18); display: flex; align-items: flex-end;
     padding: 6.5rem clamp(1rem, 4vw, 3rem) 2.4rem; overflow: hidden; border-bottom: 1px solid var(--line);
   }
   .mx__hero::before {
@@ -412,12 +412,12 @@ for (let i = 0; i < cards.length; i += GRP) groups.push(cards.slice(i, i + GRP))
      tragen kann, ist die Hoehe nicht mehr konstant — SiteNav veroeffentlicht
      sie als --nav-h; die 68px bleiben nur als Rueckfallwert. */
   .mx__bar {
-    position: sticky; top: var(--nav-h, 68px); z-index: 20; display: flex; flex-wrap: wrap; gap: .7rem 1rem; align-items: end;
+    position: sticky; top: var(--nav-h, calc(68rem / 18)); z-index: 20; display: flex; flex-wrap: wrap; gap: .7rem 1rem; align-items: end;
     /* Ein Link mit ?type= & Co. rollt die Leiste ins Bild (missions-app.js,
        fromUrl). Ohne diesen Rand landete sie hinter der Kopfleiste, klebte
        dann um deren Hoehe tiefer und lag auf den obersten Karten — seit F4
        jede Auswahl in die Adresse schreibt, nach jedem Neuladen. */
-    scroll-margin-top: var(--nav-h, 68px);
+    scroll-margin-top: var(--nav-h, calc(68rem / 18));
     padding: .9rem 1rem; margin-bottom: 1.6rem; border: 1px solid var(--line); border-radius: 14px;
     background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(12px);
   }
@@ -484,7 +484,7 @@ for (let i = 0; i < cards.length; i += GRP) groups.push(cards.slice(i, i + GRP))
     grid-column: 1 / -1;
     display: grid; grid-template-columns: inherit; gap: inherit;
     content-visibility: auto;
-    contain-intrinsic-size: auto var(--mc-grp-h, 17500px);
+    contain-intrinsic-size: auto var(--mc-grp-h, calc(17500rem / 18));
     overflow-clip-margin: 48px;
   }
   .mc-grp[hidden] { display: none; }
@@ -492,9 +492,9 @@ for (let i = 0; i < cards.length; i += GRP) groups.push(cards.slice(i, i + GRP))
   .mc[data-spaeter] { display: none; }
   .mc-grp:has(:focus-visible) { content-visibility: visible; }
   @supports not (overflow-clip-margin: 48px) { .mc-grp:has(.mc:hover) { content-visibility: visible; } }
-  @media (min-width: 760px) { .mc-grp { contain-intrinsic-size: auto var(--mc-grp-h, 8900px); } }
-  @media (min-width: 1200px) { .mc-grp { contain-intrinsic-size: auto var(--mc-grp-h, 6050px); } }
-  @media (min-width: 1520px) { .mc-grp { contain-intrinsic-size: auto var(--mc-grp-h, 4800px); } }
+  @media (min-width: 760px) { .mc-grp { contain-intrinsic-size: auto var(--mc-grp-h, calc(8900rem / 18)); } }
+  @media (min-width: 1200px) { .mc-grp { contain-intrinsic-size: auto var(--mc-grp-h, calc(6050rem / 18)); } }
+  @media (min-width: 1520px) { .mc-grp { contain-intrinsic-size: auto var(--mc-grp-h, calc(4800rem / 18)); } }
   .mc {
     border: 1px solid var(--line); border-radius: 14px; background: var(--surface);
     transition: border-color var(--dur-base) var(--ease-ui), transform var(--dur-base) var(--ease-ui), box-shadow var(--dur-base) var(--ease-ui);
@@ -583,7 +583,7 @@ for (let i = 0; i < cards.length; i += GRP) groups.push(cards.slice(i, i + GRP))
   }
   .mx__x {
     background: var(--veil); border: 1px solid var(--line); border-radius: 6px;
-    width: 32px; height: 32px; display: flex; align-items: center; justify-content: center;
+    width: calc(32rem / 18); height: calc(32rem / 18); display: flex; align-items: center; justify-content: center;
     color: var(--text); font-size: var(--fs-10); cursor: pointer; flex: none;
   }
 
@@ -605,7 +605,7 @@ for (let i = 0; i < cards.length; i += GRP) groups.push(cards.slice(i, i + GRP))
       /* z 9650: ueber der Site-Nav (9600), sonst verdeckt sie den Kopf
          mit ✕ (gemessen 09.11.2026, 390 px). Wie .cdb-sidebar. */
       position: fixed; top: 0; left: 0; z-index: 9650;
-      width: min(340px, 90%); height: 100%; max-height: none;
+      width: min(340rem / 18, 90%); height: 100%; max-height: none;
       border-radius: 0; margin-bottom: 0;
       overflow-y: auto; overscroll-behavior: contain;
       flex-direction: column; flex-wrap: nowrap; align-items: stretch;
@@ -627,7 +627,7 @@ for (let i = 0; i < cards.length; i += GRP) groups.push(cards.slice(i, i + GRP))
      ersten Bildschirm, die erste Karte stand im zweiten. Ohne Mindesthoehe,
      mit kleinerem Titel und den Zahlen in einer Zeile. */
   @media (max-width: 820px) {
-    .mx__hero { min-height: 0; padding: calc(var(--nav-h, 68px) + 1rem) 1rem 1.1rem; }
+    .mx__hero { min-height: 0; padding: calc(var(--nav-h, calc(68rem / 18)) + 1rem) 1rem 1.1rem; }
     .mx__eyebrow { margin-bottom: .4rem; }
     .mx__h1 { font-size: var(--fs-17); margin-bottom: .5rem; }
     .mx__lead { font-size: var(--fs-7); line-height: 1.45; }
