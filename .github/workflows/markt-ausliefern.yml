@@ -1,0 +1,137 @@
+# Spielermarkt-Preise ausliefern (Krisz 04.12.2026: „das soll automatisch
+# laufen und es soll nur die aktuelsten angebote nehmen, nichts was länger als
+# ein monat ist“).
+#
+# UEX sperrt Rechenzentren (Befund im Kopf von track-marketplace.yml). Deshalb
+# holt ein Rechner mit gewoehnlicher IP einmal am Tag die Angebote
+# (scripts/markt-lauf/, Einrichtung dort in der README) und schiebt GENAU EINEN
+# Commit auf den Zweig data/uex-markt: staging + neue src/data/uex-markt.json.
+# Gebaut und geprueft wird hier, nicht auf dem Rechner:
+#
+#   1. pruefen     der Commit hat einen Elter, aendert nur die Datendatei, und
+#                  der Elter liegt auf staging
+#   2. bauen       das Vorschau-Image GENAU dieses Commits mit dem Tor im
+#                  Dockerfile (build-site-image.yml, derselbe Baustein wie jeder
+#                  PR) — „vor jedem Push build + gate“ (CLAUDE.md)
+#   3. ausliefern  steht staging noch auf dem Elter: staging auf den gepruefte
+#                  Commit vorspulen (kein Force) und deploy-staging.yml
+#                  anstossen — ein Push mit GITHUB_TOKEN loest keinen
+#                  push-Workflow aus, ein workflow_dispatch schon. Ist staging
+#                  inzwischen weiter, wird derselbe Datenstand auf das neue
+#                  staging gesetzt und HIER neu gebaut (hoechstens drei
+#                  Versuche); ungeprueft geht nichts auf staging.
+#
+# Live bekommt die Preise mit dem naechsten Release wie alles andere (main nur
+# auf Krisz' Ansage).
+name: Spielermarkt ausliefern
+
+on:
+  push:
+    branches: [data/uex-markt]
+  workflow_dispatch:
+    inputs:
+      versuch:
+        description: 'Versuch (steigt, wenn staging sich waehrend des Baus bewegt hat)'
+        type: number
+        required: false
+        default: 1
+
+permissions:
+  contents: read
+
+# Nacheinander, nie parallel: ein neuer Datenstand wartet, bis der laufende
+# ausgeliefert ist (der aeltere stellt dann fest, dass er ueberholt ist).
+concurrency:
+  group: markt-ausliefern
+  cancel-in-progress: false
+
+jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Nur die Datendatei, auf staging
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --quiet origin staging
+          eltern=$(( $(git rev-list --parents -n 1 HEAD | wc -w) - 1 ))
+          if [ "$eltern" -ne 1 ]; then echo "::error::Erwartet ein Commit mit einem Elter, gefunden: $eltern Eltern"; exit 1; fi
+          geaendert=$(git diff --name-only HEAD^ HEAD)
+          if [ "$geaendert" != "src/data/uex-markt.json" ]; then echo "::error::Der Commit aendert mehr als src/data/uex-markt.json: $(echo "$geaendert" | tr '\n' ' ')"; exit 1; fi
+          if ! git merge-base --is-ancestor HEAD^ FETCH_HEAD; then echo "::error::Der Elter $(git rev-parse --short HEAD^) liegt nicht auf staging"; exit 1; fi
+          echo "Datenstand $(git rev-parse --short HEAD) auf staging $(git rev-parse --short HEAD^): nur src/data/uex-markt.json"
+
+  bauen:
+    needs: pruefen
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-site-image.yml
+    with:
+      staging: true
+      tags: |
+        sc-patch-archive:spielermarkt
+
+  ausliefern:
+    needs: bauen
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: write
+    env:
+      VERSUCH: ${{ inputs.versuch || 1 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: staging vorspulen und die Vorschau anstossen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$AUTH"
+          schieben() { git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH" push --quiet origin "$@"; }
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch --no-tags --quiet origin staging data/uex-markt
+          staging=$(git rev-parse "origin/staging")
+          if [ "$(git rev-parse origin/data/uex-markt)" != "$GITHUB_SHA" ]; then
+            echo "Auf data/uex-markt liegt schon ein neuerer Datenstand — dessen Lauf liefert aus."
+            exit 0
+          fi
+          if [ "$staging" = "$(git rev-parse HEAD^)" ]; then
+            if schieben "$GITHUB_SHA:refs/heads/staging"; then
+              gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/deploy-staging.yml/dispatches" -f ref=staging
+              echo "staging steht auf $GITHUB_SHA (geprueft), Vorschau-Deploy angestossen."
+              exit 0
+            fi
+            # Abgelehnt: staging hat sich eben erst bewegt (cubic #542) — wie unten neu aufsetzen.
+            git fetch --no-tags --quiet origin staging
+            staging=$(git rev-parse "origin/staging")
+          fi
+          # staging ist weiter: derselbe Datenstand auf das neue staging, dann hier neu bauen.
+          git checkout --quiet --detach "$staging"
+          git checkout "$GITHUB_SHA" -- src/data/uex-markt.json
+          # Traegt das neue staging diesen Datenstand schon, ist nichts zu liefern —
+          # auch im dritten Versuch, deshalb vor der Schranke (CodeRabbit #542).
+          if git diff --cached --quiet; then
+            echo "staging ($(git rev-parse --short "$staging")) traegt diesen Datenstand schon — nichts zu liefern."
+            exit 0
+          fi
+          if [ "$VERSUCH" -ge 3 ]; then
+            echo "::error::staging hat sich dreimal waehrend des Baus bewegt — der naechste taegliche Lauf versucht es wieder."
+            exit 1
+          fi
+          git commit --quiet -m "$(git log -1 --format=%s "$GITHUB_SHA")"
+          schieben --force-with-lease="refs/heads/data/uex-markt:$GITHUB_SHA" "HEAD:refs/heads/data/uex-markt"
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/markt-ausliefern.yml/dispatches" \
+            -f ref=data/uex-markt -f "inputs[versuch]=$((VERSUCH + 1))"
+          echo "staging war weiter ($(git rev-parse --short "$staging")); Datenstand neu aufgesetzt als $(git rev-parse --short HEAD), Versuch $((VERSUCH + 1)) angestossen."

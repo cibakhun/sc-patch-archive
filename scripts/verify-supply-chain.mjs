@@ -62,9 +62,11 @@ const KLINKE = {
   pakete: 480, // Summe ueber alle drei Lockfiles (gemessen 402 + 25 + 75 = 502)
   // 05.11.2026 angehoben: probe-backup.yml und die Vorlage des Backup-Repos
   // (VORLAGEN) kamen dazu — 11/35/14/58 -> 13/40/16/69.
-  workflows: 13,
-  actions: 40, // fremde `uses:`-Zeilen ueber alle Workflows und Vorlagen
-  checkouts: 16,
+  // 04.12.2026 auf den Ist-Stand angehoben: markt-ausliefern.yml kam dazu
+  // (taegliche Spielermarkt-Preise, zwei Checkouts, zwei run-Bloecke).
+  workflows: 14,
+  actions: 44, // fremde `uses:`-Zeilen ueber alle Workflows und Vorlagen
+  checkouts: 20,
   // 57 + Kopfzeilen-Pruefung nach beiden Deploys (29.10.2026) = 59. Am
   // 01.11.2026 auf 58 GESENKT: der Live-Deploy hat seine Kopfzeilen-Pruefung
   // abgegeben, weil Cloudflare den Runner vor verse-base.com nicht nur sperrt,
@@ -72,7 +74,8 @@ const KLINKE = {
   // rot. Das Urteil liegt jetzt auf Schiene C (npm run check:headers:live).
   // Die Pruefung nach dem Vorschau-Deploy bleibt und zaehlt weiter mit.
   // 05.11.2026 + 11 fuer die Sicherung (probe-backup.yml und Vorlage) = 69.
-  runBloecke: 69,
+  // 04.12.2026 Ist-Stand 76 (markt-ausliefern.yml + 2).
+  runBloecke: 76,
   basisImages: 4,
 };
 

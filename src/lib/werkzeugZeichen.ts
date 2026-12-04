@@ -18,6 +18,8 @@ const NEU: Record<string, string> = {
   // Handwaffen, die die Crafting-Werkbank nicht kennt (Waffenarten, scripts/lib/waffen-klasse.mjs)
   launcher: '<path d="M2.5 9.5H18v4H2.5z"/><path d="M18 8.5h3.5v6H18z"/><path d="M8 13.5l-.8 5h2.6l.7-5"/><path d="M12.8 13.5v2.6"/><path d="M10 9.5V7h3.2v2.5"/>',
   crossbow: '<path d="M2.5 13H16"/><path d="M13 4.5c2.6 2 4 4.9 4 8.5s-1.4 6.5-4 8.5"/><path d="M13 4.5 10 13l3 8.5"/><path d="M6 13l-.9 4.8h2.5l.7-4.8"/>',
+  // Mine (04.12.2026): flache Scheibe mit Kuppel und Laserstrahl nach oben
+  mine: '<ellipse cx="12" cy="15.5" rx="8" ry="3"/><path d="M4 15.5v1.3c0 1.7 3.6 3.2 8 3.2s8-1.5 8-3.2v-1.3"/><path d="M8.6 13.2c.5-1.5 1.8-2.4 3.4-2.4s2.9.9 3.4 2.4"/><path d="M12 10.8V8.6M12 6.8V3.5"/>',
   // Schiffswaffen
   missile: '<path d="M3.5 12 6 9.5h11.5L21 12l-3.5 2.5H6z"/><path d="M6 9.5 4.5 6.5M6 14.5l-1.5 3"/><path d="M14.5 9.5v5"/>',
   torpedo: '<path d="M3 12 5.5 8.5h12a3.5 3.5 0 0 1 0 7h-12z"/><path d="M5.5 8.5 4 6M5.5 15.5 4 18"/><path d="M9.5 8.5v7M13.5 8.5v7"/>',

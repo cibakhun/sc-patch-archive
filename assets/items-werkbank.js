@@ -2041,7 +2041,8 @@
   }
   // Spielermarkt (Krisz 03.12.2026: „bei items die nicht in ingamestore zu
   // kaufen sind, möchte ich gerne durchschnittspreis sehen von uex“): der
-  // Durchschnitt der Spieler-Angebote auf UEX, je Qualitaetsstufe. Was zu
+  // Durchschnitt der offenen Spieler-Angebote der letzten 30 Tage auf UEX
+  // (Krisz 04.12.2026), je Qualitaetsstufe. Was zu
   // welchem Item gehoert, rechnet der Bau (src/lib/uexMarkt.ts, e.mk =
   // [UEX-Item-Nummer, [Stufe, Angebote, Ø] …]); wie das Datenblatt steht
   // oben Q0, sonst die Stufe mit den meisten Angeboten. Den Stufennamen
@@ -2051,7 +2052,7 @@
     return st.slice().sort(function (a, b) { return b[1] - a[1] || a[0] - b[0]; })[0];
   }
   function marktAngebote(s) {
-    return s[1] === 0 ? bw('marketNone') : s[1] === 1 ? bw('marketOffer') : fuell(bw('marketOffers'), { n: fmt(s[1]) });
+    return s[1] === 1 ? bw('marketOffer') : fuell(bw('marketOffers'), { n: fmt(s[1]) });
   }
   function marktHtml(mk) {
     var st = mk.slice(1), mehr = st.length > 1;
