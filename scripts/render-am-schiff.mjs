@@ -12,7 +12,7 @@
        384x512 (Wuerfelseite 128), RGB als Halbfloat, gzip; Groesse 128 statt
        256 weicht im Bild um 0,4 Stufen im Mittel ab und ist ein Viertel so gross.
    Dann liest es Modell und Einbauorte aus dem gebauten Vorschau-Stand
-   (dist/de/patches/4-10-3-film.html, .amschiff__daten) und schreibt je Schiff
+   (dist/de/patches/sc-4-10-3.html, .amschiff__daten) und schreibt je Schiff
      assets/patch-4-10-3/render/<id>-am-schiff.webp       1200x675
      assets/patch-4-10-3/render/<id>-am-schiff-800.webp   800x450
    Gerendert wird mit 1600x900 und verkleinert. Eine groessere Datei als die
@@ -37,7 +37,7 @@ const W = 1600, H = 900, GROSS = 1200, KLEIN = 800;
 const WEBP = { quality: 82, effort: 6 };
 const GRUND = '#0b0c12';
 
-const html = readFileSync(path.join(ROOT, 'dist/de/patches/4-10-3-film.html'), 'utf8');
+const html = readFileSync(path.join(ROOT, 'dist/de/patches/sc-4-10-3.html'), 'utf8');
 const json = /<script type="application\/json" class="amschiff__daten">([\s\S]*?)<\/script>/.exec(html)?.[1];
 if (!json) { console.error('render-am-schiff: .amschiff__daten fehlt, erst mit STAGING=1 bauen'); process.exit(2); }
 const schiffe = JSON.parse(json).map((s) => ({ ...s, id: path.basename(s.modell.split('?')[0], '.glb') }));

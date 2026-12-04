@@ -21,6 +21,7 @@ import { holoDaten } from '../holoDaten';
 import HANGAR from '../../data/hangar-assets.json';
 import HARDPOINTS from '../../data/ship-hardpoints.json';
 import { toGltf, type Cry } from '../hangar/ports';
+import { HAS_HANGAR } from '../seo';
 import { bild, bildAus, zahlAusVergleich, zahlText, type AmSchiff, type Beleg, type BestandZeile, type Chronik, type Kachel, type KaufbarKarte, type Liste, type ListenZeile, type NeuesSchiff, type Satz, type Verweis, type Wert } from './chronik';
 
 const RSI = '/assets/patch-4-10-3/rsi';
@@ -458,7 +459,8 @@ export async function chronik4103(lang: Locale): Promise<Chronik> {
     turret: { alt: T('die Waffen des Turms rot', "the turret's guns in red"), innen: false },
   };
   const KOMPONENTEN = (HANGAR as unknown as { components: Record<string, { url: string; v: string }> }).components;
-  const amSchiff = ([['anvl-carrack', 'radar', radarZeilen], ['aegs-vanguard-hoplite', 'turret', waffenZeilen]] as const).map(([id, teil, zeilen]): AmSchiff => {
+  /* Die Modelle liegen im Hangar, und den traegt nur der Vorschau-Bau (CLAUDE.md, Hangar nur im Vorschau-Bau). */
+  const amSchiff = !HAS_HANGAR ? [] : ([['anvl-carrack', 'radar', radarZeilen], ['aegs-vanguard-hoplite', 'turret', waffenZeilen]] as const).map(([id, teil, zeilen]): AmSchiff => {
     const punkte = holoDaten(fz(id), id, lang)?.ports.filter((p) => p.k === teil).map((p) => p.p) ?? [];
     const modell = (HANGAR as unknown as { ships: Record<string, { url: string; v: string }> }).ships[id];
     const zeile = zeilen.find((z) => z.name.t === schiff(id).t);

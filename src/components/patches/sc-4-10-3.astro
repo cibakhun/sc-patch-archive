@@ -242,8 +242,8 @@ footer{border-top:1px solid var(--line);background:var(--bg-2);padding:clamp(2.5
       <h1>{I.kopf.titel}</h1>
       <div class="codename">{I.kopf.codename[0]}<span>{I.kopf.codename[1]}</span></div>
       <p class="tagline">{I.kopf.satz}</p>
-      {/* Chronik zu diesem Patch (UX-Audit P71), wie diese Seite nur im Vorschau-Bau. */}
-      {HAS_HANGAR && (<p class="chronik"><a href={L('/patches/4-10-3-film.html')}>{T('Chronik: 4.10.3 Schritt für Schritt', 'Chronicle: 4.10.3 step by step')} <span aria-hidden="true">→</span></a></p>)}
+      {/* Chronik zu diesem Patch (UX-Audit P71): seit 26.11.2026 die Patch-Seite selbst. */}
+      {HAS_HANGAR && (<p class="chronik"><a href={L('/patches/sc-4-10-3.html')}>{T('Chronik: 4.10.3 Schritt für Schritt', 'Chronicle: 4.10.3 step by step')} <span aria-hidden="true">→</span></a></p>)}
       <nav aria-label={T('Abschnitte', 'Sections')}>
         <ul class="jump">
           {I.abschnitte.map((j) => <li><a href={`#${j.id}`}>{j.t}</a></li>)}

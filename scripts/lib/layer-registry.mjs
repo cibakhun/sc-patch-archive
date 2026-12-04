@@ -492,7 +492,7 @@ export const DISCOVERED_REGISTRY = [
   {
     id: 'D-chronik-wort',
     archetype: 'discovered',
-    label: 'D · .wort__bild (src/components/patch-chronik/Chronik.astro, Vorschau 4-10-3-film) — Bild hinter der Zahl',
+    label: 'D · .wort__bild (src/components/patch-chronik/Chronik.astro, Patch-Seite sc-4-10-3) — Bild hinter der Zahl',
     selectorFamilies: ['.wort__bild::after'],
     rationale:
       'Das Vanduul-Bild fuellt die rechten 64 % des Abschnitts; sein Verlauf blendet es nach links in --bg-2 aus. Die Zahl „64 → 250“ ragt an der linken Bildkante hinein, gemessen wird dort.',
@@ -505,7 +505,7 @@ export const DISCOVERED_REGISTRY = [
   {
     id: 'D-chronik-tafel',
     archetype: 'discovered',
-    label: 'D · .tafel (src/components/patch-chronik/Chronik.astro, Vorschau 4-10-3-film) — IAE-Halle, Text unten links auf dem Bild',
+    label: 'D · .tafel (src/components/patch-chronik/Chronik.astro, Patch-Seite sc-4-10-3) — IAE-Halle, Text unten links auf dem Bild',
     selectorFamilies: ['.tafel::after'],
     rationale: 'Zwei Bildtafeln der IAE-Halle, Satz und Listen liegen unten links auf dem Foto hinter einem Verlauf von unten.',
     kind: 'photo',
