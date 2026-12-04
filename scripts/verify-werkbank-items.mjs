@@ -88,7 +88,8 @@ const KLINKE = {
   // 150 leere Namens-Eintraege (Kurz- und Altnamen vorhandener Items aus
   // global.ini, ohne Daten und ohne Seite) sind keine eigenen Katalog-Eintraege
   // mehr (datamine-items.mjs, etiketten).
-  items: 9180, // Items im Katalog der Werkbank (9.238)
+  // 04.12.2026 nachgezogen: 47 Etiketten bleiben, weil sie ab Werk sitzen.
+  items: 9230, // Items im Katalog der Werkbank (9.282)
   blaetter: 5700, // davon mit Datenblatt, verglichen (5.783)
   wege: 5550, // Blaetter mit mindestens einem Weg (5.645)
   missionen: 660, // Blaetter mit Missionen zum Bauplan (686)
