@@ -14,8 +14,13 @@
    Dieses Tor prueft das Ergebnis.
 
      [1] Nachweis: stammt aus demselben Datenlauf wie der Katalog; jede
-         Handwaffe ist Messer, Granate, Werkzeug oder hat GENAU eine Art,
-         und die Regel ergibt aus ihrem Tag ihre Kategorie. Eine Waffe ohne
+         Handwaffe ist Messer, Werkzeug, Wurfgegenstand mit Beleg oder hat
+         GENAU eine Art, und die Regel ergibt aus ihrem Tag ihre Kategorie.
+         Wurfgegenstaende (Krisz 04.12.2026: die ADO-5 Laser Mine stand bei
+         den Granaten) brauchen einen Beleg aus dem Spiel: Tag
+         Weapon.FPS.Grenade (Granate), Item.Light.GlowStick (Leuchtstab ->
+         Gadgets) oder die Komponente SSensorMineComponentParams (Mine);
+         ohne Beleg reisst das Tor. Eine Waffe ohne
          Art (neuer Zweig im Spiel) reisst: Zweig in WAFFEN_KLASSEN
          eintragen. Groesse im AttachDef anders als die der Art: WARNUNG
          (Spieldaten widersprechen sich, die Art bleibt beim Tag).
@@ -25,11 +30,13 @@
          Kategorie unter dieser). Mitreisende Records ohne Waffenart
          (Messer, Granate, Werkzeug) werden gezaehlt, nicht verglichen.
      [3] Keine Waffenart aus dem Namen: jedes Item unter einer Waffenart ist
-         eine Handwaffe des Nachweises mit Tag. Items unter der blossen
+         eine Handwaffe des Nachweises mit Tag, jedes Item unter Granaten
+         bzw. Minen hat einen Record, dessen Beleg genau dorthin fuehrt. Items unter der blossen
          Wurzel „Weapons“: mit Spieldaten FEHLER, ohne WARNUNG (Fremdquelle).
      [4] Seitenleiste der Items-Werkbank (dist/items.html und
-         dist/de/items.html): jede Waffenart mit Items steht dort mit ihrem
-         Namen aus WAFFEN_KLASSEN und der Zahl des Katalogs; keine leere
+         dist/de/items.html): jede Waffenart (und die Minen) mit Items steht
+         dort mit ihrem Namen aus WAFFEN_KLASSEN bzw. MINEN und der Zahl des
+         Katalogs; keine leere
          Sammelkategorie „Weapons“.
      [5] Benannte Zeugen je Art (und ParaMed bei den Gadgets, ein Name ohne
          Waffen-Record nicht unter Waffen). Zombie-Waechter: fehlt ein Zeuge
@@ -47,7 +54,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { WAFFEN_KLASSEN, KLASSE_NACH_KATEGORIE, waffenKlasse } from './lib/waffen-klasse.mjs';
+import { WAFFEN_KLASSEN, KLASSE_NACH_KATEGORIE, waffenKlasse, wurfArt, WURF_ARTEN, MINEN, MINE_KOMPONENTE } from './lib/waffen-klasse.mjs';
 import { waffenArt } from './lib/waffen-art.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -76,6 +83,10 @@ const ZEUGEN = [
   ['Scourge Railgun', 'Weapons / Railgun'],
   // Werkzeug im Waffen-Baum, AttachDef Small: Gadget, keine Pistole
   ['ParaMed Medical Device', 'Utility / Gadgets'],
+  // Wurfgegenstaende nach Beleg (04.12.2026): Granate, Mine, Leuchtstab
+  ['MK-4 Frag Grenade', 'Weapons / Grenades'],
+  ['ADO-5 Laser Mine', 'Weapons / Mines'],
+  ['Luminalia Light Stick', 'Utility / Gadgets'],
 ];
 // Namen ohne Waffen-Record: duerfen nicht unter Waffen stehen (frueher per Namensregel dort)
 const OHNE_RECORD = ['Shutter Flashbang', 'LH86 Silenced Pistol', 'HP-284 Rocket Launcher'];
@@ -98,13 +109,26 @@ if (!cl(nw.patch) || cl(nw.patch) !== cl(katalogQuelle.gameVersion))
 const waffen = nw.waffen || [];
 if (waffen.length < MIN_NACHWEIS) fehler.push(`[1] nur ${waffen.length} Handwaffen im Nachweis (Klinke ${MIN_NACHWEIS}) — Datenlauf unvollstaendig?`);
 
-const SONDER = { Knife: 'Weapons / Melee', Grenade: 'Weapons / Grenades', Gadget: 'Utility / Gadgets' };
-const ohneArt = [], regelWeicht = [], groesseWeicht = [];
+// Granaten stehen NICHT mehr hier: SubType „Grenade“ tragen auch Leuchtstaebe,
+// und die Mine fuehrt das Spiel als Typ „Grenade“ — sie brauchen einen Beleg (wurf).
+const SONDER = { Knife: 'Weapons / Melee', Gadget: 'Utility / Gadgets' };
+const istMine = (beleg) => beleg === MINE_KOMPONENTE;
+// Wurf-Kategorien unter Waffen (Leuchtstaebe stehen bei den Gadgets)
+const WURF_WAFFEN = new Set([...WURF_ARTEN.map((a) => a.kategorie), MINEN.kategorie].filter((k) => k.startsWith('Weapons /')));
+const ohneArt = [], regelWeicht = [], groesseWeicht = [], ohneBeleg = [];
 const jeArt = new Map(WAFFEN_KLASSEN.map((k) => [k.kategorie, 0]));
+const jeWurf = new Map([...new Set([...WURF_ARTEN.map((a) => a.kategorie), MINEN.kategorie])].map((k) => [k, 0]));
 for (const w of waffen) {
   const vertreter = !w.zu;
   if (w.werkzeug) {
     if (w.kategorie !== 'Utility / Gadgets') regelWeicht.push(`${w.name}: Werkzeug unter ${w.kategorie}`);
+    continue;
+  }
+  if (w.wurf) {
+    if (!w.beleg) { ohneBeleg.push(`${w.name} (${w.guid}) unter ${w.kategorie}`); continue; }
+    const soll = wurfArt([w.beleg], istMine(w.beleg)).kategorie;
+    if (soll !== w.kategorie) regelWeicht.push(`${w.name}: Beleg ${w.beleg} ergibt ${soll}, Nachweis sagt ${w.kategorie}`);
+    else if (vertreter) jeWurf.set(soll, jeWurf.get(soll) + 1);
     continue;
   }
   if (SONDER[w.groesse]) {
@@ -122,6 +146,8 @@ const belegt = [...jeArt.values()].filter((n) => n > 0).length;
 console.log(`    davon Vertreter: ${waffen.filter((w) => !w.zu).length}, mitreisende Records: ${waffen.filter((w) => w.zu).length}`);
 console.log(`    je Art (Vertreter): ${WAFFEN_KLASSEN.map((k) => `${k.en} ${jeArt.get(k.kategorie)}`).join(', ')}`);
 console.log(`    mit Art: ${mitArt} (Klinke ${MIN_MIT_ART}), belegte Arten: ${belegt}/${WAFFEN_KLASSEN.length} (Klinke ${MIN_ARTEN}), ohne Art Soll: 0 Ist: ${ohneArt.length}, Regel weicht ab Soll: 0 Ist: ${regelWeicht.length}`);
+console.log(`    Wurfgegenstaende nach Beleg (Vertreter): ${[...jeWurf].map(([k, n]) => `${k} ${n}`).join(', ')}, ohne Beleg Soll: 0 Ist: ${ohneBeleg.length}`);
+if (ohneBeleg.length) fehler.push(`[1] ${ohneBeleg.length} Wurfgegenstand/-gegenstaende ohne Beleg aus dem Spiel (Tag ${WURF_ARTEN.map((a) => a.beleg).join(' oder ')}, Komponente ${MINE_KOMPONENTE}) — Regel in scripts/lib/waffen-klasse.mjs (WURF_ARTEN) ergaenzen: ${liste(ohneBeleg)}`);
 if (ohneArt.length) fehler.push(`[1] ${ohneArt.length} Handwaffe(n) ohne eindeutige Art — Zweig des Tag-Baums in WAFFEN_KLASSEN (scripts/lib/waffen-klasse.mjs) eintragen: ${liste(ohneArt)}`);
 if (regelWeicht.length) fehler.push(`[1] ${regelWeicht.length} Nachweis-Eintrag/-Eintraege passen nicht zur Regel — datamine:items neu laufen lassen: ${liste(regelWeicht)}`);
 if (mitArt < MIN_MIT_ART) fehler.push(`[1] nur ${mitArt} Waffen mit Art (Klinke ${MIN_MIT_ART})`);
@@ -161,7 +187,7 @@ for (const [rel, db] of kataloge) {
   for (const w of waffen) {
     const it = idx.get(w.guid);
     if (!it) { fehlt.push(`${w.name} (${w.guid})`); continue; }
-    if (w.zu && !w.tag) { ohneArtMit++; continue; }
+    if (w.zu && !w.tag && !w.beleg) { ohneArtMit++; continue; }
     verglichen++;
     const ist = katVon(it, w.guid);
     if (ist !== w.kategorie) falsch.push(`${it.name}${w.zu ? ` (Record ${w.guid}, reist mit ${w.zu})` : ''}: ${ist} statt ${w.kategorie}`);
@@ -171,18 +197,24 @@ for (const [rel, db] of kataloge) {
   if (fehlt.length) fehler.push(`[2] ${rel}: ${fehlt.length} Handwaffe(n) des Nachweises fehlen im Katalog — Nachweis und Katalog aus einem Lauf committen: ${liste(fehlt)}`);
 
   // [3]
-  const ausNamen = [], wurzelMitSpiel = [], wurzelOhne = [];
+  const ausNamen = [], wurfOhneBeleg = [], wurzelMitSpiel = [], wurzelOhne = [];
   const jeKat = new Map();
+  const idsVon = (it) => [it.game?.guid, ...(it.game?.guidAliases || []), ...(it.game?.variants || []).flatMap((v) => [v.guid, ...(v.guidAliases || [])])].filter(Boolean);
   for (const it of items) {
     if (KLASSE_NACH_KATEGORIE.has(it.category)) {
       jeKat.set(it.category, (jeKat.get(it.category) || 0) + 1);
-      const ids = [it.game?.guid, ...(it.game?.guidAliases || []), ...(it.game?.variants || []).flatMap((v) => [v.guid, ...(v.guidAliases || [])])].filter(Boolean);
-      if (!ids.some((g) => nachGuid.get(g)?.tag)) ausNamen.push(`${it.name} (${it.category})`);
+      if (!idsVon(it).some((g) => nachGuid.get(g)?.tag)) ausNamen.push(`${it.name} (${it.category})`);
+    } else if (WURF_WAFFEN.has(it.category)) {
+      // Granaten und Minen: ein Record, dessen Beleg genau hierher fuehrt
+      jeKat.set(it.category, (jeKat.get(it.category) || 0) + 1);
+      const passt = idsVon(it).some((g) => { const w = nachGuid.get(g); return w?.beleg && wurfArt([w.beleg], istMine(w.beleg)).kategorie === it.category; });
+      if (!passt) wurfOhneBeleg.push(`${it.name} (${it.category})`);
     } else if (it.category === 'Weapons') {
       (it.game ? wurzelMitSpiel : wurzelOhne).push(it.name);
     }
   }
-  console.log(`[3] ${[...jeKat.values()].reduce((a, b) => a + b, 0)} Items unter einer Waffenart, ohne Tag im Nachweis Soll: 0 Ist: ${ausNamen.length}; unter „Weapons“: ${wurzelMitSpiel.length} mit, ${wurzelOhne.length} ohne Spieldaten`);
+  console.log(`[3] ${[...jeKat.values()].reduce((a, b) => a + b, 0)} Items unter einer Waffenart, Granaten oder Minen; ohne Tag bzw. Beleg im Nachweis Soll: 0 Ist: ${ausNamen.length + wurfOhneBeleg.length}; unter „Weapons“: ${wurzelMitSpiel.length} mit, ${wurzelOhne.length} ohne Spieldaten`);
+  if (wurfOhneBeleg.length) fehler.push(`[3] ${rel}: ${wurfOhneBeleg.length} Item(s) unter Granaten/Minen ohne Record, dessen Beleg aus dem Spiel dorthin fuehrt (Granate = Tag Weapon.FPS.Grenade, Mine = ${MINE_KOMPONENTE}) — datamine:items + sync:items laufen lassen: ${liste(wurfOhneBeleg)}`);
   if (ausNamen.length) fehler.push(`[3] ${rel}: ${ausNamen.length} Item(s) unter einer Waffenart ohne Waffen-Record mit Tag — Art nie aus dem Namen: ${liste(ausNamen)}`);
   if (wurzelMitSpiel.length) fehler.push(`[3] ${rel}: ${wurzelMitSpiel.length} Item(s) mit Spieldaten unter der Sammelkategorie „Weapons“: ${liste(wurzelMitSpiel)}`);
   if (wurzelOhne.length) warnungen.push(`[3] ${rel}: ${wurzelOhne.length} Name(n) ohne Spieldaten unter „Weapons“: ${liste(wurzelOhne)}`);
@@ -244,7 +276,7 @@ for (const [lang, datei] of [['en', 'items.html'], ['de', 'de/items.html']]) {
   }
   const probleme = [];
   let geprueft = 0;
-  for (const k of WAFFEN_KLASSEN) {
+  for (const k of [...WAFFEN_KLASSEN, MINEN]) {
     const soll = zahlenAusDist?.get(k.kategorie) || 0;
     const slug = k.kategorie.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     const b = blaetter.get(slug);
