@@ -65,9 +65,11 @@ const KLINKE = {
   blaetter: 36, // [4] Datenblaetter mit Wirkungszeilen, je Sprache (Stand 03.12.2026)
 };
 // Bergbau-Module ohne Wirkung, mit Anlass (Grundsatz 6)
-const OHNE_WIRKUNG = {
-  'Mining Modules': 'Vorlage mining_modules.xml: alle Modifikatoren neutral (Schadensfaktor 1, kein Laserfeld, kein Filter)',
-};
+// Leer seit 04.12.2026: „Mining Modules“ (Vorlage mining_modules.xml, alle
+// Modifikatoren neutral) ist kein Katalog-Item mehr, seit der Datenlauf
+// geliehene Namen auslaesst (#535, „Namen geliehen, kein Item: Mining Modules
+// (@ui_Mining_Consumables)“). Der Zombie-Waechter unten hat das gemeldet.
+const OHNE_WIRKUNG = {};
 // Krisz' Beispiele: Item -> Wirkung, die es verbessern muss
 const ANKER = { 'Rieger Module': 'laserPower', 'Focus Module': 'chargeWindow', 'Vaux Module': 'extractionPower' };
 
