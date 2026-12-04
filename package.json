@@ -113,6 +113,7 @@
     "verify:ab-werk": "node scripts/verify-ab-werk.mjs",
     "verify:laden-art": "node scripts/verify-laden-art.mjs",
     "verify:hersteller": "node scripts/verify-hersteller.mjs",
+    "verify:waffenarten": "node scripts/verify-waffenarten.mjs",
     "apply:namen-aliase": "node scripts/namen-zusammenfuehren.mjs",
     "verify:items": "node scripts/verify-item-prices.mjs",
     "verify:crafting": "node scripts/verify-crafting-specs.mjs",

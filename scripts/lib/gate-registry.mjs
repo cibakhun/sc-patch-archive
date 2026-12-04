@@ -959,6 +959,40 @@ export const CHECKS = [
     // (ohne) (1); vorher blieb das gruen. exit 1, Kopie geloescht.
   },
   {
+    // Waffenarten (03.12.2026, Krisz: „bei waffen müssten mehr sein … sniper,
+    // shotguns, sideearms …“): 493 Handwaffen standen unter „Waffen /
+    // Allgemein“, weil das AttachDef nur Small/Medium/Large kennt. Die Art
+    // steht im Tag-Baum des Spiels; Regel in scripts/lib/waffen-klasse.mjs,
+    // Nachweis je Handwaffe in src/data/waffen-klassen.json (datamine-items).
+    // Kein git, kein Netz, kein Kindprozess: committete JSON und dist/.
+    id: 'verify:waffenarten',
+    npm: 'verify:waffenarten',
+    script: 'scripts/verify-waffenarten.mjs',
+    rail: 'A',
+    checks:
+      'der Nachweis src/data/waffen-klassen.json (je Katalog-Eintrag der Vertreter und jeder mitreisende Record) stammt aus demselben Datenlauf wie der Katalog; jeder Handwaffen-Record darin ist Messer, Granate, Werkzeug oder hat genau eine Art, und die Regel ergibt aus ihrem Tag ihre Kategorie (Groesse im AttachDef anders als die der Art: WARNUNG); in assets/ und dist/assets/universal-items.json steht jeder Record des Nachweises mit Waffenart per Record-Id unter genau dieser Kategorie (eine Ausfuehrung mit eigener Kategorie unter dieser), jedes Item unter einer Waffenart ist eine Handwaffe des Nachweises mit Tag (keine Art aus dem Namen), unter der Sammelkategorie „Weapons“ steht kein Item mit Spieldaten (ohne Spieldaten: WARNUNG); die Leiste der Items-Werkbank (dist/items.html, dist/de/items.html) nennt jede belegte Art mit ihrem Namen und der Zahl des Katalogs und keine Sammelkategorie „Weapons“; 13 benannte Zeugen (je Art eine Waffe, ParaMed bei den Gadgets) und drei Namen ohne Waffen-Record nicht unter Waffen, ein fehlender Zeuge reisst (Zombie-Waechter); die Art aus dem Namen (scripts/lib/waffen-art.mjs, Rangfolge „Ähnliche Items“) weicht von der des Spiels nur in ihren Sonderfaellen ab, sonst WARNUNG; Klinken fuer Handwaffen im Nachweis, Waffen mit Art und belegte Arten',
+    // VORGEFUEHRT ROT am 03.12.2026 gegen eine Kopie von dist/items.html,
+    // dist/de/items.html und dist/assets (Nachweis per sha256 byte-gleich
+    // zurueckgeschrieben). Lauf 1, exit 1, 6 FEHLER: Tag einer A03 auf
+    // „…DMR.A03“ -> [1] „ergibt keine Art, Nachweis sagt Weapons / Sniper“;
+    // A03 Sniper Rifle als Rifle, Novian Crossbow unter „Weapons“, Shutter
+    // Flashbang unter Granaten -> [2] zwei Waffen nicht unter ihrer Art, [3]
+    // Item mit Spieldaten unter „Weapons“, [5] drei Zeugen; Leiste nicht neu
+    // gebaut -> [4] „weapons-rifle: 81 statt 82“ in beiden Sprachen. Lauf 2,
+    // exit 1: Nachweis-Eintrag ohne Tag -> [1] „ohne eindeutige Art — Zweig
+    // in WAFFEN_KLASSEN eintragen“ und [3] „Art nie aus dem Namen“; „Vendetta
+    // HMG“ umbenannt -> [5] Zeuge fehlt (Zombie). Gruen: 418 Handwaffen, 347
+    // mit Art, 12 Arten, je Sprache 12 Leisten-Eintraege.
+    // Nachtrag cubic-Review #539: der Nachweis fuehrt auch jeden Record, der
+    // mit einem Vertreter reist (guidAliases, Ausfuehrungen; `zu`), [2]
+    // vergleicht ihn mit der Kategorie seines Items. VORGEFUEHRT ROT: der
+    // mitreisende Record 404c28ae… der BR-2 Shotgun im Nachweis als Rifle
+    // (Tag und Kategorie) -> [2] „BR-2 Shotgun (Record 404c28ae…, reist mit
+    // 3e4be17d…): Weapons / Shotgun statt Weapons / Rifle“, exit 1; Nachweis
+    // per sha256 byte-gleich zurueck. Gruen: 453 Records, 35 mitreisend,
+    // 432 verglichen.
+  },
+  {
     // UX-Audit 24.11.2026, Paket D (Item- und Bauplan-Blaetter): Item ->
     // Mission war 0 %, 940 Bauplaene endeten in einer Vermutung, 190
     // Waffenblaetter zeigten zwei Feuerraten. Alle drei Luecken entstehen

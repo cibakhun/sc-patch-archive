@@ -15,6 +15,9 @@ const NEU: Record<string, string> = {
   grip: '<path d="M4 7h16v3H4z"/><path d="M7 7v3M10 7v3M13 7v3M16 7v3"/><path d="M10.5 10l-.9 9.5h4.2L13 10"/>',
   scope: '<path d="M3 9.5h3v5H3zM18 9.5h3v5h-3z"/><path d="M6 10.5h12v3H6z"/><path d="M10 13.5v3.5h4v-3.5"/>',
   clip: '<path d="M8.5 3.5h6v5l1.5 11.5H10L8.5 8.5z"/><path d="M8.5 8.5h6"/><path d="M11 12.5h3.3M11.5 16h3.3"/>',
+  // Handwaffen, die die Crafting-Werkbank nicht kennt (Waffenarten, scripts/lib/waffen-klasse.mjs)
+  launcher: '<path d="M2.5 9.5H18v4H2.5z"/><path d="M18 8.5h3.5v6H18z"/><path d="M8 13.5l-.8 5h2.6l.7-5"/><path d="M12.8 13.5v2.6"/><path d="M10 9.5V7h3.2v2.5"/>',
+  crossbow: '<path d="M2.5 13H16"/><path d="M13 4.5c2.6 2 4 4.9 4 8.5s-1.4 6.5-4 8.5"/><path d="M13 4.5 10 13l3 8.5"/><path d="M6 13l-.9 4.8h2.5l.7-4.8"/>',
   // Schiffswaffen
   missile: '<path d="M3.5 12 6 9.5h11.5L21 12l-3.5 2.5H6z"/><path d="M6 9.5 4.5 6.5M6 14.5l-1.5 3"/><path d="M14.5 9.5v5"/>',
   torpedo: '<path d="M3 12 5.5 8.5h12a3.5 3.5 0 0 1 0 7h-12z"/><path d="M5.5 8.5 4 6M5.5 15.5 4 18"/><path d="M9.5 8.5v7M13.5 8.5v7"/>',

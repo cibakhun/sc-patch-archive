@@ -3,10 +3,14 @@
 // „Ähnliche Items“ auf dem Datenblatt der Karna zeigte sieben Devastator-
 // Schrotflinten, eine Ravager-Schrotflinte, ein Scharfschützengewehr und zwei
 // Pistolen, aber kein einziges anderes Gewehr: Die Rangfolge wog den
-// Hersteller (Kastak Arms) höher als die Art. Der Katalog führt für Handwaffen
-// keine Art — Kategorie „Weapons“, gameType WeaponPersonal, subType nur
-// Small/Medium/Large —, der Name trägt sie aber am Ende („Karna Rifle“,
-// „Arrowhead Sniper Rifle“, „Devastator Shotgun“, „F55 LMG“).
+// Hersteller (Kastak Arms) höher als die Art. Der Name trägt die Art am Ende
+// („Karna Rifle“, „Arrowhead Sniper Rifle“, „Devastator Shotgun“, „F55 LMG“).
+//
+// Seit dem 03.12.2026 steht die Art auch in der Kategorie, aus dem Tag-Baum
+// des Spiels (scripts/lib/waffen-klasse.mjs). Gemessen an dem Tag: Name und
+// Spiel stimmen bei jeder Handwaffe überein, bis auf die zwei gewollten
+// Sonderfälle hier (Spielzeug, ParaMed); LMG/HMG und die Werfer fasst diese
+// Rangfolge bewusst zusammen. verify:waffenarten [6] warnt, wenn das kippt.
 //
 // Gelesen wird der Name OHNE Ausführung (Anführungszeichen, Klammern), damit
 // eine Lackierung nichts verschiebt, und nur bei gameType WeaponPersonal:
