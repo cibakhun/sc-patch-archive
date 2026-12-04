@@ -62,8 +62,12 @@ const AUSWAHL_ANLASS = `Krisz' Auswahl vom ${AUSWAHL.stand}: Namenstext der Spra
 
 /** Name -> Regel-Objekt der Auswahl (je Name eins, mit der Kategorie zum Zeitpunkt der Auswahl). */
 export const AUSWAHL_RAUS = new Map(
+  // Nur Listen aus Zeichenketten zaehlen; alles andere meldet
+  // verify:katalog-namensreste [1], statt hier still zu einem Namen zu werden.
   Object.entries(AUSWAHL.raus ?? {}).flatMap(([kategorie, namen]) =>
-    namen.map((n) => [n.trim(), { art: 'auswahl', kategorie, anlass: AUSWAHL_ANLASS }])),
+    (Array.isArray(namen) ? namen : [])
+      .filter((n) => typeof n === 'string' && n.trim())
+      .map((n) => [n.trim(), { art: 'auswahl', kategorie, anlass: AUSWAHL_ANLASS }])),
 );
 
 /** Die Regel, die einen Namen als Namensrest ausweist, sonst null. */

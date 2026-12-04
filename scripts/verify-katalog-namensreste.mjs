@@ -65,8 +65,13 @@ const MIN_AUSWAHL_GESAMT = 1137;
 const fehler = [];
 const liste = (xs, n = 8) => xs.slice(0, n).join(', ') + (xs.length > n ? ` … (+${xs.length - n})` : '');
 
-const auswahlBleibt = Object.values(AUSWAHL.bleibt ?? {}).flat().map((n) => String(n).trim());
-const auswahlRausRoh = Object.values(AUSWAHL.raus ?? {}).flat().map((n) => String(n).trim());
+// Nur Zeichenketten sind Namen: null oder eine Zahl in der JSON wuerde mit
+// String() zu „null“/„42“ und liefe am Leer-Check vorbei; sie zaehlen als leer.
+const alsName = (n) => (typeof n === 'string' ? n.trim() : '');
+const namenAus = (teil) => Object.values(AUSWAHL[teil] ?? {}).flatMap((v) => (Array.isArray(v) ? v.map(alsName) : []));
+const auswahlBleibt = namenAus('bleibt');
+const auswahlRausRoh = namenAus('raus');
+const keineListe = ['raus', 'bleibt'].flatMap((teil) => Object.entries(AUSWAHL[teil] ?? {}).filter(([, v]) => !Array.isArray(v)).map(([k]) => `${teil}/${k}`));
 console.log(`verify-katalog-namensreste: ${NAMENSRESTE.length} Regel(n) in scripts/lib/katalog-namensreste.mjs, Auswahl vom ${AUSWAHL.stand ?? '(ohne Stand)'}: ${AUSWAHL_RAUS.size} raus, ${auswahlBleibt.length} bleibt`);
 
 // [1]
@@ -87,7 +92,8 @@ else if (AUSWAHL_RAUS.size < MIN_AUSWAHL_RAUS) regelFehler.push(`Auswahl: nur ${
 const auswahlGesamt = AUSWAHL_RAUS.size + new Set(auswahlBleibt.filter(Boolean)).size;
 if (auswahlGesamt < MIN_AUSWAHL_GESAMT) regelFehler.push(`Auswahl: nur ${auswahlGesamt} durchgesehene Namen (Klinke ${MIN_AUSWAHL_GESAMT}) — ein Name fiel aus der Liste; senken nur mit Krisz' Entscheidung im Commit`);
 const leer = [...auswahlRausRoh, ...auswahlBleibt].filter((n) => !n).length;
-if (leer) regelFehler.push(`Auswahl: ${leer} leere(r) Name(n)`);
+if (leer) regelFehler.push(`Auswahl: ${leer} leere(r) oder nicht als Text geschriebene(r) Name(n)`);
+if (keineListe.length) regelFehler.push(`Auswahl: keine Namensliste unter ${liste(keineListe)}`);
 const doppelt = (xs) => xs.filter((n, i) => n && xs.indexOf(n) !== i);
 const doppeltRaus = doppelt(auswahlRausRoh), doppeltBleibt = doppelt(auswahlBleibt);
 if (doppeltRaus.length) regelFehler.push(`Auswahl: doppelt unter „raus“: ${liste(doppeltRaus)}`);
