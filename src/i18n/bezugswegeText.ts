@@ -51,6 +51,7 @@ export const BEZUGSWEGE_UI = {
     stockOne: 'Serienmäßig auf {name}.',
     stockMany: 'Serienmäßig auf {n} Schiffen und Fahrzeugen, z. B. {names}.',
     stockAll: 'Alle Schiffe',
+    stockAls: 'Heißt im Spiel heute „{name}“.',
     // D6: Teile, die nur mit ihrem Schiff kommen (Raketenhalter, Tuerme …).
     shipPart: 'Kommt mit dem Schiff',
     shipPartOne: 'Dieses Teil gehört zu diesem Schiff:',
@@ -152,6 +153,7 @@ export const BEZUGSWEGE_UI = {
     stockOne: 'Fitted as standard on the {name}.',
     stockMany: 'Fitted as standard on {n} ships and vehicles, e.g. {names}.',
     stockAll: 'All ships',
+    stockAls: 'Called “{name}” in the game today.',
     shipPart: 'Comes with the ship',
     shipPartOne: 'This part belongs to this ship:',
     shipPartMany: 'This part belongs to {n} ships:',

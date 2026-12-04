@@ -80,8 +80,14 @@ const crumbs = [
 // Exklusiv-Zeile traegt im Feld `loc` den englischen Satz der Datenquelle.
 // Bis 04.11.2026 stand er hier roh — auf den deutschen Kategorielisten also
 // "Promotional item — not obtainable in-game".
-const sourceLabel = (obtain: Item['obtain']) =>
-  obtain.length ? (obtain.length > 1 ? `${obtainLabel(obtain[0], lang)} +${obtain.length - 1}` : obtainLabel(obtain[0], lang)) : t('noSourceData');
+// Ohne Bezugszeile, aber ab Werk auf einem Schiff (`werk`, scripts/lib/ab-werk.mjs):
+// das erste Schiff, wie auf der Karte der Werkbank.
+const sourceLabel = (i: Item) => {
+  const { obtain, werk } = i;
+  if (obtain.length) return obtain.length > 1 ? `${obtainLabel(obtain[0], lang)} +${obtain.length - 1}` : obtainLabel(obtain[0], lang);
+  if (werk?.length) return `${t('kindStock')} · ${werk[0]}${werk.length > 1 ? ` +${werk.length - 1}` : ''}`;
+  return t('noSourceData');
+};
 ---
 <DataShell
   lang={lang}
@@ -140,7 +146,7 @@ const sourceLabel = (obtain: Item['obtain']) =>
                   ? <a href={href(itemPath(i), lang)}>{displayName(i, lang)}</a>
                   : <span title={t('listingNoPage')}>{displayName(i, lang)}</span>}
               </td>
-              <td data-stand-q={standQ(i.obtain[0])}>{sourceLabel(i.obtain)}</td>
+              <td data-stand-q={standQ(i.obtain[0])}>{sourceLabel(i)}</td>
               <td class="dp-num" data-th={t('thFrom')}>
                 {p != null && pz ? <span class="dp-price" data-stand-q={preisQ(pz)}>{auec(p, lang)}</span> : <span class="dp-muted">—</span>}
               </td>

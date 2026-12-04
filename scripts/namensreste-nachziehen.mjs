@@ -8,8 +8,8 @@
 // derselbe Schritt am fertigen Katalog, sonst nichts. Entfernt wird nur, was
 // istNamensrest() trifft: Name passt zu einer Regel UND der Eintrag traegt
 // weder Spieldaten noch Bezugsweg, Guide oder Fundort. Die Zaehler im Kopf
-// (items, withObtain, catalogOnly) folgen, catalogNamensreste zaehlt die
-// entfernten.
+// (items, withObtain, catalogOnly, abWerk, abWerkAls) folgen,
+// catalogNamensreste zaehlt die entfernten.
 // Das Skript ist idempotent: ein zweiter Lauf aendert nichts mehr.
 //
 // Aufruf: node scripts/namensreste-nachziehen.mjs [--dry]
@@ -52,6 +52,10 @@ if (!weg.length) {
   db.counts.withObtain = mitQuelle;
   db.counts.catalogOnly = db.items.length - mitQuelle;
   db.counts.catalogNamensreste = (db.counts.catalogNamensreste || 0) + weg.length;
+  // Ab Werk (Schritt 6 des Neubaus) zaehlt nach dem Auslassen; ein Rest mit
+  // `werk`/`werkAls` (alter Name eines Teils) faellt dort gar nicht erst an.
+  if ('abWerk' in db.counts) db.counts.abWerk = db.items.filter((i) => (i.werk ?? []).length > 0).length;
+  if ('abWerkAls' in db.counts) db.counts.abWerkAls = db.items.filter((i) => i.werkAls).length;
   writeFileSync(DB, JSON.stringify(db));
   console.log(`OK: ${DB} (${db.items.length} Items, ${db.counts.catalogNamensreste} Namensreste ausgelassen)`);
 }

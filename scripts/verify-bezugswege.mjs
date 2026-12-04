@@ -107,12 +107,19 @@ const DIST = resolve(ROOT, 'dist');
 // in ihr Spiel-Item aufgegangen; bei 49 hatten beide Seiten eine Tabelle,
 // jetzt hat sie nur noch die Seite mit dem Spielnamen (10.994 -> 10.896,
 // alle 110 Zielseiten mit Tabelle).
+// schiffsteile 210 -> 48 am 03.12.2026 (ab Werk fuer jedes Teil am Schiff,
+// Krisz zum Cyclone-EMP, scripts/lib/ab-werk.mjs): Teile, die ihr Schiff
+// bisher nur ueber den Namen oder die Werfer-Zaehlung fanden, stehen jetzt
+// mit allen Schiffen unter „Ab Werk“ — verify:ab-werk [5] prueft genau diese
+// Seiten. Der Weg „Schiffsteil“ bleibt nur fuer Teile, deren Name ein Schiff
+// nennt, die unter diesem Namen aber an keinem sitzen. Blaetter ganz ohne
+// Weg gibt es danach 144; die Decke ohneWeg sinkt mit (290 -> 144).
 // katalogItems 9000 -> 8600 am 03.12.2026: Krisz' Auswahl nimmt 692 Namen
 // ohne Gegenstand im Spiel aus dem Katalog (9.385 -> 8.693,
 // scripts/lib/katalog-namensreste-auswahl.json).
 const KLINKEN = {
   itemBlaetter: 11500, mitMission: 1350, bauplanSeiten: 3200, fahrzeugBlaetter: 350, katalogItems: 8600,
-  poolTabellen: 1350, materialSeiten: 3200, schiffsteile: 210, bezugsTabellen: 10850,
+  poolTabellen: 1350, materialSeiten: 3200, schiffsteile: 48, bezugsTabellen: 10850,
   waffenBlaetter: 700, missionsNamen: 10700,
   // [16] IA C8 26.11.2026: Flugblaetter (PHB/TSB) mit Flugwerten, beide
   // Sprachen. Steigt mit dem Datenlauf, der den Typ FlightController liest.
@@ -129,7 +136,7 @@ const KLINKEN = {
 // (vor dem Datenlauf mit Flugblaettern und Identitaet 232 = 116 je Sprache) und
 // Blaetter mit dem Hinweis „nicht im Spiel" (erwartet nach dem Datenlauf:
 // 11 Items, die kein Record im Spiel traegt, je Sprache).
-const DECKEN = { ohneWeg: 290, ohneTechDaten: 0, nichtImSpiel: 22 };
+const DECKEN = { ohneWeg: 144, ohneTechDaten: 0, nichtImSpiel: 22 };
 
 const fail = [];
 const need = (cond, msg) => { if (!cond) fail.push(msg); };
