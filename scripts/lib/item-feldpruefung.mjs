@@ -13,9 +13,13 @@
 // Krisz 29.11.2026: „bei jedem item MUSS jede datenpunkt IMMER stimmen!"
 
 import { katalogName } from './item-namen-aliase.mjs';
+import { namensHerkunft, ausnahmeFuer, AUSNAHMEN as NAMENS_AUSNAHMEN } from './namens-schluessel.mjs';
 import { nichtSpieler } from './record-art.mjs';
 import { herstellerSchluessel } from './hersteller-ordnung.mjs';
 import { WERTE_STELLEN, WERTE_OHNE } from './item-ausfuehrung.mjs';
+// Nur die Richtung (welches Vorzeichen hilft) als Regel, die hier gegen die
+// Spieltexte gehalten wird; die Werte rechnet bergbauSoll() unten selbst.
+import { WIRKUNG, WIRKUNGEN, KOPF_BERGBAU } from './bergbau-wirkung.mjs';
 
 /* ---------------- kleine Helfer ---------------- */
 const findeTypen = (o, rx, hits = []) => {
@@ -61,6 +65,19 @@ const KOPF_WEGLASSBAR = new Set([
   'raketen', 'effekte', 'ndw', 'torpedos', 'bomben', 'verfolgungssignal',
 ]);
 const kopfSchluessel = (z) => { const m = /^\s*([^:\n]{1,40}?)\s*:/.exec(z); return m ? m[1].trim().toLowerCase() : null; };
+// Bergbau-Module und -Gadgets: Kopfzeilen, deren Wert die Seite unter
+// stats.bergbau / bergbauPlus / modDuration / modUses zeigt. Weglassbar nur,
+// wenn das Item diesen Wert auch fuehrt. Dieselben Muster wie der Datenlauf
+// (KOPF_BERGBAU in bergbau-wirkung.mjs, mit allen Wortlauten in beiden
+// Sprachen): eine eigene Liste hier kannte nur die englischen Schluessel und
+// hielt eine Zeile, die der Datenlauf zu Recht nimmt („Bergbaulaser-Leistung:"),
+// fuer fehlend (cubic zu PR #532).
+const unterPfad = (o, pfad) => pfad.split('.').reduce((x, k) => (x && typeof x === 'object' ? x[k] : undefined), o);
+const bergbauGezeigt = (z, st) => !!st && KOPF_BERGBAU.some((r) => r.muster.test(z) && [r.wert, r.plus].some((pf) => pf && unterPfad(st, pf) != null));
+// Zahlen der „Schluessel: Zahl"-Zeilen eines Texts, als Kennung (sortiert)
+const kopfZahlKennung = (t) => (roh2text(t) || '').split('\n')
+  .map((z) => /^\s*[^:\n]{2,40}:\s*([+\-\u2212\u2013]?)\s*(\d+(?:[.,]\d+)?)/.exec(z)).filter(Boolean)
+  .map((m) => (m[1] && m[1] !== '+' ? '-' : '') + m[2].replace(',', '.')).sort().join('|');
 // Herstellerzeile ohne Doppelpunkt („Hersteller Lightning Power Ltd.") und
 // Hinweis in Grossbuchstaben („ATTACHMENTS SOLD SEPARATELY!") gehoeren zum Kopf
 // „Größe 3" ohne Doppelpunkt vor „Raketen: 4 (Gr. 1)" (MSD-341, MSD-423 DE): ebenso Kopf
@@ -384,9 +401,86 @@ function erwartung(c, gameType) {
       if (sp && (zahl(sp.min) || zahl(sp.max))) { s.spreadMin = zahl(sp.min); s.spreadMax = zahl(sp.max); }
     }
   }
+  // Bergbau-Module und -Gadgets
+  const am = c.komp(/^EntityComponentAttachableModifierParams$/);
+  if (am && /^(MiningModifier|Gadget)$/.test(gameType || '')) Object.assign(s, bergbauSoll(am));
   for (const [kk, v] of Object.entries(s)) if (v == null) delete s[kk];
   e.stats = s;
   return e;
+}
+/**
+ * Wirkung eines Bergbau-Moduls oder -Gadgets, unabhaengig von
+ * scripts/lib/bergbau-wirkung.mjs gerechnet: Schadensfaktor der Feuerart 0
+ * (Bergbaulaser) und 1 (Abbaustrahl) in Prozent, Felder des
+ * MiningLaserModifier (multiplikativ in Prozent, additiv getrennt), Filter
+ * gegen inertes Material als dessen Abnahme. Aktive Module mit Wirkung: Dauer
+ * (gleich in allen Modifikatoren) und Einsaetze.
+ */
+const LASER_FELD = {
+  laserInstability: 'instability', optimalChargeWindowSizeModifier: 'chargeWindow', resistanceModifier: 'resistance',
+  shatterdamageModifier: 'shatter', clusterFactorModifier: 'cluster', optimalChargeWindowRateModifier: 'chargeRate',
+  catastrophicChargeWindowRateModifier: 'overcharge',
+};
+function bergbauSoll(am) {
+  const prozent = {}, additiv = {}, dauern = [];
+  for (const m of (am.modifiers || []).filter(Boolean)) {
+    if (m.__type === 'ItemWeaponBeamVFXParams') continue;
+    const lt = zahl(m.modifierLifetime?.lifetime);
+    if (lt != null) dauern.push(lt);
+    if (m.__type === 'ItemWeaponModifiersParams') {
+      const f = zahl(m.weaponModifier?.weaponStats?.damageMultiplier);
+      const ziel = m.fireActionIndex === 0 ? 'laserPower' : m.fireActionIndex === 1 ? 'extractionPower' : null;
+      if (ziel && f != null && Math.abs(f - 1) > 1e-6) prozent[ziel] = (f - 1) * 100;
+    } else if (/^Item(Mining|MineableRock)ModifierParams$/.test(m.__type || '')) {
+      for (const [feld, ziel] of Object.entries(LASER_FELD)) {
+        const x = m.MiningLaserModifier?.[feld];
+        const v = zahl(x?.value);
+        if (v == null || v === 0) continue;
+        if (x.__type === 'FloatModifierAdditive') additiv[ziel] = v;
+        else if (x.__type === 'FloatModifierMultiplicative') prozent[ziel] = v;
+      }
+    } else if (m.__type === 'MiningFilterItemModifierParams') {
+      const v = zahl(m.filterParams?.filterModifier?.value);
+      if (v) prozent.inert = -v;
+    }
+  }
+  const out = {};
+  if (Object.keys(prozent).length) out.bergbau = prozent;
+  if (Object.keys(additiv).length) out.bergbauPlus = additiv;
+  if (am.activationMethod === 'ActivateOnDemand' && (out.bergbau || out.bergbauPlus)) {
+    if (dauern.length && dauern.every((d) => d === dauern[0]) && dauern[0] > 0) out.modDuration = dauern[0];
+    if (zahl(am.charges) > 0) out.modUses = am.charges;
+  }
+  return out;
+}
+/**
+ * Richtung jeder Wirkung gegen den Spieltext: Die englische Beschreibung
+ * nennt im ersten Block mit Wirkzeilen die Vorteile, im zweiten die
+ * Nachteile (Leerzeile dazwischen). Je Wirkzeile: hilft der Wert laut
+ * WIRKUNG (scripts/lib/bergbau-wirkung.mjs) genau dann, wenn er im ersten
+ * Block steht? Gibt je Zeile { zeile, stimmt } zurueck.
+ */
+export function bergbauRichtung(descEn, stats) {
+  const out = [];
+  const bloecke = (roh2text(descEn) || '').split(/\n\s*\n/);
+  let wirkBlock = 0;
+  for (const b of bloecke) {
+    const zeilen = b.split('\n').map((z) => z.trim()).filter(Boolean);
+    if (!zeilen.length) continue;
+    if (!zeilen.every((z) => KOPFFORM.test(z))) break;
+    let hat = false;
+    for (const z of zeilen) {
+      const k = WIRKUNGEN.find((w) => w.kopf.test(z))?.k;
+      if (!k) continue;
+      hat = true;
+      const v = stats?.bergbau?.[k] ?? stats?.bergbauPlus?.[k];
+      const w = WIRKUNG[k];
+      const hilft = typeof v === 'number' && !!w && v * w.richtung > 0;
+      out.push({ zeile: z, stimmt: typeof v === 'number' && hilft === (wirkBlock === 0) });
+    }
+    if (hat) wirkBlock++;
+  }
+  return out;
 }
 const ART_VON = (typ, unter) => (typ === 'Bomb' ? 'bomb' : typ !== 'Missile' ? null : unter === 'Missile' ? 'missile' : unter === 'Torpedo' ? 'torpedo' : unter === 'GroundVehicleMissile' ? 'groundMissile' : null);
 /** Plaetze eines Halters: Gruppen gleicher Groesse und Art, kleinste Groesse zuerst. */
@@ -514,7 +608,11 @@ export function pruefeFelder(katalog, roh, { nurFelder = null } = {}) {
     // Beschreibung: jede Zeile, die die Seite zeigt, steht so im Spieltext
     const kopfStats = [g.stats, ...(g.variants || []).map((v) => v?.stats)].filter(Boolean);
     const nurKopf = (t) => !(t || '').split('\n').some((z) => z.trim() && !KOPF_DOPPELT.test(z) && !KOPF_WENN_WERT.some(([k, rx]) => kopfStats.some((st) => st[k] != null) && rx.test(z)));
-    for (const [feld, ist, soll0] of [['desc', g.desc, e.descEn], ['descDe', g.descDe, e.descDe]]) {
+    // Bergbau: Nennt der deutsche Kopf andere Zahlen als der englische, ist der
+    // deutsche Text veraltet und gehoert nicht auf die Seite (sie zeigt dann den englischen)
+    const istBergbau = kopfStats.some((st) => st.bergbau || st.bergbauPlus);
+    const deVeraltet = istBergbau && e.descDe && kopfZahlKennung(e.descDe) && kopfZahlKennung(e.descDe) !== kopfZahlKennung(e.descEn);
+    for (const [feld, ist, soll0] of [['desc', g.desc, e.descEn], ['descDe', g.descDe, deVeraltet ? null : e.descDe]]) {
       // Ein Spieltext nur aus Kopfzeilen, deren Werte die Seite zeigt, bleibt leer (RSI Skylark)
       const soll = soll0 && !ist && nurKopf(soll0) ? null : soll0;
       if (!ist && !soll) continue;
@@ -543,7 +641,7 @@ export function pruefeFelder(katalog, roh, { nurFelder = null } = {}) {
         const bed = KOPF_WENN_WERT.filter(([, rx]) => rx.test(z));
         return !bed.length || bed.some(([k]) => kopfStats.some((st) => st[k] != null));
       };
-      const fehlt = sollZeilen.filter((z, i) => !istZeilen.has(z) && !(imKopf(i) && (weglassbar(z) || KOPF_OHNE_DP.test(z))));
+      const fehlt = sollZeilen.filter((z, i) => !istZeilen.has(z) && !(imKopf(i) && (weglassbar(z) || KOPF_OHNE_DP.test(z) || kopfStats.some((st) => bergbauGezeigt(z, st)))));
       if (fremd.length) melde(feld, it, fremd[0].slice(0, 80), '(nicht im Spieltext)', 'abweichend');
       else if (erste < 0 || fehlt.length) melde(feld, it, '(Zeile fehlt)', (fehlt[0] ?? sollZeilen[0]).slice(0, 80), 'abweichend');
       else f.gleich++;
@@ -552,9 +650,18 @@ export function pruefeFelder(katalog, roh, { nurFelder = null } = {}) {
       dk.geprueft++;
       // Werte auch der Ausfuehrungen: die Plaetze eines Halters stehen oft nur
       // dort (Retaliator-Torpedohalter), wie bei nurKopf oben (cubic auf #529)
-      const doppelt = ist.split('\n').find((z) => KOPF_DOPPELT.test(z) || KOPF_WENN_WERT.some(([k, rx]) => kopfStats.some((st) => st[k] != null) && rx.test(z)));
+      const doppelt = ist.split('\n').find((z) => KOPF_DOPPELT.test(z) || KOPF_WENN_WERT.some(([k, rx]) => kopfStats.some((st) => st[k] != null) && rx.test(z)) || (KOPFFORM.test(z) && kopfStats.some((st) => bergbauGezeigt(z, st))));
       if (doppelt) dk.abweichend.push({ item: it.name, ist: doppelt.slice(0, 80), soll: '(Wert steht strukturiert daneben)' });
       else dk.gleich++;
+    }
+    // Bergbau: Richtung jeder Wirkung gegen die Vorteil-/Nachteil-Bloecke des Spieltexts
+    if (istBergbau) {
+      const r = F('bergbau:richtung');
+      for (const x of bergbauRichtung(c.x.descEn, g.stats)) {
+        r.geprueft++;
+        if (x.stimmt) r.gleich++;
+        else r.abweichend.push({ item: it.name, ist: x.zeile.slice(0, 80), soll: '(Richtung laut WIRKUNGEN passt nicht zum Block im Spieltext)' });
+      }
     }
     // Naehrwert und Effekte: Quelle ist der Kopf des Spieltexts
     if (!g.ohneWerte) {
@@ -574,7 +681,7 @@ export function pruefeFelder(katalog, roh, { nurFelder = null } = {}) {
     if (kopf.has('grade') && !g.variants) pruefe('kopf:grade', it, g.grade ?? null, String(kopf.get('grade')).trim().toUpperCase());
     // Ausfuehrungen: Groesse/Grade/Werte je Record
     const saetze = g.variants?.length
-      ? g.variants.map((v) => ({ ausf: true, guid: v.guid, size: v.size, grade: v.grade, stats: v.stats, man: v.manufacturer, cls: v.cls, klasse: v.class }))
+      ? g.variants.map((v) => ({ ausf: true, guid: v.guid, size: v.size, grade: v.grade, stats: v.stats, man: v.manufacturer, cls: v.cls, klasse: v.class, art: v.gameType ?? g.gameType }))
       : [{ guid: g.guid, size: g.size, grade: g.grade, stats: g.stats, man: g.manufacturer }];
     for (const v of saetze) {
       const cv = v.guid === g.guid ? c : kontext(roh, v.guid);
@@ -588,6 +695,8 @@ export function pruefeFelder(katalog, roh, { nurFelder = null } = {}) {
         // Ausfuehrung: Record-Klasse (Dateiname), Klasse aus dem Kopf
         pruefe('cls', it, v.cls ?? null, cv.x.datei ? String(cv.x.datei).replace(/^.*[\\/]/, '').replace(/\.xml$/i, '') : null);
         if (v.klasse) pruefe('class', it, v.klasse, kopfKlasse(ev.kopf));
+        // Art im Spiel je Ausfuehrung (gameType am Eintrag, abweichend an der Ausfuehrung)
+        pruefe('gameType', it, v.art ?? null, ev.gameType);
       }
       // Seiten „ohne Werte" (Moebel, Pflanzen …) tragen bewusst nur die Identitaet
       if (g.ohneWerte) continue;
@@ -696,5 +805,38 @@ export function pruefeSammelseiten(katalog, roh) {
       if (records.length) out.abweichend.push({ item: v.name, vorne: datei(v.guid), records, felder: [...felder].sort() });
     }
   }
+  return out;
+}
+
+/**
+ * Woher kommt der Name jedes Records hinter dem Katalog (scripts/lib/namens-schluessel.mjs)?
+ * Ein Item unter einer geliehenen Aufschrift (Bedienhandlung, Steckplatz,
+ * Missionsziel) ist kein Item-Name; ein Schluessel ohne bekannte Familie wird
+ * gemeldet, damit jemand hinsieht.
+ * @returns {{ geprueft: number, eigen: number, ausnahme: number, geliehen: string[], unklar: string[], zombies: object[] }}
+ */
+export function pruefeNamen(katalog, roh) {
+  const out = { geprueft: 0, eigen: 0, ausnahme: 0, geliehen: [], unklar: [], zombies: [] };
+  const genutzt = new Set();
+  for (const it of katalog.items) {
+    const g = it.game;
+    if (!g?.guid) continue;
+    const ids = new Set([g.guid, ...(g.guidAliases || []), ...(g.variants || []).flatMap((v) => [v?.guid, ...(v?.guidAliases || [])])].filter(Boolean));
+    for (const id of ids) {
+      const c = kontext(roh, id);
+      if (!c) continue;
+      const schluessel = c.att?.Localization?.Name;
+      const name = c.x.nameEn ? c.x.nameEn.trim() : null;
+      const h = namensHerkunft(schluessel, name);
+      if (!h) continue;
+      out.geprueft++;
+      const zeile = `${it.name} (${schluessel}, ${c.x.datei})`;
+      if (h === 'eigen') out.eigen++;
+      else if (h === 'ausnahme') { out.ausnahme++; genutzt.add(ausnahmeFuer(schluessel, name)); }
+      else if (h === 'geliehen') out.geliehen.push(zeile);
+      else out.unklar.push(zeile);
+    }
+  }
+  out.zombies = NAMENS_AUSNAHMEN.filter((a) => !genutzt.has(a));
   return out;
 }

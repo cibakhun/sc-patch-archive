@@ -17,7 +17,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { WZ_CSS } from '../../lib/werkzeugStandard';
 import { wzZeichenCss } from '../../lib/werkzeugZeichen';
-import { kategorieBaum, ZEICHEN_BLATT, ZEICHEN_GRUPPE, GRUPPEN_FARBE } from '../../lib/itemKategorien';
+import { kategorieBaum, trennbar, ZEICHEN_BLATT, ZEICHEN_GRUPPE, GRUPPEN_FARBE } from '../../lib/itemKategorien';
 import { ITEM_UI } from '../../i18n/itemText';
 import { useHelp } from '../../i18n/help';
 import { versioned } from '../../lib/assetVersion';
@@ -25,6 +25,7 @@ import { assertLocale, href } from '../../i18n/ui';
 import { jsonForScript } from '../../lib/safeJson';
 import { erzKatalog } from '../../lib/miningLinks';
 import { SET_HERSTELLER } from '../../../scripts/lib/armor-sets.mjs';
+import { WIRKUNGEN } from '../../../scripts/lib/bergbau-wirkung.mjs';
 import { db, items, armorSets, ITEM_PATCH, num } from '../../lib/items';
 import { ITEM3D_LISTE_URL } from '../../lib/item3d';
 import { itemsWege } from '../../lib/itemsWerkbankWege';
@@ -32,6 +33,7 @@ import { BEZUGSWEGE_UI } from '../../i18n/bezugswegeText';
 import { ORTE_DE } from '../../i18n/lootText';
 import { recipeForItem } from '../../lib/crafting';
 import { datumLang } from '../../lib/datenstand';
+import { MARKT_STAND, UEX_STUFEN, UEX_MARKT_LINK } from '../../lib/uexMarkt';
 import { itemsSuchVokabular } from '../../lib/itemsSuche';
 import Item3dDialog from '../Item3dDialog.astro';
 
@@ -70,7 +72,7 @@ const W = {
     sortLabel: 'Sortierung', kacheln: 'Kacheln', liste: 'Liste', ansicht: 'Ansicht',
     alle: 'Alle Items', gruppen: 'Gruppen', kategorien: 'Kategorien',
     nItems: 'Items', nSets: 'Sets', laden: 'Katalog wird geladen…',
-    fArt: 'Fundart', fGroesse: 'Größe', fKlasse: 'Panzerungsklasse', fSel: 'Seltenheit', fZiel: 'Verfolgungssignal',
+    fArt: 'Fundart', fGroesse: 'Größe', fKlasse: 'Panzerungsklasse', fSel: 'Seltenheit', fZiel: 'Verfolgungssignal', fWirkung: 'Wirkung', wirkBesser: 'besser', wirkSchlechter: 'schlechter',
     zuruecksetzen: 'Zurücksetzen', zeigen: '{n} zeigen', keine: 'Keine Treffer', schliessen: 'Schließen',
     ohneJs: 'Suche und Filter brauchen JavaScript. Die Kategorien führen auch so zu ihren Listen.', leerT: 'Nichts gefunden', ladeT: 'Nicht geladen', ladeK: 'Erneut laden', leerX: 'Versuch einen anderen Begriff oder nimm einen Filter heraus.', leerK: 'Alles zurücksetzen',
     ueTitel: 'Item-Katalog', ueLead: `${n(total)} Items aus Star Citizen ${ITEM_PATCH}: Werte, Preise und Fundorte. Wähle eine Gruppe oder ein Item.`,
@@ -119,7 +121,7 @@ const W = {
     sortLabel: 'Sort', kacheln: 'Tiles', liste: 'List', ansicht: 'View',
     alle: 'All items', gruppen: 'Groups', kategorien: 'Categories',
     nItems: 'Items', nSets: 'Sets', laden: 'Loading catalog…',
-    fArt: 'Availability', fGroesse: 'Size', fKlasse: 'Armor class', fSel: 'Rarity', fZiel: 'Tracking signal',
+    fArt: 'Availability', fGroesse: 'Size', fKlasse: 'Armor class', fSel: 'Rarity', fZiel: 'Tracking signal', fWirkung: 'Effect', wirkBesser: 'better', wirkSchlechter: 'worse',
     zuruecksetzen: 'Reset', zeigen: 'Show {n}', keine: 'No results', schliessen: 'Close',
     ohneJs: 'Search and filters need JavaScript. The categories still lead to their lists.', leerT: 'Nothing found', ladeT: 'Not loaded', ladeK: 'Try again', leerX: 'Try another term or remove a filter.', leerK: 'Reset everything',
     ueTitel: 'Item catalog', ueLead: `${n(total)} items from Star Citizen ${ITEM_PATCH}: stats, prices and locations. Pick a group or an item.`,
@@ -177,12 +179,20 @@ const CFG = {
   feedback: href('/feedback.html', lang),
   // Stand der Kaufpreise, wie das Datenblatt ihn unter die Tabelle schreibt.
   preisStand: datumLang(db.pricesAsOf, lang),
+  // Spielermarkt (Krisz 03.12.2026): Stand der UEX-Durchschnitte, Namen der
+  // Qualitaetsstufen und die Angebotsseite auf UEX ({id} = UEX-Item-Nummer).
+  marktStand: datumLang(MARKT_STAND, lang),
+  marktStufen: UEX_STUFEN,
+  marktLink: UEX_MARKT_LINK,
   baum: baum.map((g) => ({ r: g.root, s: g.slug, n: g.name, c: g.n, g: g.g, f: g.farbe, b: g.blaetter.map((b) => ({ k: b.cat, s: b.slug, n: b.name, c: b.n, g: b.g })) })),
   zb: ZEICHEN_BLATT,
   zg: ZEICHEN_GRUPPE,
   farben: GRUPPEN_FARBE,
   erze: erzKatalog(lang),
   setHersteller: SET_HERSTELLER,
+  // Bergbau-Module und -Gadgets: Wirkungen in ihrer Folge, mit Richtung und
+  // Label-Schluesseln (scripts/lib/bergbau-wirkung.mjs; Datenblatt wie statRows)
+  wirkungen: WIRKUNGEN.map((x) => ({ k: x.k, r: x.richtung, zeile: x.zeile, kurz: x.kurz, filter: x.filter })),
   t: ITEM_UI[lang],
   w: W,
   // „In 3D ansehen“: Liste der Modelle, nur im Vorschau-Bau (src/lib/item3d.ts).
@@ -224,6 +234,10 @@ const allePfad = href('/items.html', lang);
 .wzb-akt+.wzb-setpreis{margin-top:.85rem}
 .wzb-setpreis.is-leer,.wzb-setpreis.is-leer b,.wzb-setpreis__ort{color:var(--mu);font-weight:400}
 .wzb-serie a.wz-tag{color:var(--tx);text-decoration:none}
+/* Bergbau-Wirkung auf der Karte: besser in der Akzentfarbe, schlechter warm
+   (wie die Richtung in der Crafting-Werkbank); das Urteil steht zusaetzlich als Text */
+.wz-wirk.is-besser{color:var(--akz)}
+.wz-wirk.is-schlechter{color:#ff8a70}
 .wzb-serie a.wz-tag:hover{border-color:var(--akz)}
 .wzb-mehr{margin:.5rem 0 0;font-size:var(--fs-4);color:var(--mu)}
 .wzb-mehr summary{cursor:pointer}
@@ -258,6 +272,13 @@ const allePfad = href('/items.html', lang);
 .wzb-teilschiffe a.wz-tag:hover{border-color:var(--akz)}
 .wzb-sysb em{margin-left:.15rem;font-style:normal;color:var(--mu2)}
 .wzb-alle{width:100%;margin-top:.45rem}
+/* Spielermarkt (Krisz 03.12.2026): je Qualitaetsstufe Ø und Angebote. */
+.wzb-weg[data-weg="spielermarkt"] .wzb-wk > .wi:first-child{color:var(--wert)}
+.wzb-markt{display:grid;gap:.3rem;margin:0 0 .55rem;padding:0;list-style:none}
+.wzb-markt li{display:flex;flex-wrap:wrap;align-items:baseline;gap:.2rem .6rem;padding:.4rem .6rem;border:1px solid var(--hl);border-radius:8px;background:var(--e2)}
+.wzb-markt__q{min-width:5.6rem;font-size:var(--fs-4);font-weight:700;color:var(--mu)}
+.wzb-markt b{font-size:var(--fs-6);color:var(--tx);font-variant-numeric:tabular-nums}
+.wzb-markt small{font-size:var(--fs-4);color:var(--mu)}
 /* „Mehr zum Item“: eingeklappte Abschnitte untereinander. */
 .wzb-abs{display:flex;flex-direction:column;gap:.4rem}
 #wzb-craft,#wzb-mehr{display:contents}
@@ -377,7 +398,7 @@ const allePfad = href('/items.html', lang);
         <p class="wz-gr__titel" hidden><span class="wz-z" data-g={g.g} aria-hidden="true"></span><span>{g.name}</span><em>{n(g.n)} {W.nItems}</em></p>
         <ul class="wz-gr__liste">
           {g.blaetter.map((b) => (
-            <li><a href={href(`/items/category/${b.slug}.html`, lang)} data-kat={b.slug}><span>{b.name}</span><em>{n(b.n)}</em></a></li>
+            <li><a href={href(`/items/category/${b.slug}.html`, lang)} data-kat={b.slug}><span>{trennbar(b.name)}</span><em>{n(b.n)}</em></a></li>
           ))}
         </ul>
       </div>
@@ -453,6 +474,7 @@ const allePfad = href('/items.html', lang);
     <div class="wz-fg" data-help={h('itemfinder.ctl.weight')}><h3>{W.fKlasse}</h3><div class="wz-fchips" id="wz-f-pk" data-ev-filter="gewicht"></div></div>
     <div class="wz-fg" data-help={h('itemfinder.ctl.rarity')}><h3>{W.fSel}</h3><div class="wz-fchips" id="wz-f-sel" data-ev-filter="seltenheit"></div></div>
     <div class="wz-fg" data-help={h('itemfinder.ctl.tracking')} hidden><h3>{W.fZiel}</h3><div class="wz-fchips" id="wz-f-ziel" data-ev-filter="signatur"></div></div>
+    <div class="wz-fg" data-help={h('itemfinder.ctl.effect')} hidden><h3>{W.fWirkung}</h3><div class="wz-fchips" id="wz-f-wk" data-ev-filter="merkmal"></div></div>
     <div class="wz-schublade__fuss">
       <button class="wz-knopf" type="button" id="wz-f-reset">{W.zuruecksetzen}</button>
       <button class="wz-zeigen" type="button" id="wz-f-zeigen">{W.zeigen.replace('{n}', n(total))}</button>
