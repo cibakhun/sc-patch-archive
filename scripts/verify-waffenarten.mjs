@@ -64,9 +64,10 @@ const lies = (p) => JSON.parse(readFileSync(p, 'utf8'));
 const liste = (a, n = 8) => a.slice(0, n).join('; ') + (a.length > n ? ` … (+${a.length - n})` : '');
 
 // Klinken (nur nach oben; nach unten nur per Commit, der die Ursache nennt).
-const MIN_NACHWEIS = 445; // Handwaffen-Records im Nachweis (03.12.2026: 453, davon 418 Vertreter und 35 mitreisende; Datenlauf 13220821)
+const MIN_NACHWEIS = 450; // Handwaffen-Records im Nachweis (03.12.2026: 453; 04.12.2026 mit den drei Minen-Records: 456, davon 419 Vertreter und 37 mitreisende; Datenlauf 13220821)
 const MIN_MIT_ART = 340; // Waffen mit Art (03.12.2026: 347)
 const MIN_ARTEN = 12; // belegte Arten (03.12.2026: alle 12)
+const MIN_WURF = 11; // Wurfgegenstaende mit Beleg, Vertreter (04.12.2026: 2 Granaten, 1 Mine, 8 Leuchtstaebe)
 
 const ZEUGEN = [
   ['LH86 Pistol', 'Weapons / Pistol'],
@@ -146,7 +147,9 @@ const belegt = [...jeArt.values()].filter((n) => n > 0).length;
 console.log(`    davon Vertreter: ${waffen.filter((w) => !w.zu).length}, mitreisende Records: ${waffen.filter((w) => w.zu).length}`);
 console.log(`    je Art (Vertreter): ${WAFFEN_KLASSEN.map((k) => `${k.en} ${jeArt.get(k.kategorie)}`).join(', ')}`);
 console.log(`    mit Art: ${mitArt} (Klinke ${MIN_MIT_ART}), belegte Arten: ${belegt}/${WAFFEN_KLASSEN.length} (Klinke ${MIN_ARTEN}), ohne Art Soll: 0 Ist: ${ohneArt.length}, Regel weicht ab Soll: 0 Ist: ${regelWeicht.length}`);
-console.log(`    Wurfgegenstaende nach Beleg (Vertreter): ${[...jeWurf].map(([k, n]) => `${k} ${n}`).join(', ')}, ohne Beleg Soll: 0 Ist: ${ohneBeleg.length}`);
+console.log(`    Wurfgegenstaende nach Beleg (Vertreter): ${[...jeWurf].map(([k, n]) => `${k} ${n}`).join(', ')} (Klinke ${MIN_WURF} zusammen), ohne Beleg Soll: 0 Ist: ${ohneBeleg.length}`);
+const mitBeleg = [...jeWurf.values()].reduce((a, b) => a + b, 0);
+if (mitBeleg < MIN_WURF) fehler.push(`[1] nur ${mitBeleg} Wurfgegenstaende mit Beleg (Klinke ${MIN_WURF}) — Datenlauf unvollstaendig?`);
 if (ohneBeleg.length) fehler.push(`[1] ${ohneBeleg.length} Wurfgegenstand/-gegenstaende ohne Beleg aus dem Spiel (Tag ${WURF_ARTEN.map((a) => a.beleg).join(' oder ')}, Komponente ${MINE_KOMPONENTE}) — Regel in scripts/lib/waffen-klasse.mjs (WURF_ARTEN) ergaenzen: ${liste(ohneBeleg)}`);
 if (ohneArt.length) fehler.push(`[1] ${ohneArt.length} Handwaffe(n) ohne eindeutige Art — Zweig des Tag-Baums in WAFFEN_KLASSEN (scripts/lib/waffen-klasse.mjs) eintragen: ${liste(ohneArt)}`);
 if (regelWeicht.length) fehler.push(`[1] ${regelWeicht.length} Nachweis-Eintrag/-Eintraege passen nicht zur Regel — datamine:items neu laufen lassen: ${liste(regelWeicht)}`);
