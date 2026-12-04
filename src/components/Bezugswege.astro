@@ -51,7 +51,8 @@ const sonderNamen = [...new Set(w.sonderweg.map((o) => obtainLabel(o, lang)))];
 const m = w.markt;
 const mHaupt = m ? marktHaupt(m) : null;
 const mAndere = m && mHaupt ? m.stufen.filter((s) => s.stufe !== mHaupt.stufe) : [];
-const mAngebote = (s: MarktStufe) => (s.angebote === 0 ? t('marketNone') : s.angebote === 1 ? t('marketOffer') : fill(t('marketOffers'), { n: num(s.angebote, lang) }));
+// Jede Zeile hat mindestens ein Angebot (nur offene Angebote der letzten 30 Tage, verify:uex-markt [1]).
+const mAngebote = (s: MarktStufe) => (s.angebote === 1 ? t('marketOffer') : fill(t('marketOffers'), { n: num(s.angebote, lang) }));
 const mStufe = (s: MarktStufe) => (m && (m.stufen.length > 1 || s.stufe !== 0) ? `${stufenName(s.stufe)} · ` : '');
 ---
 <section class="dp-sec bw" id="so-bekommst-du-es" data-wege={w.anzahl}>

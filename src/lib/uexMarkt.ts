@@ -1,6 +1,8 @@
 // Spielermarkt-Preise von UEX fuer Items, die kein Shop im Spiel fuehrt
 // (Krisz 03.12.2026: „bei items die nicht in ingamestore zu kaufen sind,
-// möchte ich gerne durchschnittspreis sehen von uex“).
+// möchte ich gerne durchschnittspreis sehen von uex“), seit 04.12.2026 nur
+// aus offenen Angeboten der letzten 30 Tage („nichts was länger als ein monat
+// ist“).
 //
 // Die Zuordnung Zeile -> Item rechnet scripts/lib/uex-markt.mjs (dieselbe
 // Regel liest das Tor verify:uex-markt); hier nur, was Datenblatt, Items-
@@ -12,12 +14,12 @@ import { marktZuordnung, hauptStufe, marktKompakt, uexMarktLink, UEX_STUFEN, UEX
 
 export { UEX_STUFEN, UEX_MARKT_LINK };
 
-export interface MarktStufe { stufe: number; angebote: number; schnitt: number; woche: number; monat: number }
+export interface MarktStufe { stufe: number; angebote: number; schnitt: number }
 export interface MarktEintrag { idItem: number; ueber: 'uuid' | 'name'; stufen: MarktStufe[] }
 
 const { je } = marktZuordnung(items, MARKT) as { je: Map<string, MarktEintrag> };
 
-/** Stand der Spielermarkt-Preise (juengste Aenderung bei UEX), ISO. */
+/** Stand der Spielermarkt-Preise (Abruf der Angebote bei UEX), ISO. */
 export const MARKT_STAND: string = (MARKT as { stand: string }).stand;
 /** Zahl der Items mit Spielerpreis. */
 export const MARKT_ITEMS = je.size;

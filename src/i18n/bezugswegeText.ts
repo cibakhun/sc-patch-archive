@@ -59,12 +59,12 @@ export const BEZUGSWEGE_UI = {
     shipPartMore: 'außerdem {names}',
     // Sonderweg
     special: 'Sonderweg',
-    // Spielermarkt (Krisz 03.12.2026): nur fuer Items ohne Shop im Spiel.
+    // Spielermarkt (Krisz 03.12.2026): nur fuer Items ohne Shop im Spiel;
+    // seit 04.12.2026 nur offene Angebote der letzten 30 Tage.
     market: 'Spielermarkt',
-    marketWhat: 'Durchschnitt der Verkaufsangebote von Spielern auf UEX, kein Shop-Preis.',
+    marketWhat: 'Durchschnitt der offenen Verkaufsangebote von Spielern auf UEX aus den letzten 30 Tagen, kein Shop-Preis.',
     marketOffers: '{n} aktuelle Angebote',
     marketOffer: '1 aktuelles Angebot',
-    marketNone: 'kein aktuelles Angebot, Schnitt der letzten 30 Tage',
     marketTiers: 'Andere Qualitätsstufen',
     marketOpen: 'Angebote auf UEX',
     marketAsOf: 'Stand',
@@ -169,10 +169,9 @@ export const BEZUGSWEGE_UI = {
     shipPartMore: 'also {names}',
     special: 'Special',
     market: 'Player market',
-    marketWhat: 'Average of player sell offers on UEX, not a shop price.',
+    marketWhat: 'Average of open player sell offers on UEX from the last 30 days, not a shop price.',
     marketOffers: '{n} current offers',
     marketOffer: '1 current offer',
-    marketNone: 'no current offer, average of the last 30 days',
     marketTiers: 'Other quality tiers',
     marketOpen: 'Offers on UEX',
     marketAsOf: 'as of',
