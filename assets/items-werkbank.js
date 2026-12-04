@@ -2003,7 +2003,8 @@
   // Durchschnitt der Spieler-Angebote auf UEX, je Qualitaetsstufe. Was zu
   // welchem Item gehoert, rechnet der Bau (src/lib/uexMarkt.ts, e.mk =
   // [UEX-Item-Nummer, [Stufe, Angebote, Ø] …]); wie das Datenblatt steht
-  // oben Q0, sonst die Stufe mit den meisten Angeboten.
+  // oben Q0, sonst die Stufe mit den meisten Angeboten. Den Stufennamen
+  // traegt jede Zeile, ausser eine einzige Q0 (cubic #530).
   function marktHaupt(st) {
     for (var i = 0; i < st.length; i++) if (st[i][0] === 0) return st[i];
     return st.slice().sort(function (a, b) { return b[1] - a[1] || a[0] - b[0]; })[0];
@@ -2017,7 +2018,7 @@
     return '<p class="wzb-wp__n">' + esc(bw('marketWhat')) + '</p>' +
       '<ul class="wzb-markt" data-markt="' + esc(String(mk[0])) + '">' + st.map(function (s) {
         return '<li data-markt-stufe="' + s[0] + '" data-markt-angebote="' + s[1] + '">' +
-          (mehr ? '<span class="wzb-markt__q">' + esc((C.marktStufen && C.marktStufen[s[0]]) || ('Q' + s[0])) + '</span>' : '') +
+          (mehr || s[0] !== 0 ? '<span class="wzb-markt__q">' + esc((C.marktStufen && C.marktStufen[s[0]]) || ('Q' + s[0])) + '</span>' : '') +
           '<b>' + esc('Ø ' + auec(s[2])) + '</b><small>' + esc(marktAngebote(s)) + '</small></li>';
       }).join('') + '</ul>' +
       (C.marktStand ? '<p class="wzb-note">' + esc(stand.charAt(0).toUpperCase() + stand.slice(1) + ' ' + C.marktStand + '.') + '</p>' : '') +

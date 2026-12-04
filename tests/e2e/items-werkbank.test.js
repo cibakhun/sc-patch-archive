@@ -1480,13 +1480,20 @@ describe('Spielermarkt (UEX)', () => {
     assert.deepStrictEqual(s.p.fehler, []);
   });
 
-  test('114. Eine Stufe allein: ohne Stufennamen, ein Angebot in der Einzahl; englisch ebenso', async () => {
+  test('114. Eine Stufe allein: Q0 ohne Namen, jede andere mit; ein Angebot in der Einzahl; englisch ebenso', async () => {
+    const db0 = makeDb();
+    const q0 = await seite({ db: db0, wege: mitMarkt(db0, 'delta-relic', [12, [0, 1, 3900]]) });
+    await q0.klick(q0.kachel('delta-relic'));
+    const li0 = q0.blatt().querySelector('[data-wegpanel="spielermarkt"] ul.wzb-markt li');
+    assert.strictEqual(li0.querySelector('.wzb-markt__q'), null, 'eine einzige Q0 braucht keinen Namen');
+    assert.strictEqual(li0.textContent, 'Ø 3.900 aUEC1 aktuelles Angebot');
     const db = makeDb();
     const de = await seite({ db, wege: mitMarkt(db, 'delta-relic', [12, [3, 1, 4200]]) });
     await de.klick(de.kachel('delta-relic'));
     const li = de.blatt().querySelector('[data-wegpanel="spielermarkt"] ul.wzb-markt li');
-    assert.strictEqual(li.querySelector('.wzb-markt__q'), null, 'eine Stufe allein braucht keinen Namen');
-    assert.strictEqual(li.textContent, 'Ø 4.200 aUEC1 aktuelles Angebot');
+    // Eine einzige andere Stufe nennt ihren Namen, sonst laese sie sich als Preis des Items (cubic #530).
+    assert.strictEqual(li.querySelector('.wzb-markt__q')?.textContent, 'Q600–699');
+    assert.strictEqual(li.textContent, 'Q600–699Ø 4.200 aUEC1 aktuelles Angebot');
     // Ohne Q0 steht die einzige Stufe oben.
     assert.strictEqual(de.blatt().querySelector('button[data-wegknopf="spielermarkt"] small').textContent, 'Ø 4.200 aUEC');
     const en = await seite({ db: makeDb(), sprache: 'en', wege: mitMarkt(makeDb(), 'delta-relic', [12, [3, 1, 4200], [4, 7, 5100]]) });

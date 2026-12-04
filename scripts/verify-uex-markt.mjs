@@ -180,8 +180,9 @@ for (const lang of ['en', 'de']) {
     if (!kopf || Number(kopf[1]) !== h.stufe || text(kopf[2]) !== preis(h.schnitt, lang)) fail.push(`[4] ${rel}: Ueberschrift ${kopf ? `Stufe ${kopf[1]} „${text(kopf[2])}“` : 'fehlt'}, Soll Stufe ${h.stufe} „${preis(h.schnitt, lang)}“`);
     const neben = /<span class="bw-neben" data-markt-angebote="(\d+)"[^>]*>([\s\S]*?)<\/span>/.exec(k);
     if (Number(neben?.[1]) !== h.angebote) fail.push(`[4] ${rel}: ${neben?.[1]} Angebote in der Ueberschrift, Soll ${h.angebote}`);
-    // Sichtbar: Stufe (nur bei mehreren), Angebote, dann der Stand der Datendatei.
-    const nebenSoll = `${e.stufen.length > 1 ? `${UEX_STUFEN[h.stufe]} · ` : ''}${angebote(h.angebote, lang)} · ${STAND_WORT[lang]} ${standTag(lang)}`;
+    // Sichtbar: Stufe (bei mehreren oder einer einzigen ausser Q0, cubic #530),
+    // Angebote, dann der Stand der Datendatei.
+    const nebenSoll = `${e.stufen.length > 1 || h.stufe !== 0 ? `${UEX_STUFEN[h.stufe]} · ` : ''}${angebote(h.angebote, lang)} · ${STAND_WORT[lang]} ${standTag(lang)}`;
     if (!neben || text(neben[2]) !== nebenSoll) fail.push(`[4] ${rel}: unter der Ueberschrift „${neben ? text(neben[2]) : '—'}“, Soll „${nebenSoll}“`);
     const andere = [...k.matchAll(/<li data-markt-stufe="(\d+)" data-markt-angebote="(\d+)"[^>]*>([\s\S]*?)<\/li>/g)].map((m) => `${m[1]}/${m[2]}/${text(m[3])}`).join('|');
     const andereSoll = e.stufen.filter((s) => s.stufe !== h.stufe).map((s) => `${s.stufe}/${s.angebote}/${UEX_STUFEN[s.stufe]} · ${preis(s.schnitt, lang)} · ${angebote(s.angebote, lang)}`).join('|');

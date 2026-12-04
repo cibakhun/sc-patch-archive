@@ -36,6 +36,11 @@ const OUT = resolve(__dirname, '..', 'src', 'data', 'uex-markt.json');
 const ENDPUNKT = '/2.0/marketplace_prices_averages_all';
 const argv = process.argv.slice(2);
 const ausDatei = argv.includes('--aus') ? argv[argv.indexOf('--aus') + 1] : null;
+// --aus ohne Datei holte sonst still live und ueberschriebe die Datendatei (cubic #530).
+if (argv.includes('--aus') && (!ausDatei || ausDatei.startsWith('--'))) {
+  console.error('--aus braucht eine Datei: node scripts/fetch-uex-markt.mjs --aus <antwort.json>');
+  process.exit(2);
+}
 
 let body;
 if (ausDatei) {
@@ -56,6 +61,9 @@ if (body?.status !== 'ok' || !Array.isArray(body.data)) {
 // null und '' sind keine Null (Number(null) === 0): sonst stuende eine fehlende
 // Stufe als Q0 und eine fehlende Angebotszahl als 0 da (CodeRabbit #530).
 const zahl = (v) => { if (v === null || v === undefined || (typeof v === 'string' && v.trim() === '')) return null; const n = Number(v); return Number.isFinite(n) ? n : null; };
+// UEX-Nummern sind ganze Zahlen > 0; eine kaputte Zeile kaeme sonst in Zuordnung
+// und Link (cubic #530).
+const uexNr = (v) => { const n = zahl(v); return Number.isInteger(n) && n > 0 ? n : null; };
 const zeilen = [];
 let verworfen = 0;
 let neuester = 0;
@@ -64,9 +72,9 @@ const versionen = new Map();
 // auch je SCU oder cSCU anbieten, ueber alle Zeilen, nicht nur die behaltenen.
 const ware = new Set();
 for (const r of body.data) {
-  if (WAREN_EINHEITEN.includes(r.unit) && zahl(r.id_item)) ware.add(zahl(r.id_item));
+  if (WAREN_EINHEITEN.includes(r.unit) && uexNr(r.id_item)) ware.add(uexNr(r.id_item));
   if (r.operation !== 'sell' || r.currency !== 'UEC' || r.unit !== 'unit') continue;
-  const idItem = zahl(r.id_item), stufe = zahl(r.quality_tier), angebote = zahl(r.listings_count);
+  const idItem = uexNr(r.id_item), stufe = zahl(r.quality_tier), angebote = zahl(r.listings_count);
   const schnitt = zahl(r.price_avg), woche = zahl(r.price_avg_week), monat = zahl(r.price_avg_month);
   const name = typeof r.item_name === 'string' ? r.item_name.trim() : '';
   const uuid = typeof r.item_uuid === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(r.item_uuid) ? r.item_uuid.toLowerCase() : null;

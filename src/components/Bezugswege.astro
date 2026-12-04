@@ -45,12 +45,14 @@ const einSystem = k && k.gruppen.length === 1 ? k.gruppen[0].system : null;
 const sonderNamen = [...new Set(w.sonderweg.map((o) => obtainLabel(o, lang)))];
 // Spielermarkt (Krisz 03.12.2026): nur fuer Items ohne Shop im Spiel
 // (src/lib/uexMarkt.ts). Ueberschrift ist Q0, sonst die Stufe mit den meisten
-// Angeboten; den Stufennamen braucht es nur, wenn es mehr als eine gibt.
+// Angeboten. Den Stufennamen nennt die Karte, wenn es mehr als eine gibt
+// oder die einzige nicht Q0 ist (sonst laese sie sich als Preis des Items,
+// cubic #530).
 const m = w.markt;
 const mHaupt = m ? marktHaupt(m) : null;
 const mAndere = m && mHaupt ? m.stufen.filter((s) => s.stufe !== mHaupt.stufe) : [];
 const mAngebote = (s: MarktStufe) => (s.angebote === 0 ? t('marketNone') : s.angebote === 1 ? t('marketOffer') : fill(t('marketOffers'), { n: num(s.angebote, lang) }));
-const mStufe = (s: MarktStufe) => (m && m.stufen.length > 1 ? `${stufenName(s.stufe)} · ` : '');
+const mStufe = (s: MarktStufe) => (m && (m.stufen.length > 1 || s.stufe !== 0) ? `${stufenName(s.stufe)} · ` : '');
 ---
 <section class="dp-sec bw" id="so-bekommst-du-es" data-wege={w.anzahl}>
   <h2>{t('title')}</h2>

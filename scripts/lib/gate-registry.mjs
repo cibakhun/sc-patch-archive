@@ -1662,7 +1662,12 @@ export const CHECKS = [
     // Datenstand desselben Blatts gesetzt: vorher 1 FEHLER [6] „kein
     // Datenstand-Baustein“, obwohl der Browser ihn zeigt; jetzt schliesst
     // „<!-->“ wie „<!--->“ sofort (CodeRabbit #530), Exit 0; Datei per
-    // Sicherung zurueck. Am echten Bau: 988 Items mit Spielerpreis.
+    // Sicherung zurueck. Gesamtreview cubic: (m) eine einzige Stufe ausser
+    // Q0 nennt ihren Namen; auf dist/de/items/artimex-helmet-elysium.html
+    // „Q500–599 · “ vor den Angeboten entfernt: 1 FEHLER [4] „unter der
+    // Ueberschrift „1 aktuelles Angebot · Stand …“, Soll „Q500–599 · …““;
+    // Exit 1, Datei per Sicherung zurueck. Am echten Bau: 988 Items mit
+    // Spielerpreis.
     id: 'verify:uex-markt',
     npm: 'verify:uex-markt',
     script: 'scripts/verify-uex-markt.mjs',
