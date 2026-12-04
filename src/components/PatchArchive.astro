@@ -22,16 +22,15 @@ import { createHash } from 'node:crypto';
 import SiteNav from './SiteNav.astro';
 import { buildArchive } from '../lib/archive';
 import { localeFromPath, useTranslations, href } from '../i18n/ui';
-import { HAS_HANGAR } from '../lib/seo';
 import { useHelp } from '../i18n/help';
 import ToolHelp from './ToolHelp.astro';
 
 const lang = localeFromPath(Astro.url.pathname);
 const t = useTranslations(lang);
-// Weitere Seiten zu einem Patch (UX-Audit P71): die Chronik zu 4.10.3 stand
-// nirgends verlinkt. Sie gibt es nur im Vorschau-Bau (scripts/lib/
-// vorschau-patches.mjs), deshalb haengt der Verweis an demselben Schalter.
-const CHRONIK: Record<string, string> = HAS_HANGAR ? { '4.10.3': href('/patches/4-10-3-film.html', lang) } : {};
+// Weitere Seiten zu einem Patch (UX-Audit P71). Die Chronik zu 4.10.3 ist
+// seit ihrer Abnahme (26.11.2026) die Patch-Seite selbst, ein Zusatzverweis
+// entfaellt; die Tabelle bleibt fuer kuenftige Begleitseiten.
+const CHRONIK: Record<string, string> = {};
 // Werkzeug-Hilfe (Phase 01.2) — siehe
 // .planning/phases/01.2-werkzeuge-erklaeren/01.2-03-PLAN.md.
 const h = useHelp(lang);

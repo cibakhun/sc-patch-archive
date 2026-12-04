@@ -50,9 +50,12 @@ const DIST = arg('--dist') ? resolve(arg('--dist')) : resolve(ROOT, 'dist');
 // Klinken (Stand 24.11.2026: live 18.650, Vorschau 18.658 Seiten mit Umschalter):
 // Seiten mit Umschalter im Live-Bau; der Vorschau-Bau hat mehr.
 const MIN_MIT_UMSCHALTER = Number(arg('--klinke-seiten') ?? 18500);
-// Eingehaengte Seiten mit Umschalter im Vorschau-Bau (Hangar, Loadout,
-// Patch 4.10.3 und Chronik, je zwei Sprachen; die Buchten haben keinen).
-const MIN_EINGEHAENGT = Number(arg('--klinke-eingehaengt') ?? 8);
+// Eingehaengte Seiten mit Umschalter im Vorschau-Bau (Hangar, Loadout und
+// die neue 4.10.3-Seite 4-10-3-neu, je zwei Sprachen; die Buchten haben
+// keinen). 8 -> 6 am 04.12.2026: die 4.10.3-Chronik ist abgenommen und steht
+// als Patch-Seite unter src/pages/patches/ (wie live seit 26.11.2026); sie
+// zaehlt jetzt bei den gewoehnlichen Seiten, nicht mehr als eingehaengte.
+const MIN_EINGEHAENGT = Number(arg('--klinke-eingehaengt') ?? 6);
 
 const stempel = resolve(DIST, 'build.json');
 if (!existsSync(stempel)) {
