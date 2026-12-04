@@ -1030,6 +1030,12 @@ export const CHECKS = [
     // VORGEFUEHRT ROT gegen dist/ vor dem Fix in src/lib/itemSeo.ts, exit 1:
     // [7] „18 Seite(n) … nennen ihn Granate“, u. a. „ADO-5 Laser Mine —
     // Small Grenade in Star Citizen 4.10.3“. Gruen nach dem Neubau: 18 Seiten.
+    // Nachtrag cubic-Review #543: [7] findet Records auch in Ausfuehrungen
+    // und verlangt Beschreibung UND Einleitung je Seite (vorher trug die
+    // doppelte Beschreibung eine fehlende Einleitung). VORGEFUEHRT ROT gegen
+    // eine Kopie von dist/ (Einleitung der DE-Seite der ADO-5 umbenannt,
+    // Pink QuikFlare als „Grenade Personal Weapon“), exit 1: [7] „Einleitung
+    // nicht gefunden“ und „Pink QuikFlare … nennen ihn Granate“.
   },
   {
     // UX-Audit 24.11.2026, Paket D (Item- und Bauplan-Blaetter): Item ->

@@ -309,28 +309,35 @@ if (leistenEintraege < 2 * MIN_ARTEN && !fehler.some((f) => f.startsWith('[4]'))
 console.log('\n[7] Seiten der Wurfgegenstaende ausserhalb der Granaten (Einleitung, Beschreibung; beide Sprachen)');
 const GRANATEN = WURF_ARTEN.find((a) => a.beleg === 'Weapon.FPS.Grenade').kategorie;
 const distDb = kataloge.find(([rel]) => rel.startsWith('dist/'))?.[1];
-const seitenProbleme = [];
+const seitenProbleme = [], seitenAufbau = [];
 let seitenGeprueft = 0;
 if (distDb) {
   const idx = new Map();
   for (const it of distDb.items || []) {
     const g = it.game;
     if (!g) continue;
-    for (const x of [g.guid, ...(g.guidAliases || [])]) if (x && !idx.has(x)) idx.set(x, it);
+    // wie [2]: auch Ausfuehrungen und ihre Aliase (Review #543)
+    for (const x of [g.guid, ...(g.guidAliases || []), ...(g.variants || []).flatMap((v) => [v.guid, ...(v.guidAliases || [])])]) if (x && !idx.has(x)) idx.set(x, it);
   }
-  const textVon = (html) => [
-    ...[...html.matchAll(/<meta\s+(?:name="description"|property="og:description")\s+content="([^"]*)"/g)].map((m) => m[1]),
-    ...[...html.matchAll(/<p\b[^>]*\bclass="dp-lead"[^>]*>([\s\S]*?)<\/p>/g)].map((m) => m[1].replace(/<[^>]+>/g, '')),
-  ];
+  // Beschreibung (meta, og) und Einleitung getrennt: jede muss da sein, sonst
+  // traegt die doppelte Beschreibung eine fehlende Einleitung (Review #543).
+  // Die Einleitung ist reiner Text; gelesen wird bis zum ersten Tag (kein
+  // Entfernen von Tags per Regex). Ein leerer Fund zaehlt nicht als Text.
+  const voll = (t) => t.trim().length > 20;
+  const textVon = (html) => ({
+    meta: [...html.matchAll(/<meta\s+(?:name="description"|property="og:description")\s+content="([^"]*)"/g)].map((m) => m[1]).filter(voll),
+    lead: [...html.matchAll(/<p\b[^>]*\bclass="dp-lead"[^>]*>([^<]*)/g)].map((m) => m[1]).filter(voll),
+  });
   for (const w of waffen) {
     if (!w.wurf || w.zu || w.kategorie === GRANATEN) continue;
     const it = idx.get(w.guid);
     if (!it) continue; // fehlt im Katalog: [2] meldet das
     for (const pfad of [`items/${it.id}.html`, `de/items/${it.id}.html`]) {
       const p = resolve(DIST, pfad);
-      if (!existsSync(p)) { seitenProbleme.push(`dist/${pfad} fehlt`); continue; }
-      const texte = textVon(readFileSync(p, 'utf8'));
-      if (texte.length < 2) { seitenProbleme.push(`dist/${pfad}: Beschreibung oder Einleitung nicht gefunden — Muster in verify-waffenarten.mjs nachziehen`); continue; }
+      if (!existsSync(p)) { seitenAufbau.push(`dist/${pfad} fehlt`); continue; }
+      const { meta, lead } = textVon(readFileSync(p, 'utf8'));
+      if (!meta.length || !lead.length) { seitenAufbau.push(`dist/${pfad}: ${meta.length ? 'Einleitung' : 'Beschreibung'} nicht gefunden — Muster in verify-waffenarten.mjs nachziehen`); continue; }
+      const texte = [...meta, ...lead];
       seitenGeprueft++;
       const namen = [it.name, it.game?.nameDe].filter(Boolean);
       const treffer = texte.map((t) => namen.reduce((s, n) => s.split(n).join(' '), entities(t))).filter((t) => /\b(grenade|granate)/i.test(t));
@@ -339,9 +346,10 @@ if (distDb) {
   }
 }
 const MIN_WURF_SEITEN = 18; // 04.12.2026: 1 Mine + 8 Leuchtstaebe, je zwei Sprachen
-console.log(`    ${seitenGeprueft} Seiten geprueft (Klinke ${MIN_WURF_SEITEN}), als Granate bezeichnet Soll: 0 Ist: ${seitenProbleme.length}`);
+console.log(`    ${seitenGeprueft} Seiten geprueft (Klinke ${MIN_WURF_SEITEN}), als Granate bezeichnet Soll: 0 Ist: ${seitenProbleme.length}, Seite oder Text fehlt Soll: 0 Ist: ${seitenAufbau.length}`);
+if (seitenAufbau.length) fehler.push(`[7] ${seitenAufbau.length} Seite(n) eines Wurfgegenstands fehlen oder haben keine Beschreibung bzw. Einleitung: ${liste(seitenAufbau)}`);
 if (seitenProbleme.length) fehler.push(`[7] ${seitenProbleme.length} Seite(n) eines Wurfgegenstands ausserhalb der Granaten nennen ihn Granate (Spieltyp statt Kategorie, src/lib/itemSeo.ts) — neu bauen: ${liste(seitenProbleme)}`);
-else if (distDb && seitenGeprueft < MIN_WURF_SEITEN) fehler.push(`[7] nur ${seitenGeprueft} Seiten von Wurfgegenstaenden geprueft (Klinke ${MIN_WURF_SEITEN})`);
+if (!seitenProbleme.length && !seitenAufbau.length && distDb && seitenGeprueft < MIN_WURF_SEITEN) fehler.push(`[7] nur ${seitenGeprueft} Seiten von Wurfgegenstaenden geprueft (Klinke ${MIN_WURF_SEITEN})`);
 
 for (const w of warnungen) console.warn(`  ⚠ WARNUNG ${w}`);
 if (fehler.length) {
