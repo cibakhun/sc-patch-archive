@@ -307,19 +307,21 @@ export function categorySeo(
   // Ab Seite 2 traegt der Titel die Seitenzahl STATT der Gesamtzahl: sonst
   // behaupten zehn URLs dieselbe Menge und sehen in der Trefferliste gleich aus.
   const pageSuffix = page > 1 ? (lang === 'de' ? ` — Seite ${page}/${pages}` : ` — page ${page}/${pages}`) : '';
-  const countPart = page > 1 ? '' : lang === 'de' ? ` — alle ${num(count, lang)} Items` : ` — all ${num(count, lang)} items`;
+  // Ein einzelnes Item heisst nicht „alle 1 Items“ (Minen, Rucksaecke …).
+  const eins = count === 1;
+  const countPart = page > 1 ? '' : eins ? (lang === 'de' ? ' — 1 Item' : ' — 1 item') : lang === 'de' ? ` — alle ${num(count, lang)} Items` : ` — all ${num(count, lang)} items`;
   return lang === 'de'
     ? {
         title: `${label}${countPart}${pageSuffix} | Star Citizen ${ITEM_PATCH} | VerseBase`,
         description: clip(
-          `Alle ${num(count, lang)} Items der Kategorie ${leaf} in Star Citizen ${ITEM_PATCH} mit Kaufpreis, Verkaufsstelle und Spielwerten. Stand ${datumLang(db.pricesAsOf, lang)}.`,
+          `${eins ? 'Das Item' : `Alle ${num(count, lang)} Items`} der Kategorie ${leaf} in Star Citizen ${ITEM_PATCH} mit Kaufpreis, Verkaufsstelle und Spielwerten. Stand ${datumLang(db.pricesAsOf, lang)}.`,
           158
         ),
       }
     : {
         title: `${label}${countPart}${pageSuffix} | Star Citizen ${ITEM_PATCH} | VerseBase`,
         description: clip(
-          `All ${num(count, lang)} items in ${leaf} in Star Citizen ${ITEM_PATCH} with buy price, vendor location and game stats. As of ${datumLang(db.pricesAsOf, lang)}.`,
+          `${eins ? 'The item' : `All ${num(count, lang)} items`} in ${leaf} in Star Citizen ${ITEM_PATCH} with buy price, vendor location and game stats. As of ${datumLang(db.pricesAsOf, lang)}.`,
           158
         ),
       };
