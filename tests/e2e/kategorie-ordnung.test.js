@@ -11,17 +11,14 @@ const db = JSON.parse(readFileSync('assets/universal-items.json', 'utf8'));
 test('Namen landen in der Kategorie, die ihre Art nennt', () => {
   const faelle = {
     'Aurora Mk I Big Benny Livery': 'Vehiclegear / Liveries',
-    'Behring Flares x 16': 'Vehiclegear / Countermeasures',
     'Size 3 Vehicle Weapon Ammuniton': 'Ammo',
     "'WAR' Neutron Cannon": 'Vehiclegear / Weapons / Guns',
     'Vendetta BSTR HMG': 'Vehiclegear / Weapons / Guns',
-    'Talon Quad Rack': 'Vehiclegear / Weapons / Missile Racks',
     'Aegis Double Platform': 'Vehiclegear / Weapons / Turrets',
     'Tumbril Cyclone EMP Device': 'Vehiclegear / EMP',
     'SafeTow S3-Q Towing Beam': 'Vehiclegear / Tractor Beam',
     'SECO Shield Small (Pirate)': 'Vehiclegear / Shield',
     'Salvaged Skull 4 SCU Container': 'Vehiclegear / Container',
-    "'CAST' Weapons Control": 'Vehiclegear / Ship Systems',
     'Aegis Antaeus Main Engine': 'Vehiclegear / Thrusters',
     'Ace Interceptor Flight Suit': 'Armour / Undersuits',
     'Bastion Arms': 'Armour / Arms',
@@ -88,7 +85,8 @@ test('Der committete Katalog ist nachgezogen (Selbstauskunft)', () => {
   }
   const rest = db.items.filter((i) => i.category === 'Other').length;
   console.log(`kategorie-ordnung: ${geprueft} Items geprueft, ${offen.length} offen, ${rest} bleiben „Other“`);
-  assert.ok(geprueft >= 9_000, `nur ${geprueft} Items im Katalog`);
+  // Klinke 04.12.2026 von 9.000 auf 8.500: Krisz' Auswahl nimmt 687 Eintraege ohne Gegenstand aus dem Katalog (9.282 -> 8.595; 5 ihrer 692 Namen fehlten schon).
+  assert.ok(geprueft >= 8_500, `nur ${geprueft} Items im Katalog`);
   assert.deepStrictEqual(offen.slice(0, 10), [], 'node scripts/kategorien-nachziehen.mjs ausfuehren');
   for (const alt of ['Armour / Engineer / Light', 'Armour / Torso']) {
     assert.ok(!db.items.some((i) => i.category === alt), `${alt} traegt wieder Items: Weiterleitung in nginx/umzuege.conf pruefen`);

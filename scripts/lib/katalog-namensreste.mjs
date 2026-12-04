@@ -31,9 +31,21 @@
 // fertigen Eintrag (istNamensrest), damit Neubau, Nachzug und Tor nie
 // auseinanderlaufen.
 //
+// Zweite Stufe (Krisz 03.12.2026): Dieselbe Art Namensrest stand noch 1.137-mal
+// in anderen Kategorien (Munition, Fahrzeugteile, Sonstiges, Ruestung …).
+// Krisz hat die Liste einzeln durchgesehen (https://claude.ai/artifact/
+// KtA7F285nHeUFrjB6rmbe9) und entschieden, was geht und was bleibt. Ein
+// Muster fasst diese Auswahl nicht; sie steht deshalb Name fuer Name in
+// katalog-namensreste-auswahl.json: „raus“ (692) faellt wie die Sitze aus
+// dem Katalog, „bleibt“ (445: Ruestung, Kleidung, Waren, Lackierungen,
+// Schmuckstuecke, ein Teil der Waffen) steht weiter darin. Fuer beide gilt
+// dasselbe Gegengewicht: traegt ein Eintrag Daten, bleibt er.
+//
 // Gelesen von: scripts/build-universal-db.mjs (laesst die Reste beim Neubau
 // aus), scripts/namensreste-nachziehen.mjs (derselbe Schritt am committeten
 // Katalog), scripts/verify-katalog-namensreste.mjs (das Tor).
+
+import { readFileSync } from 'node:fs';
 
 /** Erste passende Regel gewinnt; `re` laeuft gegen den Anzeigenamen. */
 export const NAMENSRESTE = [
@@ -43,10 +55,26 @@ export const NAMENSRESTE = [
   { re: /\bSeat( (Blue|Red))?$/, art: 'sitz', anlass: 'Schiffssitz: im Spiel ein festes Schiffsteil, kein Item (gemessen 03.12.2026, 74 Namen ohne Record)' },
 ];
 
+/** Krisz' Auswahl vom 03.12.2026: { stand, raus: {Kategorie: [Name]}, bleibt: {…} }. */
+export const AUSWAHL = JSON.parse(readFileSync(new URL('./katalog-namensreste-auswahl.json', import.meta.url), 'utf8'));
+
+const AUSWAHL_ANLASS = `Krisz' Auswahl vom ${AUSWAHL.stand}: Namenstext der Sprachdatei, auf den kein Record verweist; von Krisz als „raus“ markiert (https://claude.ai/artifact/KtA7F285nHeUFrjB6rmbe9)`;
+
+/** Name -> Regel-Objekt der Auswahl (je Name eins, mit der Kategorie zum Zeitpunkt der Auswahl). */
+export const AUSWAHL_RAUS = new Map(
+  // Nur Listen aus Zeichenketten zaehlen; alles andere meldet
+  // verify:katalog-namensreste [1], statt hier still zu einem Namen zu werden.
+  Object.entries(AUSWAHL.raus ?? {}).flatMap(([kategorie, namen]) =>
+    (Array.isArray(namen) ? namen : [])
+      .filter((n) => typeof n === 'string' && n.trim())
+      .map((n) => [n.trim(), { art: 'auswahl', kategorie, anlass: AUSWAHL_ANLASS }])),
+);
+
 /** Die Regel, die einen Namen als Namensrest ausweist, sonst null. */
 export function namensrest(name) {
   if (typeof name !== 'string' || !name.trim()) return null;
-  return NAMENSRESTE.find((r) => r.re.test(name.trim())) ?? null;
+  const n = name.trim();
+  return NAMENSRESTE.find((r) => r.re.test(n)) ?? AUSWAHL_RAUS.get(n) ?? null;
 }
 
 /**

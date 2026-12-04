@@ -114,8 +114,12 @@ const DIST = resolve(ROOT, 'dist');
 // Seiten. Der Weg „Schiffsteil“ bleibt nur fuer Teile, deren Name ein Schiff
 // nennt, die unter diesem Namen aber an keinem sitzen. Blaetter ganz ohne
 // Weg gibt es danach 144; die Decke ohneWeg sinkt mit (290 -> 144).
+// katalogItems 9000 -> 8500 am 04.12.2026: Krisz' Auswahl vom 03.12.2026 nimmt
+// 687 Eintraege ohne Gegenstand im Spiel aus dem Katalog (9.282 -> 8.595; von
+// ihren 692 Namen hatte der Etiketten-Schritt 5 schon ausgelassen,
+// scripts/lib/katalog-namensreste-auswahl.json).
 const KLINKEN = {
-  itemBlaetter: 11500, mitMission: 1350, bauplanSeiten: 3200, fahrzeugBlaetter: 350, katalogItems: 9000,
+  itemBlaetter: 11500, mitMission: 1350, bauplanSeiten: 3200, fahrzeugBlaetter: 350, katalogItems: 8500,
   poolTabellen: 1350, materialSeiten: 3200, schiffsteile: 48, bezugsTabellen: 10850,
   waffenBlaetter: 700, missionsNamen: 10700,
   // [16] IA C8 26.11.2026: Flugblaetter (PHB/TSB) mit Flugwerten, beide

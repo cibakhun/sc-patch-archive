@@ -60,15 +60,24 @@ const readJson = (p) => JSON.parse(readFileSync(p, 'utf8'));
 // 578 -> 577 (03.12.2026): „Seat" faellt mit #533 als Namensrest aus dem
 // Katalog (Sitze sind im Spiel feste Schiffsteile, kein Item;
 // scripts/lib/katalog-namensreste.mjs).
+// 577 -> 565 und 16 -> 4 (03.12.2026): Krisz' Auswahl nimmt 692 Namen ohne
+// Gegenstand im Spiel aus dem Katalog (scripts/lib/katalog-namensreste-
+// auswahl.json), darunter 12 alte Namen mit `werkAls` (Werfer und Halter wie
+// „Anvil Hornet F7A - Decoy Launcher“, „SNT-481 Missile Rack“, „EcoFlow“).
+// Kein Ab-Werk-Wissen geht verloren: jedes ihrer Ziele („Anvil Decoy
+// Launcher“, „MSD-481 Missile Rack“, „Eco-Flow“ …) steht mit Daten im Katalog
+// und sitzt ab Werk auf denselben Schiffen. Der Neubau laesst sie ohnehin
+// vor Schritt 6 aus (build-universal-db.mjs, Schritt 5).
 const MIN_KLASSEN_NAMEN = 2612;
-const MIN_AB_WERK = 577;
-const MIN_ALTE_NAMEN = 16;
+const MIN_AB_WERK = 565;
+const MIN_ALTE_NAMEN = 4;
 // [5] Item-Seiten mit Abschnitt „Ab Werk verbaut“, EN + DE (03.12.2026: 982,
 // vorher 554 ueber Name plus Groesse; 986 nach dem Merge von #529/#533)
 const MIN_SEITEN = 986;
 // [6] Eintraege der Werkbank mit Schiffen ab Werk, EN + DE. 1156 -> 1154
 // (03.12.2026): „Seat" faellt mit #533 als Namensrest aus dem Katalog, EN + DE.
-const MIN_WEGE = 1154;
+// 1154 -> 1130 (03.12.2026): die 12 alten Namen aus Krisz' Auswahl (oben), EN + DE.
+const MIN_WEGE = 1130;
 
 const fehler = [];
 const warnungen = [];

@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
-import { NAMENSRESTE, namensrest, istNamensrest } from '../../scripts/lib/katalog-namensreste.mjs';
+import { NAMENSRESTE, AUSWAHL, AUSWAHL_RAUS, namensrest, istNamensrest } from '../../scripts/lib/katalog-namensreste.mjs';
 
 const db = JSON.parse(readFileSync('assets/universal-items.json', 'utf8'));
 
@@ -37,10 +37,28 @@ test('jede Regel nennt Art und Anlass', () => {
   }
 });
 
+test("Krisz' Auswahl: „raus“ faellt, „bleibt“ bleibt", () => {
+  assert.equal(AUSWAHL.stand, '2026-12-03');
+  for (const n of ['10mm Ammo', "'AIR' ADS", 'Ammo Box Ballistic 20mm 500rd']) {
+    assert.equal(namensrest(n)?.art, 'auswahl', `${n} steht unter „raus“`);
+    assert.equal(istNamensrest({ name: n, obtain: [] }), true);
+    assert.equal(istNamensrest({ name: n, obtain: [], game: { type: 'x' } }), false, 'mit Daten bleibt er');
+  }
+  const bleibt = Object.values(AUSWAHL.bleibt).flat();
+  assert.ok(bleibt.length > 400);
+  for (const n of bleibt) assert.equal(namensrest(n), null, `${n} hat Krisz behalten`);
+  const raus = Object.values(AUSWAHL.raus).flat();
+  assert.equal(new Set(raus).size, raus.length, 'kein Name doppelt unter „raus“');
+  assert.equal(AUSWAHL_RAUS.size, raus.length);
+});
+
 test('der Katalog fuehrt keinen Namensrest und zaehlt die ausgelassenen', () => {
   const reste = db.items.filter(istNamensrest).map((i) => i.name);
   assert.deepEqual(reste, []);
   assert.ok(db.counts.catalogNamensreste > 0);
   assert.equal(db.counts.items, db.items.length);
   assert.ok(!db.items.some((i) => i.category === 'Vehiclegear / Seats'), 'Kategorie Sitze ist leer und entfaellt');
+  const namen = new Set(db.items.map((i) => i.name));
+  const behalten = Object.values(AUSWAHL.bleibt).flat().filter((n) => namen.has(n)).length;
+  assert.ok(behalten > 400, `Krisz' „bleibt“-Namen stehen weiter im Katalog (${behalten})`);
 });
