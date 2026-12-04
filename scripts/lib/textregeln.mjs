@@ -230,13 +230,14 @@ export const decodeEntities = (s) => s
 
 /**
  * HTML ohne Kommentare: was darin steht, sieht niemand. Kommentarende auch
- * "--!>", ein offener Kommentar reicht wie im Browser bis zum Ende.
+ * "--!>", ein offener Kommentar reicht wie im Browser bis zum Ende, und
+ * "<!-->" wie "<!--->" schliessen sofort (HTML-Tokenizer, CodeRabbit #530).
  * Wiederholt bis nichts mehr wegfaellt, damit ein verschachtelter Rest
  * ("<!<!---->--") nicht als neuer Kommentaranfang stehen bleibt (CodeQL,
  * Review #530). Die einzige Regel dafuer in diesem Modul; ohneNichttext
  * nutzt sie mit ' ' als Ersatz, damit Textknoten getrennt bleiben.
  */
-const KOMMENTAR_RE = /<!--[\s\S]*?(?:--!?>|$)/g;
+const KOMMENTAR_RE = /<!--(?:-?>|[\s\S]*?(?:--!?>|$))/g;
 export function ohneKommentare(html, ersatz = '') {
   let vorher;
   let s = html;

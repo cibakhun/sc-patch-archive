@@ -1589,8 +1589,11 @@ export const CHECKS = [
     // (a03-akuma-sniper-rifle) verlangt die Zeile nicht mehr; Ausgabe am
     // echten Bau unveraendert; Datei per Sicherung zurueck. Beide Tore
     // entfernen Kommentare ueber ohneKommentare (scripts/lib/textregeln.mjs),
-    // wiederholt bis nichts mehr wegfaellt (CodeQL). Am echten Bau: 988
-    // Items mit Spielerpreis.
+    // wiederholt bis nichts mehr wegfaellt (CodeQL). (l) „<!-->“ vor den
+    // Datenstand desselben Blatts gesetzt: vorher 1 FEHLER [6] „kein
+    // Datenstand-Baustein“, obwohl der Browser ihn zeigt; jetzt schliesst
+    // „<!-->“ wie „<!--->“ sofort (CodeRabbit #530), Exit 0; Datei per
+    // Sicherung zurueck. Am echten Bau: 988 Items mit Spielerpreis.
     id: 'verify:uex-markt',
     npm: 'verify:uex-markt',
     script: 'scripts/verify-uex-markt.mjs',
