@@ -862,6 +862,29 @@ export const CHECKS = [
     // Hersteller“. Zurueckgespielt: gruen, 316 Gruppen, 104 Seiten.
   },
   {
+    // Ab Werk (Krisz 03.12.2026, mit Bild der Werkbank: „hier sollte stehen
+    // ist im cyclon AA drin. wieso stehts nicht? löse das problem kategoriell
+    // auf der ganze seite“). Die Seite verknuepfte die Serienbelegung nur
+    // ueber Name plus Groesse fuer sieben Arten; der Katalog-Eintrag
+    // „Tumbril Cyclone EMP Device“ ist zudem ein alter Name. Jetzt traegt der
+    // Katalog `werk`/`werkAls` (scripts/lib/ab-werk.mjs), und alle Stellen
+    // lesen nur das. Kein git, kein Netz, kein Kindprozess: committete JSON,
+    // dist/assets, dist/items und dist/items-wege.json.
+    id: 'verify:ab-werk',
+    npm: 'verify:ab-werk',
+    script: 'scripts/verify-ab-werk.mjs',
+    rail: 'A',
+    checks:
+      'src/data/ship-klassen.json nennt je Klasse ab Werk den Namen im Spiel (Klinke); assets/ und dist/assets/universal-items.json: jedes Item, dessen Name ein Teil am Schiff traegt, nennt genau diese Schiffe (`werk`), keins nennt Schiffe ohne Grund, jeder Schiffsname steht in vehicles.json; alte Namen (`werkAls`) nur ohne Spieldaten, mit einem heutigen Namen, den ein Teil auf genau diesen Schiffen traegt; Zeugen Tumbril Cyclone EMP Device (alter Name von TroMag Burst Generator, Cyclone AA), TroMag Burst Generator, Internal Tank, Joker Defcon - Noise Launcher; jede Item-Seite beider Sprachen zeigt im Abschnitt „Ab Werk verbaut“ genau diese Schiffe und den Weg „Ab Werk“, ohne `werk` keins von beiden, alter Name mit Hinweis; dist/[de/]items-wege.json nennt je Item dieselben Schiffe; Klinken fuer Klassen mit Namen, Items ab Werk, alte Namen, Seiten und Werkbank-Eintraege',
+    // VORGEFUEHRT ROT am 03.12.2026 gegen den Bau VOR dieser Aenderung
+    // (dist/ von staging a53c2bd8, Katalog ohne `werk`): 7 FEHLER, exit 1 —
+    // [2] „dist/assets/universal-items.json: 562 Item(s) sitzen ab Werk auf
+    // Schiffen und sagen es nicht … 'Arrow' I Missile (2 Schiffe, z. B.
+    // Blade)“, [3] „nur 0 alte Namen“, [5] „Weg Ab Werk ohne Schiffe im
+    // Katalog“, [6] „/items-wege.json arrow-i-missile: [Blade, Vanduul
+    // Scythe] statt []“.
+  },
+  {
     // Laeden am falschen Teil (03.12.2026, Krisz: „kann man diesen Toolarm
     // wirklich kaufen?“): die Kaufpreise kommen je Name, und „RN-7s“ heissen
     // im Spiel die Tankduese und der Tankarm der Starfarer. Die 48 Laeden der

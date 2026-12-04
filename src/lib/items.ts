@@ -254,6 +254,14 @@ export interface Item {
    * Fundorte nennen ihn trotzdem (build-universal-db.mjs, IA C8 26.11.2026).
    */
   nichtImSpiel?: boolean;
+  /**
+   * Schiffe und Fahrzeuge, auf denen ein Teil dieses Namens ab Werk sitzt
+   * (Namen wie in src/data/vehicles.json; scripts/lib/ab-werk.mjs, Krisz
+   * 03.12.2026). Jede Art, auch ohne ausgewertete Werte.
+   */
+  werk?: string[];
+  /** Alter Name: so heisst das Teil heute im Spiel (dessen Schiffe stehen in `werk`). */
+  werkAls?: string;
 }
 
 /** Bestaetigte Fundorte (scripts/lib/loot-orte.mjs wendeFundorteAn). */

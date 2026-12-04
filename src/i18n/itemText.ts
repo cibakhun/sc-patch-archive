@@ -14,7 +14,7 @@ import { lootOrt } from './lootText';
 export const ITEM_UI = {
   de: {
     /* -- Finder-App (window.__UIF.t) -- */
-    kindAll: 'Alle', kindBuy: 'Kaufbar', kindLoot: 'Loot', kindCatalog: 'Nur Katalog',
+    kindAll: 'Alle', kindBuy: 'Kaufbar', kindLoot: 'Loot', kindStock: 'Ab Werk', kindCatalog: 'Nur Katalog',
     kindShop: 'Shop', kindVehicleShop: 'Schiffshändler', kindExclusive: 'Exklusiv',
     /* -- Tag-Facetten (Gewichtsklasse, Seltenheit, Set, Loot-Sperre) -- */
     facetWeight: 'Panzerungsklasse', facetRarity: 'Seltenheit', facetSet: 'Set',
@@ -137,6 +137,7 @@ export const ITEM_UI = {
     stockVehicles: 'Serienmäßig auf {n} Fahrzeugen verbaut.',
     stockMixed: 'Serienmäßig auf {n} Schiffen und Fahrzeugen verbaut.',
     stockMore: '{n} weitere',
+    stockAls: 'Heißt im Spiel heute „{name}“.',
     sectionTools: 'In den Werkzeugen',
     toolFracturing: 'Im Bruchrechner durchrechnen',
     toolWikeloMaterial: 'Wikelo verlangt es in {n} Tauschgeschäften',
@@ -227,7 +228,7 @@ export const ITEM_UI = {
   },
   en: {
     /* -- finder app (window.__UIF.t) -- */
-    kindAll: 'All', kindBuy: 'Buyable', kindLoot: 'Loot', kindCatalog: 'Catalog only',
+    kindAll: 'All', kindBuy: 'Buyable', kindLoot: 'Loot', kindStock: 'Factory-fitted', kindCatalog: 'Catalog only',
     kindShop: 'Shop', kindVehicleShop: 'Ship dealer', kindExclusive: 'Exclusive',
     /* -- tag facets (armor class, rarity, set, loot lock) -- */
     facetWeight: 'Armor class', facetRarity: 'Rarity', facetSet: 'Set',
@@ -349,6 +350,7 @@ export const ITEM_UI = {
     stockVehicles: 'Comes fitted on {n} vehicles.',
     stockMixed: 'Comes fitted on {n} ships and vehicles.',
     stockMore: '{n} more',
+    stockAls: 'Called “{name}” in the game today.',
     sectionTools: 'In the tools',
     toolFracturing: 'Work it out in the fracturing calculator',
     toolWikeloMaterial: 'Wikelo asks for it in {n} trades',
