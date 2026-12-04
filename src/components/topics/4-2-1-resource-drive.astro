@@ -25,7 +25,7 @@ const de = lang === 'de';
   --text:#eaf1ee;--muted:#9db1b2;
   --line:rgba(46,139,87,.22);--line-soft:rgba(234,241,238,.10);
   --glow:0 0 44px rgba(46,139,87,.30);--ink:#0e1620;
-  --maxw:1180px;
+  --maxw:calc(1180rem / 18);
 }
 
 
@@ -39,7 +39,7 @@ const de = lang === 'de';
    Ueber 560 px Fensterhoehe aendert diese Regel nichts. */
 @media(max-height:560px){.hero h1{font-size:12vh}}
 .lede-kx{font-family:var(--font-ui);font-weight:700;letter-spacing:var(--ls-19);text-transform:uppercase;color:var(--accent-2);font-size:var(--fs-6)}
-.corp-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:0;border-block:1px solid var(--line);background:linear-gradient(90deg,var(--bg-2),var(--surface),var(--bg-2))}
+.corp-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150rem / 18,100%),1fr));gap:0;border-block:1px solid var(--line);background:linear-gradient(90deg,var(--bg-2),var(--surface),var(--bg-2))}
 .corp-strip .cc{padding:clamp(1.4rem,3vw,2.2rem) 1.2rem;text-align:center;border-right:1px solid var(--line-soft)}
 .corp-strip .cc:last-child{border-right:0}
 .corp-strip .nm{font-family:var(--font-display);font-weight:900;font-size:clamp(1rem,2vw,1.45rem);color:var(--accent);line-height:1}

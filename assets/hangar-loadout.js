@@ -15,6 +15,13 @@
 const doc = document;
 const $ = (id) => doc.getElementById(id);
 const root = $('lo');
+// Eine Stilvariable in px. Maße stehen als calc(Nrem / 18) da: N px bei
+// 18-px-Wurzel, auf großen Schirmen wachsen sie mit (verify:skala).
+// parseFloat las daraus NaN.
+const cssPx = (v) => {
+  const m = /^\s*calc\(\s*(-?[\d.]+)rem\s*\/\s*18\s*\)\s*$/.exec(v);
+  return m ? m[1] * parseFloat(getComputedStyle(doc.documentElement).fontSize) / 18 : parseFloat(v);
+};
 const lib = await import(root.dataset.lib);
 const { encodeLayout, decodeLayout, EMPTY_CODE, shipSlots, rackSlot, rackMissile, cleanSlots, candidates, fits, deltaPct, sameLayout, changeCount, accountStore, newId, WEAPON_TYPES, GUN_TYPES, LOWER, figure, feuerOffen, figOffen, activeShields, mainWeapon, platzGruppe, loadoutName, shipShort } = lib;
 
@@ -960,7 +967,7 @@ function paintDent(cls, panel, o, now) {
   const t = st.bump ? now - st.bump.t0 : Infinity;
   if (t >= DENT_MS) { st.bump = null; path.removeAttribute('d'); panel.style.removeProperty('--nw'); return false; }
   const p = frameRect(panel);
-  const fw = parseFloat(getComputedStyle(root).getPropertyValue('--lo-fw')) || 4;
+  const fw = cssPx(getComputedStyle(root).getPropertyValue('--lo-fw')) || 4;
   const corner = parseFloat(getComputedStyle(panel).borderTopLeftRadius) || 0;
   const h = Math.min(DENT_H, p.height - 2 * corner);
   const yc = Math.min(p.bottom - corner - h / 2, Math.max(p.top + corner + h / 2, st.bump.yc));
@@ -1050,7 +1057,7 @@ function paintLinks(now = performance.now()) {
     // Tiefe der Ausbuchtung; Ecken und Viertelboegen werden nur flacher (elliptisch),
     // nie eckig: senkrecht bleiben sie rund, waagrecht passen sie in die Tiefe.
     const cs = getComputedStyle(root);
-    const fr = parseFloat(cs.getPropertyValue('--lo-fr')) || 14;
+    const fr = cssPx(cs.getPropertyValue('--lo-fr')) || 14;
     const depth = (p.left - Math.max(r.left, b.left)) * k;
     const fx = Math.min(fr, depth / 3);
     const rx = Math.min(22, depth - fx);

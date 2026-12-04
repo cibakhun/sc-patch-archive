@@ -138,8 +138,8 @@ export const WERKBANK_DESIGN_CSS = `
 .cdb--wb .cdb-sort{gap:.55rem}
 .cdb--wb .cdb-sort select{height:var(--ctl);padding:0 2.1rem 0 .8rem;border:1px solid var(--hl2);border-radius:8px;background:var(--e2) var(--bi-chev) right .6rem center/1rem no-repeat;-webkit-appearance:none;appearance:none;font-size:var(--fs-7);cursor:pointer;transition:border-color var(--dur-fast) var(--ease-ui),background-color var(--dur-fast) var(--ease-ui)}
 .cdb--wb .cdb-sort select:hover{border-color:var(--hl3);background-color:var(--e3)}
-.cdb--wb .cdb-viewtog{height:var(--ctl);padding:3px;gap:2px;border:1px solid var(--hl2);border-radius:8px;background:var(--e0);overflow:visible}
-.cdb--wb .cdb-view{display:grid;place-items:center;width:calc(var(--ctl) - 8px);height:100%;padding:0;border-radius:5px;background:transparent;color:var(--mu);transition:color var(--dur-fast) var(--ease-ui),background-color var(--dur-fast) var(--ease-ui),box-shadow var(--dur-fast) var(--ease-ui)}
+.cdb--wb .cdb-viewtog{height:var(--ctl);padding:calc(3rem / 18);gap:2px;border:1px solid var(--hl2);border-radius:8px;background:var(--e0);overflow:visible}
+.cdb--wb .cdb-view{display:grid;place-items:center;width:calc(var(--ctl) - 8rem / 18);height:100%;padding:0;border-radius:5px;background:transparent;color:var(--mu);transition:color var(--dur-fast) var(--ease-ui),background-color var(--dur-fast) var(--ease-ui),box-shadow var(--dur-fast) var(--ease-ui)}
 .cdb--wb .cdb-view::before{content:"";width:1.05rem;height:1.05rem;background:currentColor;-webkit-mask:var(--i-grid) center/contain no-repeat;mask:var(--i-grid) center/contain no-repeat}
 .cdb--wb .cdb-view[data-view="list"]::before{-webkit-mask-image:var(--i-list);mask-image:var(--i-list)}
 .cdb--wb .cdb-view:hover{color:var(--tx)}
@@ -187,16 +187,16 @@ export const WERKBANK_DESIGN_CSS = `
 /* Lichtstreif ueber die frisch gewaehlte Kachel (einmal). */
 .cdb--wb .cbp.is-sel::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.09) 50%,transparent 70%) -60% 0/250% 100% no-repeat;animation:wb-streif calc(.7s*var(--zo)) var(--out) both;pointer-events:none}
 /* Kopf der Kachel: Zeichen der Bauteilart im getoenten Feld, dann Gruppe. */
-.cdb--wb .cbp__top{position:relative;align-items:center;gap:.6rem;min-height:30px}
-.cdb--wb .cbp[data-g] .cbp__top{padding-left:calc(30px + .6rem)}
-.cdb--wb .cbp[data-g] .cbp__top::before{content:"";position:absolute;left:0;top:50%;width:30px;height:30px;margin-top:-15px;border-radius:7px;background:color-mix(in srgb,var(--kc) 13%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--kc) 28%,transparent);transition:background-color var(--dur-fast) var(--ease-ui)}
-.cdb--wb .cbp[data-g] .cbp__top::after{content:"";position:absolute;left:5px;top:50%;width:20px;height:20px;margin-top:-10px;background:var(--kc);-webkit-mask:var(--g) center/contain no-repeat;mask:var(--g) center/contain no-repeat}
+.cdb--wb .cbp__top{position:relative;align-items:center;gap:.6rem;min-height:calc(30rem / 18)}
+.cdb--wb .cbp[data-g] .cbp__top{padding-left:calc(30rem / 18 + .6rem)}
+.cdb--wb .cbp[data-g] .cbp__top::before{content:"";position:absolute;left:0;top:50%;width:calc(30rem / 18);height:calc(30rem / 18);margin-top:calc(-15rem / 18);border-radius:7px;background:color-mix(in srgb,var(--kc) 13%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--kc) 28%,transparent);transition:background-color var(--dur-fast) var(--ease-ui)}
+.cdb--wb .cbp[data-g] .cbp__top::after{content:"";position:absolute;left:calc(5rem / 18);top:50%;width:calc(20rem / 18);height:calc(20rem / 18);margin-top:calc(-10rem / 18);background:var(--kc);-webkit-mask:var(--g) center/contain no-repeat;mask:var(--g) center/contain no-repeat}
 .cdb--wb .cbp:hover .cbp__top::before{background:color-mix(in srgb,var(--kc) 22%,transparent)}
 .cdb--wb .cbp__cat{display:flex;flex-direction:column;gap:.1rem;margin-right:auto;font-size:var(--fs-1);line-height:1.2;color:var(--kc)}
 .cdb--wb .cbp__cat em{margin-left:0;color:var(--mu)}
 .cdb--wb .cbp__btns{gap:.3rem}
-.cdb--wb .cbp__own,.cdb--wb .cbp__add{width:28px;height:28px;border:1px solid var(--hl2);border-radius:7px;background:rgba(0,0,0,.25);color:var(--mu);font-size:0;transition:color var(--dur-fast) var(--ease-ui),border-color var(--dur-fast) var(--ease-ui),background-color var(--dur-fast) var(--ease-ui),transform var(--dur-fast) var(--ease-ui)}
-.cdb--wb .cbp__own::before,.cdb--wb .cbp__add::before{content:"";width:15px;height:15px;background:currentColor;-webkit-mask:var(--i-star) center/contain no-repeat;mask:var(--i-star) center/contain no-repeat}
+.cdb--wb .cbp__own,.cdb--wb .cbp__add{width:calc(28rem / 18);height:calc(28rem / 18);border:1px solid var(--hl2);border-radius:7px;background:rgba(0,0,0,.25);color:var(--mu);font-size:0;transition:color var(--dur-fast) var(--ease-ui),border-color var(--dur-fast) var(--ease-ui),background-color var(--dur-fast) var(--ease-ui),transform var(--dur-fast) var(--ease-ui)}
+.cdb--wb .cbp__own::before,.cdb--wb .cbp__add::before{content:"";width:calc(15rem / 18);height:calc(15rem / 18);background:currentColor;-webkit-mask:var(--i-star) center/contain no-repeat;mask:var(--i-star) center/contain no-repeat}
 .cdb--wb .cbp__add::before{-webkit-mask-image:var(--i-plus);mask-image:var(--i-plus)}
 .cdb--wb .cbp__own:hover{color:var(--o);border-color:color-mix(in srgb,var(--o) 70%,transparent);background:color-mix(in srgb,var(--o) 10%,transparent)}
 .cdb--wb .cbp__add:hover{color:var(--b);border-color:color-mix(in srgb,var(--b) 70%,transparent);background:color-mix(in srgb,var(--b) 12%,transparent)}
@@ -214,7 +214,7 @@ export const WERKBANK_DESIGN_CSS = `
 .cdb--wb .cbp:has(.cbp__name a:focus-visible){outline:2px solid var(--b);outline-offset:2px}
 .cdb--wb .cbp__meta{align-items:center;gap:.85rem;font-size:var(--fs-4);color:var(--mu)}
 .cdb--wb .cbp__meta span{display:inline-flex;align-items:center;gap:.3rem}
-.cdb--wb .cbp__meta span::before{content:"";width:13px;height:13px;background:currentColor;opacity:.8;-webkit-mask:var(--i-clock) center/contain no-repeat;mask:var(--i-clock) center/contain no-repeat}
+.cdb--wb .cbp__meta span::before{content:"";width:calc(13rem / 18);height:calc(13rem / 18);background:currentColor;opacity:.8;-webkit-mask:var(--i-clock) center/contain no-repeat;mask:var(--i-clock) center/contain no-repeat}
 .cdb--wb .cbp__meta .cbp__n::before{-webkit-mask-image:var(--i-parts);mask-image:var(--i-parts)}
 .cdb--wb .cbp__meta .cbp__mis::before{-webkit-mask-image:var(--i-mission);mask-image:var(--i-mission);opacity:1}
 .cdb--wb .cbp__spec{gap:.3rem;margin:0}
@@ -226,7 +226,7 @@ export const WERKBANK_DESIGN_CSS = `
    Name zwei Zeilen braucht und der daneben nur eine. */
 .cdb--wb .cbp__res{gap:.2rem .3rem;margin:auto 0 0;padding-top:.55rem;border-top:1px dashed var(--hl2)}
 .cdb--wb .cbp__res li{border:0;border-radius:4px;background:transparent;padding:.05rem .1rem;font-size:var(--fs-4);color:#c3c8d1}
-.cdb--wb .cbp__res li:not(:last-child)::after{content:"";display:inline-block;width:3px;height:3px;margin-left:.45rem;border-radius:50%;background:var(--mu2);vertical-align:middle}
+.cdb--wb .cbp__res li:not(:last-child)::after{content:"";display:inline-block;width:calc(3rem / 18);height:calc(3rem / 18);margin-left:.45rem;border-radius:50%;background:var(--mu2);vertical-align:middle}
 .cdb--wb .cbp__res li:has(.cbp__mine){padding:.05rem .1rem}
 .cdb--wb .cbp__mine{display:inline;padding:0;border-bottom:1px solid transparent;border-radius:0;transition:color var(--dur-fast) var(--ease-ui),border-color var(--dur-fast) var(--ease-ui)}
 .cdb--wb .cbp__mine:hover,.cdb--wb .cbp__mine:focus-visible{background:none;border-bottom-color:var(--b)}
@@ -237,7 +237,7 @@ export const WERKBANK_DESIGN_CSS = `
 .cdb--wb .cdb-grid.is-list .cbp{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name top" "info meta";align-items:center;gap:.3rem 1rem;padding:.6rem .8rem .6rem 3.4rem}
 .cdb--wb .cdb-grid.is-list .cbp__top{grid-area:top;position:static;padding-left:0;min-height:0;justify-content:flex-end}
 .cdb--wb .cdb-grid.is-list .cbp[data-g] .cbp__top::before{left:.75rem}
-.cdb--wb .cdb-grid.is-list .cbp[data-g] .cbp__top::after{left:calc(.75rem + 5px)}
+.cdb--wb .cdb-grid.is-list .cbp[data-g] .cbp__top::after{left:calc(.75rem + 5rem / 18)}
 .cdb--wb .cdb-grid.is-list .cbp__cat{display:none}
 .cdb--wb .cdb-grid.is-list .cbp__name{grid-area:name;flex:none;font-size:var(--fs-8)}
 .cdb--wb .cdb-grid.is-list .cbp__meta{grid-area:meta;justify-content:flex-end}
@@ -248,8 +248,8 @@ export const WERKBANK_DESIGN_CSS = `
 /* R6: leere Liste mit Zeichen, Grund und Ausweg. */
 .cdb--wb .cdb-empty--wb{display:grid;justify-items:center;gap:.45rem;padding:2.6rem 1.2rem 2.4rem;text-align:center;animation:wb-ein calc(var(--dur-slow)*var(--zt)) var(--out)}
 .cdb--wb .cdb-empty--wb[hidden]{display:none}
-.cdb--wb .cdb-empty__i{display:grid;place-items:center;width:52px;height:52px;margin-bottom:.4rem;border-radius:50%;background:color-mix(in srgb,var(--o) 10%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--o) 30%,transparent)}
-.cdb--wb .cdb-empty__i::before{content:"";width:22px;height:22px;background:var(--o);-webkit-mask:var(--i-search) center/contain no-repeat;mask:var(--i-search) center/contain no-repeat}
+.cdb--wb .cdb-empty__i{display:grid;place-items:center;width:calc(52rem / 18);height:calc(52rem / 18);margin-bottom:.4rem;border-radius:50%;background:color-mix(in srgb,var(--o) 10%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--o) 30%,transparent)}
+.cdb--wb .cdb-empty__i::before{content:"";width:calc(22rem / 18);height:calc(22rem / 18);background:var(--o);-webkit-mask:var(--i-search) center/contain no-repeat;mask:var(--i-search) center/contain no-repeat}
 .cdb--wb .cdb-empty__t{margin:0;font-family:var(--font-display,inherit);font-size:var(--fs-11);font-weight:800;color:var(--tx)}
 .cdb--wb .cdb-empty__x{margin:0;max-width:34ch;font-size:var(--fs-7);line-height:1.5;color:var(--mu)}
 .cdb--wb .cdb-empty__r{display:inline-flex;align-items:center;gap:.45rem;height:2.3rem;margin-top:.7rem;padding:0 1rem;border:1px solid color-mix(in srgb,var(--o) 55%,transparent);border-radius:8px;background:color-mix(in srgb,var(--o) 10%,transparent);color:var(--o);font-family:var(--font-ui,inherit);font-size:var(--fs-6);font-weight:700;cursor:pointer;transition:background-color var(--dur-fast) var(--ease-ui),border-color var(--dur-fast) var(--ease-ui),transform var(--dur-fast) var(--ease-ui)}
@@ -261,28 +261,28 @@ export const WERKBANK_DESIGN_CSS = `
 /* Die Mitte ist je nach Fenster 366 bis 580 px breit: Kennwerte und
    Knopfzeile richten sich nach ihr, nicht nach dem Fenster. */
 .cdb--wb .cdb-modal__body{position:relative;container:wbm / inline-size}
-@container wbm (max-width:470px){
+@container wbm (max-width:26.111112rem){
   .cdb--wb .wbr-kenn .wi{display:none}
 }
-@container wbm (max-width:400px){
+@container wbm (max-width:22.222223rem){
   .cdb--wb .wbr-kenn:has(> :nth-child(4)){grid-template-columns:1fr 1fr}
   .cdb--wb .wbr-kenn:has(> :nth-child(4)) > div:nth-child(3){border-left:0}
   .cdb--wb .wbr-kenn:has(> :nth-child(4)) > div:nth-child(n+3){border-top:1px solid var(--hl)}
   .cdb--wb .wbr-kenn .wi{display:inline-block}
 }
-@container wbm (max-width:400px){
+@container wbm (max-width:22.222223rem){
   .cdb--wb .cbm__meta > .cbm__xlink{flex-basis:100%}
   .cdb--wb .cdb-modal__body .wbr-kopf{gap:.8rem}
-  .cdb--wb .cdb-modal__body .wbr-emb{width:60px;height:60px}
-  .cdb--wb .cdb-modal__body .wbr-emb .wg,.cdb--wb .cdb-modal__body .wbr-emb .wi{width:28px;height:28px}
+  .cdb--wb .cdb-modal__body .wbr-emb{width:calc(60rem / 18);height:calc(60rem / 18)}
+  .cdb--wb .cdb-modal__body .wbr-emb .wg,.cdb--wb .cdb-modal__body .wbr-emb .wi{width:calc(28rem / 18);height:calc(28rem / 18)}
   .cdb--wb .cdb-modal__body .cbm__name{font-size:1.2rem}
 }
-.cdb--wb .cdb-modal__x,.cdb--wb .cdb-x{z-index:6;display:grid;place-items:center;width:32px;height:32px;border:1px solid var(--hl2);border-radius:8px;background:rgba(0,0,0,.35);color:var(--mu);font-size:0;transition:color var(--dur-fast) var(--ease-ui),border-color var(--dur-fast) var(--ease-ui),background-color var(--dur-fast) var(--ease-ui),transform var(--dur-fast) var(--ease-ui)}
+.cdb--wb .cdb-modal__x,.cdb--wb .cdb-x{z-index:6;display:grid;place-items:center;width:calc(32rem / 18);height:calc(32rem / 18);border:1px solid var(--hl2);border-radius:8px;background:rgba(0,0,0,.35);color:var(--mu);font-size:0;transition:color var(--dur-fast) var(--ease-ui),border-color var(--dur-fast) var(--ease-ui),background-color var(--dur-fast) var(--ease-ui),transform var(--dur-fast) var(--ease-ui)}
 /* Das X klebt oben rechts in der Mitte, auch wenn das Rezept darunter rollt
    (als absolut gestelltes Kind rollte es mit dem Inhalt weg). Der negative
    Rand nimmt ihm die Hoehe wieder, der Kopf beginnt also ganz oben. */
-.cdb--wb .cdb-modal__x{position:sticky;top:.75rem;right:auto;margin:.75rem .75rem calc(-32px - .75rem) auto}
-.cdb--wb .cdb-modal__x::before,.cdb--wb .cdb-x::before{content:"";width:15px;height:15px;background:currentColor;-webkit-mask:var(--i-close) center/contain no-repeat;mask:var(--i-close) center/contain no-repeat}
+.cdb--wb .cdb-modal__x{position:sticky;top:.75rem;right:auto;margin:.75rem .75rem calc(-32rem / 18 - .75rem) auto}
+.cdb--wb .cdb-modal__x::before,.cdb--wb .cdb-x::before{content:"";width:calc(15rem / 18);height:calc(15rem / 18);background:currentColor;-webkit-mask:var(--i-close) center/contain no-repeat;mask:var(--i-close) center/contain no-repeat}
 .cdb--wb .cdb-modal__x:hover,.cdb--wb .cdb-x:hover{color:var(--tx);border-color:var(--hl3);background:var(--e3)}
 .cdb--wb .cdb-modal__x:active,.cdb--wb .cdb-x:active{transform:scale(.92)}
 .cdb--wb .cdb-modal__back{z-index:6;top:.75rem;right:3.3rem}
@@ -293,9 +293,9 @@ export const WERKBANK_DESIGN_CSS = `
   linear-gradient(90deg,rgba(238,241,245,.045) 1px,transparent 1px) 0 0/22px 100%,
   #1f1f25}
 .cdb--wb .wbr-kopf::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;background:linear-gradient(90deg,var(--kc),transparent 55%)}
-.cdb--wb .wbr-emb{position:relative;flex:none;display:grid;place-items:center;width:84px;height:84px;color:var(--kc)}
+.cdb--wb .wbr-emb{position:relative;flex:none;display:grid;place-items:center;width:calc(84rem / 18);height:calc(84rem / 18);color:var(--kc)}
 .cdb--wb .wbr-emb .wb-ring{position:absolute;inset:0;width:100%;height:100%}
-.cdb--wb .wbr-emb .wg,.cdb--wb .wbr-emb .wi{width:40px;height:40px;filter:drop-shadow(0 0 10px color-mix(in srgb,var(--kc) 55%,transparent))}
+.cdb--wb .wbr-emb .wg,.cdb--wb .wbr-emb .wi{width:calc(40rem / 18);height:calc(40rem / 18);filter:drop-shadow(0 0 10px color-mix(in srgb,var(--kc) 55%,transparent))}
 .cdb--wb .wbr-kopf--pool{--kc:var(--b)}
 .cdb--wb .wb-ring__a{stroke:var(--hl3);stroke-width:1;stroke-dasharray:2 7;transform-origin:50% 50%;animation:wb-dreh 70s linear infinite}
 .cdb--wb .wb-ring__b{stroke:currentColor;stroke-width:1.2;opacity:.55}
@@ -338,7 +338,7 @@ export const WERKBANK_DESIGN_CSS = `
 .cdb--wb .cbm__xlink:hover .wi--arrow{transform:translateX(3px)}
 /* Abschnittstitel: Marke, Text, Zaehler, Linie. */
 .cdb--wb .cbm__h{display:flex;align-items:center;gap:.6rem;margin:1.6rem 0 .7rem;padding:0;border:0;font-size:var(--fs-2);letter-spacing:var(--ls-12);color:var(--tx)}
-.cdb--wb .cbm__h::before{content:"";flex:none;width:3px;height:.95rem;border-radius:2px;background:var(--o)}
+.cdb--wb .cbm__h::before{content:"";flex:none;width:calc(3rem / 18);height:.95rem;border-radius:2px;background:var(--o)}
 .cdb--wb .cbm__h::after{content:"";flex:1;height:1px;background:var(--hl)}
 .cdb--wb .cbm__c{padding:.05rem .45rem;border-radius:999px;background:rgba(255,255,255,.08);font-size:var(--fs-2);letter-spacing:0;color:var(--mu)}
 /* Zutat: Bauteil und Wirkung oben, Material, dann der Regler in einer Zeile. */
@@ -365,12 +365,12 @@ export const WERKBANK_DESIGN_CSS = `
 .cdb--wb .cbm__qnum:focus-visible{outline:none}
 /* Regler: gefuellte Spur bis zum Griff (--v 0..1 setzt crafting-app.js),
    Teilstriche bei 0, 250, 500, 750, 1000. */
-.cdb--wb .cbm__slider{--v:.5;--p:calc(9px + (100% - 18px) * var(--v));-webkit-appearance:none;appearance:none;width:100%;height:28px;margin:0;background:linear-gradient(90deg,var(--hl3) 1px,transparent 1px) 9px 100%/calc((100% - 19px) / 4) 4px repeat-x;cursor:pointer}
-.cdb--wb .cbm__slider::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--o) var(--p),rgba(255,255,255,.1) var(--p))}
-.cdb--wb .cbm__slider::-moz-range-track{height:6px;border-radius:3px;background:rgba(255,255,255,.1)}
-.cdb--wb .cbm__slider::-moz-range-progress{height:6px;border-radius:3px;background:var(--o)}
-.cdb--wb .cbm__slider::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:-6px;border:4px solid var(--o);border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.5);transition:box-shadow var(--dur-fast) var(--ease-ui),transform var(--dur-fast) var(--ease-ui)}
-.cdb--wb .cbm__slider::-moz-range-thumb{width:10px;height:10px;border:4px solid var(--o);border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.5)}
+.cdb--wb .cbm__slider{--v:.5;--p:calc(9rem / 18 + (100% - 18rem / 18) * var(--v));-webkit-appearance:none;appearance:none;width:100%;height:calc(28rem / 18);margin:0;background:linear-gradient(90deg,var(--hl3) 1px,transparent 1px) calc(9rem / 18) 100%/calc((100% - 19rem / 18) / 4) calc(4rem / 18) repeat-x;cursor:pointer}
+.cdb--wb .cbm__slider::-webkit-slider-runnable-track{height:calc(6rem / 18);border-radius:3px;background:linear-gradient(90deg,var(--o) var(--p),rgba(255,255,255,.1) var(--p))}
+.cdb--wb .cbm__slider::-moz-range-track{height:calc(6rem / 18);border-radius:3px;background:rgba(255,255,255,.1)}
+.cdb--wb .cbm__slider::-moz-range-progress{height:calc(6rem / 18);border-radius:3px;background:var(--o)}
+.cdb--wb .cbm__slider::-webkit-slider-thumb{-webkit-appearance:none;width:calc(18rem / 18);height:calc(18rem / 18);margin-top:calc(-6rem / 18);border:4px solid var(--o);border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.5);transition:box-shadow var(--dur-fast) var(--ease-ui),transform var(--dur-fast) var(--ease-ui)}
+.cdb--wb .cbm__slider::-moz-range-thumb{width:calc(10rem / 18);height:calc(10rem / 18);border:4px solid var(--o);border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.5)}
 .cdb--wb .cbm__slider:hover::-webkit-slider-thumb{box-shadow:0 0 0 6px color-mix(in srgb,var(--o) 20%,transparent),0 2px 6px rgba(0,0,0,.5)}
 .cdb--wb .cbm__slider:active::-webkit-slider-thumb{transform:scale(1.12);box-shadow:0 0 0 9px color-mix(in srgb,var(--o) 24%,transparent),0 2px 6px rgba(0,0,0,.5)}
 .cdb--wb .cbm__slider:focus-visible{outline:none}
@@ -386,9 +386,9 @@ export const WERKBANK_DESIGN_CSS = `
 .cdb--wb .wbo__v .cbm__b1{font-size:var(--fs-9);font-weight:800;color:var(--tx)}
 .cdb--wb .wbo__v em{min-width:3.6em;padding:.05rem .35rem;border-radius:4px;background:color-mix(in srgb,var(--b) 14%,transparent);font-size:var(--fs-3);font-style:normal;font-weight:700;text-align:center;color:var(--b)}
 .cdb--wb .wbo__v em.is-null{background:rgba(255,255,255,.06);color:var(--mu)}
-.cdb--wb .wbo__bar{grid-column:1 / -1;position:relative;height:6px;border-radius:3px;background:rgba(255,255,255,.08)}
+.cdb--wb .wbo__bar{grid-column:1 / -1;position:relative;height:calc(6rem / 18);border-radius:3px;background:rgba(255,255,255,.08)}
 .cdb--wb .wbo__fill{position:absolute;top:0;bottom:0;left:var(--a,50%);width:var(--w,0%);border-radius:3px;background:var(--b);box-shadow:0 0 10px color-mix(in srgb,var(--b) 60%,transparent);transition:left 140ms var(--ease-ui),width 140ms var(--ease-ui)}
-.cdb--wb .wbo__null{position:absolute;top:-3px;bottom:-3px;left:var(--n,50%);width:2px;margin-left:-1px;border-radius:1px;background:var(--tx)}
+.cdb--wb .wbo__null{position:absolute;top:calc(-3rem / 18);bottom:calc(-3rem / 18);left:var(--n,50%);width:2px;margin-left:-1px;border-radius:1px;background:var(--tx)}
 /* Richtung (assets/crafting-qualitaet.js): macht die Einstellung den Wert
    schlechter als beim Standard-Item, werden Prozent und Balken warm; besser
    bleibt blau. Rueckstossstaerke und Verbrauch tragen „weniger ist besser". */
@@ -464,9 +464,9 @@ export const WERKBANK_DESIGN_CSS = `
 .cdb--wb .cdb-modal__body.is-geht .wbr-kopf__t,.cdb--wb .cdb-modal__body.is-geht .wbr-emb > :not(.wb-ring),.cdb--wb .cdb-modal__body.is-geht .wb-ring__b,.cdb--wb .cdb-modal__body.is-geht .wbr-kenn > div,.cdb--wb .cdb-modal__body.is-geht .wbr-inh > *{animation:wb-weg calc(.13s*var(--zo)) cubic-bezier(.4,0,1,1) both}
 /* Leere Mitte: Bauplan im Fadenkreuz. */
 .cdb--wb .cdb-wb-leer{gap:.55rem;padding:2rem 1.4rem}
-.cdb--wb .cdb-wb-leer__i{position:relative;width:132px;height:132px;margin-bottom:.9rem;border:0;background:radial-gradient(closest-side,color-mix(in srgb,var(--o) 16%,transparent),transparent)}
+.cdb--wb .cdb-wb-leer__i{position:relative;width:calc(132rem / 18);height:calc(132rem / 18);margin-bottom:.9rem;border:0;background:radial-gradient(closest-side,color-mix(in srgb,var(--o) 16%,transparent),transparent)}
 .cdb--wb .cdb-wb-leer__i .wb-ring{position:absolute;inset:0;width:100%;height:100%;color:var(--o)}
-.cdb--wb .cdb-wb-leer__i .cic{width:40px;height:40px;filter:drop-shadow(0 0 12px color-mix(in srgb,var(--o) 60%,transparent))}
+.cdb--wb .cdb-wb-leer__i .cic{width:calc(40rem / 18);height:calc(40rem / 18);filter:drop-shadow(0 0 12px color-mix(in srgb,var(--o) 60%,transparent))}
 .cdb--wb .cdb-wb-leer__k{font-size:var(--fs-2);letter-spacing:var(--ls-14)}
 .cdb--wb .cdb-wb-leer__t{font-size:var(--fs-14)}
 .cdb--wb .cdb-modal.is-leer .cdb-modal__box{background:
@@ -504,13 +504,13 @@ export const WERKBANK_DESIGN_CSS = `
 }
 .cdb--wb .pi__n{grid-area:n;font-size:var(--fs-6);font-weight:600;line-height:1.25}
 .cdb--wb .pi__z{grid-area:z;display:inline-flex;align-items:center;gap:.3rem;min-width:0;font-size:var(--fs-4);white-space:nowrap;color:var(--mu)}
-.cdb--wb .pi__z::before{content:"";width:12px;height:12px;background:currentColor;opacity:.8;-webkit-mask:var(--i-clock) center/contain no-repeat;mask:var(--i-clock) center/contain no-repeat}
+.cdb--wb .pi__z::before{content:"";width:calc(12rem / 18);height:calc(12rem / 18);background:currentColor;opacity:.8;-webkit-mask:var(--i-clock) center/contain no-repeat;mask:var(--i-clock) center/contain no-repeat}
 /* Stueckzahl als ein Feld: minus, Zahl, plus. */
 .cdb--wb .pi__ctrl{grid-area:c;gap:0;border:1px solid var(--hl2);border-radius:7px;background:rgba(0,0,0,.25)}
-.cdb--wb .pi__ctrl button,.cdb--wb .cdb-plan-item .pi__rm{display:grid;place-items:center;width:26px;height:24px;padding:0;border:0;border-radius:6px;background:none;color:var(--mu);font-size:0;cursor:pointer;transition:color var(--dur-fast) var(--ease-ui),background-color var(--dur-fast) var(--ease-ui),transform var(--dur-fast) var(--ease-ui)}
-.cdb--wb .pi__ctrl button::before,.cdb--wb .cdb-plan-item .pi__rm::before{content:"";width:13px;height:13px;background:currentColor;-webkit-mask:var(--i-plus) center/contain no-repeat;mask:var(--i-plus) center/contain no-repeat}
+.cdb--wb .pi__ctrl button,.cdb--wb .cdb-plan-item .pi__rm{display:grid;place-items:center;width:calc(26rem / 18);height:calc(24rem / 18);padding:0;border:0;border-radius:6px;background:none;color:var(--mu);font-size:0;cursor:pointer;transition:color var(--dur-fast) var(--ease-ui),background-color var(--dur-fast) var(--ease-ui),transform var(--dur-fast) var(--ease-ui)}
+.cdb--wb .pi__ctrl button::before,.cdb--wb .cdb-plan-item .pi__rm::before{content:"";width:calc(13rem / 18);height:calc(13rem / 18);background:currentColor;-webkit-mask:var(--i-plus) center/contain no-repeat;mask:var(--i-plus) center/contain no-repeat}
 .cdb--wb .pi__ctrl [data-dec]::before{-webkit-mask-image:var(--i-minus);mask-image:var(--i-minus)}
-.cdb--wb .cdb-plan-item .pi__rm{grid-area:rm;align-self:start;justify-self:end;height:24px;margin:-.1rem -.1rem 0 0;opacity:.55}
+.cdb--wb .cdb-plan-item .pi__rm{grid-area:rm;align-self:start;justify-self:end;height:calc(24rem / 18);margin:-.1rem -.1rem 0 0;opacity:.55}
 .cdb--wb .cdb-plan-item .pi__rm::before{-webkit-mask-image:var(--i-trash);mask-image:var(--i-trash)}
 .cdb--wb .cdb-plan-item:hover .pi__rm,.cdb--wb .cdb-plan-item .pi__rm:focus-visible{opacity:1}
 .cdb--wb .pi__ctrl button:hover{color:var(--tx);background:rgba(255,255,255,.08)}
@@ -575,20 +575,20 @@ export const WERKBANK_DESIGN_CSS = `
   .cdb--wb > .cdb-drawer .cdb-drawer__hd{border-radius:12px 12px 0 0}
 }
 /* Das Stueck, das von der Kachel in den Planer fliegt (crafting-app.js). */
-.wb-flug{position:fixed;left:0;top:0;z-index:9700;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--accent-2,#1FA2FF);box-shadow:0 0 0 4px rgba(31,162,255,.25),0 0 22px 6px rgba(31,162,255,.55);pointer-events:none;will-change:transform,opacity}
+.wb-flug{position:fixed;left:0;top:0;z-index:9700;width:calc(14rem / 18);height:calc(14rem / 18);margin:calc(-7rem / 18) 0 0 calc(-7rem / 18);border-radius:50%;background:var(--accent-2,#1FA2FF);box-shadow:0 0 0 4px rgba(31,162,255,.25),0 0 22px 6px rgba(31,162,255,.55);pointer-events:none;will-change:transform,opacity}
 
 /* ===== 6 Filter-Schublade ===== */
 .cdb--wb .cdb-sidebar{padding:0 1rem 1.2rem;border:0;border-right:1px solid var(--hl2);background:var(--e1)}
 .cdb--wb .cdb-side-hd{position:sticky;top:0;z-index:2;margin:0 -1rem .9rem;padding:.9rem 1rem;border-bottom:1px solid var(--hl);background:var(--e1);font-family:var(--font-display,inherit);font-size:var(--fs-9)}
 .cdb--wb .cdb-fgroup{margin-bottom:1rem;padding-bottom:.9rem;border-bottom-color:var(--hl)}
 .cdb--wb .cdb-fgroup h4{display:flex;align-items:center;gap:.5rem;font-size:var(--fs-1);letter-spacing:var(--ls-12);color:var(--mu)}
-.cdb--wb .cdb-fgroup h4::before{content:"";width:3px;height:.85rem;border-radius:2px;background:var(--o)}
+.cdb--wb .cdb-fgroup h4::before{content:"";width:calc(3rem / 18);height:.85rem;border-radius:2px;background:var(--o)}
 .cdb--wb .cdb-cat-details{border-bottom-color:var(--hl)}
 .cdb--wb .cdb-cat-summary::after{content:"";width:.9rem;height:.9rem;background:var(--mu);-webkit-mask:var(--i-chev) center/contain no-repeat;mask:var(--i-chev) center/contain no-repeat}
 .cdb--wb .cdb-check{gap:.6rem;padding:.3rem .35rem;border-radius:6px;font-size:var(--fs-7);transition:background-color var(--dur-fast) var(--ease-ui)}
 .cdb--wb .cdb-check:hover{background:rgba(255,255,255,.04)}
-.cdb--wb .cdb-check input{-webkit-appearance:none;appearance:none;display:grid;place-items:center;width:17px;height:17px;margin:0;border:1px solid var(--hl3);border-radius:5px;background:var(--e0);cursor:pointer;transition:background-color var(--dur-fast) var(--ease-ui),border-color var(--dur-fast) var(--ease-ui)}
-.cdb--wb .cdb-check input::before{content:"";width:11px;height:11px;background:var(--ink,#16161a);transform:scale(0);-webkit-mask:var(--i-check3) center/contain no-repeat;mask:var(--i-check3) center/contain no-repeat;transition:transform var(--dur-base) var(--feder)}
+.cdb--wb .cdb-check input{-webkit-appearance:none;appearance:none;display:grid;place-items:center;width:calc(17rem / 18);height:calc(17rem / 18);margin:0;border:1px solid var(--hl3);border-radius:5px;background:var(--e0);cursor:pointer;transition:background-color var(--dur-fast) var(--ease-ui),border-color var(--dur-fast) var(--ease-ui)}
+.cdb--wb .cdb-check input::before{content:"";width:calc(11rem / 18);height:calc(11rem / 18);background:var(--ink,#16161a);transform:scale(0);-webkit-mask:var(--i-check3) center/contain no-repeat;mask:var(--i-check3) center/contain no-repeat;transition:transform var(--dur-base) var(--feder)}
 .cdb--wb .cdb-check input:checked{border-color:var(--o);background:var(--o)}
 .cdb--wb .cdb-check input:checked::before{transform:none}
 .cdb--wb .cdb-check span{display:flex;flex:1;align-items:baseline;justify-content:space-between;gap:.5rem}
@@ -611,22 +611,22 @@ export const WERKBANK_DESIGN_CSS = `
    Spalte beim Rollen der Seite haengen bleibt. Der geerbte Wert rechnete eine
    klebende Bedienleiste mit, die es in diesem Reiter nicht gibt: mit
    Ergebnissen stand die Spalte 16 px tiefer als ohne (gemessen bei 1440 px). */
-.cdb--wb .calc-layout{gap:1rem;--vb-top:calc(var(--nav-h,68px) + .9rem)}
+.cdb--wb .calc-layout{gap:1rem;--vb-top:calc(var(--nav-h,calc(68rem / 18)) + .9rem)}
 .cdb--wb .calc-sidebar{padding:1rem;border:1px solid var(--hl2);border-radius:12px;background:var(--e1);box-shadow:0 30px 70px -40px #000}
 .cdb--wb .calc-sidebar h4{display:flex;align-items:center;gap:.5rem;margin:0 0 .7rem;font-size:var(--fs-1);letter-spacing:var(--ls-12);color:var(--tx)}
-.cdb--wb .calc-sidebar h4::before{content:"";flex:none;width:3px;height:.85rem;border-radius:2px;background:var(--o)}
+.cdb--wb .calc-sidebar h4::before{content:"";flex:none;width:calc(3rem / 18);height:.85rem;border-radius:2px;background:var(--o)}
 .cdb--wb .calc-fgroup{border-bottom-color:var(--hl)}
 .cdb--wb .calc-fgroup label,.cdb--wb .calc-fgroup > div:not([class]){font-size:var(--fs-5)!important}
 .cdb--wb .calc-mat-list{margin-top:.5rem;padding:.3rem;border-color:var(--hl);border-radius:8px;background:rgba(0,0,0,.2)}
 .cdb--wb .calc-mat-list .calc-check:has(input:checked){background:color-mix(in srgb,var(--o) 12%,transparent);color:var(--tx)}
 .cdb--wb #calc-yield-val{font-family:var(--wb-zahl);font-size:var(--fs-9);font-weight:800;color:var(--o)}
 /* Derselbe Regler wie im Rezept (--v setzt crafting-app.js). */
-.cdb--wb #calc-yield-rate{--v:.5;--p:calc(9px + (100% - 18px) * var(--v));-webkit-appearance:none;appearance:none;height:24px;margin:0;background:none;cursor:pointer}
-.cdb--wb #calc-yield-rate::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--o) var(--p),rgba(255,255,255,.1) var(--p))}
-.cdb--wb #calc-yield-rate::-moz-range-track{height:6px;border-radius:3px;background:rgba(255,255,255,.1)}
-.cdb--wb #calc-yield-rate::-moz-range-progress{height:6px;border-radius:3px;background:var(--o)}
-.cdb--wb #calc-yield-rate::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:-6px;border:4px solid var(--o);border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.5)}
-.cdb--wb #calc-yield-rate::-moz-range-thumb{width:10px;height:10px;border:4px solid var(--o);border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.5)}
+.cdb--wb #calc-yield-rate{--v:.5;--p:calc(9rem / 18 + (100% - 18rem / 18) * var(--v));-webkit-appearance:none;appearance:none;height:calc(24rem / 18);margin:0;background:none;cursor:pointer}
+.cdb--wb #calc-yield-rate::-webkit-slider-runnable-track{height:calc(6rem / 18);border-radius:3px;background:linear-gradient(90deg,var(--o) var(--p),rgba(255,255,255,.1) var(--p))}
+.cdb--wb #calc-yield-rate::-moz-range-track{height:calc(6rem / 18);border-radius:3px;background:rgba(255,255,255,.1)}
+.cdb--wb #calc-yield-rate::-moz-range-progress{height:calc(6rem / 18);border-radius:3px;background:var(--o)}
+.cdb--wb #calc-yield-rate::-webkit-slider-thumb{-webkit-appearance:none;width:calc(18rem / 18);height:calc(18rem / 18);margin-top:calc(-6rem / 18);border:4px solid var(--o);border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.5)}
+.cdb--wb #calc-yield-rate::-moz-range-thumb{width:calc(10rem / 18);height:calc(10rem / 18);border:4px solid var(--o);border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.5)}
 .cdb--wb #calc-yield-rate:focus-visible{outline:none}
 .cdb--wb #calc-yield-rate:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 3px var(--e1),0 0 0 5px var(--b)}
 .cdb--wb #calc-yield-rate:focus-visible::-moz-range-thumb{box-shadow:0 0 0 3px var(--e1),0 0 0 5px var(--b)}
@@ -637,7 +637,7 @@ export const WERKBANK_DESIGN_CSS = `
 .cdb--wb .calc-search-row:focus-within::before{background:var(--o)}
 /* R6: ab etwa 1400 px zwei Ergebniskarten nebeneinander (die Spalte ist dort
    ueber 1000 px breit, eine Karte fuellte sie mit Luft). */
-.cdb--wb .calc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(500px,100%),1fr));align-content:start;gap:.6rem}
+.cdb--wb .calc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(500rem / 18,100%),1fr));align-content:start;gap:.6rem}
 .cdb--wb .calc-grid > div[style]{grid-column:1 / -1}
 /* Der Hinweis „Material waehlen“ traegt seine Farben im style-Attribut
    (crafting-app.js, auch fuer die bisherige Seite), daher !important. */
@@ -660,8 +660,8 @@ export const WERKBANK_DESIGN_CSS = `
 .cdb--wb .calc-card__bp{border-color:var(--hl2);border-radius:8px;color:var(--tx);transition:color var(--dur-fast) var(--ease-ui),border-color var(--dur-fast) var(--ease-ui),background-color var(--dur-fast) var(--ease-ui)}
 .cdb--wb .calc-card__bp:hover{border-color:color-mix(in srgb,var(--b) 70%,transparent);background:color-mix(in srgb,var(--b) 10%,transparent);color:var(--b)}
 @media (min-width:821px){
-  .cdb--wb .calc-layout{grid-template-columns:280px 1fr}
-  .cdb--wb .calc-mat-list{max-height:min(44vh,420px)}
+  .cdb--wb .calc-layout{grid-template-columns:calc(280rem / 18) 1fr}
+  .cdb--wb .calc-mat-list{max-height:min(44vh,420rem / 18)}
 }
 /* R6: hohe Fenster. Wie im ersten Reiter reicht der Rechner bis an den
    unteren Rand, die Materialliste nimmt, was die linke Spalte uebrig hat, und
@@ -767,8 +767,8 @@ ${AUFTAKT_VERZUG}
      liefe der Inhalt in dem Streifen darueber sichtbar weiter. */
   .cdb--wb .wbr-fest__in{top:calc(-.5rem - 1px);padding-top:calc(1.05rem + 1px);border-radius:0}
   .cdb--wb .wbr-kopf{gap:.8rem;padding:1.1rem 1rem 1rem}
-  .cdb--wb .wbr-emb{width:64px;height:64px}
-  .cdb--wb .wbr-emb .wg{width:30px;height:30px}
+  .cdb--wb .wbr-emb{width:calc(64rem / 18);height:calc(64rem / 18)}
+  .cdb--wb .wbr-emb .wg{width:calc(30rem / 18);height:calc(30rem / 18)}
   .cdb--wb .wbr-kenn > div{padding:.6rem .6rem .65rem 1rem}
   .cdb--wb .wbr-inh{padding:1rem 1rem 1.4rem}
   .cdb--wb .cbm__plan{flex:1 1 100%}
@@ -792,7 +792,7 @@ ${AUFTAKT_VERZUG}
      auf drei Zeilen). */
   .cdb--wb .cdb-grid.is-list .cbp{gap:.35rem .6rem;padding:.6rem .65rem .6rem 3.1rem}
   .cdb--wb .cdb-grid.is-list .cbp[data-g] .cbp__top::before{left:.6rem}
-  .cdb--wb .cdb-grid.is-list .cbp[data-g] .cbp__top::after{left:calc(.6rem + 5px)}
+  .cdb--wb .cdb-grid.is-list .cbp[data-g] .cbp__top::after{left:calc(.6rem + 5rem / 18)}
   .cdb--wb .cdb-grid.is-list .cbp__name{font-size:var(--fs-7)}
   .cdb--wb .cdb-grid.is-list .cbp__meta{gap:.6rem}
   /* R6: der Rechner am Telefon: knappere Spalte, damit die Ergebnisse frueher
@@ -828,7 +828,7 @@ ${AUFTAKT_VERZUG}
 /* Rollt das Rezept, laeuft es unten weich aus, statt an der Kante hart zu
    enden: man sieht, dass noch etwas folgt. Am Ende liegt der Verlauf ueber
    dem leeren Rand unter dem letzten Abschnitt. */
-.cdb--wb .cdb-modal:not(.is-leer) .cdb-modal__box::after{content:"";position:sticky;bottom:0;z-index:4;display:block;height:24px;margin-top:-24px;border-radius:0 0 12px 12px;background:linear-gradient(180deg,transparent,var(--e1));pointer-events:none}
+.cdb--wb .cdb-modal:not(.is-leer) .cdb-modal__box::after{content:"";position:sticky;bottom:0;z-index:4;display:block;height:calc(24rem / 18);margin-top:calc(-24rem / 18);border-radius:0 0 12px 12px;background:linear-gradient(180deg,transparent,var(--e1));pointer-events:none}
 /* „Zum Planer“: ein Lichtstreif laeuft einmal ueber den Knopf, wenn der
    Zeiger darauf kommt. */
 .cdb--wb .cbm__plan{position:relative;overflow:hidden}
@@ -862,6 +862,6 @@ ${AUFTAKT_VERZUG}
      kommen erst mit dem Skript. Die Kopfzeile der Kachel haelt ihre Hoehe
      schon vorher frei: sonst wuchs jede Kachel um 12 px, und die Liste
      rutschte unter dem Finger weg (bei der zehnten Kachel um 120 px). */
-  .cdb--wb .cbp__top,.cdb--wb .cdb-grid.is-list .cbp__top{min-height:44px}
+  .cdb--wb .cbp__top,.cdb--wb .cdb-grid.is-list .cbp__top{min-height:calc(44rem / 18)}
 }
 `;

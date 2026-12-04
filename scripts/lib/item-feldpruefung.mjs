@@ -13,6 +13,7 @@
 // Krisz 29.11.2026: „bei jedem item MUSS jede datenpunkt IMMER stimmen!"
 
 import { katalogName } from './item-namen-aliase.mjs';
+import { namensHerkunft, ausnahmeFuer, AUSNAHMEN as NAMENS_AUSNAHMEN } from './namens-schluessel.mjs';
 import { nichtSpieler } from './record-art.mjs';
 import { herstellerSchluessel } from './hersteller-ordnung.mjs';
 import { WERTE_STELLEN, WERTE_OHNE } from './item-ausfuehrung.mjs';
@@ -680,7 +681,7 @@ export function pruefeFelder(katalog, roh, { nurFelder = null } = {}) {
     if (kopf.has('grade') && !g.variants) pruefe('kopf:grade', it, g.grade ?? null, String(kopf.get('grade')).trim().toUpperCase());
     // Ausfuehrungen: Groesse/Grade/Werte je Record
     const saetze = g.variants?.length
-      ? g.variants.map((v) => ({ ausf: true, guid: v.guid, size: v.size, grade: v.grade, stats: v.stats, man: v.manufacturer, cls: v.cls, klasse: v.class }))
+      ? g.variants.map((v) => ({ ausf: true, guid: v.guid, size: v.size, grade: v.grade, stats: v.stats, man: v.manufacturer, cls: v.cls, klasse: v.class, art: v.gameType ?? g.gameType }))
       : [{ guid: g.guid, size: g.size, grade: g.grade, stats: g.stats, man: g.manufacturer }];
     for (const v of saetze) {
       const cv = v.guid === g.guid ? c : kontext(roh, v.guid);
@@ -694,6 +695,8 @@ export function pruefeFelder(katalog, roh, { nurFelder = null } = {}) {
         // Ausfuehrung: Record-Klasse (Dateiname), Klasse aus dem Kopf
         pruefe('cls', it, v.cls ?? null, cv.x.datei ? String(cv.x.datei).replace(/^.*[\\/]/, '').replace(/\.xml$/i, '') : null);
         if (v.klasse) pruefe('class', it, v.klasse, kopfKlasse(ev.kopf));
+        // Art im Spiel je Ausfuehrung (gameType am Eintrag, abweichend an der Ausfuehrung)
+        pruefe('gameType', it, v.art ?? null, ev.gameType);
       }
       // Seiten „ohne Werte" (Moebel, Pflanzen …) tragen bewusst nur die Identitaet
       if (g.ohneWerte) continue;
@@ -802,5 +805,38 @@ export function pruefeSammelseiten(katalog, roh) {
       if (records.length) out.abweichend.push({ item: v.name, vorne: datei(v.guid), records, felder: [...felder].sort() });
     }
   }
+  return out;
+}
+
+/**
+ * Woher kommt der Name jedes Records hinter dem Katalog (scripts/lib/namens-schluessel.mjs)?
+ * Ein Item unter einer geliehenen Aufschrift (Bedienhandlung, Steckplatz,
+ * Missionsziel) ist kein Item-Name; ein Schluessel ohne bekannte Familie wird
+ * gemeldet, damit jemand hinsieht.
+ * @returns {{ geprueft: number, eigen: number, ausnahme: number, geliehen: string[], unklar: string[], zombies: object[] }}
+ */
+export function pruefeNamen(katalog, roh) {
+  const out = { geprueft: 0, eigen: 0, ausnahme: 0, geliehen: [], unklar: [], zombies: [] };
+  const genutzt = new Set();
+  for (const it of katalog.items) {
+    const g = it.game;
+    if (!g?.guid) continue;
+    const ids = new Set([g.guid, ...(g.guidAliases || []), ...(g.variants || []).flatMap((v) => [v?.guid, ...(v?.guidAliases || [])])].filter(Boolean));
+    for (const id of ids) {
+      const c = kontext(roh, id);
+      if (!c) continue;
+      const schluessel = c.att?.Localization?.Name;
+      const name = c.x.nameEn ? c.x.nameEn.trim() : null;
+      const h = namensHerkunft(schluessel, name);
+      if (!h) continue;
+      out.geprueft++;
+      const zeile = `${it.name} (${schluessel}, ${c.x.datei})`;
+      if (h === 'eigen') out.eigen++;
+      else if (h === 'ausnahme') { out.ausnahme++; genutzt.add(ausnahmeFuer(schluessel, name)); }
+      else if (h === 'geliehen') out.geliehen.push(zeile);
+      else out.unklar.push(zeile);
+    }
+  }
+  out.zombies = NAMENS_AUSNAHMEN.filter((a) => !genutzt.has(a));
   return out;
 }

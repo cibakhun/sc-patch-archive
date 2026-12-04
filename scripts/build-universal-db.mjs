@@ -18,6 +18,9 @@
 //      Kaufpreise von UEX Corp (uexcorp.space).
 //   5) global.ini (aus der lokalen Data.p4k oder --global-ini, Pflicht) — echte
 //      Anzeigenamen aller item_Name*-Klassen als Katalog-Einträge ohne Handelsdaten.
+//   6) src/data/ship-klassen.json + ship-loadouts.json (datamine:loadouts) — auf
+//      welchen Schiffen ein Item ab Werk sitzt (`werk`, alte Namen `werkAls`;
+//      Regel in scripts/lib/ab-werk.mjs).
 //
 // Aufruf:
 //   node scripts/build-universal-db.mjs [--global-ini <pfad>] [--allow-shrink]
@@ -41,6 +44,8 @@ import { ohneDoppelteZeilen } from './lib/hersteller-zeilen.mjs';
 import { katalogName } from './lib/item-namen-aliase.mjs';
 import { kategorieFuer } from './lib/kategorie-ordnung.mjs';
 import { lackHersteller } from './lib/hersteller-ordnung.mjs';
+import { abWerkIndex, werkNachName, klasseAusSchluessel, werkAlsAlterName } from './lib/ab-werk.mjs';
+import { ladenZuordnung } from './lib/laden-art.mjs';
 import { istNamensrest } from './lib/katalog-namensreste.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -246,7 +251,8 @@ for (const info of Object.values(uexDb.items)) {
   const e = entry(info.name);
   setCategory(e, info.category, 1);
   for (const r of info.rows) {
-    e.shopUex.push({ kind: 'shop', loc: r.loc, price: r.price });
+    // _kat: Kategorie der Preisquelle, fuer die Zuordnung unten (laden-art.mjs); wird vor dem Schreiben entfernt
+    e.shopUex.push({ kind: 'shop', loc: r.loc, price: r.price, _kat: info.category });
     uexRows++;
   }
 }
@@ -329,11 +335,24 @@ let catalogAdded = 0, catalogSkipped = 0;
     if (isPlaceholder(val)) { catalogSkipped++; continue; }
     if (isCommodity && (val.length > 60 || val.includes('\\n'))) { catalogSkipped++; continue; }
     const k = katalogName(val).toLowerCase();
+    // Klasse aus dem Schluessel: Grundlage fuer alte Namen ab Werk (Schritt 6),
+    // auch fuer Eintraege, die eine fruehere Quelle (UEX, Loot) schon angelegt
+    // hat — ein alter Name kann dort genauso stehen. NICHT aus `…_short`: dessen
+    // Wert ist das Etikett des HEUTIGEN Teils, kein alter Name. Mit der Klasse
+    // hinter dem Kurzform-Schluessel stuenden 94 Etiketten als alte Namen da
+    // („Panther" -> CF-337 Panther Repeater, „M5A" -> M5A Cannon; gemessen
+    // 03.12.2026, Review #534).
+    const klasse = isItemName && !/_short$/i.test(key) ? klasseAusSchluessel(key) : null;
     if (seen.has(k)) continue;
     seen.add(k);
-    if (byName.has(k)) continue; // echte Quelle gewinnt
+    if (byName.has(k)) { // echte Quelle gewinnt
+      const alt = byName.get(k);
+      if (klasse && !alt.schluesselKlasse) alt.schluesselKlasse = klasse;
+      continue;
+    }
     const e = entry(val);
     setCategory(e, isCommodity ? 'Commodity' : inferCategory(val), 2);
+    if (klasse) e.schluesselKlasse = klasse;
     catalogAdded++;
   }
 }
@@ -452,6 +471,35 @@ if (gameIdentity) {
   console.warn('⚠ items-gamefiles.json ohne identity/junkOnlyNames (aelterer Datenlauf) — Seiten ohne Spieldaten bleiben ohne Abschnitt „Technische Daten". npm run datamine:items neu laufen lassen.');
 }
 
+// --- Laeden nur am passenden Item (scripts/lib/laden-art.mjs, 03.12.2026) ---
+// Kaufpreise kommen je Name. Traegt ein Name im Spiel verschiedene Teile
+// (RN-7s: Tankduese und Tankarm der Starfarer), gehoeren die Laeden nur zu dem,
+// dessen Art zur Kategorie der Preisquelle passt: bei Ausfuehrungen bekommt
+// die passende die Marke `laden`, passt keine Art, bleiben die Zeilen weg
+// (verify:laden-art nennt sie). Ohne Art im Spiel oder bei unbekannter
+// Kategorie bleibt alles, wie es ist — pruefen laesst sich dort nichts.
+const ladenZurueck = [], ladenAusf = [];
+let ladenGeprueft = 0, ladenUngeprueft = 0;
+for (const e of items) {
+  const kats = [...new Set(e.obtain.map((o) => o._kat).filter(Boolean))];
+  for (const kat of kats) {
+    const z = ladenZuordnung(e.name, kat, e.game);
+    if (!z.pruefbar) { ladenUngeprueft++; continue; }
+    ladenGeprueft++;
+    if (!z.passt) {
+      const n = e.obtain.filter((o) => o._kat === kat).length;
+      e.obtain = e.obtain.filter((o) => o._kat !== kat);
+      ladenZurueck.push(`${e.name} (${kat}, ${n} Laeden)`);
+    } else if (z.ausf) {
+      for (const i of z.ausf) e.game.variants[i].laden = true;
+      ladenAusf.push(e.name);
+    }
+  }
+  for (const o of e.obtain) delete o._kat;
+}
+console.log(`Laeden: ${ladenGeprueft} Namen mit Kategorie gegen die Art im Spiel geprueft, ${ladenUngeprueft} ohne Art/Kategorie, an Ausfuehrungen gebunden: ${ladenAusf.length}${ladenAusf.length ? ` (${ladenAusf.join(', ')})` : ''}`);
+if (ladenZurueck.length) console.log(`  ⚠ Laeden ohne passendes Item zurueckgehalten: ${ladenZurueck.join(' | ')}`);
+
 // --- Hersteller der Lackierungen (scripts/lib/hersteller-ordnung.mjs, 29.11.2026) ---
 // Eine Lackierung verweist im Spiel auf einen eigenen Logo-Record, dessen
 // Name zufaellig kopiert ist (Avenger-Lacke als „Ace Astrogation“). Es gilt
@@ -496,6 +544,34 @@ for (let i = items.length - 1; i >= 0; i--) {
 }
 console.log(`Namensreste ausgelassen (kein Gegenstand im Spiel, scripts/lib/katalog-namensreste.mjs): ${namensresteAusgelassen.length}`);
 
+// --- 6) Ab Werk (Krisz 03.12.2026, scripts/lib/ab-werk.mjs) -------------
+// Jedes Item, dessen Name ein Teil der Serienbelegung traegt, sitzt ab Werk
+// auf diesen Schiffen — jede Art, auch ohne ausgewertete Werte. Katalog-
+// Eintraege ohne Spieldaten, deren Name heute kein Teil traegt, koennen der
+// alte Name eines Teils sein (Schluessel item_Name<Klasse>): dann `werkAls`
+// mit dem heutigen Namen. Fahrzeuge selbst sind ausgenommen.
+let abWerkRows = 0;
+const abWerkAls = [];
+{
+  const klassenDb = readJson(resolve(ROOT, 'src', 'data', 'ship-klassen.json'));
+  if (!klassenDb.namen) console.warn('⚠ src/data/ship-klassen.json ohne `namen` (aelterer Datenlauf) — ab Werk nur ueber die Teile aus ship-loadouts.json. npm run datamine:loadouts neu laufen lassen.');
+  const idx = abWerkIndex(klassenDb, readJson(resolve(ROOT, 'src', 'data', 'ship-loadouts.json')), { vehicles });
+  for (const e of items) {
+    if (fahrzeugNamen.has(e.name.toLowerCase())) continue;
+    const werk = werkNachName(e.name, idx);
+    if (werk.length) { e.werk = werk; abWerkRows++; continue; }
+    if (e.game || !e.schluesselKlasse) continue;
+    const alt = werkAlsAlterName(e.name, e.schluesselKlasse, idx);
+    if (!alt) continue;
+    e.werk = alt.werk;
+    e.werkAls = alt.werkAls;
+    abWerkRows++;
+    abWerkAls.push(`${e.name} -> ${alt.werkAls} (${alt.werk.length})`);
+  }
+  console.log(`Ab Werk: ${abWerkRows} Items, davon ${abWerkAls.length} unter altem Namen`);
+  if (abWerkAls.length) console.log(`  alte Namen: ${abWerkAls.join(' | ')}`);
+}
+
 const counts = {
   items: items.length,
   withObtain: items.filter((i) => i.obtain.length).length,
@@ -519,6 +595,10 @@ const counts = {
   junkOnlyPages: nurNebenDatei.length,
   // Hersteller der Lackierungen je Quelle (schiff, schiffsname, record, ohne)
   lackRows, lackQuellen,
+  // Ab Werk auf Schiffen (Schritt 6), davon unter altem Namen
+  abWerk: abWerkRows, abWerkAls: abWerkAls.length,
+  // Laeden gegen die Art im Spiel (laden-art.mjs)
+  ladenGeprueft, ladenUngeprueft, ladenAusf: ladenAusf.length, ladenZurueck: ladenZurueck.length,
 };
 
 const db = {
@@ -545,6 +625,8 @@ const db = {
     if (e.guide) o.guide = e.guide;
     if (e.game) o.game = e.game; // Spieldaten: size/grade/manufacturer/volumeScu/subType/stats/… (nur belegte Felder)
     if (e.nichtImSpiel) o.nichtImSpiel = true; // kein Record im Spiel traegt den Namen (IA C8)
+    if (e.werk) o.werk = e.werk; // Schiffe, auf denen es ab Werk sitzt (Namen wie vehicles.json)
+    if (e.werkAls) o.werkAls = e.werkAls; // alter Name: so heisst das Teil heute
     return o;
   }),
 };

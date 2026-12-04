@@ -175,6 +175,13 @@ export interface ItemVariant {
   category?: string;
   /** Nur, wo sich die Klassen der Ausfuehrungen unterscheiden. */
   class?: string;
+  /** Art im Spiel (AttachDef.Type), nur wo sie sich vom Eintrag unterscheidet (RN-7s: Tankduese / Tankarm). */
+  gameType?: string;
+  /**
+   * Die Laeden der Seite fuehren diese Ausfuehrung (und nicht alle): ihre
+   * Kategorie passt nur zu deren Art im Spiel (scripts/lib/laden-art.mjs).
+   */
+  laden?: boolean;
   stats: ItemStats | null;
   /** Schiffe, die einen Record dieser Ausfuehrung ab Werk tragen (ship-loadouts.json, ship-klassen.json). */
   schiffe?: string[] | null;
@@ -263,6 +270,14 @@ export interface Item {
    * Fundorte nennen ihn trotzdem (build-universal-db.mjs, IA C8 26.11.2026).
    */
   nichtImSpiel?: boolean;
+  /**
+   * Schiffe und Fahrzeuge, auf denen ein Teil dieses Namens ab Werk sitzt
+   * (Namen wie in src/data/vehicles.json; scripts/lib/ab-werk.mjs, Krisz
+   * 03.12.2026). Jede Art, auch ohne ausgewertete Werte.
+   */
+  werk?: string[];
+  /** Alter Name: so heisst das Teil heute im Spiel (dessen Schiffe stehen in `werk`). */
+  werkAls?: string;
 }
 
 /** Bestaetigte Fundorte (scripts/lib/loot-orte.mjs wendeFundorteAn). */

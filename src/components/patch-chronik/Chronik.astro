@@ -75,7 +75,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--font-body)}
 .werte dd{margin:0;font-family:var(--font-ui);font-weight:600;font-size:var(--fs-13);color:#fff;font-variant-numeric:tabular-nums}
 
 /* ---------- Vollbild ---------- */
-.auftakt{height:100vh;height:100svh;min-height:560px;padding:0;overflow:hidden;background:var(--bg)}
+.auftakt{height:100vh;height:100svh;min-height:calc(560rem / 18);padding:0;overflow:hidden;background:var(--bg)}
 .auftakt__bild{position:absolute;inset:0;-webkit-mask-image:linear-gradient(90deg,rgba(0,0,0,.14) 0%,rgba(0,0,0,.4) 34%,#000 62%);mask-image:linear-gradient(90deg,rgba(0,0,0,.14) 0%,rgba(0,0,0,.4) 34%,#000 62%)}
 .auftakt__text{position:absolute;z-index:2;left:var(--rand);top:50%;translate:0 -50%;max-width:min(40rem,calc(100% - 2*var(--rand)))}
 .auftakt__patch{margin:0;font-family:var(--font-ui);font-weight:600;font-size:var(--fs-13);letter-spacing:var(--ls-5);color:#e7ebf5}
@@ -91,7 +91,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--font-body)}
 .wort__bild img{object-position:60% 50%}
 .wort__wort{position:absolute;right:-.04em;top:50%;translate:0 -50%;margin:0;pointer-events:none;user-select:none;
   font-family:var(--font-display);font-weight:900;line-height:.8;letter-spacing:var(--ls-1);font-size:clamp(4rem,15.5vw,19rem);color:rgba(255,75,62,.1);z-index:1}
-.wort__text{position:relative;z-index:2;box-sizing:border-box;width:min(46rem,100%);padding:calc(var(--nav-h,60px) + 2rem) var(--rand) 3rem}
+.wort__text{position:relative;z-index:2;box-sizing:border-box;width:min(46rem,100%);padding:calc(var(--nav-h,calc(60rem / 18)) + 2rem) var(--rand) 3rem}
 .wort__titel{margin:0;font-weight:normal}
 .wort__name{display:block;font-family:var(--font-ui);font-weight:700;font-size:var(--fs-15);line-height:1.2;color:#fff}
 .wort__zahl{display:block;margin:.6rem 0 .2rem;font-family:var(--font-display);font-weight:800;font-size:clamp(3rem,6.4vw,6.4rem);line-height:1;letter-spacing:var(--ls-2);font-variant-numeric:tabular-nums;color:#fff;white-space:nowrap}
@@ -115,7 +115,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--font-body)}
 /* Band ueber die volle Breite vor der Leiter. */
 .leiter{padding-top:0}
 .leiter__band{position:relative;overflow:hidden;margin:0 calc(-1 * var(--rand)) clamp(3rem,7vh,5rem)}
-.leiter__band picture{height:78vh;height:78svh;min-height:420px}
+.leiter__band picture{height:78vh;height:78svh;min-height:calc(420rem / 18)}
 .leiter__band figcaption{position:absolute;left:var(--rand);bottom:1.4rem;max-width:40rem;padding:.5rem .8rem;background:rgba(5,6,11,.72);font-size:var(--fs-10);color:#e7ebf5}
 
 /* ---------- Kacheln: offene Spalten wie auf den Schiffsseiten, eine Linie oben statt Kasten ---------- */
@@ -173,7 +173,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--font-body)}
 
 /* ---------- Halle: Bildtafeln, Text unten links auf dem Bild ---------- */
 .halle{padding:0}
-.tafel{position:relative;height:100vh;height:100svh;min-height:520px;overflow:hidden}
+.tafel{position:relative;height:100vh;height:100svh;min-height:calc(520rem / 18);overflow:hidden}
 .tafel__bild{position:absolute;inset:0}
 .tafel::after{content:'';position:absolute;inset:0;background:linear-gradient(0deg,rgba(5,6,11,.92) 0%,rgba(5,6,11,.55) 38%,rgba(5,6,11,0) 70%);pointer-events:none}
 .tafel__text{position:absolute;z-index:1;left:var(--rand);right:var(--rand);bottom:clamp(2.5rem,8vh,5rem);max-width:44rem}
@@ -207,7 +207,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--font-body)}
 .bestand__gruppe--diagramm .bzeile__wert{display:grid;grid-template-columns:minmax(0,9.5rem) minmax(0,1fr);gap:1rem;align-items:center}
 .bestand__gruppe--diagramm .bzeile__wert p{margin:0;font-variant-numeric:tabular-nums;white-space:nowrap}
 .bestand__gruppe--diagramm .balken__spur{margin:0}
-.balken__spur{position:relative;height:8px;margin-top:.35rem;background:rgba(255,255,255,.06);border:1px solid var(--linie);overflow:hidden}
+.balken__spur{position:relative;height:calc(8rem / 18);margin-top:.35rem;background:rgba(255,255,255,.06);border:1px solid var(--linie);overflow:hidden}
 .balken__spur span{position:absolute;inset:0;transform-origin:0 50%}
 .balken__nachher{background:var(--akz)}
 .balken__vorher{background:#5d6273}
@@ -250,8 +250,8 @@ body{background:var(--bg);color:var(--text);font-family:var(--font-body)}
   .auftakt__bild{-webkit-mask-image:linear-gradient(0deg,rgba(0,0,0,.08) 0%,rgba(0,0,0,.4) 45%,#000 75%);mask-image:linear-gradient(0deg,rgba(0,0,0,.08) 0%,rgba(0,0,0,.4) 45%,#000 75%)}
   .auftakt__bild img{object-position:30% 50%}
   .auftakt__text{top:auto;bottom:3rem;translate:none}
-  .wort__wort{top:calc(var(--nav-h,60px) + 1rem);translate:none;font-size:clamp(3.5rem,16vw,6rem)}
-  .wort__text{padding-top:calc(var(--nav-h,60px) + 5rem)}
+  .wort__wort{top:calc(var(--nav-h,calc(60rem / 18)) + 1rem);translate:none;font-size:clamp(3.5rem,16vw,6rem)}
+  .wort__text{padding-top:calc(var(--nav-h,calc(60rem / 18)) + 5rem)}
   .wort__zahl{font-size:clamp(2.6rem,13vw,4rem)}
   /* Lange Werte stehen linksbuendig unter ihrer Bezeichnung statt rechts daneben. */
   .werte div{flex-direction:column}

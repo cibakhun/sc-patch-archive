@@ -115,7 +115,7 @@ if (!BROWSER) {
    Kopfleisten-Element: die Kopfleiste steht auch auf einer Seite, deren
    Inhalt gar nicht geladen hat. */
 const SEITEN = [
-  { id: 'start', en: '/', de: '/de.html', leit: 'main', schwer: true, probe: async (page) => (await probeSuche(page)) ?? (await probeMenueKnopf(page)) },
+  { id: 'start', en: '/', de: '/de.html', leit: 'main', schwer: true, probe: async (page) => (await probeSuche(page)) ?? (await probeMenueKnopf(page)) ?? (await probeGrossbild(page)) },
   // Die Items-Seite ist die Items-Werkbank (seit 26.11.2026; bis dahin
   // stand hier der Item Finder unter /item-finder.html, der jetzt dorthin
   // umleitet). Leitelement die Kachel: das Suchfeld steht auch, wenn der
@@ -238,7 +238,7 @@ const erklaert = [];
 const ZAEHLER_HOST = /stats\.verse-base\.com/;
 
 const fehler = [];
-let refineryGast = 0, refineryVergleich = 0, nebenPfeile = 0, craftKnoepfe = 0, craftRueckwege = 0, miningFundorte = 0, miningHandy = 0, aufrufe = 0, geprueftePunkte = 0, erwarteteCsp = 0, hiddenGeprueft = 0, syncAnzeigen = 0, schubladen = 0, fussBreiten = 0, fussEng = 0, itemsFenster = 0, itemsRollen = 0, fussNeben = 0, probenLaeufe = 0, probenAntworten = 0, probenRahmen = 0, probenEingespielt = 0, leitKnoepfe = 0, menueBreiten = 0, stilblaetter = 0, stilDokumente = 0, stilGehoert = 0, stilRahmen = 0, cspGehoertGesamt = 0, cspSpaetGesamt = 0;
+let refineryGast = 0, refineryVergleich = 0, nebenPfeile = 0, craftKnoepfe = 0, craftRueckwege = 0, miningFundorte = 0, miningHandy = 0, aufrufe = 0, geprueftePunkte = 0, erwarteteCsp = 0, hiddenGeprueft = 0, syncAnzeigen = 0, schubladen = 0, fussBreiten = 0, fussEng = 0, itemsFenster = 0, itemsRollen = 0, fussNeben = 0, probenLaeufe = 0, probenAntworten = 0, probenRahmen = 0, probenEingespielt = 0, leitKnoepfe = 0, menueBreiten = 0, grossFenster = 0, stilblaetter = 0, stilDokumente = 0, stilGehoert = 0, stilRahmen = 0, cspGehoertGesamt = 0, cspSpaetGesamt = 0;
 
 /* ---------- Was „sichtbar“ heisst ----------
    EINE Bestimmung fuer die Frage „sieht man das?“, damit keine Probe ihre
@@ -772,6 +772,63 @@ async function probeMenueKnopf(page) {
       // davor schliesst nur noch einmal und oeffnet nicht (closeDeck).
       if (!(await page.waitForFunction(() => document.getElementById('snavDeck')?.hidden === true, null, { timeout: 5000 }).then(() => true, () => false))) { befund = `${wo}: das Menue ist zu, sein Deck bleibt aber im Dokument sichtbar`; break; }
       menueBreiten++;
+    }
+  } finally {
+    await page.setViewportSize(fenster);
+  }
+  return befund;
+}
+
+/* Grossbild (03.12.2026): ab 1921 px waechst die Wurzelschrift mit der
+   Breite (Layout.astro), Masse stehen als calc(Nrem / 18) und wachsen mit.
+   Anlass: Krisz, „kumpel hat zb 2k und bei ihm ist alles klein“; auf
+   2560 px stand die Seite in 1080p-Groesse da. verify:skala prueft die
+   Quelle; hier misst der Browser das Artefakt, je Fenster: die
+   Wurzelschrift, die Kopfleiste und ihr Logo-Zeichen (Groesse im Attribut)
+   wachsen im selben Verhaeltnis mit (ein px-Rest bliebe stehen), und die
+   Seite laeuft nicht seitlich ueber. 1920 x 1080 ist der Bezug und bleibt
+   bei 18 px. Selbstauskunft: grossFenster zaehlt die gemessenen Fenster.
+   Vorgefuehrt rot (03.12.2026), gegen zwei aeltere Builds: vor dem Umbau
+   „Grossbild 2560 x 1440: Wurzelschrift 18 px, erwartet 22.5 px“; mit
+   Umbau, aber ohne die Regeln fuer Groessen im Attribut „Grossbild
+   2560 x 1440: Logo-Zeichen 24 px breit, erwartet 30 px“. */
+const GROSS_FENSTER = [
+  // Breite, Hoehe, Wurzelschrift in px (Hoehe deckelt: 1,77vh)
+  [1920, 1080, 18],
+  [2560, 1440, 22.5],
+  [3840, 2160, 31.5],
+  [3440, 1440, 25.488],
+];
+async function probeGrossbild(page) {
+  const fenster = page.viewportSize();
+  const mass = () => page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => {
+    const leiste = document.querySelector('.snav');
+    const zeichen = document.querySelector('.snav__brand svg');
+    const d = document.documentElement;
+    ok({
+      wurzel: parseFloat(getComputedStyle(d).fontSize),
+      leiste: leiste ? leiste.getBoundingClientRect().height : 0,
+      zeichen: zeichen ? zeichen.getBoundingClientRect().width : 0,
+      // body, nicht html: html und body schneiden mit overflow-x: clip, dort
+      // steht immer die Fensterbreite (siehe [5] unten).
+      ueber: Math.round(document.body.scrollWidth - window.innerWidth),
+    });
+  }))));
+  let befund = null, bezug = null;
+  try {
+    for (const [breite, hoehe, soll] of GROSS_FENSTER) {
+      const wo = `Grossbild ${breite} x ${hoehe}`;
+      await page.setViewportSize({ width: breite, height: hoehe });
+      const m = await mass();
+      if (Math.abs(m.wurzel - soll) > 0.05) { befund = `${wo}: Wurzelschrift ${m.wurzel} px, erwartet ${soll} px (Layout.astro, Grossbild)`; break; }
+      if (!m.leiste || !m.zeichen) { befund = `${wo}: Kopfleiste oder Logo-Zeichen nicht gefunden (.snav, .snav__brand svg)`; break; }
+      if (m.ueber > 4) { befund = `${wo}: die Seite laeuft ${m.ueber} px seitlich ueber`; break; }
+      if (!bezug) bezug = m;
+      const s = soll / bezug.wurzel;
+      const abw = (ist, ref) => Math.abs(ist / (ref * s) - 1);
+      if (abw(m.leiste, bezug.leiste) > 0.015) { befund = `${wo}: Kopfleiste ${Math.round(m.leiste * 10) / 10} px hoch, erwartet ${Math.round(bezug.leiste * s * 10) / 10} px (x${s} von ${Math.round(bezug.leiste * 10) / 10} px bei 1920) — ein Mass in px waechst nicht mit`; break; }
+      if (abw(m.zeichen, bezug.zeichen) > 0.02) { befund = `${wo}: Logo-Zeichen ${Math.round(m.zeichen * 10) / 10} px breit, erwartet ${Math.round(bezug.zeichen * s * 10) / 10} px — Groesse im Attribut ohne Regel in Layout.astro?`; break; }
+      grossFenster++;
     }
   } finally {
     await page.setViewportSize(fenster);
@@ -3589,12 +3646,18 @@ async function probeWerkbank(page) {
   // ersten noch einblendeten (Krisz: „die ersten 2 reihen der blueprints
   // [haben] eine animation die restilchen nicht“). Die Regel hat zwei Stufen
   // (werkbankDesign.ts, AUF_GROSS_AB: ab 1500 px Breite ODER 1000 px Hoehe die
-  // ersten 120 Kacheln, darunter die ersten zwoelf), deshalb vier Fenster:
-  //   3840 x 2160  der groesste gemessene Fall (108 Kacheln im Bild),
+  // ersten 120 Kacheln, darunter die ersten zwoelf), deshalb fuenf Fenster:
+  //   2160 x 3840  hochkant gedrehter 4K-Schirm, der groesste gemessene Fall
+  //                (60 Kacheln im Bild). Bis zum Grossbild-Umbau (03.12.2026)
+  //                war das 3840 x 2160 mit 96 bis 108 Kacheln; seitdem waechst
+  //                die Seite dort mit (Wurzel 31,5 px) und zeigt 20, waehrend
+  //                ein Hochkant-Schirm nur auf 19,7 px waechst, weil die
+  //                Breite die Wurzel bestimmt,
+  //   3840 x 2160  4K quer, 20 Kacheln: die grosse Stufe muss auch hier greifen,
   //   2560 x 900   nur breit, 18 Kacheln: reisst, wenn aus dem ODER ein UND wird,
   //   1080 x 1920  nur hoch (hochkant gedrehter Bildschirm), 16 Kacheln: ebenso,
   //   1499 x 999   das groesste Fenster der kleinen Stufe, acht Kacheln.
-  // Bei den beiden mittleren muessen mehr als zwoelf Kacheln im Bild stehen,
+  // Bei den drei mittleren muessen mehr als zwoelf Kacheln im Bild stehen,
   // sonst sagen sie ueber die grosse Stufe nichts. Im kleinen Fenster gilt
   // zusaetzlich ein Deckel: laufen dort mehr als 30 Kacheln mit, greift die
   // kleine Stufe nicht mehr, und ein Telefon bewegt Kacheln, die es nie zeigt.
@@ -3603,7 +3666,8 @@ async function probeWerkbank(page) {
   // setzt sie deshalb selbst.
   const AUFTAKT_FENSTER = [
     // Breite, Hoehe, Kacheln mindestens im Bild, Kacheln hoechstens im Auftakt (0: ohne Deckel)
-    [3840, 2160, 60, 0],
+    [2160, 3840, 40, 0],
+    [3840, 2160, 13, 0],
     [2560, 900, 13, 0],
     [1080, 1920, 13, 0],
     [1499, 999, 6, 30],
@@ -4431,6 +4495,13 @@ if (seiten.some((x) => x.id === 'start')) {
   console.log(`  Menueknopf: offen an ${menueBreiten} Breiten gemessen (X und Kappe im Rahmen, nichts uebereinander)   Untergrenze: ${MENUE_SOLL}`);
   if (menueBreiten < MENUE_SOLL && !fehler.some((f) => f.includes('Menueknopf')))
     fehler.push(`Menueknopf: nur ${menueBreiten} von ${MENUE_SOLL} Breiten gemessen — leerlaufende Probe? Ursache klaeren, nicht die Untergrenze senken`);
+}
+// Grossbild: je Sprache jedes Fenster aus GROSS_FENSTER gemessen.
+const GROSS_SOLL = 2 * GROSS_FENSTER.length;
+if (seiten.some((x) => x.id === 'start')) {
+  console.log(`  Grossbild: an ${grossFenster} Fenstern gemessen (Wurzelschrift, Kopfleiste und Logo-Zeichen wachsen mit, kein Ueberlauf)   Untergrenze: ${GROSS_SOLL}`);
+  if (grossFenster < GROSS_SOLL && !fehler.some((f) => f.includes('Grossbild')))
+    fehler.push(`Grossbild: nur ${grossFenster} von ${GROSS_SOLL} Fenstern gemessen — leerlaufende Probe? Ursache klaeren, nicht die Untergrenze senken`);
 }
 // Fundorte-Umschalter und Gast-Vorlagen (F01, 9.3): je Sprache ein Weg.
 const MINING_FUNDORTE_SOLL = 2;

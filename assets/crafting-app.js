@@ -4,6 +4,13 @@
    i18n-Strings + DB-URL kommen aus window.__CRAFT (pro Seite gesetzt). */
 (function () {
   'use strict';
+  // Eine Stilvariable in px. Maße stehen als calc(Nrem / 18) da: N px bei
+  // 18-px-Wurzel, auf großen Schirmen wachsen sie mit (verify:skala).
+  // parseFloat las daraus NaN.
+  function cssPx(v) {
+    var m = /^\s*calc\(\s*(-?[\d.]+)rem\s*\/\s*18\s*\)\s*$/.exec(v);
+    return m ? m[1] * parseFloat(getComputedStyle(document.documentElement).fontSize) / 18 : parseFloat(v);
+  }
   var CFG = window.__CRAFT || {};
   var T = CFG.t || {};
   var ICONS = CFG.icons || {}; // inline-SVG-Strings aus src/lib/icons.ts
@@ -171,7 +178,7 @@
     if (box && box.getBoundingClientRect().top < window.innerHeight * 0.5) return;
     var bar = $('.cdb-bar');
     if (!bar) return;
-    var nav = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--nav-h')) || 68;
+    var nav = cssPx(getComputedStyle(document.documentElement).getPropertyValue('--nav-h')) || 68;
     var ziel = Math.max(0, Math.round(bar.getBoundingClientRect().top + window.scrollY - nav));
     try { window.scrollTo({ top: ziel, behavior: 'instant' }); } catch (e) { window.scrollTo(0, ziel); }
   }

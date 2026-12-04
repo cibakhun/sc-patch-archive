@@ -137,9 +137,13 @@
     for (var i = 0; i < it.obtain.length; i++) { var o = it.obtain[i]; if (o.price != null && o.price > 0) { s += o.price; n++; } }
     return n === 0 ? null : Math.round(s / n);
   }
+  // Ab Werk auf einem Schiff (`werk` im Katalog).
+  function abWerk(it) { return it.werk && it.werk.length ? it.werk : null; }
   function hasKind(it, kind) {
     if (kind === 'all') return true;
-    if (kind === 'catalog') return it.obtain.length === 0;
+    if (kind === 'stock') return !!abWerk(it);
+    // Nur Katalog: kein Bezugsweg und auf keinem Schiff ab Werk.
+    if (kind === 'catalog') return it.obtain.length === 0 && !abWerk(it);
     for (var i = 0; i < it.obtain.length; i++) {
       var k = it.obtain[i].kind;
       if (kind === 'buy' && (k === 'shop' || k === 'vehicle')) return true;
@@ -485,11 +489,11 @@
       it._ps = primaryStat(it);
       it._page = hasPage(it);
       // Grundrang fuer „Empfohlen“: erst Items, die man kaufen oder finden
-      // kann, dann exklusive, dann reine Katalogeintraege; innerhalb davon
-      // die mit Datenblatt zuerst. Namen, die mit Ziffer oder Zeichen
-      // beginnen, nach hinten.
+      // kann, dann exklusive und ab Werk verbaute, dann reine
+      // Katalogeintraege; innerhalb davon die mit Datenblatt zuerst. Namen,
+      // die mit Ziffer oder Zeichen beginnen, nach hinten.
       it._r = (/^[a-z\u00c0-\u024f]/i.test(it._n) ? 0 : 6) +
-        (hasKind(it, 'buy') || hasKind(it, 'loot') ? 0 : it.obtain.length ? 2 : 4) + (it._page ? 0 : 1);
+        (hasKind(it, 'buy') || hasKind(it, 'loot') ? 0 : it.obtain.length || abWerk(it) ? 2 : 4) + (it._page ? 0 : 1);
       it._sz = itemSizes(it);
       it._trk = signaleVon(it);
       var st = setOf(it);
@@ -968,7 +972,12 @@
     if (st && st.id !== S.set) tags += '<li><button type="button" class="wz-tag" data-set="' + esc(st.id) + '" title="' + esc(tr('facetSet', 'Set')) + '"><span class="wi wi--layers" aria-hidden="true"></span>' + esc(st.name) + '</button></li>';
     var preis, ort, erz;
     var zz = kartenZeile(it);
-    if (zz) {
+    // Unter der Fundart „Ab Werk“ zeigt jede Karte die Schiffe, auch wenn das
+    // Item zusaetzlich im Shop liegt: das ist es, wonach gefiltert wurde.
+    var sw = abWerk(it), werkVorn = !!sw && S.art === 'stock';
+    if (werkVorn) {
+      preis = '<span class="wz-k__preis is-still">' + esc(tr('kindStock', 'Ab Werk')) + '</span>';
+    } else if (zz) {
       preis = zz.price > 0
         ? '<span class="wz-k__preis">' + esc(auec(zz.price)) + '</span>'
         : '<span class="wz-k__preis is-still">' + esc(kindLabel(zz.kind)) + '</span>';
@@ -977,12 +986,18 @@
     } else if (it.obtain.length) {
       var nurEx = it.obtain.every(function (o) { return o.kind === 'exclusive'; });
       preis = '<span class="wz-k__preis is-still">' + esc(nurEx ? tr('kindExclusive', 'Exklusiv') : tr('lootOnly', 'Nur Loot')) + '</span>';
+    } else if (sw) {
+      preis = '<span class="wz-k__preis is-still">' + esc(tr('kindStock', 'Ab Werk')) + '</span>';
     } else {
       preis = '<span class="wz-k__preis is-still">' + esc(tr('noTradeData', 'Keine Handelsdaten')) + '</span>';
     }
-    if (it.obtain.length) {
+    if (it.obtain.length && !werkVorn) {
       var extra = it.obtain.length - 1, zeile = zz || it.obtain[0];
       ort = '<span class="wz-k__ort" title="' + esc(obtainText(zeile)) + '"><span class="wi wi--pick" aria-hidden="true"></span><span>' + esc(obtainText(zeile)) + '</span>' + (extra > 0 ? '<i>+' + extra + '</i>' : '') + '</span>';
+    } else if (sw) {
+      // Ab Werk: das erste Schiff, die uebrigen als Zahl (wie die Bezugszeilen).
+      var swText = sw.slice(0, 8).join(', ') + (sw.length > 8 ? ' …' : '');
+      ort = '<span class="wz-k__ort" data-ab-werk="' + sw.length + '" title="' + esc(swText) + '"><span class="wi wi--ship" aria-hidden="true"></span><span>' + esc(sw[0]) + '</span>' + (sw.length > 1 ? '<i>+' + (sw.length - 1) + '</i>' : '') + '</span>';
     } else if ((erz = erzVon(it))) {
       ort = '<span class="wz-k__ort"><span class="wi wi--mining" aria-hidden="true"></span><span>' + esc(erz.n ? tr('oreCard', 'Abbau · {n} Fundorte').replace('{n}', fmt(erz.n)) : tr('oreCardOhne', 'Abbau')) + '</span></span>';
     } else {
@@ -1140,7 +1155,7 @@
   var RAR = { Common: 1, Uncommon: 2, Rare: 3, Epic: 4, Legendary: 5 };
   var GEW = { Undersuit: 1, Light: 2, Medium: 3, Heavy: 4, SuperHeavy: 5, Flightsuit: 6 };
   function artLabel(a) {
-    return { all: tr('kindAll', 'Alle'), buy: tr('kindBuy', 'Kaufbar'), loot: tr('kindLoot', 'Loot'), exclusive: tr('kindExclusive', 'Exklusiv'), catalog: tr('kindCatalog', 'Nur Katalog') }[a] || a;
+    return { all: tr('kindAll', 'Alle'), buy: tr('kindBuy', 'Kaufbar'), loot: tr('kindLoot', 'Loot'), stock: tr('kindStock', 'Ab Werk'), exclusive: tr('kindExclusive', 'Exklusiv'), catalog: tr('kindCatalog', 'Nur Katalog') }[a] || a;
   }
   function zaehle(ohne, wert) {
     var m = {};
@@ -1170,9 +1185,9 @@
     // Fundart
     var mA = sets ? {} : zaehle('art', function (it, m) {
       m.all = (m.all || 0) + 1;
-      ['buy', 'loot', 'exclusive', 'catalog'].forEach(function (k) { if (hasKind(it, k)) m[k] = (m[k] || 0) + 1; });
+      ['buy', 'loot', 'stock', 'exclusive', 'catalog'].forEach(function (k) { if (hasKind(it, k)) m[k] = (m[k] || 0) + 1; });
     });
-    el.fArt.innerHTML = ['all', 'buy', 'loot', 'exclusive', 'catalog'].map(function (k) {
+    el.fArt.innerHTML = ['all', 'buy', 'loot', 'stock', 'exclusive', 'catalog'].map(function (k) {
       return fchip('art', k, artLabel(k), sets ? null : (mA[k] || 0), S.art === k);
     }).join('');
     // Groesse (nur Ausruestung mit echter Groesse)
@@ -1620,12 +1635,12 @@
     return vars.map(function (v) {
       var vg = v.grade && hasMeaningfulGrade(it) ? v.grade : null;
       var teile = ['S' + v.size, mfrName(v.manufacturer), vg ? 'Grade ' + vg : null];
+      if (vars.some(function (x) { return x !== v && kat(x) !== kat(v); })) {
+        var b = B_CAT[kat(v)];
+        teile.push(b ? b.n : String(kat(v)).split('/').slice(1).map(function (x) { return x.trim(); }).join(' · '));
+      }
       var gleich = vars.filter(function (x) { return x !== v && x.size === v.size; });
       if (gleich.length) {
-        if (gleich.some(function (x) { return kat(x) !== kat(v); })) {
-          var b = B_CAT[kat(v)];
-          teile.push(b ? b.n : String(kat(v)).split('/').slice(1).map(function (x) { return x.trim(); }).join(' · '));
-        }
         var sch = schadensSchluessel(v.stats);
         if (sch && gleich.some(function (x) { return schadensSchluessel(x.stats) !== sch; })) {
           var L = dmgLabels();
@@ -1959,6 +1974,16 @@
     p.innerHTML = herstellenHtml(it, e);
   }
   // Ab Werk: welche Schiffe es serienmaessig tragen, jedes in die Schiffsliste.
+  // Alter Name (`werkAls`): so heisst das Teil heute; oeffnet es in der Werkbank.
+  var NACH_NAME = null;
+  function werkAlsHtml(it) {
+    if (!it.werkAls) return '';
+    if (!NACH_NAME) { NACH_NAME = karte(); ITEMS.forEach(function (x) { NACH_NAME[x.name.toLowerCase()] = x; }); }
+    var x = NACH_NAME[it.werkAls.toLowerCase()];
+    var teile = tr('stockAls', '{name}').split('{name}');
+    var name = x ? '<button type="button" class="wzb-link" data-oeffne="' + esc(x.id) + '">' + esc(it.werkAls) + '</button>' : esc(it.werkAls);
+    return '<p class="wzb-wp__n" data-werk-als>' + esc(teile[0]) + name + esc(teile[1] || '') + '</p>';
+  }
   function serieHtml(e) {
     var alle = e.s.every(function (x) { return x[1]; }), keins = e.s.every(function (x) { return !x[1]; });
     var lead = e.s.length === 1
@@ -1990,6 +2015,12 @@
     if (avg != null) pz.push(esc(w('kSchnitt')) + ' <b>' + esc(auec(avg)) + '</b>');
     if (lo != null && hi != null && hi !== lo) pz.push(esc(tr('priceRange', 'Preisspanne')) + ' <b data-spanne>' + esc(fmt(lo) + '–' + fmt(hi)) + '</b>');
     var preisZeile = pz.length ? '<p class="wzb-preise">' + pz.join(' · ') + '</p>' : '';
+    // Gleichnamige Teile: welche Ausfuehrung die Laeden fuehren (wie im Datenblatt)
+    var vs = (it.game && it.game.variants) || [];
+    if (vs.some(function (v) { return v.laden; })) {
+      var kk = variantKoepfe(it, vs);
+      preisZeile = '<p class="wzb-preise" data-laden-ausf>' + esc(bw('ladenAusf')) + ' ' + vs.map(function (v, i) { return v.laden ? '<b data-laden-kopf>' + esc(kk[i]) + '</b>' : null; }).filter(Boolean).join(' / ') + '</p>' + preisZeile;
+    }
 
     if (kaufGruppen(it).length && it._p != null) {
       weg('kaufen', 'shop', bw('buy'), fuell(bw('buyFrom'), { p: auec(it._p) }), preisZeile + quellenListe(it, 'kaufen', jeWeg.kaufen) + quellenNotiz(it, 'kaufen'));
@@ -2015,7 +2046,7 @@
       weg('wikelo', 'gem', w('wkWikelo'), e.w === 1 ? w('wvTausch') : fuell(w('wvTausche'), { n: fmt(e.w) }),
         '<p class="wzb-wp__n">' + esc(e.w === 1 ? bw('wikeloOne') : fuell(bw('wikeloMany'), { n: fmt(e.w) })) + '</p><div class="wzb-akt">' + knopfLink(wikeloHref(it), bw('wikeloOpen'), 'gem') + '</div>');
     }
-    if (e.s && e.s.length) weg('ab-werk', 'ship', bw('stock'), fuell(w('wvVerbaut'), { n: fmt(e.s.length) }), serieHtml(e));
+    if (e.s && e.s.length) weg('ab-werk', 'ship', bw('stock'), fuell(w('wvVerbaut'), { n: fmt(e.s.length) }), werkAlsHtml(it) + serieHtml(e));
     if (e.sp && e.sp.length) {
       weg('schiffsteil', 'ship', w('wkSchiff'), e.sp.length === 1 ? w('wvSchiff') : fuell(w('wvSchiffe'), { n: fmt(e.sp.length) }),
         '<p class="wzb-wp__n">' + esc(e.sp.length === 1 ? bw('shipPartOne') : fuell(bw('shipPartMany'), { n: fmt(e.sp.length) })) + '</p>' +
@@ -3128,7 +3159,7 @@
       S.blatt = B_SLUG[p.get('kat')]; S.gruppe = S.blatt.gr;
     }
     if (p.get('q')) { S.q = p.get('q'); el.q.value = S.q; el.suche.classList.add('hat-text'); }
-    if (/^(buy|loot|exclusive|catalog)$/.test(p.get('art') || '')) S.art = p.get('art');
+    if (/^(buy|loot|stock|exclusive|catalog)$/.test(p.get('art') || '')) S.art = p.get('art');
     if (p.get('gr') != null && /^\d+$/.test(p.get('gr'))) S.gr = Number(p.get('gr'));
     if (p.get('pk')) S.pk = p.get('pk');
     if (p.get('sel')) S.sel = p.get('sel');
