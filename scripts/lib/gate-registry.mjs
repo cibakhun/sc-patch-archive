@@ -1739,7 +1739,9 @@ export const CHECKS = [
     // per Sicherung zurueck. (r) Uhr 5 Tage vorgestellt: WARNUNG „Stand … ist
     // 5 Tage alt“, Exit 0 (Verzug ist nie FEHLER). Am echten Bau: 578 Items
     // mit Spielerpreis, 541 Blaetter je Sprache; Klinken gesenkt (Ursache im
-    // Skript).
+    // Skript). (s) Review #542: Erklaerung auf de/items/antium-legs.html mit
+    // `hidden` (Kopie von dist): 1 FEHLER [4] „Erklaerung … fehlt (gefunden:
+    // —)“, Exit 1; am echten Bau gruen.
     id: 'verify:uex-markt',
     npm: 'verify:uex-markt',
     script: 'scripts/verify-uex-markt.mjs',

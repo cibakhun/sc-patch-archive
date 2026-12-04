@@ -86,6 +86,14 @@ export const SPALTEN = ['idItem', 'uuid', 'name', 'stufe', 'angebote', 'schnitt'
 export const FENSTER_TAGE = 30;
 
 /**
+ * `jetzt` ist der Beginn des Abrufs; Angebote, die waehrend der gut
+ * viertelstuendigen Abfrage eingestellt werden, liegen danach und sind echt.
+ * Ein Lauf darf hoechstens eine Stunde dauern (Aufgabe in scripts/markt-lauf/).
+ * Was spaeter eingestellt sein will, traegt kein lesbares Datum (CodeRabbit #542).
+ */
+export const NACHLAUF_S = 3600;
+
+/**
  * Qualitaetswert eines Angebots (0–1000, leer = ohne Qualitaet) -> UEX-Stufe
  * 0–7, Grenzen wie UEX_STUFEN. Alles andere: null (Angebot unvollstaendig).
  * Die Skala ist die des Spiels, 0–1000 (gemessen 04.12.2026 an 9.933
@@ -93,7 +101,8 @@ export const FENSTER_TAGE = 30;
  */
 export function stufeAus(q) {
   if (q === null || q === undefined || q === '') return 0;
-  const n = Number(q);
+  // Nur Zahlen und Ziffernfolgen: Number(true) === 1 stuende sonst als Q1–499 da (CodeRabbit #542).
+  const n = typeof q === 'number' ? q : typeof q === 'string' && /^\d+$/.test(q) ? Number(q) : NaN;
   if (!Number.isInteger(n) || n < 0 || n > 1000) return null;
   if (n === 0) return 0;
   if (n < 500) return 1;
@@ -106,8 +115,8 @@ export function stufeAus(q) {
  * Behalten wird nur, was die Seite als „Spielerpreis zum Kaufen“ zeigen darf:
  *   operation sell, currency UEC, unit unit   Verkauf je Stueck in der Spielwaehrung
  *   nicht ausverkauft, freigegeben             ein offenes, sichtbares Angebot
- *   eingestellt hoechstens FENSTER_TAGE vor `jetzt`
- *   Preis > 0, Qualitaet lesbar
+ *   eingestellt hoechstens FENSTER_TAGE vor `jetzt` (und nicht nach dem Abruf)
+ *   Preis mindestens 1 UEC, Qualitaet lesbar
  * @param {{jetzt: number, eintraege: Array<{idItem:number, uuid:string|null, name:string}>, angebote: Array<object>}} roh
  *   jetzt in Sekunden (Abrufzeit); angebote: {idItem, quality, price, isSoldOut, dateAdded, dateApproved, operation, currency, unit}
  * @returns {{zeilen: Array<Array>, zaehler: Record<string, number>}}
@@ -124,7 +133,8 @@ export function marktZeilen({ jetzt, eintraege, angebote }) {
     const preis = Number(a.price), seit = Number(a.dateAdded);
     // Ein fehlender Verkaufsstand ist kein „offen“ (Number(null) === 0, cubic #542).
     const verkauft = a.isSoldOut === null || a.isSoldOut === undefined || a.isSoldOut === '' ? NaN : Number(a.isSoldOut);
-    if (!kopf.has(a.idItem) || stufe === null || !(preis > 0) || !Number.isFinite(seit) || seit <= 0 || (verkauft !== 0 && verkauft !== 1)) { z.unvollstaendig++; continue; }
+    // UEX-Preise sind ganze UEC; unter 1 rundete der Schnitt auf 0 (CodeRabbit #542).
+    if (!kopf.has(a.idItem) || stufe === null || !(preis >= 1) || !Number.isFinite(seit) || seit <= 0 || seit > jetzt + NACHLAUF_S || (verkauft !== 0 && verkauft !== 1)) { z.unvollstaendig++; continue; }
     if (verkauft === 1) { z.ausverkauft++; continue; }
     if (!(Number(a.dateApproved) > 0)) { z.nichtFreigegeben++; continue; }
     if (seit < ab) { z.zuAlt++; continue; }

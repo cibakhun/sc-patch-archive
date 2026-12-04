@@ -124,6 +124,11 @@ jobs:
           # staging ist weiter: derselbe Datenstand auf das neue staging, dann hier neu bauen.
           git checkout --quiet --detach "$staging"
           git checkout "$GITHUB_SHA" -- src/data/uex-markt.json
+          # Traegt das neue staging diesen Datenstand schon, ist nichts zu liefern (CodeRabbit #542).
+          if git diff --cached --quiet; then
+            echo "staging ($(git rev-parse --short "$staging")) traegt diesen Datenstand schon — nichts zu liefern."
+            exit 0
+          fi
           git commit --quiet -m "$(git log -1 --format=%s "$GITHUB_SHA")"
           schieben --force-with-lease="refs/heads/data/uex-markt:$GITHUB_SHA" "HEAD:refs/heads/data/uex-markt"
           gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/markt-ausliefern.yml/dispatches" \

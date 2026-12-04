@@ -62,6 +62,8 @@ const wert = (flag) => {
 };
 const ausDatei = wert('--aus');
 const rohDatei = wert('--roh');
+// Die Rohdaten wuerden sonst gleich wieder von der Datendatei ueberschrieben (CodeRabbit #542).
+if (rohDatei === OUT || ausDatei === OUT) { console.error(`--roh und --aus brauchen eine eigene Datei, nicht ${OUT}`); process.exit(2); }
 const abbruch = (text) => { console.error(`${text} — Datei bleibt unveraendert.`); process.exit(1); };
 
 // null und '' sind keine Null (Number(null) === 0): sonst stuende eine fehlende
@@ -72,10 +74,15 @@ const zahl = (v) => { if (v === null || v === undefined || (typeof v === 'string
 const uexNr = (v) => { const n = zahl(v); return Number.isInteger(n) && n > 0 ? n : null; };
 const warte = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Mindestabstand zwischen zwei Anfragen, gemessen ab dem Start der letzten —
+// auch nach einem Wiederholungsversuch (CodeRabbit #542).
+let letzterStart = 0;
 async function hole(pfad) {
   let letzter = '';
   for (let v = 1; v <= VERSUCHE; v++) {
-    const start = Date.now();
+    const rest = ABSTAND_MS - (Date.now() - letzterStart);
+    if (rest > 0) await warte(rest);
+    letzterStart = Date.now();
     try {
       const res = await fetch(API + pfad);
       if (res.ok) {
@@ -91,8 +98,6 @@ async function hole(pfad) {
     }
     // Zuruecktreten: 5, 10, 20 s, dann aufgeben.
     if (v < VERSUCHE) await warte(5000 * 2 ** (v - 1));
-    const rest = ABSTAND_MS - (Date.now() - start);
-    if (rest > 0) await warte(rest);
   }
   abbruch(`UEX ${pfad}: ${letzter}`);
 }
@@ -128,7 +133,6 @@ if (ausDatei) {
   const angebote = [];
   let fremd = 0;
   for (let i = 0; i < kandidaten.length; i++) {
-    const start = Date.now();
     const id = kandidaten[i].idItem;
     const liste = await hole(ANGEBOTE + id);
     if (liste.length >= GRENZE) abbruch(`UEX-Item ${id}: ${liste.length} Angebote, die Liste ist womoeglich abgeschnitten`);
@@ -142,12 +146,11 @@ if (ausDatei) {
       });
     }
     if ((i + 1) % 250 === 0) console.log(`  ${i + 1}/${kandidaten.length} Items, ${angebote.length} Angebote`);
-    const rest = ABSTAND_MS - (Date.now() - start);
-    if (rest > 0) await warte(rest);
   }
   if (fremd) abbruch(`UEX lieferte ${fremd} Angebote eines anderen Items als abgefragt`);
   roh = {
     jetzt,
+    endpunkte: [KATALOG, ANGEBOTE + '{id}'],
     spielversion: [...versionen.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null,
     ware: [...ware].sort((a, b) => a - b),
     eintraege: kandidaten,
@@ -165,10 +168,11 @@ const out = {
   // Stand = Abruf: der Schnitt gilt fuer die Angebote, die zu dem Zeitpunkt offen und hoechstens 30 Tage alt waren.
   stand: new Date(roh.jetzt * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z'),
   quelle: 'UEX Corp (uexcorp.space) — Spielermarkt, Durchschnitt der offenen Verkaufsangebote der letzten 30 Tage je Item und Qualitätsstufe',
-  endpunkte: [KATALOG, ANGEBOTE + '{id}'],
+  // Wie abgerufen wurde, steht in den Rohdaten; aeltere --roh-Dateien kennen es nicht.
+  endpunkte: roh.endpunkte ?? [KATALOG, ANGEBOTE + '{id}'],
   spielversion: roh.spielversion ?? null,
   fenster: FENSTER_TAGE,
-  filter: 'operation=sell, currency=UEC, unit=unit, is_sold_out=0, date_approved gesetzt, date_added höchstens 30 Tage vor dem Stand',
+  filter: 'operation=sell, currency=UEC, unit=unit, is_sold_out=0, date_approved gesetzt, date_added höchstens 30 Tage vor dem Stand, price mindestens 1',
   spalten: SPALTEN,
   // angebote = andereArt + unvollstaendig + ausverkauft + nichtFreigegeben + zuAlt + behalten;
   // behalten = Summe der Angebote ueber alle Zeilen.
