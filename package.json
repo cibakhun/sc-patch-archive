@@ -26,6 +26,7 @@
     "verify:ia": "node scripts/verify-ia.mjs",
     "verify:nur-werkbank": "node scripts/verify-nur-werkbank.mjs",
     "verify:werkbank-items": "node scripts/verify-werkbank-items.mjs",
+    "verify:bergbau-wirkung": "node scripts/verify-bergbau-wirkung.mjs",
     "verify:smart-suche": "node scripts/verify-smart-suche.mjs",
     "verify:crafting-richtung": "node scripts/verify-crafting-richtung.mjs",
     "verify:help": "node scripts/verify-help.mjs --complete",

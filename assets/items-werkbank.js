@@ -28,7 +28,7 @@
     inh: $('wz-blatt-inh'), x: $('wz-blatt-x'), zur: $('wz-blatt-zur'), q: $('wz-q'), suche: $('wz-suche'),
     leeren: $('wz-leeren'), sort: $('wz-sort'), fk: $('wz-filterknopf'), sch: $('wz-schublade'),
     schX: $('wz-schublade-x'), fReset: $('wz-f-reset'), fZeigen: $('wz-f-zeigen'),
-    fArt: $('wz-f-art'), fGr: $('wz-f-gr'), fPk: $('wz-f-pk'), fSel: $('wz-f-sel'), fZiel: $('wz-f-ziel'), bereich: $('wz-bereich')
+    fArt: $('wz-f-art'), fGr: $('wz-f-gr'), fPk: $('wz-f-pk'), fSel: $('wz-f-sel'), fZiel: $('wz-f-ziel'), fWk: $('wz-f-wk'), bereich: $('wz-bereich')
   };
   var UEBERBLICK = el.inh.innerHTML;
   var NF = DE ? 'de-DE' : 'en-US';
@@ -51,6 +51,33 @@
   }
   function fmt(n, maxFrac) { return Number(n).toLocaleString(NF, maxFrac == null ? undefined : { maximumFractionDigits: maxFrac }); }
   function auec(n) { return fmt(n) + ' aUEC'; }
+
+  /* ---------- Bergbau-Wirkung ---------- */
+  // Was ein Bergbau-Modul oder -Gadget an Laser und Gestein aendert, in der
+  // Folge des Datenblatts (WIRKUNGEN, Werkzeug-Konfiguration). r: +1 = mehr
+  // ist besser, -1 = weniger ist besser.
+  var WIRK = C.wirkungen || [];
+  var WIRK_K = karteVon(WIRK);
+  function karteVon(liste) { var m = Object.create(null); liste.forEach(function (x) { m[x.k] = x; }); return m; }
+  // Wert einer Wirkung: in Prozent (bergbau) oder additiv ohne Einheit (bergbauPlus)
+  function wirkWert(it, k) {
+    var st = it.game && it.game.stats;
+    if (!st) return null;
+    var pr = st.bergbau, pl = st.bergbauPlus;
+    if (pr && typeof pr[k] === 'number') return { v: pr[k], plus: false };
+    if (pl && typeof pl[k] === 'number') return { v: pl[k], plus: true };
+    return null;
+  }
+  function hilft(it, k) { var x = wirkWert(it, k); return !!(x && WIRK_K[k] && x.v * WIRK_K[k].r > 0); }
+  // Rang fuer „das Staerkste zuerst": Prozent nach Staerke, additiv dahinter, ohne Wirkung zuletzt
+  function wirkRang(it, k) {
+    var x = wirkWert(it, k);
+    if (!x || !WIRK_K[k]) return -1e9;
+    var v = x.v * WIRK_K[k].r;
+    return x.plus ? -1e6 + v : v;
+  }
+  // „+15 %", „−15,5 %"; additiv ohne Einheit (wie vorzeichen() in src/lib/itemStats.ts)
+  function wirkText(x) { return (x.v > 0 ? '+' : '\u2212') + fmt(Math.abs(x.v)) + (x.plus ? '' : ' %'); }
 
   /* ---------- Baum ---------- */
   var GRUPPEN = C.baum || [];
@@ -374,6 +401,15 @@
     if (s.effects && s.effects.length) out.push([tr('statEffects', 'Effekte'), s.effects.join(', ')]);
     if (s.storageScu) out.push([tr('statStorage', 'Stauraum'), fmt(s.storageScu, 6) + ' SCU']);
     if (s.lifetime) out.push([tr('statLifetime', 'Flugzeit'), fmt(s.lifetime) + ' s']);
+    // Bergbau-Module und -Gadgets: jede Wirkung mit Vorzeichen, wie statRows
+    var berg = s.bergbau, bergPlus = s.bergbauPlus;
+    if (berg || bergPlus) WIRK.forEach(function (x) {
+      var v = berg && berg[x.k], p = bergPlus && bergPlus[x.k];
+      if (typeof v === 'number') out.push([tr(x.zeile, x.k), wirkText({ v: v, plus: false })]);
+      if (typeof p === 'number') out.push([tr(x.zeile, x.k), wirkText({ v: p, plus: true })]);
+    });
+    if (s.modDuration) out.push([tr('statModDuration', 'Wirkdauer'), fmt(s.modDuration) + ' s']);
+    if (s.modUses) out.push([tr('statModUses', 'Verwendungen'), fmt(s.modUses)]);
     if (s.health) out.push([tr('statHealth', 'Bauteil-HP'), fmt(s.health)]);
     return out;
   }
@@ -494,7 +530,7 @@
 
   /* ---------- Zustand ---------- */
   var S = {
-    tab: 'items', gruppe: null, blatt: null, q: '', art: 'all', gr: null, pk: null, sel: null, ziel: null,
+    tab: 'items', gruppe: null, blatt: null, q: '', art: 'all', gr: null, pk: null, sel: null, ziel: null, wk: null,
     set: null, sort: 'relevanz', ansicht: 'kacheln', item: null, satz: null
   };
   var QW = [];          // Suchwoerter
@@ -753,6 +789,7 @@
     if (ohne !== 'pk' && S.pk && !(it.game && it.game.weight === S.pk)) return false;
     if (ohne !== 'sel' && S.sel && !(it.game && it.game.rarity === S.sel)) return false;
     if (ohne !== 'ziel' && S.ziel && it._trk.indexOf(S.ziel) < 0) return false;
+    if (ohne !== 'wk' && S.wk && !hilft(it, S.wk)) return false;
     if (S.set && !(it.game && it.game.setId === S.set)) return false;
     if (P) { if (!trefferWert(it)) return false; }
     else if (QW.length && !trifft(it._h)) return false;
@@ -779,6 +816,8 @@
   function sortiere(list) {
     var s = S.sort;
     if (s === 'relevanz') {
+      // Wirkung gewaehlt: das Staerkste zuerst (Prozent vor additiv, das hat keine Einheit)
+      if (S.wk) return list.sort(function (a, b) { return wirkRang(b, S.wk) - wirkRang(a, S.wk) || a._o - b._o; });
       if (P) return list.sort(function (a, b) { return trefferWert(b) - trefferWert(a) || a._r - b._r || a._o - b._o; });
       if (QW.length) list.forEach(function (it) { it._sr = suchRang(it); });
       return list.sort(function (a, b) {
@@ -887,11 +926,28 @@
     return out + esc(t.slice(pos));
   }
 
+  // Bergbau: Vorteile und Nachteile als Marken auf der Karte, Vorteile zuerst
+  function wirkMarken(it) {
+    var gut = [], schlecht = [];
+    WIRK.forEach(function (x) {
+      var v = wirkWert(it, x.k);
+      if (!v) return;
+      var besser = v.v * x.r > 0;
+      (besser ? gut : schlecht).push('<li class="wz-tag wz-wirk ' + (besser ? 'is-besser' : 'is-schlechter') + '" title="' +
+        esc(tr(x.zeile, x.k) + ' ' + wirkText(v)) + '">' + esc(tr(x.kurz, x.k) + ' ' + wirkText(v)) +
+        '<span class="wz-sr"> (' + esc(besser ? w('wirkBesser') : w('wirkSchlechter')) + ')</span></li>');
+    });
+    return gut.join('') + schlecht.join('');
+  }
+
   function kachel(it) {
     var g = it.game;
     var pfad = '<span>' + esc(it._gr ? it._gr.n : it._root) + '</span>';
     if (it._b && it.category.indexOf('/') > 0) pfad += '<span>' + esc(it._b.n) + '</span>';
-    var wert = it._ps ? '<span class="wz-k__wert" title="' + esc(it._ps.l + (it._ps.d ? ' · ' + it._ps.dt : '')) + '">' + (it._ps.d ? dmgZeichen(it._ps.d) : '') + esc(it._ps.v) + (it._ps.d ? '<span class="wz-sr"> ' + esc(it._ps.dt) + '</span>' : '') + '</span>' : '';
+    // Mit gewaehlter Wirkung zeigt die Marke oben deren Wert (danach sortiert die Liste)
+    var wk = S.wk && wirkWert(it, S.wk);
+    var wert = wk ? '<span class="wz-k__wert" title="' + esc(tr(WIRK_K[S.wk].zeile, S.wk)) + '">' + esc(wirkText(wk)) + '</span>'
+      : it._ps ? '<span class="wz-k__wert" title="' + esc(it._ps.l + (it._ps.d ? ' · ' + it._ps.dt : '')) + '">' + (it._ps.d ? dmgZeichen(it._ps.d) : '') + esc(it._ps.v) + (it._ps.d ? '<span class="wz-sr"> ' + esc(it._ps.dt) + '</span>' : '') + '</span>' : '';
     var name = it._page
       ? '<a href="' + esc(itemUrl(it)) + '">' + hl(it._n) + '</a>'
       : '<span>' + hl(it._n) + '</span>';
@@ -911,6 +967,7 @@
         '<span class="wz-sr">' + esc(tr('statTracking', 'Verfolgungssignal')) + ': </span>' + esc(trkLabel(v)) + '</li>';
     });
     if (g && g.rarity) tags += '<li class="wz-tag" data-sel="' + esc(g.rarity) + '">' + esc(rarityLabel(g.rarity)) + '</li>';
+    if (g && g.stats && (g.stats.bergbau || g.stats.bergbauPlus)) tags += wirkMarken(it);
     var st = setOf(it);
     if (st && st.id !== S.set) tags += '<li><button type="button" class="wz-tag" data-set="' + esc(st.id) + '" title="' + esc(tr('facetSet', 'Set')) + '"><span class="wi wi--layers" aria-hidden="true"></span>' + esc(st.name) + '</button></li>';
     var preis, ort, erz;
@@ -1078,6 +1135,7 @@
       if (S.gr != null) chip('gr', 'S' + S.gr);
       if (S.sel) chip('sel', rarityLabel(S.sel));
       if (S.ziel) chip('ziel', tr('statTracking', 'Verfolgungssignal') + ': ' + trkLabel(S.ziel));
+      if (S.wk && WIRK_K[S.wk]) chip('wk', tr(WIRK_K[S.wk].filter, S.wk));
     }
     if (S.pk) chip('pk', weightLabel(S.pk));
     // Was die Suche erkannt hat; ein Klick nimmt den Begriff aus der Suche.
@@ -1086,7 +1144,7 @@
     el.aktiv.innerHTML = c.join('');
     // Im Reiter Sets wirkt nur die Panzerungsklasse; nur sie zaehlt.
     var nF = S.tab === 'sets' ? (S.pk ? 1 : 0)
-      : (S.art !== 'all' ? 1 : 0) + (S.gr != null ? 1 : 0) + (S.pk ? 1 : 0) + (S.sel ? 1 : 0) + (S.ziel ? 1 : 0);
+      : (S.art !== 'all' ? 1 : 0) + (S.gr != null ? 1 : 0) + (S.pk ? 1 : 0) + (S.sel ? 1 : 0) + (S.ziel ? 1 : 0) + (S.wk ? 1 : 0);
     if (nF) el.fk.setAttribute('data-n', nF); else el.fk.removeAttribute('data-n');
     el.fZeigen.textContent = n ? w('zeigen').replace('{n}', fmt(n)) : w('keine');
     el.fZeigen.classList.toggle('is-leer', !n);
@@ -1111,7 +1169,7 @@
   function fchip(attr, v, label, n, an, extra) {
     return '<button type="button" class="wz-f' + (n === 0 && !an ? ' is-null' : '') + '" data-' + attr + '="' + esc(v) + '" aria-pressed="' + (an ? 'true' : 'false') + '"' + (extra || '') + '>' + esc(label) + (n != null ? ' <em>' + fmt(n) + '</em>' : '') + '</button>';
   }
-  var F_ATTR = ['art', 'gr', 'pk', 'sel', 'ziel'];
+  var F_ATTR = ['art', 'gr', 'pk', 'sel', 'ziel', 'wk'];
   function zeichneFilter() {
     if (!bereit) return;
     // Die Knoepfe werden neu geschrieben; hatte einer den Fokus, bekommt
@@ -1149,6 +1207,14 @@
     if (S.pk && ps.indexOf(S.pk) < 0) ps.push(S.pk);
     el.fPk.innerHTML = fchip('pk', 'alle', tr('kindAll', 'Alle'), null, !S.pk) +
       ps.map(function (v) { return fchip('pk', v, weightLabel(v), mP[v] || 0, S.pk === v); }).join('');
+    // Wirkung (Bergbau-Module und -Gadgets): was sie verbessern; ein Item mit
+    // mehreren Vorteilen zaehlt unter jedem
+    var mW = sets ? {} : zaehle('wk', function (it, m) {
+      for (var i = 0; i < WIRK.length; i++) if (hilft(it, WIRK[i].k)) m[WIRK[i].k] = (m[WIRK[i].k] || 0) + 1;
+    });
+    var ws = WIRK.filter(function (x) { return mW[x.k] || S.wk === x.k; });
+    el.fWk.innerHTML = fchip('wk', 'alle', tr('kindAll', 'Alle'), null, !S.wk) +
+      ws.map(function (x) { return fchip('wk', x.k, tr(x.filter, x.k), mW[x.k] || 0, S.wk === x.k); }).join('');
     // Seltenheit
     var mS = sets ? {} : zaehle('sel', function (it, m) { var v = it.game && it.game.rarity; if (v) m[v] = (m[v] || 0) + 1; });
     var ss = Object.keys(mS).sort(function (a, b) { return (RAR[a] || 99) - (RAR[b] || 99); });
@@ -1166,9 +1232,10 @@
     el.fZiel.closest('.wz-fg').hidden = sets || !zs.length;
     if (!sets && !gs.length) el.fGr.closest('.wz-fg').hidden = true;
     el.fPk.closest('.wz-fg').hidden = !ps.length;
+    el.fWk.closest('.wz-fg').hidden = sets || !ws.length;
     if (!sets && !ss.length) el.fSel.closest('.wz-fg').hidden = true;
     if (fokus) {
-      var box = { art: el.fArt, gr: el.fGr, pk: el.fPk, sel: el.fSel, ziel: el.fZiel }[fokus[0]];
+      var box = { art: el.fArt, gr: el.fGr, pk: el.fPk, sel: el.fSel, ziel: el.fZiel, wk: el.fWk }[fokus[0]];
       var neu = Array.prototype.find.call(box.children, function (b) { return b.getAttribute('data-' + fokus[0]) === fokus[1]; });
       if (neu) { try { neu.focus({ preventScroll: true }); } catch (e) {} }
     }
@@ -1181,6 +1248,7 @@
     else if (b.hasAttribute('data-pk')) { var p = b.getAttribute('data-pk'); S.pk = p === 'alle' ? null : p; }
     else if (b.hasAttribute('data-sel')) { var s = b.getAttribute('data-sel'); S.sel = s === 'alle' ? null : s; }
     else if (b.hasAttribute('data-ziel')) { var z = b.getAttribute('data-ziel'); S.ziel = TRK_KURZ[z] ? z : null; }
+    else if (b.hasAttribute('data-wk')) { var wk = b.getAttribute('data-wk'); S.wk = wk === 'alle' || !WIRK_K[wk] ? null : wk; }
     anwenden();
   });
   function schublade(auf) {
@@ -1190,7 +1258,7 @@
   el.fk.addEventListener('click', function () { schublade(!el.sch.classList.contains('is-open')); });
   el.schX.addEventListener('click', function () { schublade(false); el.fk.focus(); });
   el.fZeigen.addEventListener('click', function () { schublade(false); });
-  el.fReset.addEventListener('click', function () { S.art = 'all'; S.gr = null; S.pk = null; S.sel = null; S.ziel = null; anwenden(); });
+  el.fReset.addEventListener('click', function () { S.art = 'all'; S.gr = null; S.pk = null; S.sel = null; S.ziel = null; S.wk = null; anwenden(); });
 
   /* ---------- Leiste und Chips ---------- */
   function zeichneLeiste() {
@@ -2620,13 +2688,13 @@
   // (leseUrl setzt nur, was in der Adresse steht). Liefert, ob sich die
   // Trefferliste dadurch aendert.
   function filterSchluessel() {
-    return [S.tab, S.gruppe && S.gruppe.s, S.blatt && S.blatt.s, S.q, S.art, S.gr, S.pk, S.sel, S.ziel, S.set, S.sort].join('|');
+    return [S.tab, S.gruppe && S.gruppe.s, S.blatt && S.blatt.s, S.q, S.art, S.gr, S.pk, S.sel, S.ziel, S.wk, S.set, S.sort].join('|');
   }
   function filterAusAdresse() {
     var vorher = filterSchluessel();
     setzeTab('items', true);
     S.gruppe = null; S.blatt = null; S.q = ''; S.art = 'all'; S.gr = null;
-    S.pk = null; S.sel = null; S.ziel = null; S.set = null; S.sort = 'relevanz';
+    S.pk = null; S.sel = null; S.ziel = null; S.wk = null; S.set = null; S.sort = 'relevanz';
     el.q.value = ''; el.suche.classList.remove('hat-text');
     leseUrl();
     return filterSchluessel() !== vorher;
@@ -2729,7 +2797,7 @@
       S.set = t.getAttribute('data-setfilter');
       setzeTab('items', true);
       S.gruppe = null; S.blatt = null;
-      S.art = 'all'; S.gr = null; S.pk = null; S.sel = null; S.ziel = null;
+      S.art = 'all'; S.gr = null; S.pk = null; S.sel = null; S.ziel = null; S.wk = null;
       clearTimeout(tippTimer); S.q = ''; el.q.value = ''; el.suche.classList.remove('hat-text');
       telefonZu(false);
       anwenden();
@@ -2896,6 +2964,7 @@
     else if (k === 'pk') S.pk = null;
     else if (k === 'sel') S.sel = null;
     else if (k === 'ziel') S.ziel = null;
+    else if (k === 'wk') S.wk = null;
     anwenden();
     if (fokus) {
       var rest = el.aktiv.querySelectorAll('[data-weg]');
@@ -2904,7 +2973,7 @@
     }
   });
   function allesZurueck() {
-    S.gruppe = null; S.blatt = null; S.set = null; S.art = 'all'; S.gr = null; S.pk = null; S.sel = null; S.ziel = null;
+    S.gruppe = null; S.blatt = null; S.set = null; S.art = 'all'; S.gr = null; S.pk = null; S.sel = null; S.ziel = null; S.wk = null;
     S.q = ''; el.q.value = ''; el.suche.classList.remove('hat-text');
     anwenden();
   }
@@ -3003,6 +3072,7 @@
     if (S.pk) p.set('pk', S.pk);
     if (S.sel) p.set('sel', S.sel);
     if (S.ziel) p.set('ziel', TRK_KURZ[S.ziel]);
+    if (S.wk) p.set('wirkung', S.wk);
     if (S.set) p.set('set', S.set);
     if (S.sort !== 'relevanz') p.set('sort', S.sort);
     // alteAuswahl: die Auswahl, die in der Adresse steht, statt der neuen
@@ -3095,6 +3165,7 @@
     if (p.get('sel')) S.sel = p.get('sel');
     var zielUrl = (p.get('ziel') || '').toLowerCase();
     if (Object.prototype.hasOwnProperty.call(TRK_AUS_URL, zielUrl)) S.ziel = TRK_AUS_URL[zielUrl];
+    if (p.get('wirkung') && WIRK_K[p.get('wirkung')]) S.wk = p.get('wirkung');
     if (p.get('set')) S.set = p.get('set');
     if (/^(relevanz|name|name-z|wert|preis|preis-z)$/.test(p.get('sort') || '')) S.sort = p.get('sort');
     sortWahl();
