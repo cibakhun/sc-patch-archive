@@ -71,7 +71,10 @@ NAMENSRESTE.forEach((r, i) => {
   if (!String(r.art ?? '').trim()) regelFehler.push(`Regel ${i + 1}: keine Art`);
   if (String(r.anlass ?? '').trim().length < 20) regelFehler.push(`Regel ${i + 1}: Anlass fehlt oder ist zu knapp — jede Ausnahme nennt, warum sie gilt`);
 });
-if (!/^\d{4}-\d{2}-\d{2}$/.test(String(AUSWAHL.stand ?? ''))) regelFehler.push('Auswahl ohne Stand (JJJJ-MM-TT) — wann hat Krisz entschieden?');
+// Stand als echtes Datum: „2026-99-99“ hat die Ziffernform, aber keinen Tag.
+const stand = String(AUSWAHL.stand ?? '');
+const standDatum = /^\d{4}-\d{2}-\d{2}$/.test(stand) ? new Date(`${stand}T00:00:00Z`) : null;
+if (!standDatum || Number.isNaN(standDatum.valueOf()) || standDatum.toISOString().slice(0, 10) !== stand) regelFehler.push(`Auswahl ohne gueltigen Stand (JJJJ-MM-TT, ist: ${stand || '—'}) — wann hat Krisz entschieden?`);
 if (!AUSWAHL_RAUS.size) regelFehler.push('Auswahl ohne „raus“-Namen — dann gehoert sie gestrichen, nicht leer gelassen');
 const leer = [...auswahlRausRoh, ...auswahlBleibt].filter((n) => !n).length;
 if (leer) regelFehler.push(`Auswahl: ${leer} leere(r) Name(n)`);
