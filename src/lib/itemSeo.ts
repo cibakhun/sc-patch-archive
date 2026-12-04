@@ -127,8 +127,17 @@ export function acquisition(i: Item): 'buy' | 'loot' | 'exclusive' | 'none' {
   return 'none';
 }
 
+/**
+ * Wurfgegenstaende: das Spiel fuehrt die Mine als Typ „Grenade“ und die
+ * Leuchtstaebe mit Untertyp „Grenade“ (04.12.2026: „ADO-5 Laser Mine — Small
+ * Grenade“, „Grenade Personal Weapon“ ueber einem Leuchtstab). Ihre Art steht
+ * erst im Beleg (scripts/lib/waffen-klasse.mjs, wurfArt) und damit in der
+ * Kategorie — also nennt der Satz die Kategorie.
+ */
+const wurfTyp = (g: NonNullable<Item['game']>) => g.gameType === 'Grenade' || g.subType === 'Grenade';
+
 /** Traegt das Item einen lesbaren Spieltyp (Weapon, Cooler …)? Sonst gilt die Kategorie. */
-const ausSpieltyp = (i: Item) => !!i.game?.gameType && !/^Char_/.test(i.game.gameType);
+const ausSpieltyp = (i: Item) => !!i.game?.gameType && !/^Char_/.test(i.game.gameType) && !wurfTyp(i.game);
 
 /**
  * "Ballistic Cannon" — die Gattung laut Spieldaten, sonst die Kategorie mit

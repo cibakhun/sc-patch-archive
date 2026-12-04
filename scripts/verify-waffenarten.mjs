@@ -41,6 +41,10 @@
      [5] Benannte Zeugen je Art (und ParaMed bei den Gadgets, ein Name ohne
          Waffen-Record nicht unter Waffen). Zombie-Waechter: fehlt ein Zeuge
          im Katalog, reisst das Tor — ersetzen, nicht streichen.
+     [7] Seiten (dist/items/<id>.html, dist/de/items/<id>.html) der Mine
+         und der Leuchtstaebe: Beschreibung und Einleitung nennen sie nicht
+         Granate (das Spiel fuehrt sie unter dem Typ „Grenade“; bis
+         04.12.2026 stand dort „Small Grenade“). Klinke: 18 Seiten.
      [6] Die Art aus dem Namen (scripts/lib/waffen-art.mjs, ordnet
          „Ähnliche Items“) stimmt mit der Art des Spiels ueberein, bis auf
          ihre gewollten Sonderfaelle (Spielzeug, ParaMed): sonst WARNUNG.
@@ -296,6 +300,48 @@ for (const [lang, datei] of [['en', 'items.html'], ['de', 'de/items.html']]) {
   if (probleme.length) fehler.push(`[4] dist/${datei}: ${liste(probleme)}`);
 }
 if (leistenEintraege < 2 * MIN_ARTEN && !fehler.some((f) => f.startsWith('[4]'))) fehler.push(`[4] nur ${leistenEintraege} Waffenarten in beiden Leisten geprueft (Klinke ${2 * MIN_ARTEN})`);
+
+/* ---- [7] Seiten der Wurfgegenstaende im Artefakt ---- */
+// Das Spiel fuehrt die Mine als Typ „Grenade“ und die Leuchtstaebe mit
+// Untertyp „Grenade“; bis 04.12.2026 stand das auch im Einleitungssatz
+// („ADO-5 Laser Mine — Small Grenade“). Wer nicht unter den Granaten steht,
+// heisst auf seiner Seite nicht Granate (ausser im eigenen Namen).
+console.log('\n[7] Seiten der Wurfgegenstaende ausserhalb der Granaten (Einleitung, Beschreibung; beide Sprachen)');
+const GRANATEN = WURF_ARTEN.find((a) => a.beleg === 'Weapon.FPS.Grenade').kategorie;
+const distDb = kataloge.find(([rel]) => rel.startsWith('dist/'))?.[1];
+const seitenProbleme = [];
+let seitenGeprueft = 0;
+if (distDb) {
+  const idx = new Map();
+  for (const it of distDb.items || []) {
+    const g = it.game;
+    if (!g) continue;
+    for (const x of [g.guid, ...(g.guidAliases || [])]) if (x && !idx.has(x)) idx.set(x, it);
+  }
+  const textVon = (html) => [
+    ...[...html.matchAll(/<meta\s+(?:name="description"|property="og:description")\s+content="([^"]*)"/g)].map((m) => m[1]),
+    ...[...html.matchAll(/<p\b[^>]*\bclass="dp-lead"[^>]*>([\s\S]*?)<\/p>/g)].map((m) => m[1].replace(/<[^>]+>/g, '')),
+  ];
+  for (const w of waffen) {
+    if (!w.wurf || w.zu || w.kategorie === GRANATEN) continue;
+    const it = idx.get(w.guid);
+    if (!it) continue; // fehlt im Katalog: [2] meldet das
+    for (const pfad of [`items/${it.id}.html`, `de/items/${it.id}.html`]) {
+      const p = resolve(DIST, pfad);
+      if (!existsSync(p)) { seitenProbleme.push(`dist/${pfad} fehlt`); continue; }
+      const texte = textVon(readFileSync(p, 'utf8'));
+      if (texte.length < 2) { seitenProbleme.push(`dist/${pfad}: Beschreibung oder Einleitung nicht gefunden — Muster in verify-waffenarten.mjs nachziehen`); continue; }
+      seitenGeprueft++;
+      const namen = [it.name, it.game?.nameDe].filter(Boolean);
+      const treffer = texte.map((t) => namen.reduce((s, n) => s.split(n).join(' '), entities(t))).filter((t) => /\b(grenade|granate)/i.test(t));
+      if (treffer.length) seitenProbleme.push(`${it.name} (${w.kategorie}, dist/${pfad}): „${treffer[0].trim().slice(0, 90)}“`);
+    }
+  }
+}
+const MIN_WURF_SEITEN = 18; // 04.12.2026: 1 Mine + 8 Leuchtstaebe, je zwei Sprachen
+console.log(`    ${seitenGeprueft} Seiten geprueft (Klinke ${MIN_WURF_SEITEN}), als Granate bezeichnet Soll: 0 Ist: ${seitenProbleme.length}`);
+if (seitenProbleme.length) fehler.push(`[7] ${seitenProbleme.length} Seite(n) eines Wurfgegenstands ausserhalb der Granaten nennen ihn Granate (Spieltyp statt Kategorie, src/lib/itemSeo.ts) — neu bauen: ${liste(seitenProbleme)}`);
+else if (distDb && seitenGeprueft < MIN_WURF_SEITEN) fehler.push(`[7] nur ${seitenGeprueft} Seiten von Wurfgegenstaenden geprueft (Klinke ${MIN_WURF_SEITEN})`);
 
 for (const w of warnungen) console.warn(`  ⚠ WARNUNG ${w}`);
 if (fehler.length) {
