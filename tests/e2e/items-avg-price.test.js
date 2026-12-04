@@ -46,7 +46,8 @@ describe('avgPrice — Datenregel gegen die echte DB', () => {
 
   test('2. Item ohne bepreisten obtain-Eintrag -> Mittelwert strikt null (nie 0, nie NaN)', () => {
     const unpriced = items.filter((it) => refAvg(it) === null);
-    assert.ok(unpriced.length >= 6000, `nur ${unpriced.length} Items ohne Preis — Regel liefe an einem zu kleinen Set vorbei`);
+    // Klinke 03.12.2026 von 6.000 auf 5.600: die 692 Namen ohne Gegenstand, die Krisz' Auswahl aus dem Katalog nimmt, hatten alle keinen Preis (5.686 bleiben).
+    assert.ok(unpriced.length >= 5600, `nur ${unpriced.length} Items ohne Preis — Regel liefe an einem zu kleinen Set vorbei`);
     for (const it of unpriced) {
       const avg = refAvg(it);
       assert.strictEqual(avg, null, `${it.id}: erwartet null`);

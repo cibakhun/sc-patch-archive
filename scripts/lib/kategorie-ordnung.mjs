@@ -25,27 +25,29 @@
 
 /** Erste passende Regel gewinnt; `re` laeuft gegen den Anzeigenamen. */
 export const SONSTIGES_REGELN = [
-  // Ein Name, der in Wahrheit eine Beschreibung ist, bleibt, wo er ist.
-  { re: /^.{120,}$/, kategorie: 'Other', anlass: 'Beschreibung statt Name' },
+  // „Beschreibung statt Name“ (120+ Zeichen blieben „Other“) entfaellt: der
+  // eine Treffer war ein Name ohne Gegenstand im Spiel und steht nach Krisz'
+  // Auswahl vom 03.12.2026 (scripts/lib/katalog-namensreste-auswahl.json)
+  // nicht mehr im Katalog.
   // Mehrdeutig: Bildschirm im Schiff oder Zierstueck, Stirnlampe statt Leuchte.
   { re: /^(Generic Horizontal Display|viVid Display|Headhunter Head Lamp)$/, kategorie: 'Other', anlass: 'mehrdeutig' },
 
   // --- Schiffe und Schiffsteile ohne Werte ---
   { re: /\bLivery\b/i, kategorie: 'Vehiclegear / Liveries', anlass: 'Lackierung' },
-  { re: /\b(Flares|Noise) x \d+\b/, kategorie: 'Vehiclegear / Countermeasures', anlass: 'Taeuschkoerper' },
+  // „Flares/Noise x N“ (Taeuschkoerper) und „Quad/Twin Rack“ (Raketenhalter)
+  // entfallen: alle Treffer waren Namen ohne Gegenstand im Spiel (Krisz'
+  // Auswahl vom 03.12.2026, scripts/lib/katalog-namensreste-auswahl.json).
   { re: /\bVehicle Weapon Ammuni(?:ti|t)on\b/i, kategorie: 'Ammo', anlass: 'Schiffsmunition' },
   { re: /\b(Repeater|Cannon|HMG|Gatling|Scattergun)\b/, kategorie: 'Vehiclegear / Weapons / Guns', anlass: 'Schiffsgeschuetz' },
-  { re: /\b(Quad|Twin) Rack$/, kategorie: 'Vehiclegear / Weapons / Missile Racks', anlass: 'Raketenhalter' },
   { re: /\b(Single|Double|Triple|Quad) Platform$|\bMount( Size \d+)?$/, kategorie: 'Vehiclegear / Weapons / Turrets', anlass: 'Waffenhalterung' },
   { re: /\bEMP Device\b/, kategorie: 'Vehiclegear / EMP', anlass: 'EMP' },
   { re: /\bTractor$|\bTowing Beam\b/, kategorie: 'Vehiclegear / Tractor Beam', anlass: 'Traktorstrahl' },
   { re: /^(?!.*\bSoloshield\b).+\bShield( (Small|Medium|Large))?( \(\w+\))?$/, kategorie: 'Vehiclegear / Shield', anlass: 'Schildgenerator' },
   // Sitze stehen nicht mehr im Katalog: Namen ohne Gegenstand im Spiel (scripts/lib/katalog-namensreste.mjs).
   { re: /\b\d+ SCU Container$/, kategorie: 'Vehiclegear / Container', anlass: 'Frachtbehaelter' },
-  {
-    re: /\b(ADS( Computer)?|CPU|Motherboard|Targeting Computer|Weapons? Control|Avionics System|Cockpit Audio|Landing System|External Lights|Exterior Lights|Engine Light|Self Destruct( Long)?|Target Selection Device|Signature Reduction Device|Engineering Control Station|Gravity Plate|Intakes)$/,
-    kategorie: 'Vehiclegear / Ship Systems', anlass: 'Schiffssystem',
-  },
+  // „Schiffssysteme“ (ADS, CPU, Avionik …) entfaellt: alle 91 Treffer waren
+  // Namen ohne Gegenstand im Spiel (Krisz' Auswahl vom 03.12.2026,
+  // scripts/lib/katalog-namensreste-auswahl.json); die Kategorie ist leer.
   { re: /\b(Engine|Propulsion|Propulsor|Thrusters)\b/, kategorie: 'Vehiclegear / Thrusters', anlass: 'Triebwerk' },
 
   // --- Ruestung und Kleidung ---

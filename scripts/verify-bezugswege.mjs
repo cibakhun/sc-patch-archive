@@ -107,8 +107,11 @@ const DIST = resolve(ROOT, 'dist');
 // in ihr Spiel-Item aufgegangen; bei 49 hatten beide Seiten eine Tabelle,
 // jetzt hat sie nur noch die Seite mit dem Spielnamen (10.994 -> 10.896,
 // alle 110 Zielseiten mit Tabelle).
+// katalogItems 9000 -> 8600 am 03.12.2026: Krisz' Auswahl nimmt 692 Namen
+// ohne Gegenstand im Spiel aus dem Katalog (9.385 -> 8.693,
+// scripts/lib/katalog-namensreste-auswahl.json).
 const KLINKEN = {
-  itemBlaetter: 11500, mitMission: 1350, bauplanSeiten: 3200, fahrzeugBlaetter: 350, katalogItems: 9000,
+  itemBlaetter: 11500, mitMission: 1350, bauplanSeiten: 3200, fahrzeugBlaetter: 350, katalogItems: 8600,
   poolTabellen: 1350, materialSeiten: 3200, schiffsteile: 210, bezugsTabellen: 10850,
   waffenBlaetter: 700, missionsNamen: 10700,
   // [16] IA C8 26.11.2026: Flugblaetter (PHB/TSB) mit Flugwerten, beide

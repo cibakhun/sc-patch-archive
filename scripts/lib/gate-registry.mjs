@@ -830,11 +830,17 @@ export const CHECKS = [
     script: 'scripts/verify-katalog-namensreste.mjs',
     rail: 'A',
     checks:
-      'jede Namensrest-Regel hat Muster, Art und Anlass; weder assets/ noch dist/assets/universal-items.json (das die Items-Werkbank laedt) fuehrt einen Eintrag, dessen Name zu einer Regel passt und der weder Spieldaten noch Bezugsweg, Guide oder Fundort traegt; der Katalogkopf zaehlt die ausgelassenen Reste (fehlt der Zaehler: Bauskript vor der Regel; 0: Regel ohne Anlass, streichen); keine Zeile der Kategorie-Listenseiten in dist/ (EN und DE) traegt einen solchen Namen; Klinken fuer Katalog-Items und gelesene Listenzeilen',
+      'jede Namensrest-Regel hat Muster, Art und Anlass; Krisz\' Auswahl (scripts/lib/katalog-namensreste-auswahl.json) hat einen Stand und keinen leeren, doppelten, zugleich „raus“ und „bleibt“ markierten oder von einem Muster getroffenen „bleibt“-Namen; weder assets/ noch dist/assets/universal-items.json (das die Items-Werkbank laedt) fuehrt einen Eintrag, dessen Name zu einer Regel passt und der weder Spieldaten noch Bezugsweg, Guide oder Fundort traegt; der Katalogkopf zaehlt die ausgelassenen Reste (fehlt der Zaehler: Bauskript vor der Regel; 0: Regel ohne Anlass, streichen); keine Zeile der Kategorie-Listenseiten in dist/ (EN und DE) traegt einen solchen Namen; Klinken fuer Katalog-Items und gelesene Listenzeilen',
     // VORGEFUEHRT ROT am 03.12.2026 gegen den Bau vor dem Nachzug: 4 FEHLER,
     // exit 1 — [2] je 74 Namensreste in assets/ und dist/assets/, [3]
     // counts.catalogNamensreste fehlt, [4] 148 Listenzeilen mit Namensrest
     // auf 286 Seiten (18.924 Zeilen gelesen). Nach dem Nachzug gruen.
+    // Zweite Stufe (Krisz' Auswahl, 692 Namen) VORGEFUEHRT ROT am 03.12.2026:
+    // gegen den Bau vor dem Nachzug 3 FEHLER, exit 1 — [2] je 692
+    // Namensreste in assets/ und dist/assets/, [4] 1.384 Listenzeilen mit
+    // Namensrest auf 284 Seiten (18.770 Zeilen); mit absichtlich verdorbener
+    // Auswahl [1] 3 Widersprueche (Name doppelt unter „raus“, Name zugleich
+    // „raus“ und „bleibt“, „bleibt“-Name trifft das Sitz-Muster), exit 1.
   },
   {
     // Gleichnamige Items (29.11.2026, Krisz: „Eine Seite mit Ausführungen“):

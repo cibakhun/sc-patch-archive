@@ -10,12 +10,20 @@
    Reste beim Neubau aus, scripts/namensreste-nachziehen.mjs nimmt sie aus
    dem committeten Katalog.
 
+   Zweite Stufe (Krisz 03.12.2026, „okay hab ausgewählt“): von 1.137
+   weiteren Namen dieser Art hat Krisz 692 als „raus“ markiert und 445 als
+   „bleibt“; die Auswahl steht Name fuer Name in
+   scripts/lib/katalog-namensreste-auswahl.json.
+
    Was still kaputtgehen kann: ein Datenlauf mit altem Bauskript legt die
    Reste wieder an (die Werkbank zeigt dann wieder leere Kacheln); eine
    Kategorie-Listenseite fuehrt sie weiter als Zeile; die Regel verliert
    ihren Anlass (das Spiel streicht die Texte), und niemand merkt es.
 
-     [1] Regeln in sich stimmig: jede mit Muster, Art und Anlass
+     [1] Regeln in sich stimmig: jede mit Muster, Art und Anlass; die
+         Auswahl mit Stand, ohne leeren, doppelten oder zugleich
+         „raus“ und „bleibt“ markierten Namen, und kein „bleibt“-Name
+         trifft ein Muster
      [2] Katalog (assets/ und das Artefakt dist/assets/, das die
          Items-Werkbank laedt): kein Eintrag ist ein Namensrest. Eintraege,
          die zur Regel passen, aber Daten tragen, bleiben und werden genannt.
@@ -35,20 +43,24 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { NAMENSRESTE, namensrest, istNamensrest } from './lib/katalog-namensreste.mjs';
+import { NAMENSRESTE, AUSWAHL, AUSWAHL_RAUS, namensrest, istNamensrest } from './lib/katalog-namensreste.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (n) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : null; };
 const DIST = arg('--dist') ? resolve(arg('--dist')) : resolve(ROOT, 'dist');
 
 // Klinken (nur nach oben; nach unten nur per Commit, der die Ursache nennt).
-const MIN_KATALOG = 9000; // 03.12.2026: 9.388 Items nach dem Auslassen der 74 Sitz-Reste
-const MIN_ZEILEN = 18000; // Zeilen aller Kategorie-Listenseiten, EN + DE (03.12.2026: 2 x 9.388)
+// 03.12.2026 gesenkt (9.000 -> 8.600, 18.000 -> 17.300): Krisz' Auswahl nimmt
+// 692 weitere Namen ohne Gegenstand aus dem Katalog (9.385 -> 8.693 Items).
+const MIN_KATALOG = 8600; // 03.12.2026: 8.693 Items nach Sitzen und Auswahl
+const MIN_ZEILEN = 17300; // Zeilen aller Kategorie-Listenseiten, EN + DE (03.12.2026: 2 x 8.693)
 
 const fehler = [];
 const liste = (xs, n = 8) => xs.slice(0, n).join(', ') + (xs.length > n ? ` … (+${xs.length - n})` : '');
 
-console.log(`verify-katalog-namensreste: ${NAMENSRESTE.length} Regel(n) in scripts/lib/katalog-namensreste.mjs`);
+const auswahlBleibt = Object.values(AUSWAHL.bleibt ?? {}).flat().map((n) => String(n).trim());
+const auswahlRausRoh = Object.values(AUSWAHL.raus ?? {}).flat().map((n) => String(n).trim());
+console.log(`verify-katalog-namensreste: ${NAMENSRESTE.length} Regel(n) in scripts/lib/katalog-namensreste.mjs, Auswahl vom ${AUSWAHL.stand ?? '(ohne Stand)'}: ${AUSWAHL_RAUS.size} raus, ${auswahlBleibt.length} bleibt`);
 
 // [1]
 console.log('\n[1] Regeln in sich stimmig');
@@ -59,7 +71,19 @@ NAMENSRESTE.forEach((r, i) => {
   if (!String(r.art ?? '').trim()) regelFehler.push(`Regel ${i + 1}: keine Art`);
   if (String(r.anlass ?? '').trim().length < 20) regelFehler.push(`Regel ${i + 1}: Anlass fehlt oder ist zu knapp — jede Ausnahme nennt, warum sie gilt`);
 });
-console.log(`    Regeln: ${NAMENSRESTE.length}   Widersprueche — Soll: 0   Ist: ${regelFehler.length}`);
+if (!/^\d{4}-\d{2}-\d{2}$/.test(String(AUSWAHL.stand ?? ''))) regelFehler.push('Auswahl ohne Stand (JJJJ-MM-TT) — wann hat Krisz entschieden?');
+if (!AUSWAHL_RAUS.size) regelFehler.push('Auswahl ohne „raus“-Namen — dann gehoert sie gestrichen, nicht leer gelassen');
+const leer = [...auswahlRausRoh, ...auswahlBleibt].filter((n) => !n).length;
+if (leer) regelFehler.push(`Auswahl: ${leer} leere(r) Name(n)`);
+const doppelt = (xs) => xs.filter((n, i) => n && xs.indexOf(n) !== i);
+const doppeltRaus = doppelt(auswahlRausRoh), doppeltBleibt = doppelt(auswahlBleibt);
+if (doppeltRaus.length) regelFehler.push(`Auswahl: doppelt unter „raus“: ${liste(doppeltRaus)}`);
+if (doppeltBleibt.length) regelFehler.push(`Auswahl: doppelt unter „bleibt“: ${liste(doppeltBleibt)}`);
+const beides = auswahlBleibt.filter((n) => AUSWAHL_RAUS.has(n));
+if (beides.length) regelFehler.push(`Auswahl: zugleich „raus“ und „bleibt“: ${liste(beides)}`);
+const bleibtTrifft = auswahlBleibt.filter((n) => NAMENSRESTE.some((r) => r.re.test(n)));
+if (bleibtTrifft.length) regelFehler.push(`Auswahl: „bleibt“-Name trifft ein Muster und fiele trotzdem: ${liste(bleibtTrifft)}`);
+console.log(`    Regeln: ${NAMENSRESTE.length}   Auswahl: ${AUSWAHL_RAUS.size} raus, ${auswahlBleibt.length} bleibt   Widersprueche — Soll: 0   Ist: ${regelFehler.length}`);
 if (regelFehler.length) fehler.push(`[1] ${liste(regelFehler)}`);
 
 // [2] + [3]

@@ -122,7 +122,7 @@ const MIN_NAMENSPAARE = Number(argWert('--klinke-namen') ?? 5_500);
 const WORT_AUSNAHMEN = [
   {
     wort: 'Station',
-    anlass: 'auch Englisch: Spaltenkopf der Raffinerie- und Mining-Tabellen und ein Item-Name ("Engineering Control Station", Schiffssysteme).',
+    anlass: 'auch Englisch: Spaltenkopf der Raffinerie- und Mining-Tabellen (der Item-Name „Engineering Control Station“ ist seit 03.12.2026 nicht mehr im Katalog, Name ohne Gegenstand im Spiel).',
   },
 ];
 
@@ -154,14 +154,11 @@ const internOffen = new Map(INTERN_AUSNAHMEN.map((a) => [a, 0]));
 
 /* Regel 12, benannte Ausnahmen: Absaetze, deren Sprache kein Template
    beheben kann. Zombie-Waechter wie bei Regel 11. */
-const ABSATZ_AUSNAHMEN = [
-  {
-    name: 'Item mit Beschreibung als Namen',
-    bereich: /^\/de\/items\/category\//,
-    text: /^The Microid Battle Suit is designed /,
-    anlass: 'Die Spieldaten fuehren die Beschreibung der Microid Battle Suit als Namen; in der Kategorieliste steht sie deshalb als Name in einer Zelle. Ein Anzeigename gehoert in die Namenstabelle der Items (Thread Items und Item Finder zusammenlegen), gemessen 24.11.2026',
-  },
-];
+// 03.12.2026: „Item mit Beschreibung als Namen“ (die Beschreibung der
+// Microid Battle Suit als Name in der Kategorieliste) gestrichen — der
+// Eintrag war ein Name ohne Gegenstand im Spiel und steht nach Krisz'
+// Auswahl nicht mehr im Katalog (scripts/lib/katalog-namensreste-auswahl.json).
+const ABSATZ_AUSNAHMEN = [];
 const absatzOffen = new Map(ABSATZ_AUSNAHMEN.map((a) => [a, 0]));
 const fAbsatz = new Map(); // Bereich + Element -> { n, bsp }
 let absaetzeGeprueft = 0, absaetzeDe = 0, spieltextDe = 0;
