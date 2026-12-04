@@ -25,7 +25,6 @@ test('Namen landen in der Kategorie, die ihre Art nennt', () => {
     'Bastion Legs': 'Armour / Legs',
     'Bastion Core': 'Armour / Core',
     'Artisan Apron': 'Clothing',
-    'Shutter Flashbang': 'Weapons / Grenades',
     'Stor*All Big Box Model A': 'Utility / Containers',
     'Crypt Keycard': 'Utility / Keycards',
     'DCHS-01 Executive Access Protocols Comp-Board': 'Utility / Keycards',
@@ -54,6 +53,8 @@ test('Gegenbeispiele: was nicht eindeutig ist, bleibt „Other“ oder geht an d
   for (const n of ['Headhunter Head Lamp', 'Generic Horizontal Display', 'viVid Display']) assert.strictEqual(sonstigesEinordnen(n), 'Other', n);
   // Serien- und Farbnamen ohne Art bleiben, wo sie sind.
   for (const n of ['Goldenrod', 'Marigold', 'Aegis Avenger', 'COMMS', '', null]) assert.strictEqual(sonstigesEinordnen(n), 'Other', String(n));
+  // Waffen nur aus dem Waffen-Record des Spiels, nie aus dem Namen (scripts/lib/waffen-klasse.mjs).
+  for (const n of ['Shutter Flashbang', 'TBF-4 Combat Knife', 'LH86 Silenced Pistol']) assert.strictEqual(sonstigesEinordnen(n), 'Other', n);
   // Ein Persoenlicher Schild ist kein Schiffsschild.
   assert.notStrictEqual(sonstigesEinordnen('FSK-8 Soloshield'), 'Vehiclegear / Shield');
   // Eine Beschreibung statt eines Namens bleibt stehen, auch wenn „Suit“ darin vorkommt.

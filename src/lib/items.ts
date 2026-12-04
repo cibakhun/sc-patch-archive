@@ -131,8 +131,24 @@ export interface ItemStats {
   pitch?: number;
   yaw?: number;
   roll?: number;
+  /* Bergbau-Module und -Gadgets (scripts/lib/bergbau-wirkung.mjs): Wirkung je
+     Schluessel in Prozent gegenueber dem Grundwert (+15 = 15 % mehr) */
+  bergbau?: Partial<Record<BergbauWirkung, number>>;
+  /** additive Wirkung ohne belegte Einheit (ROC-Modul: optimale Aufladungsrate +20) */
+  bergbauPlus?: Partial<Record<BergbauWirkung, number>>;
+  /** aktive Module: Wirkdauer je Einsatz in Sekunden */
+  modDuration?: number;
+  /** aktive Module: Zahl der Einsaetze */
+  modUses?: number;
   [k: string]: unknown;
 }
+
+/** Schluessel einer Bergbau-Wirkung, abgeleitet aus WIRKUNGEN (scripts/lib/bergbau-wirkung.mjs). */
+export type BergbauWirkung = (typeof import('../../scripts/lib/bergbau-wirkung.mjs'))['WIRKUNGEN'][number]['k'];
+/** Reisst im Typcheck (verify:typen), wenn die Ableitung zu `string` verwaessert,
+    etwa weil WIRKUNGEN die Konstanten-Notation verliert: dann gaelte jeder Text als Wirkung. */
+type NurBekannte<T extends true> = T;
+export type BergbauWirkungGeprueft = NurBekannte<string extends BergbauWirkung ? false : true>;
 
 /**
  * Eine von mehreren Ausführungen, die sich einen Anzeigenamen teilen — ein

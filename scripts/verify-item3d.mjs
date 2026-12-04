@@ -28,11 +28,19 @@
            mit der Ablage dieses Baus, und ihre Kennung ?v= passt zum Inhalt;
            der Dialog der Werkbank traegt die Auswahl (data-i3d-wahl: andere
            Farben, Set getragen, Einzelteile; Krisz 27.11.2026)
+       [7] Vorschaubilder der Item-Karten (Krisz 03.12.2026): die Liste
+           traegt bilder = { ordner, ohne } genau so, wie es aus
+           src/data/item-bild.json und der Modell-Liste folgt (ohne = Items
+           mit Modell, aber ohne hochgeladenes Bild); item-bild.json ist
+           wohlgeformt; Klinke fuer Items mit Bild. Items ohne Bild und
+           veraltete Staemme sind WARNUNG (ein neuer Backlauf wartet auf
+           scripts/item3d/bilder.mjs), ausser Modellen, die gerendert kein
+           Pixel zeigen (leer, benannt in item-bild.json)
      Im Live-Bau gehoert auch die Modell-Liste nicht in dist/ ([1]).
 
    Selbstauskunft: wie viele Seiten gelesen und wie viele mit Dialog
    gefunden wurden, mit Klinken. Kein git, kein Netz, kein Kindprozess —
-   liest nur dist/, die Liste und nginx/umzuege.conf.
+   liest nur dist/, die Liste, src/data/item-bild.json und nginx/umzuege.conf.
 
      node scripts/verify-item3d.mjs [--dist <Ordner>]
    ============================================================ */
@@ -60,9 +68,15 @@ const MIN_BP_MIT_ITEM = 3200;
 // „fehlt“, bis diese Stelle die neuen Seiten nennt.
 const WERKBANK_SEITEN = ['items.html', 'de/items.html'];
 const LISTE_DATEI = 'hangar-item3d.json';
+// Vorschaubilder der Karten ([7]): Staemme mit hochgeladenem Bild.
+const BILD_LISTE = resolve(ROOT, 'src/data/item-bild.json');
+const STAMM_FORM = /^[a-z0-9][a-z0-9-]*\.[0-9a-f]{8}$/;
+const MIN_BILDER = 6100; // Items mit Vorschaubild (erster Lauf 03.12.2026: 6127 von 6128)
 
 const fehler = [];
 const fail = (m) => fehler.push(m);
+const warnungen = [];
+const warnung = (m) => warnungen.push(m);
 
 const stempel = resolve(DIST, 'build.json');
 if (!existsSync(stempel)) {
@@ -283,12 +297,76 @@ if (!vorschau) {
   if (durchsucht < MIN_SEITEN) fail(`[6] nur ${durchsucht} andere Seiten durchsucht, Klinke ${MIN_SEITEN} — dist/ unvollstaendig?`);
   console.log(`  [6] ${WERKBANK_SEITEN.length} Werkbank-Seiten gelesen: ${werkbankMitDialog} mit 3D-Dialog und Modell-Liste, ${werkbankMitWahl} mit Auswahl (Soll je ${WERKBANK_SEITEN.length}), Liste ${listeKennung ? `?v=${listeKennung}` : 'fehlt'}; ${durchsucht} andere Seiten durchsucht, ${fremd.length} davon mit Liste`);
 
+  // [7] Vorschaubilder der Item-Karten (Krisz 03.12.2026): die Liste der
+  // Werkbank traegt sie als bilder = { ordner, ohne }, abgeleitet aus
+  // src/data/item-bild.json (Staemme mit hochgeladenem Bild) und der
+  // Modell-Liste: ohne = Items mit Modell, aber ohne Bild. Die Werkbank baut
+  // daraus base + ordner + <stamm>.webp.
+  const bildRoh = JSON.parse(readFileSync(BILD_LISTE, 'utf8'));
+  const stamme = Array.isArray(bildRoh.stamme) ? bildRoh.stamme : null;
+  if (typeof bildRoh.ordner !== 'string' || !/^b\d+\/$/.test(bildRoh.ordner)) fail(`[7] src/data/item-bild.json: ordner ${JSON.stringify(bildRoh.ordner)}, erwartet b<Fassung>/ (scripts/item3d/bilder.mjs)`);
+  if (!stamme) fail('[7] src/data/item-bild.json: stamme ist keine Liste');
+  const mitBild = new Set();
+  for (const st of stamme ?? []) {
+    if (typeof st !== 'string' || !STAMM_FORM.test(st)) { fail(`[7] src/data/item-bild.json: Stamm ${JSON.stringify(st)} hat nicht die Form <name>.<8 hex>`); continue; }
+    if (mitBild.has(st)) fail(`[7] src/data/item-bild.json: Stamm ${st} doppelt`);
+    mitBild.add(st);
+  }
+  // Benannte Ausnahmen: Modelle, die gerendert wurden, aber kein Pixel
+  // zeigen (z. B. nur Glas). Ihre Karte behaelt das Zeichen; sie zaehlen
+  // nicht als fehlendes Bild, und wer kein Modell der Liste mehr ist,
+  // meldet sich wie ein veralteter Stamm.
+  const leerRoh = bildRoh.leer;
+  if (!Array.isArray(leerRoh)) fail('[7] src/data/item-bild.json: leer ist keine Liste (scripts/item3d/bilder.mjs --schreibe schreibt sie immer)');
+  const leer = new Set();
+  for (const st of Array.isArray(leerRoh) ? leerRoh : []) {
+    if (typeof st !== 'string' || !STAMM_FORM.test(st)) { fail(`[7] src/data/item-bild.json: leer ${JSON.stringify(st)} hat nicht die Form <name>.<8 hex>`); continue; }
+    if (mitBild.has(st)) fail(`[7] src/data/item-bild.json: ${st} steht unter stamme und unter leer`);
+    if (leer.has(st)) fail(`[7] src/data/item-bild.json: leer ${st} doppelt`);
+    leer.add(st);
+  }
+  const stammVon = (datei) => /^m\/(.+)\.glb$/.exec(String(datei))?.[1] ?? null;
+  const heute = new Set(eintraege.map(([, e]) => stammVon(e?.[0])).filter(Boolean));
+  const ohneSoll = eintraege.filter(([, e]) => !mitBild.has(stammVon(e?.[0]))).map(([id]) => id).sort();
+  const mitZahl = eintraege.length - ohneSoll.length;
+  const veraltet = [...mitBild, ...leer].filter((st) => !heute.has(st));
+  const fehlend = ohneSoll.filter((id) => !leer.has(stammVon(liste.items[id]?.[0])));
+  if (listePfad && existsSync(listePfad)) {
+    let l = null;
+    try { l = JSON.parse(readFileSync(listePfad, 'utf8')); } catch { /* [6] meldet es */ }
+    if (l) {
+      const b = l.bilder;
+      if (mitZahl === 0) {
+        if (b !== undefined) fail(`[7] dist/${LISTE_DATEI} traegt bilder, obwohl src/data/item-bild.json kein Bild zu einem Modell der Liste nennt`);
+      } else if (!b || typeof b !== 'object') fail(`[7] dist/${LISTE_DATEI} ohne bilder — die Karten der Werkbank blieben ohne Vorschaubild (src/lib/item3d.ts)`);
+      else {
+        const schluessel = Object.keys(b).sort().join(',');
+        if (schluessel !== 'ohne,ordner') fail(`[7] dist/${LISTE_DATEI}: bilder hat die Felder ${schluessel}, erwartet genau ohne,ordner`);
+        if (b.ordner !== bildRoh.ordner) fail(`[7] dist/${LISTE_DATEI}: bilder.ordner ${JSON.stringify(b.ordner)}, erwartet ${JSON.stringify(bildRoh.ordner)} aus src/data/item-bild.json`);
+        if (JSON.stringify(b.ohne) !== JSON.stringify(ohneSoll)) {
+          const ist = new Set(Array.isArray(b.ohne) ? b.ohne : []);
+          const zuViel = [...ist].filter((id) => !ohneSoll.includes(id));
+          const zuWenig = ohneSoll.filter((id) => !ist.has(id));
+          fail(`[7] dist/${LISTE_DATEI}: bilder.ohne weicht ab (${zuViel.length} zu viel, z. B. ${zuViel.slice(0, 3).join(', ') || '—'}; ${zuWenig.length} fehlen, z. B. ${zuWenig.slice(0, 3).join(', ') || '—'}) — eine Karte zeigte ein Bild, das es nicht gibt, oder keins, obwohl es eins gibt`);
+        }
+      }
+    }
+  }
+  if (mitZahl < MIN_BILDER) fail(`[7] ${mitZahl} Items mit Vorschaubild, Klinke ${MIN_BILDER} — Bilder verloren oder Liste nicht geschrieben (scripts/item3d/bilder.mjs --schreibe)?`);
+  if (fehlend.length) warnung(`[7] ${fehlend.length} Items haben ein Modell, aber kein Vorschaubild (z. B. ${fehlend.slice(0, 3).join(', ')}); ihre Karte zeigt das Kategorie-Zeichen. Nach einem Backlauf: scripts/item3d/bilder.mjs, upload.mjs, bilder.mjs --schreibe`);
+  if (veraltet.length) warnung(`[7] ${veraltet.length} Staemme in src/data/item-bild.json gehoeren zu keinem Modell der Liste mehr (z. B. ${veraltet.slice(0, 3).join(', ')}); beim naechsten --schreibe fallen sie weg`);
+  console.log(`  [7] Vorschaubilder: ${mitZahl} von ${eintraege.length} Items mit Bild (Klinke ${MIN_BILDER}), ${ohneSoll.length} ohne (${ohneSoll.length - fehlend.length} davon benannt leer), ${veraltet.length} veraltete Staemme, Ordner ${bildRoh.ordner}`);
+
   if (eintraege.length < MIN_MODELLE) fail(`Liste: ${eintraege.length} Modelle, Klinke ${MIN_MODELLE}`);
 }
 
 if (itemSeiten.length < MIN_ITEMSEITEN) fail(`gelesen: ${itemSeiten.length} Item-Seiten, Klinke ${MIN_ITEMSEITEN} — unvollstaendiger Bau?`);
 console.log(`  Selbstauskunft: ${itemSeiten.length} Item-Seiten (Klinke ${MIN_ITEMSEITEN}), ${bpSeiten.length} Blueprint-Seiten, ${eintraege.length} Modelle (Klinke ${MIN_MODELLE})`);
 
+if (warnungen.length) {
+  console.log(`\nWARNUNG: ${warnungen.length}`);
+  for (const m of warnungen) console.log('  ! ' + m);
+}
 if (fehler.length) {
   console.error(`\nFEHLER: ${fehler.length}`);
   for (const m of fehler) console.error('  ✗ ' + m);

@@ -123,6 +123,82 @@ export function anordnen(szenen, art) {
   return { gruppe, box, lang, seite, reihe: art === 'nebeneinander' };
 }
 
+/**
+ * Licht und Farbwiedergabe des Betrachters: Umgebung aus einem Raum, ein
+ * Hauptlicht von rechts oben, ein kühles Gegenlicht. Dieselbe Bühne nimmt
+ * auch scripts/item3d/bilder.mjs für die Vorschaubilder der Item-Karten,
+ * damit Bildchen und 3D-Ansicht gleich aussehen.
+ * @param {THREE.WebGLRenderer} renderer
+ */
+export function einrichten(renderer) {
+  renderer.toneMapping = THREE.AgXToneMapping;
+  renderer.toneMappingExposure = 1.1;
+  renderer.setClearColor(0x000000, 0);
+  const scene = new THREE.Scene();
+  const pm = new THREE.PMREMGenerator(renderer);
+  const env = new RoomEnvironment();
+  scene.environment = pm.fromScene(env, 0.04).texture;
+  scene.environmentIntensity = 0.9;
+  env.dispose();
+  pm.dispose();
+  const key = new THREE.DirectionalLight(0xffffff, 2.2);
+  key.position.set(2, 4, 3);
+  scene.add(key);
+  const rim = new THREE.DirectionalLight(0x9fc7ff, 1.2);
+  rim.position.set(-3, 2, -3);
+  scene.add(rim);
+  return scene;
+}
+
+/**
+ * Blickrichtung des ersten Blicks (Einheitsvektor vom Ursprung zur Kamera)
+ * für eine Lage aus anordnen().
+ * @param {{ seite: boolean, lang: boolean, reihe: boolean }} lage
+ */
+export function blickRichtung(lage) {
+  const yaw = lage.seite ? YAW_SEITE : lage.lang ? YAW_LANG : lage.reihe ? YAW_REIHE : YAW;
+  return new THREE.Vector3(Math.sin(yaw) * Math.cos(PITCH), Math.sin(PITCH), Math.cos(yaw) * Math.cos(PITCH));
+}
+
+/**
+ * Abstand der Kamera in dieser Richtung, bei dem alle acht Ecken der Hülle
+ * mit Rand ins Bild passen: keine Ecke weiter als `rand` (Anteil der halben
+ * Bildbreite bzw. -höhe) von der Mitte. Stellt near/far der Kamera weit.
+ * @param {THREE.PerspectiveCamera} cam
+ * @param {THREE.Box3} box
+ * @param {THREE.Vector3} richtung
+ * @param {number} [rand]
+ */
+export function abstandFuer(cam, box, richtung, rand = 0.84) {
+  const ecken = [];
+  for (const x of [box.min.x, box.max.x])
+    for (const y of [box.min.y, box.max.y])
+      for (const z of [box.min.z, box.max.z]) ecken.push(new THREE.Vector3(x, y, z));
+  cam.near = 0.001;
+  cam.far = 1000;
+  cam.updateProjectionMatrix();
+  const v = new THREE.Vector3();
+  const reicht = (r) => {
+    cam.position.copy(richtung).multiplyScalar(r);
+    cam.lookAt(0, 0, 0);
+    cam.updateMatrixWorld();
+    let m = 0;
+    for (const p of ecken) {
+      v.copy(p).project(cam);
+      if (v.z < -1 || v.z > 1) return Infinity;
+      m = Math.max(m, Math.abs(v.x), Math.abs(v.y));
+    }
+    return m;
+  };
+  let lo = 0.01;
+  let hi = 200;
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    if (reicht(mid) > rand) lo = mid; else hi = mid;
+  }
+  return hi;
+}
+
 const offen = new WeakMap(); // Dialog -> Betrachter
 
 /** Öffnet (oder zeigt wieder) den Betrachter in diesem Dialog. */
@@ -184,24 +260,9 @@ function baue(dialog, start) {
     return null;
   }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.toneMapping = THREE.AgXToneMapping;
-  renderer.toneMappingExposure = 1.1;
-  renderer.setClearColor(0x000000, 0);
   buehne.prepend(renderer.domElement);
 
-  const scene = new THREE.Scene();
-  const pm = new THREE.PMREMGenerator(renderer);
-  const env = new RoomEnvironment();
-  scene.environment = pm.fromScene(env, 0.04).texture;
-  scene.environmentIntensity = 0.9;
-  env.dispose();
-  pm.dispose();
-  const key = new THREE.DirectionalLight(0xffffff, 2.2);
-  key.position.set(2, 4, 3);
-  scene.add(key);
-  const rim = new THREE.DirectionalLight(0x9fc7ff, 1.2);
-  rim.position.set(-3, 2, -3);
-  scene.add(rim);
+  const scene = einrichten(renderer);
   const halter = new THREE.Group();
   scene.add(halter);
 
@@ -237,43 +298,12 @@ function baue(dialog, start) {
   const beobachter = new ResizeObserver(groesse);
   beobachter.observe(buehne);
 
-  // Abstand so, dass alle acht Ecken der Hülle mit Rand ins Bild passen.
   let huelle = null;
-  const abstand = (box, richtung) => {
-    const ecken = [];
-    for (const x of [box.min.x, box.max.x])
-      for (const y of [box.min.y, box.max.y])
-        for (const z of [box.min.z, box.max.z]) ecken.push(new THREE.Vector3(x, y, z));
-    cam.near = 0.001;
-    cam.far = 1000;
-    cam.updateProjectionMatrix();
-    const v = new THREE.Vector3();
-    const reicht = (r) => {
-      cam.position.copy(richtung).multiplyScalar(r);
-      cam.lookAt(0, 0, 0);
-      cam.updateMatrixWorld();
-      let m = 0;
-      for (const p of ecken) {
-        v.copy(p).project(cam);
-        if (v.z < -1 || v.z > 1) return Infinity;
-        m = Math.max(m, Math.abs(v.x), Math.abs(v.y));
-      }
-      return m;
-    };
-    let lo = 0.01;
-    let hi = 200;
-    for (let i = 0; i < 40; i++) {
-      const mid = (lo + hi) / 2;
-      if (reicht(mid) > 0.84) lo = mid; else hi = mid;
-    }
-    return hi;
-  };
   const ansichtZurueck = () => {
     if (!huelle) return;
     groesse();
-    const yaw = huelle.seite ? YAW_SEITE : huelle.lang ? YAW_LANG : huelle.reihe ? YAW_REIHE : YAW;
-    const richtung = new THREE.Vector3(Math.sin(yaw) * Math.cos(PITCH), Math.sin(PITCH), Math.cos(yaw) * Math.cos(PITCH));
-    const r = abstand(huelle.box, richtung);
+    const richtung = blickRichtung(huelle);
+    const r = abstandFuer(cam, huelle.box, richtung);
     controls.target.set(0, 0, 0);
     cam.position.copy(richtung).multiplyScalar(r);
     cam.near = r / 100;

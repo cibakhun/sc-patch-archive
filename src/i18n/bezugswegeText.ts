@@ -59,6 +59,15 @@ export const BEZUGSWEGE_UI = {
     shipPartMore: 'außerdem {names}',
     // Sonderweg
     special: 'Sonderweg',
+    // Spielermarkt (Krisz 03.12.2026): nur fuer Items ohne Shop im Spiel.
+    market: 'Spielermarkt',
+    marketWhat: 'Durchschnitt der Verkaufsangebote von Spielern auf UEX, kein Shop-Preis.',
+    marketOffers: '{n} aktuelle Angebote',
+    marketOffer: '1 aktuelles Angebot',
+    marketNone: 'kein aktuelles Angebot, Schnitt der letzten 30 Tage',
+    marketTiers: 'Andere Qualitätsstufen',
+    marketOpen: 'Angebote auf UEX',
+    marketAsOf: 'Stand',
 
     /* -- Blueprint-Seite ohne Missionsquelle (D2) -- */
     bpSourceTitle: 'Woher kommt der Bauplan?',
@@ -159,6 +168,14 @@ export const BEZUGSWEGE_UI = {
     shipPartMany: 'This part belongs to {n} ships:',
     shipPartMore: 'also {names}',
     special: 'Special',
+    market: 'Player market',
+    marketWhat: 'Average of player sell offers on UEX, not a shop price.',
+    marketOffers: '{n} current offers',
+    marketOffer: '1 current offer',
+    marketNone: 'no current offer, average of the last 30 days',
+    marketTiers: 'Other quality tiers',
+    marketOpen: 'Offers on UEX',
+    marketAsOf: 'as of',
 
     bpSourceTitle: 'Where does the blueprint come from?',
     bpSourceUnknown: 'Source unknown.',

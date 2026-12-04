@@ -310,13 +310,14 @@ export const CHECKS = [
   {
     // Neuzugang (22.11.2026): Items in 3D, derselbe STAGING-Schalter am
     // Artefakt, aber in beiden Bauten mit eigener Aussage — darum ohne
-    // nurMitHangar. Kein env-Feld: nur dist/ und src/data/item-3d.json.
+    // nurMitHangar. Kein env-Feld: nur dist/, src/data/item-3d.json und
+    // src/data/item-bild.json.
     id: 'verify:item3d',
     npm: 'verify:item3d',
     script: 'scripts/verify-item3d.mjs',
     rail: 'A',
     checks:
-      '„In 3D ansehen“ steht genau im Vorschau-Bau: live keine Seite mit 3D-Dialog oder Modell-Ablage; in der Vorschau eine wohlgeformte Modell-Liste (Dateiname = Id des Items oder eine fruehere, die nginx/umzuege.conf auf das Item umleitet), auf jeder Item-Seite (EN und DE) eines gelisteten Items genau ein Dialog mit genau dieser Datei und auf keiner anderen, Blueprint-Seiten genau mit dem Modell ihres Ergebnis-Items (data-bp-item) oder ohne Dialog, Betrachter und Umgebungslicht in dist/; die Items-Werkbank (EN und DE) mit genau einem Dialog ohne festes Modell, der wie ihre Seiten-Einstellung auf die Modell-Liste dist/hangar-item3d.json zeigt (Kennung passt zum Inhalt, Inhalt = src/data/item-3d.json mit der Ablage des Baus), der Dialog der Werkbank mit der Auswahl (data-i3d-wahl), keine andere Seite mit Liste, live keine Liste; Klinken fuer Item-Seiten, Blueprint-Seiten mit Ergebnis-Item und Modelle',
+      '„In 3D ansehen“ steht genau im Vorschau-Bau: live keine Seite mit 3D-Dialog oder Modell-Ablage; in der Vorschau eine wohlgeformte Modell-Liste (Dateiname = Id des Items oder eine fruehere, die nginx/umzuege.conf auf das Item umleitet), auf jeder Item-Seite (EN und DE) eines gelisteten Items genau ein Dialog mit genau dieser Datei und auf keiner anderen, Blueprint-Seiten genau mit dem Modell ihres Ergebnis-Items (data-bp-item) oder ohne Dialog, Betrachter und Umgebungslicht in dist/; die Items-Werkbank (EN und DE) mit genau einem Dialog ohne festes Modell, der wie ihre Seiten-Einstellung auf die Modell-Liste dist/hangar-item3d.json zeigt (Kennung passt zum Inhalt, Inhalt = src/data/item-3d.json mit der Ablage des Baus), der Dialog der Werkbank mit der Auswahl (data-i3d-wahl), keine andere Seite mit Liste, live keine Liste; die Liste traegt die Vorschaubilder der Karten (bilder: Ordner und Items mit Modell ohne Bild) genau wie aus src/data/item-bild.json folgt, item-bild.json wohlgeformt (kein Stamm zugleich mit Bild und benannt leer), Items ohne Bild (ausser benannt leer: gerendert ohne sichtbares Pixel) und veraltete Staemme als WARNUNG; Klinken fuer Item-Seiten, Blueprint-Seiten mit Ergebnis-Item, Modelle und Items mit Vorschaubild',
     // [2] seit IA C8 (24.11.2026): ein Modell darf die fruehere Id seines
     // Items im Dateinamen tragen, wenn nginx/umzuege.conf genau diese Adresse
     // auf das Item umleitet (6 nach dem Zusammenlegen, z. B. lynx-legs ->
@@ -351,6 +352,15 @@ export const CHECKS = [
     // der Code-Analyse auf #490, wie verify:sprachweiche): auskommentiert
     // und hinter </dialog> verschoben je 2 FEHLER [6], exit 1; ein
     // Kommentar mit </dialog> vor dem Container bleibt gruen.
+    // [7] seit dem 03.12.2026 (Vorschaubilder auf den Karten der Werkbank).
+    // VORGEFUEHRT ROT im Vorschau-Bau derselben Lieferung: mit der Probe-
+    // Liste von 12 Bildern -> 1 FEHLER [7] („12 Items mit Vorschaubild,
+    // Klinke 6000“; nach dem ersten vollen Lauf, 6127 von 6128, steht sie
+    // auf 6100); in dist/hangar-item3d.json einen Eintrag aus
+    // bilder.ohne gestrichen -> FEHLER [7] („bilder.ohne weicht ab … 1
+    // fehlen“, dazu [6] Kennung je Sprache); dazu bilder.ordner auf "../x/"
+    // -> zusaetzlich FEHLER [7] („bilder.ordner "../x/", erwartet "b1/"“);
+    // je exit 1, zurueckgespielt, wieder nur die Klinke rot.
   },
   {
     // Neuzugang (24.11.2026): Items in 3D, die Modelle selbst. Anlass: ein
@@ -963,6 +973,40 @@ export const CHECKS = [
     // dist/assets: Kuerzel der Ausfuehrung S1 von ADP-mk4 Core Justified
     // entfernt -> [1] „Clark Defense Systems“ unter 2 Kuerzeln: CDS (557) /
     // (ohne) (1); vorher blieb das gruen. exit 1, Kopie geloescht.
+  },
+  {
+    // Waffenarten (03.12.2026, Krisz: „bei waffen müssten mehr sein … sniper,
+    // shotguns, sideearms …“): 493 Handwaffen standen unter „Waffen /
+    // Allgemein“, weil das AttachDef nur Small/Medium/Large kennt. Die Art
+    // steht im Tag-Baum des Spiels; Regel in scripts/lib/waffen-klasse.mjs,
+    // Nachweis je Handwaffe in src/data/waffen-klassen.json (datamine-items).
+    // Kein git, kein Netz, kein Kindprozess: committete JSON und dist/.
+    id: 'verify:waffenarten',
+    npm: 'verify:waffenarten',
+    script: 'scripts/verify-waffenarten.mjs',
+    rail: 'A',
+    checks:
+      'der Nachweis src/data/waffen-klassen.json (je Katalog-Eintrag der Vertreter und jeder mitreisende Record) stammt aus demselben Datenlauf wie der Katalog; jeder Handwaffen-Record darin ist Messer, Granate, Werkzeug oder hat genau eine Art, und die Regel ergibt aus ihrem Tag ihre Kategorie (Groesse im AttachDef anders als die der Art: WARNUNG); in assets/ und dist/assets/universal-items.json steht jeder Record des Nachweises mit Waffenart per Record-Id unter genau dieser Kategorie (eine Ausfuehrung mit eigener Kategorie unter dieser), jedes Item unter einer Waffenart ist eine Handwaffe des Nachweises mit Tag (keine Art aus dem Namen), unter der Sammelkategorie „Weapons“ steht kein Item mit Spieldaten (ohne Spieldaten: WARNUNG); die Leiste der Items-Werkbank (dist/items.html, dist/de/items.html) nennt jede belegte Art mit ihrem Namen und der Zahl des Katalogs und keine Sammelkategorie „Weapons“; 13 benannte Zeugen (je Art eine Waffe, ParaMed bei den Gadgets) und drei Namen ohne Waffen-Record nicht unter Waffen, ein fehlender Zeuge reisst (Zombie-Waechter); die Art aus dem Namen (scripts/lib/waffen-art.mjs, Rangfolge „Ähnliche Items“) weicht von der des Spiels nur in ihren Sonderfaellen ab, sonst WARNUNG; Klinken fuer Handwaffen im Nachweis, Waffen mit Art und belegte Arten',
+    // VORGEFUEHRT ROT am 03.12.2026 gegen eine Kopie von dist/items.html,
+    // dist/de/items.html und dist/assets (Nachweis per sha256 byte-gleich
+    // zurueckgeschrieben). Lauf 1, exit 1, 6 FEHLER: Tag einer A03 auf
+    // „…DMR.A03“ -> [1] „ergibt keine Art, Nachweis sagt Weapons / Sniper“;
+    // A03 Sniper Rifle als Rifle, Novian Crossbow unter „Weapons“, Shutter
+    // Flashbang unter Granaten -> [2] zwei Waffen nicht unter ihrer Art, [3]
+    // Item mit Spieldaten unter „Weapons“, [5] drei Zeugen; Leiste nicht neu
+    // gebaut -> [4] „weapons-rifle: 81 statt 82“ in beiden Sprachen. Lauf 2,
+    // exit 1: Nachweis-Eintrag ohne Tag -> [1] „ohne eindeutige Art — Zweig
+    // in WAFFEN_KLASSEN eintragen“ und [3] „Art nie aus dem Namen“; „Vendetta
+    // HMG“ umbenannt -> [5] Zeuge fehlt (Zombie). Gruen: 418 Handwaffen, 347
+    // mit Art, 12 Arten, je Sprache 12 Leisten-Eintraege.
+    // Nachtrag cubic-Review #539: der Nachweis fuehrt auch jeden Record, der
+    // mit einem Vertreter reist (guidAliases, Ausfuehrungen; `zu`), [2]
+    // vergleicht ihn mit der Kategorie seines Items. VORGEFUEHRT ROT: der
+    // mitreisende Record 404c28ae… der BR-2 Shotgun im Nachweis als Rifle
+    // (Tag und Kategorie) -> [2] „BR-2 Shotgun (Record 404c28ae…, reist mit
+    // 3e4be17d…): Weapons / Shotgun statt Weapons / Rifle“, exit 1; Nachweis
+    // per sha256 byte-gleich zurueck. Gruen: 453 Records, 35 mitreisend,
+    // 432 verglichen.
   },
   {
     // UX-Audit 24.11.2026, Paket D (Item- und Bauplan-Blaetter): Item ->
@@ -1616,6 +1660,100 @@ export const CHECKS = [
     rail: 'A',
     checks:
       'die Items-Werkbank beantwortet fuer jedes Item mit Datenblatt beider Sprachen, was das gebaute Blatt beantwortet: dieselben Bezugswege, dieselbe Zahl Missionen zum Bauplan, dieselben Schiffe ab Werk (Namen, mehrfache mehrfach, jedes verlinkt), dieselben aehnlichen Items in derselben Reihenfolge, dieselben gleichnamigen Items, derselbe Set-Preis-Text, gleich viele Wege in die Werkzeuge, der Fahrzeug-Hinweis, dieselbe Preisspanne, je Bezugszeile (gepaart ueber ihren Ort) dasselbe Sternsystem, ein Ort mit zwei Systemen auf einem Blatt als eigener FEHLER, und dieselben technischen Daten (Bezeichnung und Wert in Folge, Varianten eingeschlossen); kein Blatt der Werkbank (jedes Item, jedes Set) verlinkt ein Item-, Schiffs-, Missions- oder Bauplan-Datenblatt, eine Kategorieliste oder ein Verzeichnis, gleich wie das href zitiert ist und aufgeloest gegen die Werkbank-Seite; jedes Item-Blatt der Werkbank traegt „Falschen Wert melden“; /items-wege.json passt zum Katalog; Klinken je Sprache fuer Items, Blaetter, Wege, Missionen, ab Werk, aehnliche, Set-Preise, Werkzeuge, Fahrzeuge, Spannen, Systemzeilen, Werte-Blaetter, Wertezeilen und Sets',
+  },
+  {
+    // Neuzugang 03.12.2026 (Krisz: „bei items die nicht in ingamestore zu
+    // kaufen sind, möchte ich gerne durchschnittspreis sehen von uex“). Der
+    // Spielerpreis ist eine Fremdangabe (UEX-Spielermarkt, Durchschnitt der
+    // Angebote); das Tor haelt ihn auf Items ohne Shop im Spiel und haelt
+    // Datenblatt und Werkbank gegen die Datendatei src/data/uex-markt.json
+    // (Regel: scripts/lib/uex-markt.mjs). Kein git, kein Netz, kein
+    // Kindprozess; liest dist/ und die Datendatei.
+    // VORGEFUEHRT ROT am 03.12.2026 (Live-Bau dieses Stands) zweimal:
+    // (a) dist/de/items/600i-flight-jacket.html, Ueberschrift der Karte von
+    // „Ø 5.000.000 aUEC“ auf „Ø 5.000.001 aUEC“: 1 FEHLER [4] „Ueberschrift
+    // Stufe 0 … Soll …“; Exit 1; Blatt per Sicherung zurueck. (b) uexUuid in
+    // scripts/lib/uex-markt.mjs ohne das Umdrehen der Bytes: 2273 FEHLER,
+    // darunter [2] das gemessene Paar, [2] „nur 472 Items mit Spielerpreis,
+    // Klinke 950“ und [4] je Blatt „Karte … die Regel kennt fuer dieses Item
+    // keinen Spielerpreis“; Exit 1; Datei per Sicherung zurueck. Nach Regel 6
+    // (keine Waren) zweimal: (c) Tor gegen den Bau von davor: 100 FEHLER,
+    // [4] items/tin.html „Karte … die Regel kennt … keinen Spielerpreis“ und
+    // [5] mk fuer agricium, aluminum … „Soll null“; Exit 1. (d) Regel 6 aus
+    // scripts/lib/uex-markt.mjs genommen: 49 FEHLER [3] „Spielerpreis fuer
+    // eine Ware (Kategorie Commodity, UEX 5848)“ …; Exit 1; Datei per
+    // Sicherung zurueck. Nach Review #530 (cubic) dreimal: (e) Tor gegen den
+    // Bau von davor, Regel 3 auch fuer die Kennung der Seite: 12 FEHLER, [4]
+    // und [5] fuer adp-mk4-core-justified, antium-core-jet, slayer-cannon;
+    // (f) dist/de/items/ace-interceptor-helmet.html mit „54 aktuelle
+    // Angebote“ und „Q900–949“ statt „Q950–1000“: 2 FEHLER [4] „unter der
+    // Ueberschrift … Soll beginnt mit …“ und „andere Stufen …“; (g) zaehler
+    // gefiltert 745 statt 746: 1 FEHLER [1] „zaehler … geht nicht auf“; je
+    // Exit 1, Dateien per Sicherung zurueck. Zweite Runde cubic: (h) Stand
+    // „2. Dezember 2026“ in einem Blatt und „December 2, 2026“ in der
+    // Konfiguration von dist/items.html: 2 FEHLER, [4] „unter der
+    // Ueberschrift … Soll …“ und [5] „Werkbank nennt Stand …“; Exit 1,
+    // Dateien per Sicherung zurueck. Review #530 (CodeRabbit): (i) in
+    // dist/de/items/ace-interceptor-helmet.html die Marke data-stand-q der
+    // Karte und die Zeile „uex-markt“ im Datenstand entfernt:
+    // verify:patch-angaben 1 FEHLER [6] „die Seite zeigt
+    // Spielermarkt-Preise, die Zeile „uex-markt“ fehlt im Datenstand“;
+    // (j) dieselbe Karte in einen HTML-Kommentar gelegt: 1 FEHLER [4]
+    // „Spielerpreis bekannt (UEX 4453), die Karte „Spielermarkt“ fehlt“;
+    // je Exit 1, Datei per Sicherung zurueck. Vierte Runde cubic: (k) die
+    // Zeile „uex-markt“ im Datenstand desselben Blatts in einen
+    // HTML-Kommentar gelegt: verify:patch-angaben vorher Exit 0, nachher
+    // 1 FEHLER [6] „… die Zeile „uex-markt“ fehlt im Datenstand“; eine
+    // auskommentierte Karte auf einem Blatt ohne Spielerpreis
+    // (a03-akuma-sniper-rifle) verlangt die Zeile nicht mehr; Ausgabe am
+    // echten Bau unveraendert; Datei per Sicherung zurueck. Beide Tore
+    // entfernen Kommentare ueber ohneKommentare (scripts/lib/textregeln.mjs),
+    // wiederholt bis nichts mehr wegfaellt (CodeQL). (l) „<!-->“ vor den
+    // Datenstand desselben Blatts gesetzt: vorher 1 FEHLER [6] „kein
+    // Datenstand-Baustein“, obwohl der Browser ihn zeigt; jetzt schliesst
+    // „<!-->“ wie „<!--->“ sofort (CodeRabbit #530), Exit 0; Datei per
+    // Sicherung zurueck. Gesamtreview cubic: (m) eine einzige Stufe ausser
+    // Q0 nennt ihren Namen; auf dist/de/items/artimex-helmet-elysium.html
+    // „Q500–599 · “ vor den Angeboten entfernt: 1 FEHLER [4] „unter der
+    // Ueberschrift „1 aktuelles Angebot · Stand …“, Soll „Q500–599 · …““;
+    // Exit 1, Datei per Sicherung zurueck. Am echten Bau: 988 Items mit
+    // Spielerpreis.
+    id: 'verify:uex-markt',
+    npm: 'verify:uex-markt',
+    script: 'scripts/verify-uex-markt.mjs',
+    rail: 'A',
+    checks:
+      'die Spielermarkt-Preise von UEX (src/data/uex-markt.json) sind vollstaendig (Stand als ISO-Zeitpunkt, Spalten wie die Regel, jede Zeile mit UEX-Nummer, Kennung oder null, Name, Stufe 0–7, Angeboten und drei Durchschnitten, keine Stufe doppelt); die Umrechnung Record-Id -> UEX-Kennung trifft das gemessene Paar; kein Item mit Spielerpreis hat eine Shop- oder Haendlerzeile oder ist eine Ware (Kategorie Commodity, oder ein UEX-Eintrag, den Spieler auch je SCU/cSCU anbieten); jedes Datenblatt beider Sprachen zeigt die Karte „Spielermarkt“ genau dann, wenn die Regel einen Spielerpreis kennt, mit UEX-Nummer, Ø der Hauptstufe im Zahlenformat der Sprache, Zahl der Angebote (Attribut und sichtbarer Text samt Stufenname), den anderen Stufen (Name, Ø, Angebote) und dem Link auf die Angebote bei UEX; /items-wege.json beider Sprachen traegt mk genau fuer diese Items; Klinken fuer Items mit Spielerpreis und Datenblaetter mit Karte',
+  },
+  {
+    // Neuzugang 03.12.2026 (Krisz: „bei mining modules, sollte noch eine
+    // filter option geben wofür die da sind. zb Rieger module ist für laser
+    // power, oder focus module für optimal charge window size etc. dann gibts
+    // noch module für extraction laser power“). Die Werte haelt
+    // verify:item-spieldaten gegen den Record (wert:bergbau, bergbau:richtung);
+    // hier, was davon ausgeliefert wird. Kein git, kein Netz; Kindprozess
+    // nur esbuilds Dienst beim Buendeln (Pruefstand, wie verify:werkbank-items).
+    // Vorgefuehrt rot (03.12.2026, Live-Bau dieses Zweigs, dist/ danach per
+    // Sicherung zurueck, cmp gleich):
+    // (a) im ausgelieferten items-werkbank.js die Filterzeile fuer S.wk
+    // entfernt und im ausgelieferten Katalog Rieger laserPower +15 -> -15:
+    // 25 FEHLER, u. a. „[2] Rieger Module steht nicht unter „laserPower““,
+    // je Sprache und Wirkung „[3] … Karten, die die Wirkung nicht
+    // verbessern — … (+286)“, „[3] en: nur 57 Karten im Filter geprueft,
+    // Klinke 58“ und „[4] en/items/rieger-module.html: Wertezeilen [Mining
+    // laser power=+15 % | …], erwartet [Mining laser power=−15 % | …]“.
+    // (b) nur die Sortierung umgedreht: 20 FEHLER, je Sprache und Wirkung
+    // „[3] … nicht nach Staerke sortiert (overrun-module +2 % vor
+    // clearcut-module +15 %)“.
+    // (c) Rieger bekommt einen deutschen Text mit Zahlen im Kopf zurueck:
+    // 1 FEHLER „[1] Rieger Module: die deutsche Beschreibung nennt im Kopf
+    // Zahlen (-5, 10)“. Exit 1 jedes Mal; gruen am echten Bau.
+    id: 'verify:bergbau-wirkung',
+    npm: 'verify:bergbau-wirkung',
+    script: 'scripts/verify-bergbau-wirkung.mjs',
+    rail: 'A',
+    checks:
+      'die Wirkungen der Bergbau-Module und -Gadgets (scripts/lib/bergbau-wirkung.mjs) im ausgelieferten Katalog: nur bekannte Schluessel mit Zahlen ungleich 0, Wirkdauer und Verwendungen nur neben einer Wirkung, kein Bergbau-Modul ohne Wirkung ausser benannt (Zombie-Waechter), keine deutsche Beschreibung mit Zahlen im Kopf; Krisz\' Beispiele als Anker (Rieger: Bergbaulaser, Focus: Aufladungsfenster, Vaux: Abbaustrahl); die Werkbank beider Sprachen traegt Wirkungen, Richtungen und Labels und die Filtergruppe mit Hilfe und Messmarke, und im Pruefstand zeigt jeder Chip der ausgelieferten Werkbank mit dem ausgelieferten Katalog genau die Items, die die Wirkung verbessern, das Staerkste zuerst, mit deren Wert in der Marke und je Wirkung einer Marke auf der Karte (Vorteile zuerst); die Datenblaetter nennen jede Wirkung mit Label und Vorzeichen, Wirkdauer und Verwendungen; Klinken fuer Items mit Wirkung, Module, Gadgets, Wirkungen, gepruefte Karten und Datenblaetter',
   },
   {
     // Neuzugang 27.11.2026 (Krisz: „können wir bei items dieses smart search

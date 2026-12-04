@@ -228,6 +228,26 @@ export const decodeEntities = (s) => s
   .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
   .replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
 
+/**
+ * HTML ohne Kommentare: was darin steht, sieht niemand. Kommentarende auch
+ * "--!>", ein offener Kommentar reicht wie im Browser bis zum Ende, und
+ * "<!-->" wie "<!--->" schliessen sofort (HTML-Tokenizer, CodeRabbit #530).
+ * Wiederholt bis nichts mehr wegfaellt, damit ein verschachtelter Rest
+ * ("<!<!---->--") nicht als neuer Kommentaranfang stehen bleibt (CodeQL,
+ * Review #530). Die einzige Regel dafuer in diesem Modul; ohneNichttext
+ * nutzt sie mit ' ' als Ersatz, damit Textknoten getrennt bleiben.
+ */
+const KOMMENTAR_RE = /<!--(?:-?>|[\s\S]*?(?:--!?>|$))/g;
+export function ohneKommentare(html, ersatz = '') {
+  let vorher;
+  let s = html;
+  do {
+    vorher = s;
+    s = s.replace(KOMMENTAR_RE, ersatz);
+  } while (s !== vorher);
+  return s;
+}
+
 /** Attribute, die gelesen oder vorgelesen werden. */
 export const TEXT_ATTRS = ['alt', 'title', 'aria-label', 'content', 'placeholder'];
 const ATTR_RE = new RegExp(`\\s(?:${TEXT_ATTRS.join('|')})="([^"]*)"`, 'g');
@@ -236,14 +256,13 @@ const ATTR_RE = new RegExp(`\\s(?:${TEXT_ATTRS.join('|')})="([^"]*)"`, 'g');
    bleibt bewusst drin: die Seite klont ihn in sichtbare Oberflaeche
    (Raffinerie-Formular, addOreRow), seine Texte gelten also mit
    (Review 04.11.2026). Schliessendes Tag in jeder Schreibweise
-   ("</script >", "</SCRIPT>"; wie verify:patch-angaben), Kommentarende
-   auch "--!>". Wiederholt bis nichts mehr wegfaellt, damit ein
+   ("</script >", "</SCRIPT>"; wie verify:patch-angaben), Kommentare
+   ueber ohneKommentare. Wiederholt bis nichts mehr wegfaellt, damit ein
    verschachtelter Rest ("<scr<script></script>ipt>") nicht als neuer Block
    stehen bleibt. */
 const NICHTTEXT = [
   /<script\b[\s\S]*?<\/script(?:\s[^>]*)?>/gi,
   /<style\b[\s\S]*?<\/style(?:\s[^>]*)?>/gi,
-  /<!--[\s\S]*?--!?>/g,
 ];
 function ohneNichttext(html) {
   let vorher;
@@ -251,6 +270,7 @@ function ohneNichttext(html) {
   do {
     vorher = s;
     for (const re of NICHTTEXT) s = s.replace(re, ' ');
+    s = ohneKommentare(s, ' ');
   } while (s !== vorher);
   return s;
 }

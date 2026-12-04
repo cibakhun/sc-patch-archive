@@ -12,6 +12,8 @@ import { fremdLang, MISSIONSTEXT_LANG } from '../i18n/spieltext';
 import { auec, num, type Item } from '../lib/items';
 import { blueprintPath } from '../lib/crafting';
 import { bezugswege } from '../lib/bezugswege';
+import { MARKT_STAND, marktHaupt, marktLink, marktPreis, stufenName, type MarktStufe } from '../lib/uexMarkt';
+import { datumLang } from '../lib/datenstand';
 
 interface Props { item: Item; lang: Locale }
 const { item, lang } = Astro.props;
@@ -41,6 +43,16 @@ const stockText = w.abWerk.length === 1
   : fill(t('stockMany'), { n: num(w.abWerk.length, lang), names: w.abWerk.slice(0, STOCK_NAMEN).map((s) => s.name).join(', ') });
 const einSystem = k && k.gruppen.length === 1 ? k.gruppen[0].system : null;
 const sonderNamen = [...new Set(w.sonderweg.map((o) => obtainLabel(o, lang)))];
+// Spielermarkt (Krisz 03.12.2026): nur fuer Items ohne Shop im Spiel
+// (src/lib/uexMarkt.ts). Ueberschrift ist Q0, sonst die Stufe mit den meisten
+// Angeboten. Den Stufennamen nennt die Karte, wenn es mehr als eine gibt
+// oder die einzige nicht Q0 ist (sonst laese sie sich als Preis des Items,
+// cubic #530).
+const m = w.markt;
+const mHaupt = m ? marktHaupt(m) : null;
+const mAndere = m && mHaupt ? m.stufen.filter((s) => s.stufe !== mHaupt.stufe) : [];
+const mAngebote = (s: MarktStufe) => (s.angebote === 0 ? t('marketNone') : s.angebote === 1 ? t('marketOffer') : fill(t('marketOffers'), { n: num(s.angebote, lang) }));
+const mStufe = (s: MarktStufe) => (m && (m.stufen.length > 1 || s.stufe !== 0) ? `${stufenName(s.stufe)} · ` : '');
 ---
 <section class="dp-sec bw" id="so-bekommst-du-es" data-wege={w.anzahl}>
   <h2>{t('title')}</h2>
@@ -141,6 +153,25 @@ const sonderNamen = [...new Set(w.sonderweg.map((o) => obtainLabel(o, lang)))];
         <li class="bw-weg" data-weg="sonderweg">
           <span class="bw-art">{t('special')}</span>
           <span class="bw-neben">{sonderNamen.join(' · ')}</span>
+        </li>
+      )}
+      {m && mHaupt && (
+        <li class="bw-weg" data-weg="spielermarkt" data-stand-q="uex-markt" data-markt={m.idItem}>
+          <span class="bw-art">{t('market')}</span>
+          <strong class="bw-haupt" data-markt-stufe={mHaupt.stufe}>{marktPreis(mHaupt, lang)}</strong>
+          <span class="bw-neben" data-markt-angebote={mHaupt.angebote}>{mStufe(mHaupt)}{mAngebote(mHaupt)} · {t('marketAsOf')} {datumLang(MARKT_STAND, lang)}</span>
+          <span class="bw-neben">{t('marketWhat')}</span>
+          {mAndere.length > 0 && (
+            <>
+              <span class="bw-neben">{t('marketTiers')}:</span>
+              <ul class="bw-zeilen">
+                {mAndere.map((s) => (
+                  <li data-markt-stufe={s.stufe} data-markt-angebote={s.angebote}>{stufenName(s.stufe)} · {marktPreis(s, lang)} · {mAngebote(s)}</li>
+                ))}
+              </ul>
+            </>
+          )}
+          <a class="bw-link" href={marktLink(m)} target="_blank" rel="noopener noreferrer">{t('marketOpen')} ↗</a>
         </li>
       )}
     </ul>

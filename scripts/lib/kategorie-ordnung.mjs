@@ -23,8 +23,22 @@
 // Wegfallende Listenseiten leiten per 301 auf ihre neue Kategorie
 // (nginx/umzuege.conf, verify:redirects [6]).
 
+/**
+ * Waffenwoerter im Namen eines Eintrags OHNE Waffen-Record (03.12.2026):
+ * Ob etwas eine Waffe ist und welche Art, sagt nur der Waffen-Record des
+ * Spiels (scripts/lib/waffen-klasse.mjs). Ein Name mit „Grenade“ oder
+ * „Pistol“, den kein Spiel-Item traegt, bleibt deshalb „Other“ — weder
+ * Waffe noch, wegen eines zweiten Worts, Schiffsteil („DS-12 Force
+ * Propulsion Grenade“ waere sonst ein Triebwerk, „Insta-Friends Radar
+ * Scatter Grenade“ ein Radar). „Blade“ zaehlt nicht: Flight Blade und
+ * Vanduul Blade sind Schiffsteile. build-universal-db.mjs prueft das Wort
+ * nach Aufsatz und Munition („Gallant Rifle Red Dot Sight“ bleibt Aufsatz).
+ */
+export const WAFFENWORT = /\b(rifle|pistol|shotgun|smg|lmg|sniper|launcher|railgun|knife|dagger|sword|grenade|crossbow)\b/i;
+
 /** Erste passende Regel gewinnt; `re` laeuft gegen den Anzeigenamen. */
 export const SONSTIGES_REGELN = [
+  { re: WAFFENWORT, kategorie: 'Other', anlass: 'Waffenwort ohne Waffen-Record' },
   // „Beschreibung statt Name“ (120+ Zeichen blieben „Other“) entfaellt: der
   // eine Treffer war ein Name ohne Gegenstand im Spiel und steht nach Krisz'
   // Auswahl vom 03.12.2026 (scripts/lib/katalog-namensreste-auswahl.json)
@@ -56,7 +70,9 @@ export const SONSTIGES_REGELN = [
   { re: /\bLegs\b/, kategorie: 'Armour / Legs', anlass: 'Ruestungsbeine' },
   { re: /\bCore\b/, kategorie: 'Armour / Core', anlass: 'Ruestungsoberkoerper' },
   { re: /\b(Goggles|Apron|Monocle)\b/, kategorie: 'Clothing', anlass: 'Kleidung' },
-  { re: /\bFlashbang$/, kategorie: 'Weapons / Grenades', anlass: 'Blendgranate' },
+  // Keine Waffen nach dem Namen (03.12.2026): Waffe und Waffenart sagt nur
+  // der Waffen-Record des Spiels (scripts/lib/waffen-klasse.mjs). Die Regel
+  // „Flashbang -> Granaten“ traf einen einzigen Namen ohne Record.
   { re: /^Stor\*All\b/, kategorie: 'Utility / Containers', anlass: 'Aufbewahrung' },
 
   // --- Zugang und Missionsgegenstaende ---

@@ -14,9 +14,8 @@
 //   pk    Panzerungsklasse: Light, Medium, Heavy, SuperHeavy
 //   sel   Seltenheit: Common … Legendary
 //   sys   Sternsystem, in dem man es kaufen oder finden kann
-//   nick  deutsches Wort -> englisches Wort im Item-Namen („gewehr“ ->
-//         „rifle“): Waffen haben keine Unterkategorie, ihre Art steht nur
-//         im englischen Namen
+//   nick  deutsches Wort -> englisches Wort im Item-Namen („sturmgewehr“
+//         -> „rifle“), fuer Woerter ohne eigene Kategorie
 import { kategorieBaum } from './itemKategorien';
 
 export interface SuchEintrag { readonly k: string; readonly w: readonly string[]; readonly c?: readonly string[] }
@@ -84,6 +83,18 @@ const KATEGORIE_WORTE: Readonly<Record<string, readonly string[]>> = {
   'Vehiclegear / Quantumdrive': ['quantenantrieb', 'quantum drive'],
   'Vehiclegear / Powerplant': ['power plant'],
   'Vehiclegear / Flight Blade': ['flight blade'],
+  // Waffenarten (03.12.2026): Kurzformen unter vier Zeichen und Einzahl
+  // mehrteiliger Namen bildet einzahl() nicht; „sidearm“ sagen Spieler.
+  'Weapons / Pistol': ['sidearm', 'sidearms', 'seitenwaffe'],
+  'Weapons / Rifle': ['assault rifle', 'assault rifles'],
+  'Weapons / SMG': ['smg'],
+  'Weapons / LMG': ['lmg', 'light machine gun', 'light machine guns'],
+  'Weapons / HMG': ['hmg', 'heavy machine gun', 'heavy machine guns'],
+  'Weapons / Sniper': ['sniper', 'sniper rifle'],
+  'Weapons / Grenade Launcher': ['grenade launcher'],
+  'Weapons / Rocket Launcher': ['rocket launcher'],
+  'Weapons / Missile Launcher': ['missile launcher'],
+  'Weapons / Crossbow': ['armbrust'],
 };
 
 const ART = [
@@ -111,18 +122,17 @@ const SYSTEME = [
   { k: 'nyx', w: ['nyx'] },
 ];
 
-// Deutsche Woerter fuer das, was nur der englische Item-Name sagt (Waffen
-// stehen alle in „Waffen / Allgemein“). Ziel ist ein Wort, das in Namen des
-// Katalogs vorkommt (verify:smart-suche [4] prueft es); „Granaten“ ist eine
-// Kategorie und fehlt deshalb.
+// Deutsche Woerter fuer das, was nur der englische Item-Name sagt. Ziel ist
+// ein Wort, das in Namen des Katalogs vorkommt (verify:smart-suche [4]
+// prueft es). Seit dem 03.12.2026 stehen Handwaffen unter ihrer Art
+// (scripts/lib/waffen-klasse.mjs): „Gewehr“, „Pistole“, „Schrotflinte“,
+// „Scharfschützengewehr“, „Granatwerfer“ … sind Kategorien und fehlen hier
+// deshalb, wie „Granaten“. Was bleibt, nennt keine eigene Kategorie.
 const NAMENSWORTE: Readonly<Record<string, string>> = {
-  gewehr: 'rifle', gewehre: 'rifle', sturmgewehr: 'rifle', sturmgewehre: 'rifle',
-  pistole: 'pistol', pistolen: 'pistol',
-  maschinenpistole: 'smg', maschinenpistolen: 'smg',
+  sturmgewehr: 'rifle', sturmgewehre: 'rifle',
   maschinengewehr: 'lmg', maschinengewehre: 'lmg',
-  schrotflinte: 'shotgun', schrotflinten: 'shotgun',
-  scharfschützengewehr: 'sniper', scharfschützengewehre: 'sniper', scharfschütze: 'sniper',
-  raketenwerfer: 'launcher', granatwerfer: 'launcher', werfer: 'launcher',
+  scharfschütze: 'sniper',
+  werfer: 'launcher',
   messer: 'knife', klinge: 'blade', klingen: 'blade',
 };
 

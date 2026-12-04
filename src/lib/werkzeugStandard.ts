@@ -260,6 +260,25 @@ button.wz-tag:hover{background:color-mix(in srgb,var(--akz) 20%,transparent);col
 .wz-gitter.is-liste .wz-k__meta{grid-area:meta}
 .wz-gitter.is-liste .wz-k__fuss{grid-area:fuss;flex-direction:column;align-items:flex-end;gap:.15rem;margin:0;padding:0;border:0;text-align:right}
 .wz-gitter.is-liste .wz-k__ort{margin-left:0;max-width:16rem}
+/* Vorschaubild des 3D-Modells oben rechts (Items-Werkbank, nur Vorschau-Bau;
+   assets/items-werkbank.js setzt has-bild). Es tritt an die Stelle des
+   Kategorie-Zeichens; Kopf und Name weichen ihm aus, der Kennwert bricht
+   unter den Pfad (wie am Handy), und der Hof dahinter traegt die Farbe der
+   Kategorie. Ohne Kennwert ist der Kopf flacher als das Bild: dann haelt der
+   Name die Hoehe, damit nichts darunter unter das Bild rutscht. In der
+   Listenansicht steht es vorn an der Stelle des Zeichens. */
+.wz-k__bild{position:absolute;top:.55rem;right:.6rem;z-index:1;width:calc(84rem / 18);height:calc(84rem / 18);border-radius:12px;background:radial-gradient(closest-side,color-mix(in srgb,var(--kc) 14%,transparent),transparent);object-fit:contain;pointer-events:none;-webkit-user-select:none;user-select:none;filter:drop-shadow(0 6px 8px rgba(0,0,0,.45));transition:transform var(--dur-base) var(--ease-ui)}
+.wz-k:hover .wz-k__bild{transform:scale(1.06)}
+.wz-k.has-bild .wz-k__kopf{flex-wrap:wrap;row-gap:.45rem;padding-right:calc(84rem / 18 + .4rem)}
+.wz-k.has-bild .wz-k__kopf .wz-z{display:none}
+.wz-k.has-bild .wz-k__pfad{flex:1 1 100%}
+.wz-k.has-bild .wz-k__name{padding-right:calc(84rem / 18 + .4rem)}
+.wz-k.has-bild:not(:has(.wz-k__wert)) .wz-k__name{min-height:calc(84rem / 18 + .55rem - .8rem - 30rem / 18 - .45rem)}
+.wz-gitter.is-liste.mit-bildern .wz-k{grid-template-columns:calc(40rem / 18) minmax(0,1fr) auto}
+.wz-gitter.is-liste.mit-bildern .wz-z{justify-self:center}
+.wz-gitter.is-liste .wz-k__bild{position:static;grid-area:z;width:calc(40rem / 18);height:calc(40rem / 18);border-radius:8px;filter:none}
+.wz-gitter.is-liste .wz-k.has-bild .wz-z{display:none}
+.wz-gitter.is-liste .wz-k.has-bild .wz-k__kopf,.wz-gitter.is-liste .wz-k.has-bild .wz-k__name{min-height:0;padding-right:0}
 /* Platzhalter, solange der Katalog laedt. */
 .wz-k--leer{min-height:9.6rem;cursor:default;background:linear-gradient(180deg,#1d1b26,#191722)}
 .wz-k--leer::before{display:none}
@@ -501,6 +520,11 @@ html.wz-bereit .wz-schublade{transition:transform calc(var(--dur-slow)*var(--zt)
   .wz-gitter{grid-template-columns:1fr 1fr;gap:.5rem}
   .wz-k{padding:.7rem .7rem .7rem}
   .wz-k__name{font-size:var(--fs-8)}
+  /* Schmale Kachel: das Bild wird kleiner und steht nur neben dem Kopf;
+     der Name hat die ganze Breite und beginnt unter dem Bild. */
+  .wz-k__bild{top:.45rem;right:.45rem;width:calc(52rem / 18);height:calc(52rem / 18);border-radius:10px}
+  .wz-k.has-bild .wz-k__kopf{min-height:calc(52rem / 18 + .45rem - .7rem);padding-right:calc(52rem / 18 + .2rem)}
+  .wz-k.has-bild .wz-k__name,.wz-k.has-bild:not(:has(.wz-k__wert)) .wz-k__name{min-height:0;padding-right:0}
   /* Das Blatt kommt von unten (is-offen setzt das Skript). */
   .wz-blatt{position:fixed;inset:0;z-index:9660;display:flex;flex-direction:column;justify-content:flex-end;padding:.5rem .5rem 0;background:rgba(8,7,12,.72);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);visibility:hidden;opacity:0;transition:opacity calc(var(--dur-base)*var(--zo)) var(--ease-ui),visibility 0s linear calc(var(--dur-base)*var(--zo))}
   .wz-blatt.is-offen{visibility:visible;opacity:1;transition:opacity calc(var(--dur-base)*var(--zo)) var(--ease-ui)}

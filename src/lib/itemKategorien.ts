@@ -14,6 +14,7 @@
 import type { Locale } from '../i18n/ui';
 import { categoryLabel } from '../i18n/itemText';
 import { categories, categorySlug, roots, type CategoryNode, type Item } from './items';
+import { WAFFEN_KLASSEN } from '../../scripts/lib/waffen-klasse.mjs';
 
 type Namen = { de: string; en: string };
 
@@ -86,7 +87,8 @@ const BLATT: Record<string, Namen> = {
   'Vehiclegear / Weapons / Turrets': { de: 'Geschütztürme', en: 'Turrets' },
   'Weapons / Grenades': { de: 'Granaten', en: 'Grenades' },
   'Weapons / Melee': { de: 'Nahkampf', en: 'Melee' },
-  'Weapons / SMG': { de: 'Maschinenpistolen', en: 'SMGs' },
+  // Waffenarten aus dem Tag-Baum des Spiels (scripts/lib/waffen-klasse.mjs)
+  ...Object.fromEntries(WAFFEN_KLASSEN.map((k) => [k.kategorie, { de: k.de, en: k.en }])),
 };
 
 /** Items, die nur die Gruppe tragen („Weapons“ ohne Unterkategorie). */
@@ -105,6 +107,16 @@ export function blattName(cat: string, lang: Locale): string {
   if (teile.length <= 1) return OHNE_UNTER[lang];
   return teile.slice(1).join(' · ');
 }
+
+/**
+ * Trennstelle fuer die schmale Leiste der Werkbank: lange deutsche Komposita
+ * brachen dort mitten im Wort („Scharfschützengeweh|re“, 03.12.2026). Ein
+ * weiches Trennzeichen vor dem Grundwort laesst sie als „Scharfschützen-
+ * gewehre“ umbrechen und bleibt unsichtbar, solange der Name passt. Nur fuer
+ * die Anzeige: Suche, Titel und Daten tragen den Namen ohne Trennzeichen.
+ */
+export const trennbar = (name: string): string =>
+  name.replace(/(\p{Ll}{4,})(gewehre|werfer|pistolen|flinten)$/u, '$1\u00AD$2');
 
 /**
  * Titel einer Kategorie fuer sich allein (Listenseite, Krume, Karte, Titel):
@@ -164,7 +176,8 @@ export const ZEICHEN_BLATT: Record<string, string> = {
   'Vehiclegear / Weapons / Missile Racks': 'rack', 'Vehiclegear / Weapons / Missiles': 'missile',
   'Vehiclegear / Weapons / Rockets': 'missile', 'Vehiclegear / Weapons / Torpedoes': 'torpedo',
   'Vehiclegear / Weapons / Turrets': 'turret',
-  'Weapons / Grenades': 'grenade', 'Weapons / Melee': 'knife', 'Weapons / SMG': 'smg',
+  'Weapons / Grenades': 'grenade', 'Weapons / Melee': 'knife',
+  ...Object.fromEntries(WAFFEN_KLASSEN.map((k) => [k.kategorie, k.zeichen])),
 };
 export const ZEICHEN_GRUPPE: Record<string, string> = {
   Armour: 'helm', Clothing: 'shirt', Weapons: 'rifle', Vehiclegear: 'module', Vehicle: 'ship',

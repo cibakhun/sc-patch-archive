@@ -42,7 +42,7 @@ import { fileURLToPath } from 'node:url';
 import { openP4k, DEFAULT_P4K, clientKennung } from './lib/p4k.mjs';
 import { ohneDoppelteZeilen } from './lib/hersteller-zeilen.mjs';
 import { katalogName } from './lib/item-namen-aliase.mjs';
-import { kategorieFuer } from './lib/kategorie-ordnung.mjs';
+import { kategorieFuer, WAFFENWORT } from './lib/kategorie-ordnung.mjs';
 import { lackHersteller } from './lib/hersteller-ordnung.mjs';
 import { abWerkIndex, werkNachName, klasseAusSchluessel, werkAlsAlterName } from './lib/ab-werk.mjs';
 import { ladenZuordnung } from './lib/laden-art.mjs';
@@ -131,9 +131,16 @@ const isPlaceholder = (name) => !name || PLACEHOLDER.test(name) || name.startsWi
 const CAT_RULES = [
   [/\b(helmet|undersuit|armor|armour|backpack|torso|visor|balaclava|mask)\b/i, 'Armour'],
   [/\b(jacket|pants|shirt|t-shirt|shoes|sneakers?|boots?|hat|cap|beanie|glasses|sunglasses|vest|slacks|skirt|dress|sweater|hoodie|jumpsuit|flightsuit|gloves?)\b/i, 'Clothing'],
-  [/\b(rifle|pistol|shotgun|smg|lmg|sniper|launcher|railgun|knife|dagger|blade|sword|grenade|crossbow)\b/i, 'Weapons'],
   [/\b(magazine|scope|sight|suppressor|compensator|barrel|underbarrel|foregrip)\b/i, 'Attachment'],
   [/\b(ammo|ammunition)\b/i, 'Ammo'],
+  // Keine Regel fuer „Weapons“ (03.12.2026): ob etwas eine Waffe ist und
+  // welche Art, sagt nur der Waffen-Record des Spiels (scripts/lib/waffen-
+  // klasse.mjs). Die Namensregel hatte 138 Eintraege ohne Record zu Waffen
+  // gemacht, darunter „Vanduul Blade Cooler“ (wegen „Blade“) und „Pistol Ammo
+  // Box“. Ein Waffenwort ohne Record bleibt „Other“ (WAFFENWORT in
+  // scripts/lib/kategorie-ordnung.mjs), nach Aufsatz und Munition, vor den
+  // Schiffsteilen.
+  [WAFFENWORT, 'Other'],
   [/\b(cooler|power ?plant|quantum (drive|enforcement)|shield generator|radar|mining (laser|head|module)|tractor beam|salvage|thruster|missile|torpedo|turret|gimbal|fuel (tank|intake|pod)|nozzle|scanner module)\b/i, 'Vehiclegear'],
   [/\b(medpen|med-?gun|multi-?tool|gadget|cutter|beacon|flare|batter(y|ies)|oxypen|cruz|burrito|sandwich|coffee|water|whiskey|vodka|beer|snack|food|drink|bottle|flask)\b/i, 'Utility'],
 ];
@@ -207,10 +214,14 @@ let gameRows = 0, gameStats = 0, gameSets = [];
 let gameIdentity = null, gameJunkNames = null;
 // Herstellerverzeichnis des Datenlaufs (ein Name je Record, 29.11.2026)
 let gameHersteller = null;
+// Namen aus der global.ini, die das Spiel nur als Etikett eines anderen
+// Records fuehrt (Kurzform, alter Name, Serien-Flugcontroller; datamine-items.mjs)
+let gameEtiketten = null;
 {
   const gameDb = readJson(gameDbPath);
   gameSets = gameDb.sets || [];
   if (Array.isArray(gameDb.hersteller)) gameHersteller = gameDb.hersteller;
+  if (Array.isArray(gameDb.etiketten)) gameEtiketten = new Map(gameDb.etiketten.map((x) => [x.name.toLowerCase().trim(), x]));
   if (Array.isArray(gameDb.identity) && Array.isArray(gameDb.junkOnlyNames)) {
     gameIdentity = gameDb.identity;
     gameJunkNames = new Set(gameDb.junkOnlyNames);
@@ -305,6 +316,8 @@ for (const v of vehicles) {
 //    und werden übersprungen, zur Sicherheit zusätzlich per Wert-Länge.
 //    GLOBAL_INI_TEXT ist oben bereits Pflicht-geladen (lauter Abbruch sonst).
 let catalogAdded = 0, catalogSkipped = 0;
+const etikettSkipped = {};
+if (!gameEtiketten) console.warn('⚠ items-gamefiles.json ohne etiketten (aelterer Datenlauf) — Kurzformen und alte Namen landen als leere Eintraege im Katalog. npm run datamine:items neu laufen lassen.');
 {
   const seen = new Set();
   for (const line of GLOBAL_INI_TEXT.split(/\r?\n/)) {
@@ -350,12 +363,25 @@ let catalogAdded = 0, catalogSkipped = 0;
       if (klasse && !alt.schluesselKlasse) alt.schluesselKlasse = klasse;
       continue;
     }
+    // Etikett eines Records, der schon unter seinem Spielnamen im Katalog
+    // steht (oder bewusst keiner ist, Serien-Flugcontroller): kein eigener
+    // Eintrag (03.12.2026) — AUSSER er sitzt ab Werk auf einem Schiff, auch
+    // unter altem Namen (Schritt 6, #534). Deshalb hier vorgemerkt, in der Art
+    // seines Records statt nach dem Namen („Arrow Standard Flight Blade" ist
+    // ein Flugcontroller, keine Waffe; datamine-items.mjs gibt sie mit); Schritt 6b nimmt die ohne Ab-Werk raus.
+    const etikett = gameEtiketten?.get(val.toLowerCase()) ?? gameEtiketten?.get(k);
     const e = entry(val);
+    if (etikett) {
+      e.etikett = etikett.art;
+      const ziel = etikett.item ? byName.get(katalogName(etikett.item).toLowerCase()) : null;
+      setCategory(e, etikett.kategorie ?? ziel?.category, -1);
+    }
     setCategory(e, isCommodity ? 'Commodity' : inferCategory(val), 2);
     if (klasse) e.schluesselKlasse = klasse;
-    catalogAdded++;
+    if (!etikett) catalogAdded++;
   }
 }
+console.log(`Katalog-Namen: ${catalogAdded} aufgenommen (Etiketten anderer Records vorgemerkt, Schritt 6b)`);
 
 // =========================================================
 //  Dedupe je Item (identische obtain-Zeilen), sortieren, schreiben
@@ -572,6 +598,21 @@ const abWerkAls = [];
   if (abWerkAls.length) console.log(`  alte Namen: ${abWerkAls.join(' | ')}`);
 }
 
+// --- 6b) Etiketten ohne Ab-Werk (03.12.2026) --------------------------------
+// Ein Etikett (Kurzform, alter Name, Serien-Flugcontroller) ist kein eigener
+// Gegenstand. Es bleibt nur, wenn es ab Werk auf einem Schiff sitzt (Schritt 6):
+// dann sagt sein Eintrag, wo, und unter altem Namen, wie das Teil heute heisst.
+// Alle anderen waren leere Namens-Eintraege ohne Daten und ohne Seite.
+const etikettAbWerk = {};
+for (let i = items.length - 1; i >= 0; i--) {
+  const art = items[i].etikett;
+  if (!art) continue;
+  if (items[i].werk) { etikettAbWerk[art] = (etikettAbWerk[art] || 0) + 1; continue; }
+  etikettSkipped[art] = (etikettSkipped[art] || 0) + 1;
+  items.splice(i, 1);
+}
+console.log(`Etiketten anderer Records: ${Object.values(etikettSkipped).reduce((a, b) => a + b, 0)} ausgelassen ${JSON.stringify(etikettSkipped)}, ${Object.values(etikettAbWerk).reduce((a, b) => a + b, 0)} bleiben, weil sie ab Werk sitzen ${JSON.stringify(etikettAbWerk)}`);
+
 const counts = {
   items: items.length,
   withObtain: items.filter((i) => i.obtain.length).length,
@@ -581,6 +622,10 @@ const counts = {
   uexRows, snapFallbackRows, lootRows, vehicleRows,
   catalogOnly: items.filter((i) => !i.obtain.length).length,
   catalogSkippedPlaceholders: catalogSkipped,
+  // Etiketten anderer Records (Kurzform, alter Name, Serien-Flugcontroller):
+  // ausgelassen, und die, die ab Werk sitzen und deshalb bleiben (Schritt 6b)
+  catalogSkippedLabels: etikettSkipped,
+  catalogLabelsAbWerk: etikettAbWerk,
   // Namen ohne Gegenstand im Spiel, ausgelassen (verify:katalog-namensreste [3])
   catalogNamensreste: namensresteAusgelassen.length,
   // Bereinigung: widerlegte Loot-Angaben (siehe EXCLUSIVE_LABEL oben)
