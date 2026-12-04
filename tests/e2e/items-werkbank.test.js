@@ -265,14 +265,15 @@ describe('Laden und Grundzustand', () => {
     assert.ok(waffen.querySelector('em').textContent === '3');
   });
 
-  test('5. Fundart-Filter: Alle, Kaufbar, Loot, Exklusiv, Nur Katalog mit Anzahl', async () => {
+  test('5. Fundart-Filter: Alle, Kaufbar, Loot, Ab Werk, Exklusiv, Nur Katalog mit Anzahl', async () => {
     const s = await seite();
     const art = [...s.doc.querySelectorAll('#wz-f-art .wz-f')].map((b) => b.getAttribute('data-art'));
-    assert.deepStrictEqual(art, ['all', 'buy', 'loot', 'exclusive', 'catalog']);
+    assert.deepStrictEqual(art, ['all', 'buy', 'loot', 'stock', 'exclusive', 'catalog']);
     const n = (k) => s.filter('art', k).querySelector('em').textContent;
     assert.strictEqual(n('all'), String(ALLE));
     assert.strictEqual(n('buy'), '4');
     assert.strictEqual(n('loot'), '2');
+    assert.strictEqual(n('stock'), '0');
     assert.strictEqual(n('exclusive'), '1');
     assert.strictEqual(n('catalog'), '4');
   });
@@ -1440,5 +1441,373 @@ describe('Was sonst nur das Datenblatt wusste', () => {
       'SCM-Geschwindigkeit=203 m/s', 'Höchstgeschwindigkeit=1.075 m/s', 'Boost vorwärts=425 m/s',
       'Nicken=32,5 °/s', 'Gieren=27,5 °/s', 'Rollen=95 °/s',
     ]);
+  });
+});
+
+// Spielermarkt (Krisz 03.12.2026: „bei items die nicht in ingamestore zu
+// kaufen sind, möchte ich gerne durchschnittspreis sehen von uex“). Die
+// Zuordnung rechnet der Bau (scripts/lib/uex-markt.mjs, Tor verify:uex-markt);
+// hier nur, was die Werkbank aus e.mk zeichnet.
+describe('Spielermarkt (UEX)', () => {
+  const mitMarkt = (db, id, mk) => {
+    const wege = makeWege(db);
+    wege.i[db.items.findIndex((x) => x.id === id)] = { ...(wege.i[db.items.findIndex((x) => x.id === id)] || {}), mk };
+    return wege;
+  };
+
+  test('113. Item ohne Shop: Knopf mit dem Schnitt, im Teil die Stufen, Angebote, Stand und der Link zu UEX', async () => {
+    const db = makeDb();
+    const s = await seite({ db, wege: mitMarkt(db, 'delta-relic', [4937, [5, 0, 11250000], [0, 2, 63750]]) });
+    await s.klick(s.kachel('delta-relic'));
+    const b = s.blatt();
+    const knopf = b.querySelector('button[data-wegknopf="spielermarkt"]');
+    assert.ok(knopf, 'kein Spielermarkt-Weg');
+    // Ueberschrift: Q0 (das Item ohne Qualitaetswert), auch wenn eine andere Stufe vorne steht.
+    assert.strictEqual(knopf.querySelector('b').textContent, 'Spielermarkt');
+    assert.strictEqual(knopf.querySelector('small').textContent, 'Ø 63.750 aUEC');
+    const teil = b.querySelector('[data-wegpanel="spielermarkt"]');
+    assert.ok(teil && teil.hidden, 'Teil fehlt oder steht schon offen');
+    assert.ok(teil.textContent.includes('kein Shop-Preis'), teil.textContent);
+    const ul = teil.querySelector('ul.wzb-markt');
+    assert.strictEqual(ul.getAttribute('data-markt'), '4937');
+    const zeilen = [...ul.querySelectorAll('li')].map((li) => [li.getAttribute('data-markt-stufe'), li.getAttribute('data-markt-angebote'), li.textContent]);
+    assert.deepStrictEqual(zeilen, [
+      ['5', '0', 'Q800–899Ø 11.250.000 aUECkein aktuelles Angebot, Schnitt der letzten 30 Tage'],
+      ['0', '2', 'Q0Ø 63.750 aUEC2 aktuelle Angebote'],
+    ]);
+    assert.strictEqual(teil.querySelector('.wzb-note').textContent, `Stand ${s.p.window.__WZI.marktStand}.`);
+    const a = teil.querySelector('a.wzb-neben');
+    assert.strictEqual(a.getAttribute('href'), 'https://uexcorp.space/marketplace/home/?id_item=4937&mode=list');
+    assert.strictEqual(a.getAttribute('target'), '_blank');
+    assert.match(a.getAttribute('rel'), /noopener/);
+    await s.klick(knopf);
+    assert.strictEqual(teil.hidden, false);
+    assert.deepStrictEqual(s.p.fehler, []);
+  });
+
+  test('114. Eine Stufe allein: Q0 ohne Namen, jede andere mit; ein Angebot in der Einzahl; englisch ebenso', async () => {
+    const db0 = makeDb();
+    const q0 = await seite({ db: db0, wege: mitMarkt(db0, 'delta-relic', [12, [0, 1, 3900]]) });
+    await q0.klick(q0.kachel('delta-relic'));
+    const li0 = q0.blatt().querySelector('[data-wegpanel="spielermarkt"] ul.wzb-markt li');
+    assert.strictEqual(li0.querySelector('.wzb-markt__q'), null, 'eine einzige Q0 braucht keinen Namen');
+    assert.strictEqual(li0.textContent, 'Ø 3.900 aUEC1 aktuelles Angebot');
+    const db = makeDb();
+    const de = await seite({ db, wege: mitMarkt(db, 'delta-relic', [12, [3, 1, 4200]]) });
+    await de.klick(de.kachel('delta-relic'));
+    const li = de.blatt().querySelector('[data-wegpanel="spielermarkt"] ul.wzb-markt li');
+    // Eine einzige andere Stufe nennt ihren Namen, sonst laese sie sich als Preis des Items (cubic #530).
+    assert.strictEqual(li.querySelector('.wzb-markt__q')?.textContent, 'Q600–699');
+    assert.strictEqual(li.textContent, 'Q600–699Ø 4.200 aUEC1 aktuelles Angebot');
+    // Ohne Q0 steht die einzige Stufe oben.
+    assert.strictEqual(de.blatt().querySelector('button[data-wegknopf="spielermarkt"] small').textContent, 'Ø 4.200 aUEC');
+    const en = await seite({ db: makeDb(), sprache: 'en', wege: mitMarkt(makeDb(), 'delta-relic', [12, [3, 1, 4200], [4, 7, 5100]]) });
+    await en.klick(en.kachel('delta-relic'));
+    const k = en.blatt().querySelector('button[data-wegknopf="spielermarkt"]');
+    assert.strictEqual(k.querySelector('b').textContent, 'Player market');
+    // Ohne Q0: die Stufe mit den meisten Angeboten.
+    assert.strictEqual(k.querySelector('small').textContent, 'Ø 5,100 aUEC');
+    const t = en.blatt().querySelector('[data-wegpanel="spielermarkt"]').textContent;
+    assert.ok(t.includes('not a shop price') && t.includes('7 current offers') && t.includes('Q700–799'), t);
+  });
+
+  test('115. Nie neben einem Ladenpreis: mit Kaufzeile kein Spielermarkt, ohne mk auch nicht', async () => {
+    const db = makeDb();
+    // Die Daten setzen mk nur ohne Shop; stuende es doch da, zeichnet die Werkbank es nicht.
+    const s = await seite({ db, wege: mitMarkt(db, 'beta-helmet', [99, [0, 4, 700]]) });
+    await s.klick(s.kachel('beta-helmet'));
+    assert.ok(s.blatt().querySelector('[data-weg="kaufen"]'));
+    assert.strictEqual(s.blatt().querySelector('[data-weg="spielermarkt"]'), null);
+    await s.klick(s.kachel('gamma-jacket'));
+    assert.strictEqual(s.blatt().querySelector('[data-weg="spielermarkt"]'), null);
+  });
+
+  test('116. Nur der Spielermarkt: das Blatt zeigt ihn statt „kein Weg bekannt“', async () => {
+    const db = makeDb();
+    const s = await seite({ db, wege: mitMarkt(db, 'delta-relic', [4937, [0, 2, 63750]]) });
+    await s.klick(s.kachel('delta-relic'));
+    const wl = s.blatt().querySelector('#wzb-wege .wzb-wl');
+    assert.ok(wl, 'keine Wege-Uebersicht');
+    assert.strictEqual(wl.getAttribute('data-wege'), '1');
+    assert.strictEqual(s.blatt().querySelector('#wzb-wege [data-wege="0"]'), null);
+  });
+});
+
+// Krisz 03.12.2026 (Bild der Werkbank): „Tumbril Cyclone EMP Device“ stand
+// mit „Keine Handelsdaten“ da, obwohl das Teil ab Werk im Cyclone AA sitzt.
+// Der Katalog traegt dafuer `werk` (Schiffe) und bei alten Namen `werkAls`
+// (scripts/lib/ab-werk.mjs); verify:ab-werk prueft Katalog, Seiten und
+// /items-wege.json, hier die Karte, der Filter und das Blatt.
+describe('Ab Werk statt „Keine Handelsdaten“', () => {
+  function mitWerk() {
+    const db = makeDb();
+    db.items.push(
+      { id: 'tromag-burst-generator', name: 'TroMag Burst Generator', category: 'Other', obtain: [], werk: ['Cyclone AA', 'Hawk', 'Sabre Raven'] },
+      { id: 'tumbril-cyclone-emp-device', name: 'Tumbril Cyclone EMP Device', category: 'Other', obtain: [], werk: ['Cyclone AA'], werkAls: 'TroMag Burst Generator' },
+    );
+    return db;
+  }
+
+  test('101. Karte: „Ab Werk“ und das erste Schiff mit „+N“, kein „Keine Handelsdaten“', async () => {
+    for (const sprache of ['de', 'en']) {
+      const s = await seite({ db: mitWerk(), sprache });
+      const k = s.kachel('tromag-burst-generator');
+      assert.strictEqual(k.querySelector('.wz-k__preis').textContent, s.T.kindStock, sprache);
+      const ort = k.querySelector('.wz-k__ort');
+      assert.strictEqual(ort.getAttribute('data-ab-werk'), '3');
+      assert.ok(ort.textContent.startsWith('Cyclone AA'), ort.textContent);
+      assert.strictEqual(ort.querySelector('i').textContent, '+2');
+      const alt = s.kachel('tumbril-cyclone-emp-device');
+      assert.strictEqual(alt.querySelector('.wz-k__preis').textContent, s.T.kindStock, sprache);
+      assert.strictEqual(alt.querySelector('.wz-k__ort').textContent, 'Cyclone AA');
+      assert.ok(!alt.textContent.includes(s.T.noTradeData), alt.textContent);
+      assert.deepStrictEqual(s.p.fehler, []);
+    }
+  });
+
+  test('102. Fundart „Ab Werk“ findet genau diese, „Nur Katalog“ nicht mehr, auch per Adresse', async () => {
+    const s = await seite({ db: mitWerk() });
+    assert.strictEqual(s.filter('art', 'stock').querySelector('em').textContent, '2');
+    await s.klick(s.filter('art', 'stock'));
+    assert.deepStrictEqual(s.namen().sort(), ['TroMag Burst Generator', 'Tumbril Cyclone EMP Device']);
+    await s.klick(s.filter('art', 'catalog'));
+    assert.ok(!s.namen().some((n) => n.includes('TroMag') || n.includes('Cyclone')), s.namen().join(', '));
+    const a = await seite({ db: mitWerk(), query: '?art=stock' });
+    assert.deepStrictEqual(a.namen().sort(), ['TroMag Burst Generator', 'Tumbril Cyclone EMP Device']);
+  });
+
+  test('103. Alter Name: das Blatt nennt den heutigen Namen und oeffnet ihn', async () => {
+    const db = mitWerk();
+    const wege = makeWege(db);
+    wege.i[db.items.findIndex((x) => x.id === 'tumbril-cyclone-emp-device')] = { s: [['Cyclone AA', 0]] };
+    const s = await seite({ db, wege });
+    await s.klick(s.kachel('tumbril-cyclone-emp-device'));
+    const notiz = s.blatt().querySelector('[data-wegpanel="ab-werk"] [data-werk-als]');
+    assert.ok(notiz, 'kein Hinweis auf den heutigen Namen');
+    assert.strictEqual(notiz.textContent, s.T.stockAls.replace('{name}', 'TroMag Burst Generator'));
+    await s.klick(notiz.querySelector('button[data-oeffne="tromag-burst-generator"]'));
+    assert.match(s.blatt().textContent, /TroMag Burst Generator/);
+    assert.ok(!s.blatt().querySelector('[data-werk-als]'), 'der heutige Name ist kein alter');
+  });
+
+  test('104. Kaufbar und ab Werk: unter „Ab Werk“ zeigt die Karte die Schiffe, sonst den Shop', async () => {
+    const db = mitWerk();
+    db.items.push({ id: 'internal-tank', name: 'Internal Tank', category: 'Other', obtain: [{ kind: 'shop', loc: 'Port Olisar - Shop', price: 500 }], werk: ['Aurora MR', 'Avenger Titan'] });
+    const s = await seite({ db });
+    const k = () => s.kachel('internal-tank');
+    const shop = k().querySelector('.wz-k__ort');
+    assert.ok(!shop.hasAttribute('data-ab-werk'), 'ohne Filter: der Shop');
+    assert.strictEqual(shop.querySelector('span:not(.wi)').textContent, shop.getAttribute('title'));
+    assert.match(shop.textContent, /Port Olisar/, 'ohne Filter: der Shop');
+    const preis = k().querySelector('.wz-k__preis');
+    assert.ok(!preis.classList.contains('is-still'), 'ohne Filter: der Preis');
+    assert.match(preis.textContent, /\b500\b/, 'ohne Filter: der Preis');
+    await s.klick(s.filter('art', 'stock'));
+    assert.strictEqual(k().querySelector('.wz-k__preis').textContent, s.T.kindStock);
+    const ort = k().querySelector('.wz-k__ort');
+    assert.strictEqual(ort.getAttribute('data-ab-werk'), '2');
+    assert.ok(ort.textContent.startsWith('Aurora MR'), ort.textContent);
+    assert.deepStrictEqual(s.p.fehler, []);
+  });
+});
+
+// Krisz 03.12.2026: „bei missiles sollte noch gut erkennbar sein ob die nach
+// crosssection, electromagnatic emmission oder heat … gehen und filter option
+// dazu“. Das Signal steht im Katalog als stats.tracking (aus dem Record,
+// targetingParams.trackingSignalType); ungelenkte Raketen tragen keins.
+describe('Verfolgungssignal (Raketen und Torpedos)', () => {
+  function mitRaketen() {
+    const db = makeDb();
+    const rakete = (id, name, stats) => ({ id, name, category: 'Other', obtain: [], game: { gameType: 'Missile', size: 2, stats } });
+    db.items.push(
+      rakete('ir-missile', 'Ignis Missile', { tracking: 'Infrared', damage: { physical: 2000 }, health: 25 }),
+      rakete('em-missile', 'Fulgur Missile', { tracking: 'Electromagnetic', damage: { physical: 2500 } }),
+      rakete('cs-missile', 'Umbra Missile', { tracking: 'CrossSection', damage: { physical: 1800 } }),
+      // Zwei Ausfuehrungen unter einem Namen (wie Argos IX-G), beide Querschnitt
+      {
+        id: 'cs-torpedo', name: 'Gravis Torpedo', category: 'Other', obtain: [],
+        game: {
+          gameType: 'Missile', sizes: [3, 9], variants: [
+            { size: 3, grade: 'A', manufacturer: null, stats: { tracking: 'CrossSection', damage: { physical: 4500 } } },
+            { size: 9, grade: 'A', manufacturer: null, stats: { tracking: 'CrossSection', damage: { physical: 560000 } } },
+          ],
+        },
+      },
+      rakete('dumb-rocket', 'Plumbum Rocket', { damage: { physical: 400 } }),
+    );
+    return db;
+  }
+  const chips = (s) => [...s.$('#wz-f-ziel').querySelectorAll('.wz-f')].map((b) => b.textContent.replace(/\s+/g, ' ').trim());
+
+  test('101. Ohne gelenkte Rakete in der Liste bleibt die Filtergruppe verborgen', async () => {
+    const s = await seite();
+    assert.ok(s.$('#wz-f-ziel'), 'Filtergruppe fehlt');
+    assert.strictEqual(s.$('#wz-f-ziel').closest('.wz-fg').hidden, true);
+  });
+
+  test('102. Kachel: Signal mit Zeichen und Wort des Spiels, eins je Art, keins bei ungelenkten', async () => {
+    const s = await seite({ db: mitRaketen() });
+    const tag = s.kachel('ir-missile').querySelector('.wz-trk');
+    assert.ok(tag, 'kein Signal auf der Kachel');
+    assert.strictEqual(tag.getAttribute('data-trk'), 'Infrared');
+    assert.ok(tag.querySelector('.wi--trk-ir'), 'kein Zeichen');
+    assert.strictEqual(tag.textContent, 'Verfolgungssignal: Infrarot');
+    assert.strictEqual(s.kachel('em-missile').querySelector('.wz-trk').textContent, 'Verfolgungssignal: Elektromagnetisch');
+    assert.strictEqual(s.kachel('cs-torpedo').querySelectorAll('.wz-trk').length, 1, 'zwei Ausfuehrungen, ein Signal');
+    assert.strictEqual(s.kachel('dumb-rocket').querySelector('.wz-trk'), null, 'ungelenkt: kein Signal');
+    const en = await seite({ db: mitRaketen(), sprache: 'en' });
+    assert.strictEqual(en.kachel('cs-missile').querySelector('.wz-trk').textContent, 'Tracking signal: Cross Section');
+  });
+
+  test('103. Filter: Chips mit Anzahl, ein Klick grenzt ein, Adresse und Chip oben, Chip nimmt ihn heraus', async () => {
+    const s = await seite({ db: mitRaketen() });
+    assert.strictEqual(s.$('#wz-f-ziel').closest('.wz-fg').hidden, false);
+    assert.deepStrictEqual(chips(s), ['Alle', 'Infrarot 1', 'Elektromagnetisch 1', 'Radarquerschnitt 2']);
+    await s.klick(s.filter('ziel', 'CrossSection'));
+    assert.deepStrictEqual(s.namen().sort(), ['Gravis Torpedo', 'Umbra Missile']);
+    assert.match(s.adressen.at(-1), /[?&]ziel=cs(&|$)/);
+    assert.strictEqual(s.filter('ziel', 'CrossSection').getAttribute('aria-pressed'), 'true');
+    const oben = s.$('#wz-aktiv [data-weg="ziel"]');
+    assert.ok(oben, 'kein Chip oben');
+    assert.match(oben.textContent, /Verfolgungssignal: Radarquerschnitt/);
+    assert.strictEqual(s.$('#wz-filterknopf').getAttribute('data-n'), '1');
+    await s.klick(oben);
+    assert.strictEqual(s.kacheln().length, ALLE + 5);
+    assert.doesNotMatch(s.adressen.at(-1), /ziel=/);
+  });
+
+  test('104. ?ziel=em beim Laden filtert, Unsinn wird ignoriert, Zuruecksetzen hebt auf', async () => {
+    const s = await seite({ db: mitRaketen(), query: '?ziel=em' });
+    assert.deepStrictEqual(s.namen(), ['Fulgur Missile']);
+    await s.klick(s.$('#wz-f-reset'));
+    assert.strictEqual(s.kacheln().length, ALLE + 5);
+    const s2 = await seite({ db: mitRaketen(), query: '?ziel=<b>' });
+    assert.strictEqual(s2.kacheln().length, ALLE + 5);
+    // Geerbte Schluessel sind kein Signal (cubic zu PR #531)
+    for (const q of ['?ziel=constructor', '?ziel=__proto__', '?ziel=toString']) {
+      const s3 = await seite({ db: mitRaketen(), query: q });
+      assert.strictEqual(s3.kacheln().length, ALLE + 5, q);
+    }
+  });
+
+  test('105. Blatt: Kennwert und Technische Daten nennen das Signal zuerst; die Suche findet es', async () => {
+    const s = await seite({ db: mitRaketen() });
+    await s.klick(s.kachel('ir-missile'));
+    const kenn = s.blatt().querySelector('.wzb-kenn > div');
+    assert.strictEqual(kenn.querySelector('span').textContent, 'Verfolgungssignal');
+    assert.strictEqual(kenn.querySelector('b').textContent, 'Infrarot');
+    assert.ok(kenn.querySelector('.wi--trk-ir'));
+    const erste = s.blatt().querySelector('.wzb-wert');
+    assert.strictEqual(`${erste.children[0].textContent}=${erste.children[1].textContent}`, 'Verfolgungssignal=Infrarot');
+    // Lange Woerter brechen im schmalen Kennwert an fester Stelle um
+    await s.klick(s.kachel('cs-missile'));
+    assert.strictEqual(s.blatt().querySelector('.wzb-kenn > div b').textContent, 'Radar\u00ADquerschnitt');
+    await s.klick(s.kachel('em-missile'));
+    assert.strictEqual(s.blatt().querySelector('.wzb-kenn > div b').textContent, 'Elektro\u00ADmagnetisch');
+    const t = await seite({ db: mitRaketen() });
+    await t.tippe('radarquerschnitt');
+    assert.deepStrictEqual(t.namen().sort(), ['Gravis Torpedo', 'Umbra Missile']);
+    // Beide Sprachen auf beiden Seiten, wie bei den Namen (cubic zu PR #531)
+    const t2 = await seite({ db: mitRaketen() });
+    await t2.tippe('cross section');
+    assert.deepStrictEqual(t2.namen().sort(), ['Gravis Torpedo', 'Umbra Missile']);
+    const t3 = await seite({ db: mitRaketen(), sprache: 'en' });
+    await t3.tippe('infrarot');
+    assert.deepStrictEqual(t3.namen(), ['Ignis Missile']);
+  });
+});
+
+// Bergbau-Wirkung (Krisz 03.12.2026: „sollte noch eine filter option geben
+// wofür die da sind … Rieger module ist für laser power, oder focus module für
+// optimal charge window size … dann gibts noch module für extraction laser
+// power“). Werte wie im Katalog (scripts/lib/bergbau-wirkung.mjs).
+function bergbauDb() {
+  const db = makeDb();
+  const modul = (id, name, stats) => ({ id, name, category: 'Other', obtain: [{ kind: 'shop', loc: 'Live Fire Weapons - Area 18', price: 100 }], game: { gameType: 'MiningModifier', stats: { health: 200, ...stats } } });
+  db.items.push(
+    modul('rieger-module', 'Rieger Module', { bergbau: { laserPower: 15, chargeWindow: -10 } }),
+    modul('focus-module', 'Focus Module', { bergbau: { laserPower: -15, chargeWindow: 30 } }),
+    modul('vaux-module', 'Vaux Module', { bergbau: { extractionPower: 15, chargeRate: -20 } }),
+    modul('surge-module', 'Surge Module', { bergbau: { laserPower: 50, resistance: -15.5, instability: 10 }, modDuration: 15, modUses: 7 }),
+    modul('roc-module', 'ROC Module', { bergbauPlus: { chargeRate: 20 } }),
+  );
+  return db;
+}
+
+describe('Bergbau-Wirkung', () => {
+  test('106. Ohne Bergbau-Items bleibt die Gruppe „Wirkung“ verborgen', async () => {
+    const s = await seite();
+    assert.ok(s.$('#wz-f-wk'), 'Gruppe Wirkung fehlt in der gebauten Seite');
+    assert.strictEqual(s.$('#wz-f-wk').closest('.wz-fg').hidden, true);
+    assert.strictEqual(s.$('#wz-f-wk').getAttribute('data-ev-filter'), 'merkmal');
+  });
+
+  test('107. Je Wirkung ein Chip mit Anzahl; wer mehrere Vorteile hat, zaehlt unter jedem', async () => {
+    const s = await seite({ db: bergbauDb() });
+    assert.strictEqual(s.$('#wz-f-wk').closest('.wz-fg').hidden, false);
+    const chips = [...s.doc.querySelectorAll('#wz-f-wk .wz-f[data-wk]')].map((b) => `${b.getAttribute('data-wk')}=${(b.querySelector('em') || {}).textContent ?? ''}`);
+    // Folge wie WIRKUNGEN; Nachteile (Focus: Laser −15) zaehlen nicht
+    assert.deepStrictEqual(chips, ['alle=', 'laserPower=2', 'extractionPower=1', 'chargeWindow=1', 'chargeRate=1', 'resistance=1']);
+    assert.strictEqual(s.filter('wk', 'laserPower').textContent.replace(/\d+$/, '').trim(), s.T.minFilter_laserPower);
+  });
+
+  test('108. „Stärkerer Bergbaulaser“: nur was ihn verbessert, das Stärkste zuerst, die Marke zeigt den Wert', async () => {
+    const s = await seite({ db: bergbauDb() });
+    await s.klick(s.filter('wk', 'laserPower'));
+    assert.deepStrictEqual(s.namen(), ['Surge Module', 'Rieger Module']);
+    assert.strictEqual(s.kachel('surge-module').querySelector('.wz-k__wert').textContent, '+50 %');
+    assert.match(s.adressen.at(-1), /[?&]wirkung=laserPower\b/);
+    // Der Chip oben nimmt den Filter wieder heraus
+    const weg = s.doc.querySelector('#wz-aktiv [data-weg="wk"]');
+    assert.ok(weg, 'kein Chip fuer die Wirkung');
+    assert.strictEqual(weg.textContent, s.T.minFilter_laserPower);
+    await s.klick(weg);
+    assert.strictEqual(s.kacheln().length, ALLE + 5);
+  });
+
+  test('109. Abbaustrahl und Ladefenster: Vaux und Focus, wie Krisz sie nennt', async () => {
+    const s = await seite({ db: bergbauDb() });
+    await s.klick(s.filter('wk', 'extractionPower'));
+    assert.deepStrictEqual(s.namen(), ['Vaux Module']);
+    await s.klick(s.filter('wk', 'chargeWindow'));
+    assert.deepStrictEqual(s.namen(), ['Focus Module']);
+    // additiv (ROC, ohne Einheit) steht hinter den Prozentwerten, Nachteil (Vaux −20) gar nicht
+    await s.klick(s.filter('wk', 'chargeRate'));
+    assert.deepStrictEqual(s.namen(), ['ROC Module']);
+    assert.strictEqual(s.kachel('roc-module').querySelector('.wz-k__wert').textContent, '+20');
+  });
+
+  test('110. ?wirkung= wird gelesen, Unsinn ignoriert; „Zurücksetzen“ nimmt sie heraus', async () => {
+    const s = await seite({ db: bergbauDb(), query: '?wirkung=resistance' });
+    assert.deepStrictEqual(s.namen(), ['Surge Module']);
+    await s.klick(s.$('#wz-f-reset'));
+    assert.strictEqual(s.kacheln().length, ALLE + 5);
+    const u = await seite({ db: bergbauDb(), query: '?wirkung=quatsch' });
+    assert.strictEqual(u.kacheln().length, ALLE + 5);
+    assert.deepStrictEqual(u.p.fehler, []);
+  });
+
+  test('111. Karte: Vorteile vor Nachteilen, Farbe und Urteil als Text', async () => {
+    const s = await seite({ db: bergbauDb() });
+    const marken = [...s.kachel('surge-module').querySelectorAll('.wz-wirk')];
+    assert.deepStrictEqual(marken.map((m) => m.className.replace('wz-tag wz-wirk ', '')), ['is-besser', 'is-besser', 'is-schlechter']);
+    assert.deepStrictEqual(marken.map((m) => m.firstChild.textContent), [
+      `${s.T.minKurz_laserPower} +50 %`, `${s.T.minKurz_resistance} −15,5 %`, `${s.T.minKurz_instability} +10 %`,
+    ]);
+    assert.strictEqual(marken[2].querySelector('.wz-sr').textContent, ` (${s.W.wirkSchlechter})`);
+    const en = await seite({ db: bergbauDb(), sprache: 'en' });
+    assert.strictEqual(en.kachel('surge-module').querySelector('.wz-wirk').firstChild.textContent, `${en.T.minKurz_laserPower} +50 %`);
+  });
+
+  test('112. Technische Daten: jede Wirkung mit Vorzeichen, Wirkdauer und Verwendungen, wie das Datenblatt', async () => {
+    const s = await seite({ db: bergbauDb() });
+    await s.klick(s.kachel('surge-module'));
+    const zeilen = [...s.blatt().querySelectorAll('.wzb-wert')].map((z) => `${z.children[0].textContent}=${z.children[1].textContent}`);
+    assert.deepStrictEqual(zeilen, [
+      'Bergbaulaser-Leistung=+50 %', 'Widerstand=−15,5 %', 'Instabilität=+10 %', 'Wirkdauer=15 s', 'Verwendungen=7', 'Bauteil-HP=200',
+    ]);
+    await s.klick(s.kachel('roc-module'));
+    const roc = [...s.blatt().querySelectorAll('.wzb-wert')].map((z) => `${z.children[0].textContent}=${z.children[1].textContent}`);
+    assert.deepStrictEqual(roc, ['Optimale Aufladungsrate=+20', 'Bauteil-HP=200']);
   });
 });

@@ -37,7 +37,7 @@ const bandCount = bands.length;
    wird der Token zur neutralen Sekundaerfarbe herabgestuft: die
    Zweitfarbigkeit verschwindet an der Wurzel, jede bestehende Regel bleibt
    gueltig. --glow existiert nicht mehr; Hoehe kommt aus Versatzschatten. */
-:root{--bg:#0b0d12;--bg-2:#11141b;--surface:#151922;--surface-2:#1c212c;--accent:#f5a623;--accent-2:#9aa6bd;--hot:#ff5b6e;--text:#e9edf5;--muted:#9aa6bd;--line:rgba(233,237,245,.16);--line-soft:rgba(233,237,245,.08);--ink:#0a0d16;--maxw:1240px;--measure:68ch;}
+:root{--bg:#0b0d12;--bg-2:#11141b;--surface:#151922;--surface-2:#1c212c;--accent:#f5a623;--accent-2:#9aa6bd;--hot:#ff5b6e;--text:#e9edf5;--muted:#9aa6bd;--line:rgba(233,237,245,.16);--line-soft:rgba(233,237,245,.08);--ink:#0a0d16;--maxw:calc(1240rem / 18);--measure:68ch;}
 
 /* ── Titelei ─────────────────────────────────────────────────────────────
    Kein Hero-Foto, kein Riesentitel, keine Kennzahlenzeile. Ein Almanach
@@ -50,7 +50,7 @@ const bandCount = bands.length;
    vollstaendig hinter der festen Kopfleiste, und der Titel begann 9 px
    darunter. --nav-h ist der von SiteNav veroeffentlichte Freiraum (Leiste
    plus die frei haengende Zurueck-Marke, falls vorhanden). */
-.alm{max-width:var(--maxw);margin:0 auto;padding:calc(var(--nav-h, 68px) + clamp(1.2rem,3vw,2rem)) clamp(1.25rem,5vw,3rem) 0}
+.alm{max-width:var(--maxw);margin:0 auto;padding:calc(var(--nav-h, calc(68rem / 18)) + clamp(1.2rem,3vw,2rem)) clamp(1.25rem,5vw,3rem) 0}
 .alm__series{font-family:var(--font-ui);font-size:var(--fs-7);color:var(--muted);margin:0 0 .7rem}
 .alm__series a{color:var(--muted);border-bottom:1px solid var(--line)}
 .alm__series a:hover{color:var(--accent);border-bottom-color:var(--accent)}

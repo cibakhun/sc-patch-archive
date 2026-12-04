@@ -14,6 +14,7 @@ import type { Locale } from '../i18n/ui';
 import { itemT, type ItemUIKey } from '../i18n/itemText';
 import { hasGradeSemantics, hasMeaningfulGrade, num, sizeLabel, type DamageMap, type Item, type ItemStats, type ItemVariant, type OrdnanceGroup, type ResistMap } from './items';
 import { blattName } from './itemKategorien';
+import { WIRKUNGEN } from '../../scripts/lib/bergbau-wirkung.mjs';
 
 export type Row = [label: string, value: string];
 
@@ -195,9 +196,13 @@ function grundKoepfe(i: Item, lang: Locale): string[] {
   return vs.map((v) => {
     const grade = v.grade && hasMeaningfulGrade(i) ? v.grade : null;
     const teile = [`S${v.size}`, mfrName(v.manufacturer), grade ? `${t('specGrade')} ${grade}` : null];
+    // Das Teil steht dabei, sobald eine andere Ausfuehrung ein anderes ist,
+    // auch bei anderer Groesse: „S1 · MISC · Tankduesen“ / „S2 · MISC ·
+    // Tankarme“ (RN-7s, 03.12.2026) — die Groesse allein sagt nicht, welches
+    // Teil die Laeden fuehren.
+    if (vs.some((x) => x !== v && kat(x) !== kat(v))) teile.push(blattName(kat(v), lang));
     const gleich = vs.filter((x) => x !== v && x.size === v.size);
     if (gleich.length) {
-      if (gleich.some((x) => kat(x) !== kat(v))) teile.push(blattName(kat(v), lang));
       const sch = schadensSchluessel(v.stats);
       if (sch && gleich.some((x) => schadensSchluessel(x.stats) !== sch))
         teile.push(sch.split('+').map((d) => (DMG_KEY[d] ? t(DMG_KEY[d]) : d)).join(' / '));
@@ -294,6 +299,9 @@ export function statRows(s: ItemStats | null | undefined, lang: Locale): Row[] {
   const n = (v: number) => num(v, lang);
   const out: Row[] = [];
 
+  // Verfolgungssignal zuerst: bei Raketen die Angabe, nach der man waehlt
+  // (Krisz 03.12.2026), mit dem Wort des Spiels
+  if (s.tracking) out.push([t('statTracking'), t(`trk${s.tracking}` as ItemUIKey)]);
   if (s.damage) {
     const d = formatDamage(s.damage, lang);
     if (d) out.push([t('statDamage'), d]);
@@ -349,8 +357,25 @@ export function statRows(s: ItemStats | null | undefined, lang: Locale): Row[] {
   // µSCU-genau wie das Volumen-Chip (0,0105 SCU = 10.500 µSCU), nicht auf drei Stellen gerundet
   if (s.storageScu) out.push([t('statStorage'), `${num(s.storageScu, lang, 6)} SCU`]);
   if (s.lifetime) out.push([t('statLifetime'), `${n(s.lifetime)} s`]);
+  // Bergbau-Module und -Gadgets: jede Wirkung mit Vorzeichen, in der Folge von
+  // WIRKUNGEN (scripts/lib/bergbau-wirkung.mjs); additiv ohne Einheit
+  const berg = s.bergbau, bergPlus = s.bergbauPlus;
+  if (berg || bergPlus) {
+    for (const w of WIRKUNGEN) {
+      const v = berg?.[w.k], p = bergPlus?.[w.k];
+      if (v != null) out.push([t(w.zeile as ItemUIKey), `${vorzeichen(v, lang)} %`]);
+      if (p != null) out.push([t(w.zeile as ItemUIKey), vorzeichen(p, lang)]);
+    }
+  }
+  if (s.modDuration) out.push([t('statModDuration'), `${n(s.modDuration)} s`]);
+  if (s.modUses) out.push([t('statModUses'), n(s.modUses)]);
   if (s.health) out.push([t('statHealth'), n(s.health)]);
   return out;
+}
+
+/** Bergbau-Wirkung mit Vorzeichen („+15", „−15,5"), wie die Werkbank (wirkWert). */
+export function vorzeichen(v: number, lang: Locale): string {
+  return `${v > 0 ? '+' : '\u2212'}${num(Math.abs(v), lang)}`;
 }
 
 /** Schluessel-Wert fuer Karten-Badge und Meta-Description. */

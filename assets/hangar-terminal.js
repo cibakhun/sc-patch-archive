@@ -262,6 +262,38 @@ export function termFrame(w, h, min = TERM_MIN_W) {
   return { w: lw, h: Math.round(bh / k), k };
 }
 
+// Grundschrift des Nutzers (font-size: medium) je Dokument; aendert sich
+// waehrend einer Sitzung praktisch nie, place() laeuft dagegen oft.
+const grundSchrift = new WeakMap();
+
+/**
+ * Massstab der Halle gegenueber einem 1080p-Fenster, nie unter 1: die
+ * Wurzelschrift geteilt durch die Wurzel ohne Grossbild (Layout.astro:
+ * 112.5 % der Grundschrift, bei der ueblichen Grundschrift 18 px). Wer die
+ * Grundschrift im Browser groesser stellt, hat schon eine groessere Wurzel;
+ * die zaehlt nicht als Grossbild, sonst wuechse die Seite im Terminal
+ * doppelt (Rahmen x s und ihre eigene Wurzel).
+ *   termSkala(document) → 1 bei 1920 px, 1.25 bei 2560 px
+ * @param {Document} d
+ * @returns {number}
+ */
+export function termSkala(d) {
+  const w = d.defaultView;
+  if (!w) return 1;
+  const px = parseFloat(w.getComputedStyle(d.documentElement).fontSize);
+  let medium = grundSchrift.get(d);
+  if (!medium && d.body) {
+    const probe = d.createElement('div');
+    probe.style.cssText = 'position:absolute;visibility:hidden;font-size:medium';
+    d.body.append(probe);
+    medium = parseFloat(w.getComputedStyle(probe).fontSize);
+    probe.remove();
+    if (Number.isFinite(medium) && medium > 0) grundSchrift.set(d, medium);
+  }
+  const basis = 1.125 * (medium || 16);
+  return Number.isFinite(px) && px > basis ? px / basis : 1;
+}
+
 const ohneSprache = (pathname) => pathname.replace(/^\/de(?=\/|$)/, '') || '/';
 
 /**
@@ -433,6 +465,11 @@ export const TERM_CSS = [
   // --nav-h: die Kopfzeile der Seite; --nav: dieselbe im Konto (account-dossier.css: .dsr{padding-top:var(--nav)}),
   // ohne sie stand die Kontoseite 64 px unter der Leiste des Terminals (23.11.2026)
   'html[data-vb-terminal]{--nav-h:0px!important;--nav:0px!important;scroll-padding-top:0!important}',
+  // Die Seite im Fenster rechnet in den Pixeln eines 1080p-Fensters; das
+  // Terminal waechst als Ganzes ueber --term-s (termSkala). Ihre Wurzel bleibt
+  // deshalb auch bei einem breiten Fenster ohne Grossbild (Layout.astro),
+  // sonst waechse sie doppelt.
+  'html[data-vb-terminal]{font-size:112.5%!important}',
   'html[data-vb-terminal] #topbar,html[data-vb-terminal] body>div[lang][style*="2147483647"]{display:none!important}',
   // Schlanke Datenseiten (DataShell): der Pfad bleibt als Wegweiser stehen,
   // Startlink, Suchknopf und Sprachschalter traegt die Leiste des Fensters.
@@ -452,7 +489,7 @@ export const TERM_CSS = [
   'html[data-vb-terminal] .hero--acct+.acwrap .acx-links{margin-top:.9rem!important}',
   // Anmelden: der Schirm ist breit, nicht hoch. E-Mail links, Discord rechts
   // daneben (in der Folge des Dokuments), die Links darunter ueber beide Spalten.
-  'html[data-vb-terminal] .hero--acct+.acwrap:has(#loginForm){max-width:880px!important}',
+  'html[data-vb-terminal] .hero--acct+.acwrap:has(#loginForm){max-width:calc(880rem / 18)!important}',
   'html[data-vb-terminal] .acx-card:has(>#loginForm){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:2rem;align-items:start}',
   'html[data-vb-terminal] .acx-card:has(>#loginForm)>*{grid-column:1/-1}',
   'html[data-vb-terminal] .acx-card>#loginForm{grid-column:1;grid-row:3/span 2;padding-right:2rem;border-right:1px solid rgb(255 255 255/.12)}',
@@ -462,7 +499,7 @@ export const TERM_CSS = [
   'html[data-vb-terminal] .acx-card:has(>#loginForm)>.acx-links{grid-row:5}',
   // Registrieren: Discord links (der schnellste Weg, in der Folge des
   // Dokuments zuerst), rechts daneben die vier Felder in zwei Spalten.
-  'html[data-vb-terminal] .hero--acct+.acwrap:has(#regForm){max-width:1080px!important}',
+  'html[data-vb-terminal] .hero--acct+.acwrap:has(#regForm){max-width:calc(1080rem / 18)!important}',
   'html[data-vb-terminal] .acx-card:has(>#regForm){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.2fr);column-gap:2rem;align-items:start}',
   'html[data-vb-terminal] .acx-card:has(>#regForm)>*{grid-column:1/-1}',
   'html[data-vb-terminal] .acx-card>#regDiscordBtn{grid-column:1;grid-row:1;margin-top:1.5rem!important}',
@@ -1371,12 +1408,20 @@ export function initTerminal(box, hooks = {}) {
       return;
     }
     const l = Math.round(rect.l), t = Math.round(rect.t);
-    const f = termFrame(rect.r - rect.l, rect.b - rect.t);
-    box.style.width = `${f.w}px`;
-    box.style.height = `${f.h}px`;
+    // Auf grossen Schirmen waechst die Schrift der Halle (Wurzel ueber 18 px,
+    // Layout.astro „Grossbild“). Der Schirm rechnet in den Pixeln eines
+    // 1080p-Fensters (s = 1) und steht s-fach gross da: Leiste und Ueberblick
+    // wachsen ueber ihre rem-Masse mit, die Seite im Fenster ueber den
+    // Massstab des Rahmens (--term-s). So sieht das Terminal auf 2560 px aus
+    // wie auf 1920 px, nur groesser, statt kleine Schrift in grosser Halle.
+    const s = termSkala(doc);
+    const f = termFrame((rect.r - rect.l) / s, (rect.b - rect.t) / s);
+    box.style.width = `${f.w * s}px`;
+    box.style.height = `${f.h * s}px`;
     box.style.transform = `translate(${l}px,${t}px) scale(${f.k})`;
+    box.style.setProperty('--term-s', String(s));
     // Hoehe fuer den Stil des Ueberblicks (Liste der Suche, enge Fassung)
-    box.style.setProperty('--term-h', `${f.h}px`);
+    box.style.setProperty('--term-h', `${f.h * s}px`);
     box.toggleAttribute('data-niedrig', f.h < TERM_NIEDRIG_H);
     if (box.hidden) {
       box.hidden = false;

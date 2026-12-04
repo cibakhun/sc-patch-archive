@@ -1277,7 +1277,7 @@ export function initWorkshop(doc, bridge) {
       if (k) p.names.push(itemName(k));
     }
     modStyle.textContent = [...byPort].map(([sel, { gun, names }]) => (!names.length ? `${sel}{display:block}${gun ? '' : `${sel} b{display:none}`}`
-      : `${sel}{display:block;width:22px;height:22px;margin:-11px 0 0 -11px;opacity:1;background:var(--hg-amber);box-shadow:0 0 0 3px color-mix(in srgb,var(--hg-amber) 35%,transparent),0 0 18px var(--hg-amber)}`
+      : `${sel}{display:block;width:calc(22rem / 18);height:calc(22rem / 18);margin:calc(-11rem / 18) 0 0 calc(-11rem / 18);opacity:1;background:var(--hg-amber);box-shadow:0 0 0 3px color-mix(in srgb,var(--hg-amber) 35%,transparent),0 0 18px var(--hg-amber)}`
       + `${sel} b{display:none}${sel}::after{content:${cssStr([...new Set(names)].join(' + '))}}`)).join('\n');
     // Am Modell: getauschte Bordwaffen und Komponenten, deren 3D-Modell es
     // gibt (der Viewer laesst Ports ohne Tauschteile von selbst in Serie und
@@ -1964,7 +1964,7 @@ export function initWorkshop(doc, bridge) {
       s.delta ? el('em', { class: `hgl-strip__d ${tone(s.dir)}` }, s.delta) : null,
       el('span', { class: 'hgl-strip__t', 'aria-hidden': 'true' }, ...(s.me == null ? [] : [
         el('i', { class: 'is-med', style: at(s.med) }),
-        ...s.dots.map(([x, n]) => el('i', { class: 'is-dot', style: at(x, `;--d:${5 + Math.min(4, n - 1) * 1.2}px`) })),
+        ...s.dots.map(([x, n]) => el('i', { class: 'is-dot', style: at(x, `;--d:calc(${5 + Math.min(4, n - 1) * 1.2}rem / 18)`) })),
         s.fit == null ? null : el('i', { class: 'is-ring', style: at(s.fit) }),
         el('i', { class: 'is-me', style: at(s.me) }),
       ]))));

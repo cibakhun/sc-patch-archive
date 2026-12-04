@@ -12,6 +12,8 @@
 //   Wikelo     Tauschgeschaefte, die das Item GEBEN (verlangen ist kein Weg)
 //   Ab Werk    Schiffe, auf denen das Teil serienmaessig sitzt
 //   Sonderweg  Exklusiv-Zeilen (Promo, Concierge …)
+//   Spielermarkt  Durchschnitt der Spieler-Angebote auf UEX, nur fuer Items,
+//              die kein Shop im Spiel fuehrt (Krisz 03.12.2026, src/lib/uexMarkt.ts)
 // Nur lesen, nichts erfinden: ein Weg ohne Daten fehlt, statt geraten zu werden.
 import { minPrice, pageItemIds, pageItems, sortedObtain, type Item, type Obtain } from './items';
 import { blueprints, blueprintsByMission, craftDb, itemForBlueprint, recipeForItem, type BlueprintEntry } from './crafting';
@@ -23,6 +25,7 @@ import {
   schiffeZumTeil, shopSystem, stockShips, wikeloBlueprintTrades, wikeloTrades, SYSTEME,
   type SternSystem, type StockShip,
 } from './itemLinks';
+import { marktFuer, type MarktEintrag } from './uexMarkt';
 
 export interface KaufGruppe {
   /** null = Ort ohne sichere Systemangabe */
@@ -59,6 +62,8 @@ export interface Bezugswege {
   /** Schiffsgebundenes Teil: kommt mit diesem Schiff (D6), nur ohne abWerk */
   schiff: StockShip[];
   sonderweg: Obtain[];
+  /** Spielermarkt auf UEX (nur ohne Shop im Spiel), null = keine Angebote bekannt */
+  markt: MarktEintrag | null;
   /** Zahl der Wege, die die Daten kennen (0 = keiner) */
   anzahl: number;
 }
@@ -252,9 +257,10 @@ export function bezugswege(item: Item, lang: Locale): Bezugswege {
   const abWerk = stockShips(item);
   const schiff = abWerk.length ? [] : schiffeZumTeil(item);
   const sonderweg = rows.filter((o) => o.kind === 'exclusive');
+  const markt = marktFuer(item);
 
-  const anzahl = [kaufen, finden, herstellen, wikelo > 0, abWerk.length > 0, schiff.length > 0, sonderweg.length > 0].filter(Boolean).length;
-  return { kaufen, finden, herstellen, wikelo, abWerk, schiff, sonderweg, anzahl };
+  const anzahl = [kaufen, finden, herstellen, wikelo > 0, abWerk.length > 0, schiff.length > 0, sonderweg.length > 0, markt].filter(Boolean).length;
+  return { kaufen, finden, herstellen, wikelo, abWerk, schiff, sonderweg, markt, anzahl };
 }
 
 /* ---------- Rezept-Materialien: kaufen und zerlegen (UX-Audit D8) ---------- */

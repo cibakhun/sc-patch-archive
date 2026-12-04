@@ -10,7 +10,7 @@
 //   kat   Kategorie (Blatt der Leiste); k ist der Name, c die Kategorien
 //         dahinter (Rucksäcke stehen bei Rüstung und bei Kleidung)
 //   grp   Gruppe der Leiste (Wurzel der Kategorie)
-//   art   Fundart wie im Filter: buy, loot, exclusive
+//   art   Fundart wie im Filter: buy, loot, exclusive, stock
 //   pk    Panzerungsklasse: Light, Medium, Heavy, SuperHeavy
 //   sel   Seltenheit: Common … Legendary
 //   sys   Sternsystem, in dem man es kaufen oder finden kann
@@ -101,6 +101,7 @@ const ART = [
   { k: 'buy', w: ['kaufen', 'kaufbar', 'kauf', 'shop', 'shops', 'buy', 'buyable', 'purchasable', 'store'] },
   { k: 'loot', w: ['loot', 'lootbar', 'lootable', 'looten', 'beute', 'fundort', 'fundorte'] },
   { k: 'exclusive', w: ['exklusiv', 'exclusive'] },
+  { k: 'stock', w: ['ab werk', 'serienmäßig', 'factory-fitted', 'factory fitted'] },
 ];
 const PANZERUNG = [
   { k: 'Light', w: ['leicht', 'leichte', 'leichter', 'light'] },

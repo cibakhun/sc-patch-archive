@@ -175,6 +175,14 @@ export const CHECKS = [
       'Spaltenrezepte koennen unter ihre eigene Mindestbreite schrumpfen (minmax(min(x,100%),…)) und jede eigenstaendige Seite unter public/ traegt eigene Mobilregeln — beides gemessene Ursachen abgeschnittener Seiten auf 320px',
   },
   {
+    id: 'verify:skala',
+    npm: 'verify:skala',
+    script: 'scripts/verify-skala.mjs',
+    rail: 'A',
+    checks:
+      'Grossbild: Platz-, Abstands- und Schriftmasse stehen als calc(Nrem / 18) und wachsen ab 1921 px mit der Wurzelschrift; kein px-Rest ab 3 px, benannte Ausnahmen ohne Leichen, Skripte lesen mitwachsende Stilvariablen ueber cssPx statt parseFloat (Krisz 03.12.2026: auf 2560 px war alles zu klein)',
+  },
+  {
     id: 'verify:sprachpaar-css',
     npm: 'verify:sprachpaar-css',
     script: 'scripts/verify-sprachpaar-css.mjs',
@@ -852,6 +860,50 @@ export const CHECKS = [
     // Hersteller falsch“; [5] zweite Ueberschrift der Jericho-XL-Seite gleich
     // der ersten -> „S3 · Firestorm Kinetics mehrfach“ und „nennt nicht beide
     // Hersteller“. Zurueckgespielt: gruen, 316 Gruppen, 104 Seiten.
+  },
+  {
+    // Ab Werk (Krisz 03.12.2026, mit Bild der Werkbank: „hier sollte stehen
+    // ist im cyclon AA drin. wieso stehts nicht? löse das problem kategoriell
+    // auf der ganze seite“). Die Seite verknuepfte die Serienbelegung nur
+    // ueber Name plus Groesse fuer sieben Arten; der Katalog-Eintrag
+    // „Tumbril Cyclone EMP Device“ ist zudem ein alter Name. Jetzt traegt der
+    // Katalog `werk`/`werkAls` (scripts/lib/ab-werk.mjs), und alle Stellen
+    // lesen nur das. Kein git, kein Netz, kein Kindprozess: committete JSON,
+    // dist/assets, dist/items und dist/items-wege.json.
+    id: 'verify:ab-werk',
+    npm: 'verify:ab-werk',
+    script: 'scripts/verify-ab-werk.mjs',
+    rail: 'A',
+    checks:
+      'src/data/ship-klassen.json nennt je Klasse ab Werk den Namen im Spiel (Klinke); assets/ und dist/assets/universal-items.json: jedes Item, dessen Name ein Teil am Schiff traegt, nennt genau diese Schiffe (`werk`), keins nennt Schiffe ohne Grund, jeder Schiffsname steht in vehicles.json; alte Namen (`werkAls`) nur ohne Spieldaten, mit einem heutigen Namen, den ein Teil auf genau diesen Schiffen traegt; Zeugen Tumbril Cyclone EMP Device (alter Name von TroMag Burst Generator, Cyclone AA), TroMag Burst Generator, Internal Tank, Joker Defcon - Noise Launcher; jede Item-Seite beider Sprachen zeigt im Abschnitt „Ab Werk verbaut“ genau diese Schiffe und den Weg „Ab Werk“, ohne `werk` keins von beiden, alter Name mit Hinweis; dist/[de/]items-wege.json nennt je Item dieselben Schiffe; Klinken fuer Klassen mit Namen, Items ab Werk, alte Namen, Seiten und Werkbank-Eintraege',
+    // VORGEFUEHRT ROT am 03.12.2026 gegen den Bau VOR dieser Aenderung
+    // (dist/ von staging a53c2bd8, Katalog ohne `werk`): 7 FEHLER, exit 1 —
+    // [2] „dist/assets/universal-items.json: 562 Item(s) sitzen ab Werk auf
+    // Schiffen und sagen es nicht … 'Arrow' I Missile (2 Schiffe, z. B.
+    // Blade)“, [3] „nur 0 alte Namen“, [5] „Weg Ab Werk ohne Schiffe im
+    // Katalog“, [6] „/items-wege.json arrow-i-missile: [Blade, Vanduul
+    // Scythe] statt []“.
+  },
+  {
+    // Laeden am falschen Teil (03.12.2026, Krisz: „kann man diesen Toolarm
+    // wirklich kaufen?“): die Kaufpreise kommen je Name, und „RN-7s“ heissen
+    // im Spiel die Tankduese und der Tankarm der Starfarer. Die 48 Laeden der
+    // Duese standen am Arm. scripts/lib/laden-art.mjs ordnet jeder Kategorie
+    // der Preisquelle die Arten im Spiel zu; build-universal-db bindet danach.
+    // Kein git, kein Netz: committete JSON, dist/assets und dist/items.
+    id: 'verify:laden-art',
+    npm: 'verify:laden-art',
+    script: 'scripts/verify-laden-art.mjs',
+    rail: 'A',
+    checks:
+      'jede Kategorie der Preisquelle (src/data/item-prices.json) passt zur Art im Spiel des Eintrags, an dem ihre Laeden stehen (assets/ und dist/assets/universal-items.json): passt keine Art, steht keiner ihrer Laeden dort; passt ein Teil der Ausfuehrungen, tragen genau diese die Marke laden; Laeden ohne passendes Item und unbekannte Kategorien als WARNUNG; jede Seite mit Ausfuehrungen (EN und DE) nennt die Ausfuehrung der Laeden genau dann, wenn eine die Marke traegt; Zeuge RN-7s (Duese mit Laeden, Tankarm ohne); jede Ausnahme in laden-art.mjs wird gebraucht (Zombie-Waechter); Klinke fuer gepruefte Namen',
+    // VORGEFUEHRT ROT am 03.12.2026: gegen den Katalog davor „[1] assets/:
+    // ... RN-7s [ToolArm] zeigt 48 Laeden der Kategorie „Vehiclegear / Docking
+    // Collars““ und „[3] Zeuge RN-7s“ rot; Marke data-laden-ausf aus
+    // dist/de/items/rn-7s.html genommen -> „[2] 1 Seite(n) —
+    // /de/items/rn-7s.html nennt die Ausfuehrung der Laeden nicht“; erfundene
+    // Ausnahme -> „[4] Ausnahme ohne Anlass: „Gibt Es Nicht“ ...“; Exit 1.
+    // Beides zurueckgespielt: gruen, 2825 Namen, 5 an Ausfuehrungen gebunden.
   },
   {
     // Falsche Hersteller (29.11.2026): 23 Items zeigten „Aegis Dynamics“,
@@ -1594,6 +1646,100 @@ export const CHECKS = [
       'die Items-Werkbank beantwortet fuer jedes Item mit Datenblatt beider Sprachen, was das gebaute Blatt beantwortet: dieselben Bezugswege, dieselbe Zahl Missionen zum Bauplan, dieselben Schiffe ab Werk (Namen, mehrfache mehrfach, jedes verlinkt), dieselben aehnlichen Items in derselben Reihenfolge, dieselben gleichnamigen Items, derselbe Set-Preis-Text, gleich viele Wege in die Werkzeuge, der Fahrzeug-Hinweis, dieselbe Preisspanne, je Bezugszeile (gepaart ueber ihren Ort) dasselbe Sternsystem, ein Ort mit zwei Systemen auf einem Blatt als eigener FEHLER, und dieselben technischen Daten (Bezeichnung und Wert in Folge, Varianten eingeschlossen); kein Blatt der Werkbank (jedes Item, jedes Set) verlinkt ein Item-, Schiffs-, Missions- oder Bauplan-Datenblatt, eine Kategorieliste oder ein Verzeichnis, gleich wie das href zitiert ist und aufgeloest gegen die Werkbank-Seite; jedes Item-Blatt der Werkbank traegt „Falschen Wert melden“; /items-wege.json passt zum Katalog; Klinken je Sprache fuer Items, Blaetter, Wege, Missionen, ab Werk, aehnliche, Set-Preise, Werkzeuge, Fahrzeuge, Spannen, Systemzeilen, Werte-Blaetter, Wertezeilen und Sets',
   },
   {
+    // Neuzugang 03.12.2026 (Krisz: „bei items die nicht in ingamestore zu
+    // kaufen sind, möchte ich gerne durchschnittspreis sehen von uex“). Der
+    // Spielerpreis ist eine Fremdangabe (UEX-Spielermarkt, Durchschnitt der
+    // Angebote); das Tor haelt ihn auf Items ohne Shop im Spiel und haelt
+    // Datenblatt und Werkbank gegen die Datendatei src/data/uex-markt.json
+    // (Regel: scripts/lib/uex-markt.mjs). Kein git, kein Netz, kein
+    // Kindprozess; liest dist/ und die Datendatei.
+    // VORGEFUEHRT ROT am 03.12.2026 (Live-Bau dieses Stands) zweimal:
+    // (a) dist/de/items/600i-flight-jacket.html, Ueberschrift der Karte von
+    // „Ø 5.000.000 aUEC“ auf „Ø 5.000.001 aUEC“: 1 FEHLER [4] „Ueberschrift
+    // Stufe 0 … Soll …“; Exit 1; Blatt per Sicherung zurueck. (b) uexUuid in
+    // scripts/lib/uex-markt.mjs ohne das Umdrehen der Bytes: 2273 FEHLER,
+    // darunter [2] das gemessene Paar, [2] „nur 472 Items mit Spielerpreis,
+    // Klinke 950“ und [4] je Blatt „Karte … die Regel kennt fuer dieses Item
+    // keinen Spielerpreis“; Exit 1; Datei per Sicherung zurueck. Nach Regel 6
+    // (keine Waren) zweimal: (c) Tor gegen den Bau von davor: 100 FEHLER,
+    // [4] items/tin.html „Karte … die Regel kennt … keinen Spielerpreis“ und
+    // [5] mk fuer agricium, aluminum … „Soll null“; Exit 1. (d) Regel 6 aus
+    // scripts/lib/uex-markt.mjs genommen: 49 FEHLER [3] „Spielerpreis fuer
+    // eine Ware (Kategorie Commodity, UEX 5848)“ …; Exit 1; Datei per
+    // Sicherung zurueck. Nach Review #530 (cubic) dreimal: (e) Tor gegen den
+    // Bau von davor, Regel 3 auch fuer die Kennung der Seite: 12 FEHLER, [4]
+    // und [5] fuer adp-mk4-core-justified, antium-core-jet, slayer-cannon;
+    // (f) dist/de/items/ace-interceptor-helmet.html mit „54 aktuelle
+    // Angebote“ und „Q900–949“ statt „Q950–1000“: 2 FEHLER [4] „unter der
+    // Ueberschrift … Soll beginnt mit …“ und „andere Stufen …“; (g) zaehler
+    // gefiltert 745 statt 746: 1 FEHLER [1] „zaehler … geht nicht auf“; je
+    // Exit 1, Dateien per Sicherung zurueck. Zweite Runde cubic: (h) Stand
+    // „2. Dezember 2026“ in einem Blatt und „December 2, 2026“ in der
+    // Konfiguration von dist/items.html: 2 FEHLER, [4] „unter der
+    // Ueberschrift … Soll …“ und [5] „Werkbank nennt Stand …“; Exit 1,
+    // Dateien per Sicherung zurueck. Review #530 (CodeRabbit): (i) in
+    // dist/de/items/ace-interceptor-helmet.html die Marke data-stand-q der
+    // Karte und die Zeile „uex-markt“ im Datenstand entfernt:
+    // verify:patch-angaben 1 FEHLER [6] „die Seite zeigt
+    // Spielermarkt-Preise, die Zeile „uex-markt“ fehlt im Datenstand“;
+    // (j) dieselbe Karte in einen HTML-Kommentar gelegt: 1 FEHLER [4]
+    // „Spielerpreis bekannt (UEX 4453), die Karte „Spielermarkt“ fehlt“;
+    // je Exit 1, Datei per Sicherung zurueck. Vierte Runde cubic: (k) die
+    // Zeile „uex-markt“ im Datenstand desselben Blatts in einen
+    // HTML-Kommentar gelegt: verify:patch-angaben vorher Exit 0, nachher
+    // 1 FEHLER [6] „… die Zeile „uex-markt“ fehlt im Datenstand“; eine
+    // auskommentierte Karte auf einem Blatt ohne Spielerpreis
+    // (a03-akuma-sniper-rifle) verlangt die Zeile nicht mehr; Ausgabe am
+    // echten Bau unveraendert; Datei per Sicherung zurueck. Beide Tore
+    // entfernen Kommentare ueber ohneKommentare (scripts/lib/textregeln.mjs),
+    // wiederholt bis nichts mehr wegfaellt (CodeQL). (l) „<!-->“ vor den
+    // Datenstand desselben Blatts gesetzt: vorher 1 FEHLER [6] „kein
+    // Datenstand-Baustein“, obwohl der Browser ihn zeigt; jetzt schliesst
+    // „<!-->“ wie „<!--->“ sofort (CodeRabbit #530), Exit 0; Datei per
+    // Sicherung zurueck. Gesamtreview cubic: (m) eine einzige Stufe ausser
+    // Q0 nennt ihren Namen; auf dist/de/items/artimex-helmet-elysium.html
+    // „Q500–599 · “ vor den Angeboten entfernt: 1 FEHLER [4] „unter der
+    // Ueberschrift „1 aktuelles Angebot · Stand …“, Soll „Q500–599 · …““;
+    // Exit 1, Datei per Sicherung zurueck. Am echten Bau: 988 Items mit
+    // Spielerpreis.
+    id: 'verify:uex-markt',
+    npm: 'verify:uex-markt',
+    script: 'scripts/verify-uex-markt.mjs',
+    rail: 'A',
+    checks:
+      'die Spielermarkt-Preise von UEX (src/data/uex-markt.json) sind vollstaendig (Stand als ISO-Zeitpunkt, Spalten wie die Regel, jede Zeile mit UEX-Nummer, Kennung oder null, Name, Stufe 0–7, Angeboten und drei Durchschnitten, keine Stufe doppelt); die Umrechnung Record-Id -> UEX-Kennung trifft das gemessene Paar; kein Item mit Spielerpreis hat eine Shop- oder Haendlerzeile oder ist eine Ware (Kategorie Commodity, oder ein UEX-Eintrag, den Spieler auch je SCU/cSCU anbieten); jedes Datenblatt beider Sprachen zeigt die Karte „Spielermarkt“ genau dann, wenn die Regel einen Spielerpreis kennt, mit UEX-Nummer, Ø der Hauptstufe im Zahlenformat der Sprache, Zahl der Angebote (Attribut und sichtbarer Text samt Stufenname), den anderen Stufen (Name, Ø, Angebote) und dem Link auf die Angebote bei UEX; /items-wege.json beider Sprachen traegt mk genau fuer diese Items; Klinken fuer Items mit Spielerpreis und Datenblaetter mit Karte',
+  },
+  {
+    // Neuzugang 03.12.2026 (Krisz: „bei mining modules, sollte noch eine
+    // filter option geben wofür die da sind. zb Rieger module ist für laser
+    // power, oder focus module für optimal charge window size etc. dann gibts
+    // noch module für extraction laser power“). Die Werte haelt
+    // verify:item-spieldaten gegen den Record (wert:bergbau, bergbau:richtung);
+    // hier, was davon ausgeliefert wird. Kein git, kein Netz; Kindprozess
+    // nur esbuilds Dienst beim Buendeln (Pruefstand, wie verify:werkbank-items).
+    // Vorgefuehrt rot (03.12.2026, Live-Bau dieses Zweigs, dist/ danach per
+    // Sicherung zurueck, cmp gleich):
+    // (a) im ausgelieferten items-werkbank.js die Filterzeile fuer S.wk
+    // entfernt und im ausgelieferten Katalog Rieger laserPower +15 -> -15:
+    // 25 FEHLER, u. a. „[2] Rieger Module steht nicht unter „laserPower““,
+    // je Sprache und Wirkung „[3] … Karten, die die Wirkung nicht
+    // verbessern — … (+286)“, „[3] en: nur 57 Karten im Filter geprueft,
+    // Klinke 58“ und „[4] en/items/rieger-module.html: Wertezeilen [Mining
+    // laser power=+15 % | …], erwartet [Mining laser power=−15 % | …]“.
+    // (b) nur die Sortierung umgedreht: 20 FEHLER, je Sprache und Wirkung
+    // „[3] … nicht nach Staerke sortiert (overrun-module +2 % vor
+    // clearcut-module +15 %)“.
+    // (c) Rieger bekommt einen deutschen Text mit Zahlen im Kopf zurueck:
+    // 1 FEHLER „[1] Rieger Module: die deutsche Beschreibung nennt im Kopf
+    // Zahlen (-5, 10)“. Exit 1 jedes Mal; gruen am echten Bau.
+    id: 'verify:bergbau-wirkung',
+    npm: 'verify:bergbau-wirkung',
+    script: 'scripts/verify-bergbau-wirkung.mjs',
+    rail: 'A',
+    checks:
+      'die Wirkungen der Bergbau-Module und -Gadgets (scripts/lib/bergbau-wirkung.mjs) im ausgelieferten Katalog: nur bekannte Schluessel mit Zahlen ungleich 0, Wirkdauer und Verwendungen nur neben einer Wirkung, kein Bergbau-Modul ohne Wirkung ausser benannt (Zombie-Waechter), keine deutsche Beschreibung mit Zahlen im Kopf; Krisz\' Beispiele als Anker (Rieger: Bergbaulaser, Focus: Aufladungsfenster, Vaux: Abbaustrahl); die Werkbank beider Sprachen traegt Wirkungen, Richtungen und Labels und die Filtergruppe mit Hilfe und Messmarke, und im Pruefstand zeigt jeder Chip der ausgelieferten Werkbank mit dem ausgelieferten Katalog genau die Items, die die Wirkung verbessern, das Staerkste zuerst, mit deren Wert in der Marke und je Wirkung einer Marke auf der Karte (Vorteile zuerst); die Datenblaetter nennen jede Wirkung mit Label und Vorzeichen, Wirkdauer und Verwendungen; Klinken fuer Items mit Wirkung, Module, Gadgets, Wirkungen, gepruefte Karten und Datenblaetter',
+  },
+  {
     // Neuzugang 27.11.2026 (Krisz: „können wir bei items dieses smart search
     // was wir bei den schiffen schon haben in der hangar?“). Schiffsfinder
     // und Items-Werkbank teilen seitdem den Suchkern assets/smart-suche.js:
@@ -1781,12 +1927,16 @@ export const CHECKS = [
     // [6] gegen den Katalog vor der Repraesentanten-Regel: „4 Seite(n) zeigen
     // die Werte eines Records, der kein Spieler-Item ist ... BR-2 Shotgun
     // (vlk_spewgun_ballistic_reference.xml: Referenz-Record ...)"; Exit 1.
+    // [7] (03.12.2026, „Treat Injuries“ = MedPen unter der Aufschrift der
+    // Medizinliege) gegen den Katalog davor: „14 Record(s) stehen unter einer
+    // geliehenen Aufschrift statt eines Namens — Body
+    // (@itemport_body_itemport, med_skeleton_armr.xml) ..."; Exit 1.
     id: 'verify:item-spieldaten',
     npm: 'verify:item-spieldaten',
     script: 'scripts/verify-item-spieldaten.mjs',
     rail: 'B',
     checks:
-      'jeder Spielwert des Item-Katalogs gegen seinen Record, unabhaengig vom Datenlauf nachgerechnet (scripts/lib/item-feldpruefung.mjs aus dem Rohauszug scripts/lib/item-rohwerte.mjs): Name, Texte (jede gezeigte Zeile steht im Spieltext, keine Kopfzeile neben strukturiertem Wert), Identitaet, Tag-Facetten, Grade und Klasse aus dem Kopf des Spieltexts, Naehrwert und Effekte, jeder Wert je Ausfuehrung (Schaden je Schuss mit Kugeln und Schadensfaktor, Kadenz aus der abdrueckenden Feuerart, Explosion getrennt, DPS nur bei eindeutiger Kadenz, Ruestung, Temperatur, Strahlung, Stauraum, Bauteile, Raketen, Plaetze der Halter aus ihren Ports); Plaetze laut Kopf des Spieltexts gegen die Seite nur als Bericht (benannte Widersprueche); FEHLER fuer abweichende und unbelegte Werte und fuer Datenluecken ueber der Decke je Feld (Decken nur nach unten), benannte Ausnahmen mit Zombie-Waechter, Klinken fuer Records, Felder und Pruefungen, je Feld fuer die Plaetze der Halter; Sammelseiten: kein Nicht-Spieler-Record (scripts/lib/record-art.mjs) vertritt eine Seite vor einem Spieler-Record, Spieler-Records unter einer Seite mit anderen Werten unter einer Decke; Katalog und Spieldaten verschiedener Changelist: Exit 2 „nicht geprueft“. Gruen schreibt es den Stempel scripts/lib/item-gegenprobe.json, an dem verify:item-felder jede Auslieferung haelt',
+      'jeder Spielwert des Item-Katalogs gegen seinen Record, unabhaengig vom Datenlauf nachgerechnet (scripts/lib/item-feldpruefung.mjs aus dem Rohauszug scripts/lib/item-rohwerte.mjs): Name, Texte (jede gezeigte Zeile steht im Spieltext, keine Kopfzeile neben strukturiertem Wert), Identitaet, Tag-Facetten, Grade und Klasse aus dem Kopf des Spieltexts, Naehrwert und Effekte, jeder Wert je Ausfuehrung (Schaden je Schuss mit Kugeln und Schadensfaktor, Kadenz aus der abdrueckenden Feuerart, Explosion getrennt, DPS nur bei eindeutiger Kadenz, Ruestung, Temperatur, Strahlung, Stauraum, Bauteile, Raketen, Plaetze der Halter aus ihren Ports) samt der Art im Spiel je Ausfuehrung; jeder Record hinter dem Katalog heisst nach einem eigenen Namensschluessel, nicht nach einer geliehenen Aufschrift (Bedienhandlung, Steckplatz, HUD, Missionsziel; scripts/lib/namens-schluessel.mjs, benannte Ausnahmen mit Zombie-Waechter, unklare Schluessel als WARNUNG, Klinke); Plaetze laut Kopf des Spieltexts gegen die Seite nur als Bericht (benannte Widersprueche); FEHLER fuer abweichende und unbelegte Werte und fuer Datenluecken ueber der Decke je Feld (Decken nur nach unten), benannte Ausnahmen mit Zombie-Waechter, Klinken fuer Records, Felder und Pruefungen, je Feld fuer die Plaetze der Halter; Sammelseiten: kein Nicht-Spieler-Record (scripts/lib/record-art.mjs) vertritt eine Seite vor einem Spieler-Record, Spieler-Records unter einer Seite mit anderen Werten unter einer Decke; Katalog und Spieldaten verschiedener Changelist: Exit 2 „nicht geprueft“. Gruen schreibt es den Stempel scripts/lib/item-gegenprobe.json, an dem verify:item-felder jede Auslieferung haelt',
     env:
       'Data.p4k: oeffnet das Archiv selbst (DataCore, englische und deutsche Lokalisierung) — gibt es nur auf dem Betreiber-Rechner, deshalb Schiene B. Offline: --roh <datei.json.gz> mit einem Rohauszug derselben Changelist (geschrieben mit --roh-schreiben)',
   },
@@ -1856,7 +2006,7 @@ export const CHECKS = [
     script: 'scripts/browser-smoke.mjs',
     rail: 'C',
     checks:
-      'die Leitseiten in einem echten Browser: keine JS-Ausnahme, keine eigene Ressource >= 400, kein CSP-Verstoss (alle drei auch nach dem Aufbau der Seite, waehrend der Proben und in Seiten in einem Rahmen), jedes eigene Stilblatt geladen (auch in Seiten, die eine Probe im Rahmen wieder verlaesst), Leitelement wirklich sichtbar, kein waagerechter Ueberlauf, und die Werkzeuge filtern wirklich',
+      'die Leitseiten in einem echten Browser: keine JS-Ausnahme, keine eigene Ressource >= 400, kein CSP-Verstoss (alle drei auch nach dem Aufbau der Seite, waehrend der Proben und in Seiten in einem Rahmen), jedes eigene Stilblatt geladen (auch in Seiten, die eine Probe im Rahmen wieder verlaesst), Leitelement wirklich sichtbar, kein waagerechter Ueberlauf, und die Werkzeuge filtern wirklich; dazu Grossbild: ab 1921 px waechst die Wurzelschrift, Kopfleiste und Logo-Zeichen wachsen im selben Verhaeltnis mit, kein Ueberlauf bis 3840 x 2160',
     env:
       'Netz: laedt die Seiten ueber http gegen das Ziel aus --base/SMOKE_BASE und holt vorab dessen robots.txt per fetch(), um Vorschau- von Live-Build zu unterscheiden. Braucht ausserdem einen laufenden Server UND einen installierten Browser — beides gibt es im Build-Container (node:22-alpine) nicht, deshalb Schiene C statt A. Laeuft im Workflow gegen den frisch gebauten Container (vor dem Push), lokal gegen astro preview oder eine URL. FREMDE Hosts werden abgebrochen und nicht gewertet: CI hat keinen verlaesslichen Weg ins Netz, und der Ausfall eines Dritten ist kein Fehler dieser Seite.',
   },

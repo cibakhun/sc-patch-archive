@@ -72,6 +72,8 @@ export const WZ_BEDIEN: Record<string, string> = {
   tag: '<path d="M3.5 12.5v-8h8l9 9-8 8z"/><circle cx="7.8" cy="8.8" r="1.4"/>',
   layers: '<path d="M12 4l8.5 4.5L12 13 3.5 8.5z"/><path d="M3.5 12.5 12 17l8.5-4.5"/>',
   gem: '<path d="M7 4h10l3.5 5L12 20.5 3.5 9z"/><path d="M3.5 9h17M9.5 4 12 9l2.5-5M12 9v11.5"/>',
+  // Spielermarkt: zwei Pfeile gegeneinander (Ware gegen Geld unter Spielern).
+  markt: '<path d="M4 8.5h14.5M15 5l3.5 3.5L15 12"/><path d="M20 15.5H5.5M9 12l-3.5 3.5L9 19"/>',
   ship: NEU.ship,
   grid4: NEU.grid4,
   // Erze: Verweis auf die Mining-Seite (Kartenzeile und Haupthandlung im Datenblatt).
@@ -87,6 +89,11 @@ export const WZ_BEDIEN: Record<string, string> = {
   'dmg-distortion': '<path d="M3.5 9c1.4-2 2.8-2 4.2 0s2.8 2 4.3 0 2.8-2 4.3 0 2.8 2 4.2 0"/><path d="M3.5 15c1.4-2 2.8-2 4.2 0s2.8 2 4.3 0 2.8-2 4.3 0 2.8 2 4.2 0"/>',
   'dmg-thermal': '<path d="M12 21c-3.5 0-6-2.5-6-5.8 0-3.5 2.6-5.4 3.4-8.7 1.9 1.3 2.7 3.1 2.7 4.8 1-1 1.6-2.5 1.6-4.2 2.5 1.9 4.3 4.8 4.3 8.1 0 3.3-2.5 5.8-6 5.8z"/>',
   'dmg-biochemical': '<path d="M12 3.2c3.1 3.9 5.6 7.2 5.6 10.3a5.6 5.6 0 0 1-11.2 0c0-3.1 2.5-6.4 5.6-10.3z"/><path d="M9.6 14.2a2.6 2.6 0 0 0 2.4 2.6"/>',
+  // Verfolgungssignal gelenkter Raketen (Krisz 03.12.2026): Waermewellen ueber
+  // einem Thermometer, Funkwellen aus einer Antenne, Radarschirm mit Ziel.
+  'trk-ir': '<path d="M9.5 14.6V5.5a2.5 2.5 0 0 1 5 0v9.1a4 4 0 1 1-5 0z"/><path d="M12 9v7.5"/><path d="M17.5 5.5c1 .9 1 2.1 0 3s-1 2.1 0 3M20.5 5.5c1 .9 1 2.1 0 3s-1 2.1 0 3"/>',
+  'trk-em': '<path d="M12 12v8.5M9 20.5h6"/><circle cx="12" cy="10" r="1.6"/><path d="M8.6 6.6a4.8 4.8 0 0 0 0 6.8M15.4 6.6a4.8 4.8 0 0 1 0 6.8M5.8 3.8a8.8 8.8 0 0 0 0 12.4M18.2 3.8a8.8 8.8 0 0 1 0 12.4"/>',
+  'trk-cs': '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12 18 6"/><path d="M15.2 14.6l1.6 1.6M16.8 14.6l-1.6 1.6"/>',
   'dmg-stun': '<circle cx="12" cy="12" r="2.2"/><path d="M12 3.5v3.5M12 17v3.5M3.5 12H7M17 12h3.5M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/>',
 };
 

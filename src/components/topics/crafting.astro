@@ -41,7 +41,7 @@ const patchCrumb = patchHref ? { label: patchLink.label, href: patchHref } : { l
 ---
 <TopicSeo slug="crafting" image="/assets/t-craft-1.jpg" dataVersion={ver} />
 <style is:inline>
-:root{--bg:#16161a;--bg-2:#1d1d22;--surface:#232329;--surface-2:#2c2c34;--accent:#FF5E1A;--accent-2:#1FA2FF;--hot:#FF5E1A;--text:#eef1f5;--muted:#9ba2ae;--line:rgba(255,94,26,.22);--line-soft:rgba(238,241,245,.10);--glow:0 0 44px rgba(255,94,26,.28);--ink:#16161a;--maxw:1240px;}
+:root{--bg:#16161a;--bg-2:#1d1d22;--surface:#232329;--surface-2:#2c2c34;--accent:#FF5E1A;--accent-2:#1FA2FF;--hot:#FF5E1A;--text:#eef1f5;--muted:#9ba2ae;--line:rgba(255,94,26,.22);--line-soft:rgba(238,241,245,.10);--glow:0 0 44px rgba(255,94,26,.28);--ink:#16161a;--maxw:calc(1240rem / 18);}
 
 /* „Worum geht es hier" — steht UNTER dem Werkzeug, gleiche Anordnung wie
    .uf-about im Item Finder. Bewusst nicht display:none und nicht
@@ -77,7 +77,7 @@ const patchCrumb = patchHref ? { label: patchLink.label, href: patchHref } : { l
    (backMark an SiteNav, Krisz 11.11.2026 23:44 UTC „Kann weg“): --nav-h
    bleibt bei 68 px, die Reiterzeile steht direkt unter der Leiste. Der Weg
    zur Patchseite ist der Verweis in den Kennzahlen unter dem Werkzeug. */
-.cr-wb{padding-top:calc(var(--nav-h,68px) + .5rem)}
+.cr-wb{padding-top:calc(var(--nav-h,calc(68rem / 18)) + .5rem)}
 /* Werkbank: der Block unter dem Werkzeug steht auf dessen Kanten (die
    Werkbank fuellt die Seitenbreite, die Mittelspalte von --maxw stuende
    darunter eingerueckt). Ab 900 px zwei Spalten: links Zeile, Kennzahlen

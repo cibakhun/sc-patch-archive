@@ -51,6 +51,7 @@ export const BEZUGSWEGE_UI = {
     stockOne: 'Serienmäßig auf {name}.',
     stockMany: 'Serienmäßig auf {n} Schiffen und Fahrzeugen, z. B. {names}.',
     stockAll: 'Alle Schiffe',
+    stockAls: 'Heißt im Spiel heute „{name}“.',
     // D6: Teile, die nur mit ihrem Schiff kommen (Raketenhalter, Tuerme …).
     shipPart: 'Kommt mit dem Schiff',
     shipPartOne: 'Dieses Teil gehört zu diesem Schiff:',
@@ -58,6 +59,15 @@ export const BEZUGSWEGE_UI = {
     shipPartMore: 'außerdem {names}',
     // Sonderweg
     special: 'Sonderweg',
+    // Spielermarkt (Krisz 03.12.2026): nur fuer Items ohne Shop im Spiel.
+    market: 'Spielermarkt',
+    marketWhat: 'Durchschnitt der Verkaufsangebote von Spielern auf UEX, kein Shop-Preis.',
+    marketOffers: '{n} aktuelle Angebote',
+    marketOffer: '1 aktuelles Angebot',
+    marketNone: 'kein aktuelles Angebot, Schnitt der letzten 30 Tage',
+    marketTiers: 'Andere Qualitätsstufen',
+    marketOpen: 'Angebote auf UEX',
+    marketAsOf: 'Stand',
 
     /* -- Blueprint-Seite ohne Missionsquelle (D2) -- */
     bpSourceTitle: 'Woher kommt der Bauplan?',
@@ -91,6 +101,8 @@ export const BEZUGSWEGE_UI = {
     sysGroupOne: '{sys} · 1 Eintrag',
     sysGroup: '{sys} · {n} Einträge',
     avgLine: 'Ø Preis über alle Verkaufsstellen:',
+    // Gleichnamige Ausfuehrungen: welche die Laeden fuehren (scripts/lib/laden-art.mjs)
+    ladenAusf: 'Die Läden führen:',
     // D8: Rezept-Materialien.
     matTitle: 'Woher die Materialien kommen',
     matMine: 'abbauen',
@@ -150,11 +162,20 @@ export const BEZUGSWEGE_UI = {
     stockOne: 'Fitted as standard on the {name}.',
     stockMany: 'Fitted as standard on {n} ships and vehicles, e.g. {names}.',
     stockAll: 'All ships',
+    stockAls: 'Called “{name}” in the game today.',
     shipPart: 'Comes with the ship',
     shipPartOne: 'This part belongs to this ship:',
     shipPartMany: 'This part belongs to {n} ships:',
     shipPartMore: 'also {names}',
     special: 'Special',
+    market: 'Player market',
+    marketWhat: 'Average of player sell offers on UEX, not a shop price.',
+    marketOffers: '{n} current offers',
+    marketOffer: '1 current offer',
+    marketNone: 'no current offer, average of the last 30 days',
+    marketTiers: 'Other quality tiers',
+    marketOpen: 'Offers on UEX',
+    marketAsOf: 'as of',
 
     bpSourceTitle: 'Where does the blueprint come from?',
     bpSourceUnknown: 'Source unknown.',
@@ -183,6 +204,7 @@ export const BEZUGSWEGE_UI = {
     sysGroupOne: '{sys} · 1 entry',
     sysGroup: '{sys} · {n} entries',
     avgLine: 'Avg price across all vendors:',
+    ladenAusf: 'The shops stock:',
     matTitle: 'Where the materials come from',
     matMine: 'mine it',
     matMineNone: 'no mining spot known',
