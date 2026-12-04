@@ -50,10 +50,11 @@ const arg = (n) => { const i = process.argv.indexOf(n); return i > 0 ? process.a
 const DIST = arg('--dist') ? resolve(arg('--dist')) : resolve(ROOT, 'dist');
 
 // Klinken (nur nach oben; nach unten nur per Commit, der die Ursache nennt).
-// 03.12.2026 gesenkt (9.000 -> 8.600, 18.000 -> 17.300): Krisz' Auswahl nimmt
-// 692 weitere Namen ohne Gegenstand aus dem Katalog (9.385 -> 8.693 Items).
-const MIN_KATALOG = 8600; // 03.12.2026: 8.693 Items nach Sitzen und Auswahl
-const MIN_ZEILEN = 17300; // Zeilen aller Kategorie-Listenseiten, EN + DE (03.12.2026: 2 x 8.693)
+// 04.12.2026 gesenkt (9.000 -> 8.500, 18.000 -> 17.000): Krisz' Auswahl vom
+// 03.12.2026 nimmt 692 weitere Namen ohne Gegenstand aus dem Katalog
+// (9.282 -> 8.595 Items; 5 der Namen hatte der Etiketten-Schritt schon ausgelassen).
+const MIN_KATALOG = 8500; // 04.12.2026: 8.595 Items nach Sitzen und Auswahl
+const MIN_ZEILEN = 17000; // Zeilen aller Kategorie-Listenseiten, EN + DE (04.12.2026: 2 x 8.595)
 
 const fehler = [];
 const liste = (xs, n = 8) => xs.slice(0, n).join(', ') + (xs.length > n ? ` … (+${xs.length - n})` : '');

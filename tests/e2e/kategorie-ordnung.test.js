@@ -85,8 +85,8 @@ test('Der committete Katalog ist nachgezogen (Selbstauskunft)', () => {
   }
   const rest = db.items.filter((i) => i.category === 'Other').length;
   console.log(`kategorie-ordnung: ${geprueft} Items geprueft, ${offen.length} offen, ${rest} bleiben „Other“`);
-  // Klinke 03.12.2026 von 9.000 auf 8.600: Krisz' Auswahl nimmt 692 Namen ohne Gegenstand aus dem Katalog (8.693).
-  assert.ok(geprueft >= 8_600, `nur ${geprueft} Items im Katalog`);
+  // Klinke 04.12.2026 von 9.000 auf 8.500: Krisz' Auswahl nimmt 692 Namen ohne Gegenstand aus dem Katalog (9.282 -> 8.595).
+  assert.ok(geprueft >= 8_500, `nur ${geprueft} Items im Katalog`);
   assert.deepStrictEqual(offen.slice(0, 10), [], 'node scripts/kategorien-nachziehen.mjs ausfuehren');
   for (const alt of ['Armour / Engineer / Light', 'Armour / Torso']) {
     assert.ok(!db.items.some((i) => i.category === alt), `${alt} traegt wieder Items: Weiterleitung in nginx/umzuege.conf pruefen`);

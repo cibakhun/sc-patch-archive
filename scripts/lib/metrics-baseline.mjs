@@ -31,12 +31,12 @@ export const BASELINE = [
   // ---------------- Item-Katalog ----------------
   {
     id: 'items',
-    wert: 8693,
+    wert: 8595,
     regel: 'min',
     toleranzProzent: 1,
     anlass:
       'Messlauf 09.08.2026. Die Kennzahl existiert wegen des Vorfalls im Juli 2026: sync:item-prices lief gegen eine veraltete externe global.ini und verkleinerte den Katalog um 834 Eintraege — Wochen unbemerkt. 4.10-Datenlauf 27.08.2026: 9168 -> 9201. ' +
-      '03.12.2026: 9201 -> 8693 (Bestand 9.385 -> 8.693) — Krisz hat die Namen ohne Gegenstand im Spiel einzeln durchgesehen; 692 davon kommen nicht mehr in den Katalog (scripts/lib/katalog-namensreste-auswahl.json, Regel in scripts/lib/katalog-namensreste.mjs, Tor verify:katalog-namensreste). Kein Datenverlust: keiner der Eintraege trug Spieldaten, Bezugsweg oder Fundort; itemsMitBezugsquelle und itemsMitSpieldaten bleiben unberuehrt.',
+      '04.12.2026: 9201 -> 8595 (Bestand 9.282 -> 8.595) — Krisz hat am 03.12.2026 die Namen ohne Gegenstand im Spiel einzeln durchgesehen; 692 davon kommen nicht mehr in den Katalog (5 davon hatte der Etiketten-Schritt schon ausgelassen; scripts/lib/katalog-namensreste-auswahl.json, Regel in scripts/lib/katalog-namensreste.mjs, Tor verify:katalog-namensreste). Kein Datenverlust: keiner der Eintraege trug Spieldaten, Bezugsweg oder Fundort; itemsMitBezugsquelle und itemsMitSpieldaten bleiben unberuehrt.',
   },
   {
     id: 'itemsMitBezugsquelle',

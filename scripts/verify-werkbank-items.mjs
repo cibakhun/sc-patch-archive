@@ -89,9 +89,9 @@ const KLINKE = {
   // global.ini, ohne Daten und ohne Seite) sind keine eigenen Katalog-Eintraege
   // mehr (datamine-items.mjs, etiketten).
   // 04.12.2026 nachgezogen: 47 Etiketten bleiben, weil sie ab Werk sitzen.
-  // 04.12.2026 auf 8.500 gesenkt: Krisz' Auswahl nimmt 692 Namen ohne
+  // 04.12.2026 9.230 -> 8.540 gesenkt: Krisz' Auswahl nimmt 692 Namen ohne
   // Gegenstand im Spiel aus dem Katalog (scripts/lib/katalog-namensreste-auswahl.json).
-  items: 8500, // Items im Katalog der Werkbank (MESSWERT)
+  items: 8540, // Items im Katalog der Werkbank (8.595)
   blaetter: 5700, // davon mit Datenblatt, verglichen (5.783)
   wege: 5550, // Blaetter mit mindestens einem Weg (5.645)
   missionen: 660, // Blaetter mit Missionen zum Bauplan (686)
