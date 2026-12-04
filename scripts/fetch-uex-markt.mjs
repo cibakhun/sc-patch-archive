@@ -16,8 +16,11 @@
 //      je UEX-Item, welche Items Spieler je Stueck verkaufen (Kandidaten) und
 //      welche auch je SCU/cSCU (Waren, Regel 6). Die Durchschnitte dort mitteln
 //      ALLE offenen Angebote, auch monatealte — die nimmt die Seite nicht.
-//   2. GET /2.0/marketplace_listings?id_item=N — je Kandidat (ausser Waren) alle
-//      Angebote mit date_added, date_approved, is_sold_out, quality, price.
+//   2. GET /2.0/marketplace_listings?operation=sell&id_item=N — je Kandidat
+//      (ausser Waren) alle Verkaufsangebote mit date_added, date_approved,
+//      is_sold_out, quality (0–1000 wie im Spiel), price. Gemessen 04.12.2026:
+//      mit operation=sell genau die Verkaufsangebote der ungefilterten Liste
+//      (4741: 156 von 168, 4453: 102 von 117), das groesste Item 165 Angebote.
 //      Rund 1.550 Abrufe, mit 0,6 s Abstand (UEX erlaubt 120 je Minute,
 //      172.800 am Tag) gut eine Viertelstunde.
 //   Ohne Schluessel abrufbar; freie Nutzung laut Doku, die Werte sind Meldungen
@@ -42,7 +45,10 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const OUT = resolve(__dirname, '..', 'src', 'data', 'uex-markt.json');
 const API = 'https://api.uexcorp.space';
 const KATALOG = '/2.0/marketplace_prices_averages_all';
-const ANGEBOTE = '/2.0/marketplace_listings?id_item=';
+const ANGEBOTE = '/2.0/marketplace_listings?operation=sell&id_item=';
+// Liefert UEX so viele Angebote, ist die Liste womoeglich abgeschnitten (laut
+// Doku hoechstens 1.000 je Abfrage) — ein Schnitt daraus waere falsch.
+const GRENZE = 1000;
 const ABSTAND_MS = 600;
 const VERSUCHE = 4;
 
@@ -124,7 +130,9 @@ if (ausDatei) {
   for (let i = 0; i < kandidaten.length; i++) {
     const start = Date.now();
     const id = kandidaten[i].idItem;
-    for (const a of await hole(ANGEBOTE + id)) {
+    const liste = await hole(ANGEBOTE + id);
+    if (liste.length >= GRENZE) abbruch(`UEX-Item ${id}: ${liste.length} Angebote, die Liste ist womoeglich abgeschnitten`);
+    for (const a of liste) {
       // Nur diese Felder — keine Anbieter-Namen, -Bilder oder Freitexte.
       if (uexNr(a.id_item) !== id) { fremd++; continue; }
       angebote.push({

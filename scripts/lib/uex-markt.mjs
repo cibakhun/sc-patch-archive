@@ -88,6 +88,8 @@ export const FENSTER_TAGE = 30;
 /**
  * Qualitaetswert eines Angebots (0–1000, leer = ohne Qualitaet) -> UEX-Stufe
  * 0–7, Grenzen wie UEX_STUFEN. Alles andere: null (Angebot unvollstaendig).
+ * Die Skala ist die des Spiels, 0–1000 (gemessen 04.12.2026 an 9.933
+ * Angeboten: 2.585 Werte ueber 100, am haeufigsten 500, 1000, 900, 959).
  */
 export function stufeAus(q) {
   if (q === null || q === undefined || q === '') return 0;
@@ -120,8 +122,10 @@ export function marktZeilen({ jetzt, eintraege, angebote }) {
     if (a.operation !== 'sell' || a.currency !== 'UEC' || a.unit !== 'unit') { z.andereArt++; continue; }
     const stufe = stufeAus(a.quality);
     const preis = Number(a.price), seit = Number(a.dateAdded);
-    if (!kopf.has(a.idItem) || stufe === null || !(preis > 0) || !Number.isFinite(seit) || seit <= 0) { z.unvollstaendig++; continue; }
-    if (Number(a.isSoldOut) !== 0) { z.ausverkauft++; continue; }
+    // Ein fehlender Verkaufsstand ist kein „offen“ (Number(null) === 0, cubic #542).
+    const verkauft = a.isSoldOut === null || a.isSoldOut === undefined || a.isSoldOut === '' ? NaN : Number(a.isSoldOut);
+    if (!kopf.has(a.idItem) || stufe === null || !(preis > 0) || !Number.isFinite(seit) || seit <= 0 || (verkauft !== 0 && verkauft !== 1)) { z.unvollstaendig++; continue; }
+    if (verkauft === 1) { z.ausverkauft++; continue; }
     if (!(Number(a.dateApproved) > 0)) { z.nichtFreigegeben++; continue; }
     if (seit < ab) { z.zuAlt++; continue; }
     z.behalten++;

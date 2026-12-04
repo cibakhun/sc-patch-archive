@@ -108,10 +108,14 @@ jobs:
             exit 0
           fi
           if [ "$staging" = "$(git rev-parse HEAD^)" ]; then
-            schieben "$GITHUB_SHA:refs/heads/staging"
-            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/deploy-staging.yml/dispatches" -f ref=staging
-            echo "staging steht auf $GITHUB_SHA (geprueft), Vorschau-Deploy angestossen."
-            exit 0
+            if schieben "$GITHUB_SHA:refs/heads/staging"; then
+              gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/deploy-staging.yml/dispatches" -f ref=staging
+              echo "staging steht auf $GITHUB_SHA (geprueft), Vorschau-Deploy angestossen."
+              exit 0
+            fi
+            # Abgelehnt: staging hat sich eben erst bewegt (cubic #542) — wie unten neu aufsetzen.
+            git fetch --no-tags --quiet origin staging
+            staging=$(git rev-parse "origin/staging")
           fi
           if [ "$VERSUCH" -ge 3 ]; then
             echo "::error::staging hat sich dreimal waehrend des Baus bewegt — der naechste taegliche Lauf versucht es wieder."

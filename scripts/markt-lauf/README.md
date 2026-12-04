@@ -11,8 +11,10 @@ letzten 30 Tage**; ältere stammen meist aus früheren Patches.
    holt staging in einen schlanken Klon, ruft `scripts/fetch-uex-markt.mjs`
    auf (gut eine Viertelstunde, rund 1.550 Abrufe mit 0,6 s Abstand) und
    schiebt bei neuem Stand genau einen Commit nach `data/uex-markt`.
-   UEX sperrt Rechenzentren (Cloud, GitHub Actions) per Cloudflare — deshalb
-   hier und nicht in CI. Der Bot-Schutz wird nicht umgangen.
+   Die API ist öffentlich und ohne Schlüssel frei nutzbar (UEX-Doku), sperrt
+   aber Rechenzentren (Cloud, GitHub Actions) per Cloudflare — deshalb läuft
+   der Abruf hier, mit gewöhnlichen Anfragen ohne Proxy oder falsche Kennung,
+   und unter dem Kontingent (120 je Minute).
 2. **GitHub** (`.github/workflows/markt-ausliefern.yml`): prüft, dass der
    Commit nur `src/data/uex-markt.json` ändert und auf staging sitzt, baut
    das Vorschau-Image samt Tor (`npm run gate` im Dockerfile), spult staging
