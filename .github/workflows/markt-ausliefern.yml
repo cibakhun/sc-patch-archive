@@ -117,17 +117,18 @@ jobs:
             git fetch --no-tags --quiet origin staging
             staging=$(git rev-parse "origin/staging")
           fi
-          if [ "$VERSUCH" -ge 3 ]; then
-            echo "::error::staging hat sich dreimal waehrend des Baus bewegt — der naechste taegliche Lauf versucht es wieder."
-            exit 1
-          fi
           # staging ist weiter: derselbe Datenstand auf das neue staging, dann hier neu bauen.
           git checkout --quiet --detach "$staging"
           git checkout "$GITHUB_SHA" -- src/data/uex-markt.json
-          # Traegt das neue staging diesen Datenstand schon, ist nichts zu liefern (CodeRabbit #542).
+          # Traegt das neue staging diesen Datenstand schon, ist nichts zu liefern —
+          # auch im dritten Versuch, deshalb vor der Schranke (CodeRabbit #542).
           if git diff --cached --quiet; then
             echo "staging ($(git rev-parse --short "$staging")) traegt diesen Datenstand schon — nichts zu liefern."
             exit 0
+          fi
+          if [ "$VERSUCH" -ge 3 ]; then
+            echo "::error::staging hat sich dreimal waehrend des Baus bewegt — der naechste taegliche Lauf versucht es wieder."
+            exit 1
           fi
           git commit --quiet -m "$(git log -1 --format=%s "$GITHUB_SHA")"
           schieben --force-with-lease="refs/heads/data/uex-markt:$GITHUB_SHA" "HEAD:refs/heads/data/uex-markt"

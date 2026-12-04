@@ -36,7 +36,7 @@
 // Aufruf: node scripts/fetch-uex-markt.mjs                 (npm run sync:markt)
 //         node scripts/fetch-uex-markt.mjs --roh <datei>   (Abruf zusaetzlich ohne Personenfelder sichern)
 //         node scripts/fetch-uex-markt.mjs --aus <datei>   (aus einer --roh-Datei rechnen, ohne Netz)
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, statSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SPALTEN, WAREN_EINHEITEN, FENSTER_TAGE, marktZeilen } from './lib/uex-markt.mjs';
@@ -62,8 +62,18 @@ const wert = (flag) => {
 };
 const ausDatei = wert('--aus');
 const rohDatei = wert('--roh');
-// Die Rohdaten wuerden sonst gleich wieder von der Datendatei ueberschrieben (CodeRabbit #542).
-if (rohDatei === OUT || ausDatei === OUT) { console.error(`--roh und --aus brauchen eine eigene Datei, nicht ${OUT}`); process.exit(2); }
+// Die Rohdaten wuerden sonst gleich wieder von der Datendatei ueberschrieben
+// (CodeRabbit #542). Verglichen wird die Datei selbst, nicht der Pfad: unter
+// Windows ist UEX-MARKT.JSON dieselbe Datei, ebenso ein Verweis (Symlink).
+const dieDatendatei = (p) => {
+  if (!p) return false;
+  if (p === OUT) return true;
+  try {
+    const a = statSync(p, { bigint: true }), b = statSync(OUT, { bigint: true });
+    return a.dev === b.dev && a.ino === b.ino;
+  } catch { return false; }
+};
+if (dieDatendatei(rohDatei) || dieDatendatei(ausDatei)) { console.error(`--roh und --aus brauchen eine eigene Datei, nicht ${OUT}`); process.exit(2); }
 const abbruch = (text) => { console.error(`${text} — Datei bleibt unveraendert.`); process.exit(1); };
 
 // null und '' sind keine Null (Number(null) === 0): sonst stuende eine fehlende
