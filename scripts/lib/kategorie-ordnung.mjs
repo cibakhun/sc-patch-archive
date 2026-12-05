@@ -20,6 +20,12 @@
 //    Core“, „Armour / Engineer / Light“ fuer einen Helm), bekommen den Slot,
 //    den ihr Name traegt. Je eine Liste mit einem einzigen Item entfaellt.
 //
+// 3. kategorieUmziehen(cat): eine Kategorie des Spiels, die auf der Seite
+//    an anderer Stelle gesucht wird, zieht als Ganzes um (KATEGORIE_UMZUEGE,
+//    jeder Umzug mit Anlass). Anders als 1. und 2. entscheidet hier nicht der
+//    Name, sondern die Kategorie, die datamine-items.mjs aus dem Spieltyp
+//    ableitet.
+//
 // Wegfallende Listenseiten leiten per 301 auf ihre neue Kategorie
 // (nginx/umzuege.conf, verify:redirects [6]).
 
@@ -137,8 +143,34 @@ export function kategorieAngleichen(cat, name) {
   return cat;
 }
 
+/**
+ * Kategorien des Spiels, die auf der Seite woanders hingehoeren. `von` ist die
+ * Kategorie, die datamine-items.mjs aus Typ und Untertyp des Spiels ableitet;
+ * `spiel` nennt diesen Typ, damit die Pruefung den Umzug am Katalog
+ * nachmessen kann (tests/e2e/kategorie-ordnung.test.js).
+ */
+export const KATEGORIE_UMZUEGE = [
+  {
+    // Das Spiel fuehrt die Rakete des Animus-Raketenwerfers als Waffenaufsatz
+    // mit dem Untertyp „Missile“ und beschreibt sie selbst als Raketenmunition
+    // fuer den Werfer. Bei den Aufsaetzen stand sie allein in einem eigenen
+    // Unterpunkt. Krisz 05.12.2026, Karte „Wo soll die Animus-Rakete
+    // stehen?“: „Unter Munition“.
+    von: 'Attachment / Missile',
+    nach: 'Ammo / Missiles',
+    spiel: { gameType: 'WeaponAttachment', subType: 'Missile' },
+    anlass: 'Raketenmunition des Animus-Raketenwerfers (Krisz 05.12.2026: Unter Munition)',
+  },
+];
+const UMZUG = new Map(KATEGORIE_UMZUEGE.map((u) => [u.von, u.nach]));
+
+/** Kategorie des Spiels, die auf der Seite umgezogen ist -> neue Kategorie (sonst unveraendert). */
+export function kategorieUmziehen(cat) {
+  return UMZUG.get(cat) ?? cat;
+}
+
 /** Endgueltige Kategorie eines Katalog-Items fuer die Ausgabe. */
 export function kategorieFuer(cat, name) {
   if (!cat || cat === 'Other') return sonstigesEinordnen(name);
-  return kategorieAngleichen(cat, name);
+  return kategorieAngleichen(kategorieUmziehen(cat), name);
 }
