@@ -147,9 +147,17 @@ sichtbaren Pixel zugeschnitten, 192 Pixel, WebP; lange flache Teile
 (`b<Fassung>/<stamm>.webp`, der Stamm trägt die Inhaltskennung des Modells),
 darum braucht es keine eigene Kennung; ändert sich, wie gerendert wird,
 steigt `BILD_FASSUNG` und mit ihr der Ordner. Ein neuer Backlauf ohne neue
-Bilder bricht nichts: die neuen Modelle stehen in der Liste der Werkbank
-unter `bilder.ohne` und zeigen ihr Kategorie-Zeichen, und `verify:item3d`
-[7] meldet sie als WARNUNG, bis die drei Schritte oben gelaufen sind.
+Bilder bricht nichts: die neuen Modelle fehlen in der Bildliste der
+Werkbank und zeigen ihr Kategorie-Zeichen, und `verify:item3d` [7] meldet
+sie als WARNUNG, bis die drei Schritte oben gelaufen sind.
+
+Seit dem 05.12.2026 sind die Vorschaubilder auch live (Krisz: „die
+vorschaubilder sollen live gehen“), „In 3D ansehen“ bleibt im Vorschau-Bau.
+Die Werkbank liest sie darum aus einer eigenen Liste, `/item-bilder.json`,
+die beide Bauten erzeugen (`src/lib/item3d.ts`): je Item mit Bild nur die
+Kennung (Bild `<ordner><id>.<kennung>.webp`) oder, wenn das Modell anders
+heißt, der ganze Stamm, keine Modell-Pfade. Die Modell-Liste
+`/hangar-item3d.json` lädt erst mit dem ersten geöffneten Item.
 Fallen dabei die Items mit Bild unter die Klinke (`MIN_BILDER`, 6100), ist
 es ein FEHLER: dann erst die drei Schritte, dann liefern.
 Zeigt ein Modell gerendert kein einziges Pixel (etwa nur Glas), schreibt

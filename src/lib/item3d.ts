@@ -46,13 +46,13 @@ export function item3dFor(id: string | null | undefined): Item3d | null {
 export const ITEM3D_ANZAHL = Object.keys(items).length;
 
 // Vorschaubilder der Item-Karten (Krisz 03.12.2026: „ein kleines bildchen …
-// damit man die items gleich aus der liste erkennt“): je Modell ein
+// damit man die items gleich aus der liste erkennt“; live seit Krisz
+// 05.12.2026 „die vorschaubilder sollen live gehen“): je Modell ein
 // Standbild unter ITEM3D_BASE + ordner + <stamm>.webp, stamm = Modelldatei
 // ohne m/ und .glb. src/data/item-bild.json nennt die Stämme, deren Bild
-// hochgeladen ist (scripts/item3d/bilder.mjs). Die Werkbank bekommt nur den
-// Ordner und die Ausnahmen: Items mit Modell, aber ohne Bild (etwa nach
-// einem neuen Backlauf, bevor die Bilder nachgerendert sind). Die zeigen
-// weiter ihr Kategorie-Zeichen.
+// hochgeladen ist (scripts/item3d/bilder.mjs). Anders als die Modelle gehen
+// die Bilder in BEIDE Bauten: ihre Liste (/item-bilder.json) nennt nur die
+// Bilder, keine Modelldatei, und der 3D-Dialog bleibt im Vorschau-Bau.
 const STAMM = /^m\/(.+)\.glb$/;
 /** Stamm einer Modelldatei (m/<stamm>.glb) oder null. */
 export function stammVon(datei: string): string | null {
@@ -65,15 +65,35 @@ export const ITEM3D_OHNE_BILD: string[] = Object.keys(items)
   .sort();
 /** Wie viele Items ein Vorschaubild haben (für Selbstauskünfte). */
 export const ITEM3D_BILDER = Object.keys(items).length - ITEM3D_OHNE_BILD.length;
-const bilder = ITEM3D_BILDER > 0 ? { ordner: BILD.ordner, ohne: ITEM3D_OHNE_BILD } : null;
+
+/** Wert eines Items in der Bildliste: der Stamm heißt fast immer
+ *  <id>.<8 hex> (der Bäcker hängt die Inhaltskennung an), dann genügt die
+ *  Kennung; sonst steht der ganze Stamm da. Die Werkbank liest beides. */
+export function bildWert(id: string, stamm: string): string {
+  const k = stamm.startsWith(`${id}.`) ? stamm.slice(id.length + 1) : '';
+  return /^[0-9a-f]{8}$/.test(k) ? k : stamm;
+}
+const bilderJe: Record<string, string> = {};
+for (const id of Object.keys(items).sort()) {
+  const st = stammVon(String(items[id][0]));
+  if (st && mitBild.has(st)) bilderJe[id] = bildWert(id, st);
+}
+
+/** Liste der Vorschaubilder für die Items-Werkbank, in beiden Bauten als
+ *  /item-bilder.json (src/pages/item-bilder.json.ts): Ablage, Ordner und je
+ *  Item mit Bild der Wert aus bildWert(). Leer ({}), solange es keine gibt. */
+export const ITEM_BILDER_JSON = JSON.stringify({ base: ITEM3D_BASE, ordner: BILD.ordner, bilder: bilderJe });
+/** Adresse der Bildliste mit Inhaltskennung (darf lange im Zwischenspeicher
+ *  bleiben), oder null, solange es kein Bild gibt. */
+export const ITEM_BILDER_URL: string | null = ITEM3D_BILDER > 0
+  ? `/item-bilder.json?v=${createHash('sha1').update(ITEM_BILDER_JSON).digest('hex').slice(0, 8)}`
+  : null;
 
 /** Die ganze Liste für die Items-Werkbank, die ihr Modell erst kennt, wenn
  *  man ein Item wählt: Ablage dieses Baus und je Item [Datei, KB], wie in
- *  src/data/item-3d.json, dazu die Vorschaubilder der Karten (bilder: Ordner
- *  und Items ohne Bild; fehlt, solange es keine gibt). Ausgeliefert als
- *  /hangar-item3d.json, nur im Vorschau-Bau (src/hangar-routes/,
- *  scripts/lib/hangar-switch.mjs). */
-export const ITEM3D_LISTE_JSON = JSON.stringify(bilder ? { base: ITEM3D_BASE, items, bilder } : { base: ITEM3D_BASE, items });
+ *  src/data/item-3d.json. Ausgeliefert als /hangar-item3d.json, nur im
+ *  Vorschau-Bau (src/hangar-routes/, scripts/lib/hangar-switch.mjs). */
+export const ITEM3D_LISTE_JSON = JSON.stringify({ base: ITEM3D_BASE, items });
 
 /** Adresse der Liste mit Inhaltskennung (darf lange im Zwischenspeicher
  *  bleiben), oder null im Live-Bau: dort gibt es keine Liste. */
