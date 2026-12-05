@@ -1,10 +1,10 @@
 ---
 // „In 3D ansehen“: Knopf im Seitenkopf der Item- und Blueprint-Seite und ein
-// Dialog mit dem drehbaren Modell. Nur im Vorschau-Bau und nur für Items mit
-// Modell (src/lib/item3d.ts); sonst rendert die Komponente nichts.
+// Dialog mit dem drehbaren Modell, in beiden Bauten, nur für Items mit Modell
+// (src/lib/item3d.ts); sonst rendert die Komponente nichts.
 //
 // Geladen wird erst beim Klick: das Skript hier ist klein, der Betrachter
-// (assets/hangar-item3d.js) und three.js kommen danach, das Modell als letztes.
+// (assets/item3d.js) und three.js kommen danach, das Modell als letztes.
 // Dialog, Aussehen und Importkarte: Item3dDialog.astro (auch in der Werkbank).
 import type { Locale } from '../i18n/ui';
 import { itemT } from '../i18n/itemText';

@@ -1,4 +1,4 @@
-// Betrachter von „In 3D ansehen“ (assets/hangar-item3d.js) mit mehreren
+// Betrachter von „In 3D ansehen“ (assets/item3d.js) mit mehreren
 // Teilen auf einmal (Krisz 27.11.2026: die Auswahl aus dem Prototyp, andere
 // Farben nebeneinander und das ganze Set getragen, auch in der Werkbank).
 //
@@ -9,7 +9,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert';
 import * as THREE from 'three';
-import { auftrag, anordnen } from '../../assets/hangar-item3d.js';
+import { auftrag, anordnen } from '../../assets/item3d.js';
 
 // Ein Teil wie aus dem glTF: eine Szene, darin das Mesh an seiner Stelle am
 // Koerper (Breite, Hoehe, Tiefe; Mitte x, y, z).
