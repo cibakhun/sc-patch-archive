@@ -1,4 +1,4 @@
-// Ø-UEX-Spalte: Datenregel + Beweis im gebauten dist/ (DE+EN) + Mock-DOM.
+// Ø-Preis: Datenregel + Beweis im gebauten dist/ (DE+EN) + Mock-DOM.
 // Erwartungswerte werden zur Laufzeit aus der echten DB abgeleitet — es steht
 // keine feste Zahl im Test, damit der naechste Preis-Snapshot ihn nicht bricht.
 // Fest verdrahtet werden nur die stabilen Item-IDs (Fixture-Wachhund, Test 3).
@@ -6,7 +6,6 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
-import { setupMockDOM } from './helpers/dom-mock.js';
 
 const canonicalPath = path.resolve('assets/universal-items.json');
 const db = JSON.parse(fs.readFileSync(canonicalPath, 'utf8'));
@@ -47,7 +46,8 @@ describe('avgPrice — Datenregel gegen die echte DB', () => {
 
   test('2. Item ohne bepreisten obtain-Eintrag -> Mittelwert strikt null (nie 0, nie NaN)', () => {
     const unpriced = items.filter((it) => refAvg(it) === null);
-    assert.ok(unpriced.length >= 6000, `nur ${unpriced.length} Items ohne Preis — Regel liefe an einem zu kleinen Set vorbei`);
+    // Klinke 04.12.2026 von 6.000 auf 5.500: die 692 Namen ohne Gegenstand, die Krisz' Auswahl aus dem Katalog nimmt, hatten alle keinen Preis (5.588 bleiben).
+    assert.ok(unpriced.length >= 5500, `nur ${unpriced.length} Items ohne Preis — Regel liefe an einem zu kleinen Set vorbei`);
     for (const it of unpriced) {
       const avg = refAvg(it);
       assert.strictEqual(avg, null, `${it.id}: erwartet null`);
@@ -66,52 +66,61 @@ describe('avgPrice — Datenregel gegen die echte DB', () => {
   });
 });
 
-// ---- Helfer: eine <table class="dp-table">…</table> aus gebautem HTML schneiden ----
-function extractDpTable(html) {
-  const m = html.match(/<table class="dp-table">[\s\S]*?<\/table>/);
+// ---- Helfer: die Bezugsquellen-Tabelle und die Ø-Zeile darueber ----
+// UX-Audit D5 (24.11.2026): der Mittelwert steht EINMAL ueber der Tabelle
+// („Ø Preis über alle Verkaufsstellen"), nicht mehr als Spalte in jeder Zeile;
+// eine Preisspalte gibt es nur, wenn eine Zeile einen Preis hat.
+function extractBezugTable(html) {
+  const m = html.match(/<table class="dp-table dp-bezug"[\s\S]*?<\/table>/);
   return m ? m[0] : null;
 }
-function extractTbodyRows(tableHtml) {
-  const m = tableHtml.match(/<tbody>([\s\S]*?)<\/tbody>/);
-  if (!m) return [];
-  return m[1].match(/<tr[^>]*>[\s\S]*?<\/tr>/g) || [];
+function extractAvgLine(html) {
+  const m = html.match(/<p class="dp-avg"[^>]*>([\s\S]*?)<\/p>/);
+  return m ? sichtbarerText(m[1]) : null;
+}
+// Sichtbarer Text eines Schnipsels: Zeichen fuer Zeichen, alles zwischen < und >
+// faellt weg. Kein Regex-Ersetzen, das verschachtelte Reste stehen liesse.
+function sichtbarerText(schnipsel) {
+  let text = '';
+  let imTag = false;
+  for (const c of schnipsel) {
+    if (imTag) { if (c === '>') imTag = false; continue; }
+    if (c === '<') { imTag = true; continue; }
+    text += c;
+  }
+  return text;
+}
+function extractBodyRows(tableHtml) {
+  return (tableHtml.match(/<tr\b[^>]*>[\s\S]*?<\/tr>/g) || [])
+    .filter((r) => !/<th\b/.test(r));
 }
 
-describe('Ø-Spalte im Datenblatt — gebautes dist/ (DE+EN)', () => {
+describe('Ø-Preis im Datenblatt — gebautes dist/ (DE+EN)', () => {
   const distEnPath = path.resolve('dist/items/10-series-greatsword-cannon.html');
   const distDePath = path.resolve('dist/de/items/10-series-greatsword-cannon.html');
 
-  test('4. EN: Spaltenkopf + Mittelwert in dist/items/10-series-greatsword-cannon.html', () => {
-    assert.ok(fs.existsSync(distEnPath), 'dist fehlt — npm run build ausfuehren');
-    const html = fs.readFileSync(distEnPath, 'utf8');
-    const table = extractDpTable(html);
-    assert.ok(table, 'dp-table nicht gefunden');
-    assert.ok(table.includes('Avg price'), 'EN-Spaltenkopf fehlt');
+  for (const [nr, sprache, p, label, locale] of [
+    ['4', 'EN', distEnPath, 'Avg price across all vendors:', 'en-US'],
+    ['5', 'DE', distDePath, 'Ø Preis über alle Verkaufsstellen:', 'de-DE'],
+  ]) {
+    test(`${nr}. ${sprache}: Ø einmal über der Tabelle, keine Ø-Spalte in den Zeilen`, () => {
+      assert.ok(fs.existsSync(p), 'dist fehlt — npm run build ausfuehren');
+      const html = fs.readFileSync(p, 'utf8');
+      const table = extractBezugTable(html);
+      assert.ok(table, 'Bezugsquellen-Tabelle nicht gefunden');
+      assert.ok(!/>(?:Avg price|Ø Preis)<\/th>/.test(table), 'Ø-Spalte steht wieder in der Tabelle');
 
-    const it = itemById.get('10-series-greatsword-cannon');
-    const avg = refAvg(it);
-    const formatted = avg.toLocaleString('en-US');
-    const obtainCount = it.obtain.length;
-    const occurrences = table.split(formatted).length - 1;
-    assert.ok(occurrences >= obtainCount, `Ø-Wert ${formatted} kommt nur ${occurrences}x vor, erwartet >= ${obtainCount}`);
-  });
+      const it = itemById.get('10-series-greatsword-cannon');
+      const avg = refAvg(it);
+      const zeile = extractAvgLine(html);
+      assert.ok(zeile, 'Ø-Zeile über der Tabelle fehlt');
+      assert.ok(zeile.includes(label), `Ø-Zeile ohne „${label}": ${zeile}`);
+      assert.ok(zeile.includes(`${avg.toLocaleString(locale)} aUEC`), `Ø-Wert ${avg.toLocaleString(locale)} fehlt in: ${zeile}`);
+      assert.strictEqual((html.match(/class="dp-avg"/g) || []).length, 1, 'Ø-Zeile mehr als einmal');
+    });
+  }
 
-  test('5. DE: deutscher Spaltenkopf + deutsche Zahlenformatierung in der DE-Fassung', () => {
-    assert.ok(fs.existsSync(distDePath), 'dist/de fehlt — npm run build ausfuehren');
-    const html = fs.readFileSync(distDePath, 'utf8');
-    const table = extractDpTable(html);
-    assert.ok(table, 'dp-table nicht gefunden');
-    assert.ok(table.includes('Ø Preis'), 'DE-Spaltenkopf fehlt');
-
-    const it = itemById.get('10-series-greatsword-cannon');
-    const avg = refAvg(it);
-    const formatted = avg.toLocaleString('de-DE');
-    const obtainCount = it.obtain.length;
-    const occurrences = table.split(formatted).length - 1;
-    assert.ok(occurrences >= obtainCount, `Ø-Wert ${formatted} kommt nur ${occurrences}x vor, erwartet >= ${obtainCount}`);
-  });
-
-  test('6. adp-mk4-arms-justified (DE+EN): vier <td> je Zeile, Spaltenkopf da, aber NIRGENDS ein Betrag', () => {
+  test('6. adp-mk4-arms-justified (DE+EN): ohne Preis keine Preisspalte, keine Ø-Zeile, kein Betrag, kein „—"', () => {
     const currencyRe = /\d[\d.,]*\s*aUEC/;
     for (const p of [
       path.resolve('dist/items/adp-mk4-arms-justified.html'),
@@ -119,15 +128,17 @@ describe('Ø-Spalte im Datenblatt — gebautes dist/ (DE+EN)', () => {
     ]) {
       assert.ok(fs.existsSync(p), `${p} fehlt — npm run build ausfuehren`);
       const html = fs.readFileSync(p, 'utf8');
-      const table = extractDpTable(html);
-      assert.ok(table, `dp-table fehlt in ${p}`);
-      assert.ok(table.includes('Avg price') || table.includes('Ø Preis'), `Spaltenkopf fehlt in ${p}`);
-      const rows = extractTbodyRows(table);
+      const table = extractBezugTable(html);
+      assert.ok(table, `Bezugsquellen-Tabelle fehlt in ${p}`);
+      assert.ok(!/>(?:Price|Preis|Avg price|Ø Preis)<\/th>/.test(table), `Preisspalte ohne Preis in ${p}`);
+      assert.strictEqual(extractAvgLine(html), null, `Ø-Zeile ohne Preis in ${p}`);
+      const rows = extractBodyRows(table);
       assert.ok(rows.length > 0, `keine Zeilen in ${p}`);
       for (const row of rows) {
-        const tdCount = (row.match(/<td/g) || []).length;
-        assert.strictEqual(tdCount, 4, `Zeile ohne 4 <td> in ${p}: ${row}`);
+        const tdCount = (row.match(/<td\b/g) || []).length;
+        assert.strictEqual(tdCount, 2, `Zeile ohne 2 <td> (Ort, Art) in ${p}: ${row}`);
         assert.ok(!currencyRe.test(row), `Betrag in preisfreier Zeile gefunden (${p}): ${row}`);
+        assert.ok(!row.includes('—'), `Leerwert „—" in preisfreier Zeile (${p}): ${row}`);
       }
     }
   });
@@ -195,88 +206,7 @@ describe('Ø-Spalte in der Kategorie-Liste — gebautes dist/ (DE+EN)', () => {
   });
 });
 
-describe('Ø-Spalte im Finder-Modal — Mock-DOM (DE-Rueckfaelle)', () => {
-  const scriptPath = path.resolve('assets/item-finder-app.js');
-
-  function makeDb() {
-    const list = [
-      {
-        id: 'beta-helmet', name: 'Beta Helmet', category: 'Armour / Combat / Light',
-        obtain: [
-          { kind: 'shop', loc: 'Armor Shop - Lorville', price: 500 },
-          { kind: 'shop', loc: 'Cubby Blast - Area 18', price: 800 },
-        ],
-      },
-      {
-        id: 'gamma-jacket', name: 'Gamma Jacket', category: 'Clothing',
-        obtain: [{ kind: 'loot', loc: 'Executive Lockers' }],
-        guide: 'Nur in Executive-Spinden im Verwaltungstrakt zu finden.',
-      },
-      {
-        id: 'epsilon-runner', name: 'Epsilon Runner', category: 'Vehicle',
-        obtain: [{ kind: 'vehicle', loc: 'Astro Armada - Area 18', price: 1500000 }],
-      },
-    ];
-    return {
-      generator: 'scripts/build-universal-db.mjs',
-      generatedAt: '2026-07-09',
-      note: 'Fixture',
-      sources: {},
-      counts: { items: list.length, withObtain: list.length, catalogOnly: 0 },
-      items: list,
-    };
-  }
-
-  function cards(dom) {
-    return dom.elements['uif-results-grid'].querySelectorAll('.uif-card');
-  }
-  function openCard(dom, id) {
-    cards(dom).find((c) => c.getAttribute('data-id') === id).click();
-  }
-
-  test('10. Modal: beta-helmet zeigt Ø-Kopf und 650 in beiden Zeilen, gamma-jacket zeigt Gedankenstrich', async () => {
-    const dom = await setupMockDOM({ db: makeDb() });
-    await dom.runScript(scriptPath);
-    await dom.wait(10);
-
-    openCard(dom, 'beta-helmet');
-    const body = dom.elements['uif-modal-body-content'];
-    assert.ok(body.textContent.includes('Ø Preis'), 'Ø-Kopf fehlt im Modal (deutscher Rueckfall)');
-    const rows = body.querySelectorAll('.uif-obtain-row');
-    assert.strictEqual(rows.length, 2);
-    for (const row of rows) {
-      assert.ok(row.textContent.includes('650'), `Zeile ohne Ø 650: ${row.textContent}`);
-    }
-
-    openCard(dom, 'gamma-jacket');
-    const body2 = dom.elements['uif-modal-body-content'];
-    assert.ok(body2.textContent.includes('—') || body2.textContent.includes('&mdash;'), 'kein Gedankenstrich fuer gamma-jacket');
-  });
-
-  test('11. Karten-Regel: beta-helmet traegt .uif-card-avg (Ø != min), epsilon-runner nicht (Ø == min)', async () => {
-    const dom = await setupMockDOM({ db: makeDb() });
-    await dom.runScript(scriptPath);
-    await dom.wait(10);
-
-    const beta = cards(dom).find((c) => c.getAttribute('data-id') === 'beta-helmet');
-    const epsilon = cards(dom).find((c) => c.getAttribute('data-id') === 'epsilon-runner');
-    assert.ok(beta.querySelector('.uif-card-avg'), 'beta-helmet ohne Ø-Zusatz auf der Karte');
-    assert.ok(!epsilon.querySelector('.uif-card-avg'), 'epsilon-runner faelschlich mit Ø-Zusatz (Ø == min)');
-  });
-});
-
-describe('Ø-Label im Client-Konfigurationsblock — gebautes dist/ (DE+EN)', () => {
-  test('12. dist/item-finder.html und dist/de/item-finder.html transportieren thAvg in window.__UIF', () => {
-    for (const [p, expected] of [
-      [path.resolve('dist/item-finder.html'), 'Avg price'],
-      [path.resolve('dist/de/item-finder.html'), 'Ø Preis'],
-    ]) {
-      assert.ok(fs.existsSync(p), `${p} fehlt — npm run build ausfuehren`);
-      const html = fs.readFileSync(p, 'utf8');
-      const cfgMatch = html.match(/window\.__UIF=(\{[\s\S]*?\});/);
-      assert.ok(cfgMatch, `window.__UIF nicht gefunden in ${p}`);
-      const cfg = JSON.parse(cfgMatch[1]);
-      assert.strictEqual(cfg.t.thAvg, expected, `thAvg falsch in ${p}`);
-    }
-  });
-});
+// Tests 10 bis 12 galten dem Ø im Modal und auf den Karten des Item Finders
+// (assets/item-finder-app.js). Der Finder ist am 26.11.2026 in der
+// Items-Werkbank auf /items.html aufgegangen; den Ø im Blatt der Werkbank
+// prueft tests/e2e/items-werkbank.test.js (Test 47).

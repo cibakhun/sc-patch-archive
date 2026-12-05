@@ -54,6 +54,7 @@ import { POWER_SUITS, powerSuitRecords } from './lib/power-suits.mjs';
 import { openDataCore } from './lib/datacore.mjs';
 import { parseCryXml, findAll, findAllLive, applyModification } from './lib/cryxml.mjs';
 import { parseGlobalIni } from './lib/global-ini.mjs';
+import { primaerFeuerart, dpsAus } from './lib/waffen-feuer.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const OUT_GAMEFILES = resolve(__dirname, '..', 'src', 'data', 'vehicles-gamefiles.json');
@@ -221,6 +222,13 @@ function damageObj(di) {
   return sum > 0 ? sum : null;
 }
 const ammoDmgCache = new Map();
+/** Traegt die Munition ueberhaupt Schaden (Treffer oder Explosion)? */
+function ammoHatSchaden(ref) {
+  const rec = ref ? db.recordById.get(ref) : null;
+  if (!rec) return false;
+  const bp = findRx(db.readRecord(rec, { maxDepth: 14, typed: true }), /BulletProjectileParams|SProjectileParams/);
+  return !!(damageObj(bp?.damage) || damageObj(bp?.detonationParams?.explosionParams?.damage));
+}
 function ammoDamagePerShot(ref) {
   if (!ref) return null;
   if (ammoDmgCache.has(ref)) return ammoDmgCache.get(ref);
@@ -229,24 +237,47 @@ function ammoDamagePerShot(ref) {
   if (rec) {
     const ao = db.readRecord(rec, { maxDepth: 14, typed: true });
     const bp = findRx(ao, /BulletProjectileParams|SProjectileParams/);
-    out = damageObj((bp && bp.damage) || findRx(ao, /DamageInfo/));
+    // Wie datamine-items (ammoFromRef): Verzerrungswaffen tragen im Treffer nur
+    // 0,00009 und den Schaden in der Detonation. Ohne diesen Rueckfall zaehlte
+    // das Schiffsblatt sie mit 0 DPS, das Advanced Loadout mit ihrem Schaden.
+    // Treffer UND Explosion (Nova, IKTI): keine DPS, wie im Item-Blatt — ob
+    // die Explosion zum Treffer zaehlt, ist offen.
+    const treffer = damageObj(bp?.damage);
+    const explosion = damageObj(bp?.detonationParams?.explosionParams?.damage);
+    if (treffer != null && treffer >= 0.01) out = explosion ? null : treffer;
+    else out = explosion ?? (bp?.damage ? null : damageObj(findRx(ao, /DamageInfo/)));
   }
   ammoDmgCache.set(ref, out);
   return out;
 }
 const dpsCache = new Map();
+// Waffen, die Geschosse mit Schaden werfen, deren DPS das Spiel aber nicht
+// eindeutig traegt (Ladewaffen, offene Feuerfolgen, Treffer plus Explosion)
+const dpsOffen = new Set();
+// Raketenwerfer (WeaponGun/Rocket): ihre DPS steht an der Waffe wie im
+// Item-Blatt, die Feuerkraft des Schiffs (pilotDps, turretDps) kennt sie
+// nicht: ein Werfer leert sich nach wenigen Raketen, und die Kacheln der
+// Halle zaehlen ihn ebenso wenig (holoTiles). Bis zum Datenlauf vom
+// 29.11.2026 fehlte ihre DPS ganz (Raketen tragen den Schaden in der
+// Explosion), seither muss die Summe sie ausdruecklich auslassen.
+const raketenwerfer = new Set();
 function weaponDps(cls) {
   if (!cls) return null;
   if (dpsCache.has(cls)) return dpsCache.get(cls);
   const io = readItem(cls);
   let dps = null;
   if (io) {
-    const fa = findRx(io, /SWeaponActionFire(Single|Rapid|Burst|Charge)Params/) || findRx(io, /SWeaponActionFireParams/);
-    const wc = findRx(io, /SCItemWeaponComponentParams/);
-    const rof = findKeyNum(fa || wc || {}, 'fireRate');
+    if (findType(io, 'SAttachableComponentParams')?.AttachDef?.SubType === 'Rocket') raketenwerfer.add(cls);
+    // Kadenz, Kugeln und Ladung aus der ersten Feuerart, wie bei den Items
+    // (scripts/lib/waffen-feuer.mjs): Schrotkanonen mit allen Kugeln, keine DPS
+    // fuer Ladewaffen und uneindeutige Feuerfolgen.
+    const wc = findRx(io, /^SCItemWeaponComponentParams$/);
+    const f = primaerFeuerart(wc);
     const ac = findRx(io, /SAmmoContainerComponentParams/);
-    const perShot = ammoDamagePerShot(ac?.ammoParamsRecord?.__ref);
-    if (rof && perShot) dps = round(perShot * rof / 60, 1);
+    const geschoss = ammoDamagePerShot(ac?.ammoParamsRecord?.__ref);
+    const d = geschoss && f.wirft ? dpsAus({ summe: geschoss }, f) : null;
+    if (d) dps = round(d, 1);
+    else if (f.wirft && (geschoss || ammoHatSchaden(ac?.ammoParamsRecord?.__ref))) dpsOffen.add(cls);
   }
   dpsCache.set(cls, dps);
   return dps;
@@ -670,7 +701,9 @@ function buildVehicle(id) {
   if (oreScu != null) { oreScu = round(oreScu, 1); stats.ore++; }
 
   // --- Waffen-DPS (01.4-02, Gruppe A, Schritt 1) ---
-  const withDps = (map) => [...map.values()].map((w) => ({ ...w, dps: weaponDps(w.cls) }));
+  // rocket: Raketenwerfer, die in keiner Summe zaehlen (s. raketenwerfer);
+  // weaponDps fuellt die Menge, deshalb steht die Abfrage dahinter.
+  const withDps = (map) => [...map.values()].map((w) => ({ ...w, dps: weaponDps(w.cls), ...(raketenwerfer.has(w.cls) ? { rocket: true } : {}) }));
   const pilotWithDps = withDps(pilot);
   const turretWithDps = withDps(turret);
   // sumDps (01.4-06, Gap 1 — vorher "alle-oder-nichts"): EIN Nicht-Waffen-Item
@@ -682,12 +715,25 @@ function buildVehicle(id) {
   // nur wenn KEINE einzige Waffe eine DPS traegt, bleibt das Feld null. Die
   // Buccaneer-Falsifizierungsprobe (2760,4, alle Waffen bekannt) bleibt exakt
   // gleich, weil hier ws.length === known.length gilt.
+  // Seit 29.11.2026 (Krisz: „bei jedem item MUSS jede datenpunkt IMMER
+  // stimmen!") mit einer Grenze: Traegt eine Waffe Geschosse mit Schaden, aber
+  // keine eindeutige DPS (Ladewaffe wie Singe oder Sledge, offene Feuerfolge
+  // wie WRATH, Treffer plus Explosion wie Nova), ist die Summe unbekannt und
+  // bleibt null. Als Teilsumme stand sie sonst still zu niedrig da (Idris-M
+  // ohne ihren Destroyer Mass Driver). Nicht-Waffen zaehlen weiter 0,
+  // Raketenwerfer gar nicht (s. raketenwerfer).
   const sumDps = (ws) => {
-    const known = ws.filter((w) => w.dps != null);
+    if (ws.some((w) => dpsOffen.has(w.cls) && !raketenwerfer.has(w.cls))) return null;
+    const known = ws.filter((w) => w.dps != null && !raketenwerfer.has(w.cls));
     return known.length ? round(known.reduce((s, w) => s + w.dps * w.count, 0), 1) : null;
   };
   const pilotDps = sumDps(pilotWithDps);
-  const turretDps = sumDps(turretWithDps);
+  // Punktverteidigung (PDC) zaehlt nicht in die Turm-DPS: sie wehrt Raketen
+  // und Torpedos ab und steht mit eigener DPS in turrets[] (Gattung pdc).
+  // Seit der Datenlauf die PDC-Kanonen aus den Turm-Records liest
+  // (datamine-ship-loadouts.mjs), haette sie sonst die Turm-Summe von
+  // Polaris, Idris und Perseus um bis zu 1.800 DPS erhoeht.
+  const turretDps = sumDps(Object.entries(turretByKind).filter(([k]) => k !== 'pdc').flatMap(([, m]) => withDps(m)));
   if (pilotDps != null) stats.dpsPilot++;
   if (turretDps != null) stats.dpsTurret++;
   const dpsSkipped = [...pilotWithDps, ...turretWithDps].filter((w) => w.dps == null).length;

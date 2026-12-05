@@ -117,8 +117,8 @@ export function holoDaten(d: CollectionEntry<'vehicles'>['data'], id: string, la
     .map((h) => ({ k: h.k, n: h.n, p: [...toGltf(h.p)] }));
 
   // Item-Finder-Anreicherung: Kategorie/Preis/Kauforte für einen Item-Namen
-  const enrich = (name: string | null | undefined) => {
-    const info = itemInfo(name);
+  const enrich = (name: string | null | undefined, cls?: string | null) => {
+    const info = itemInfo(name, cls);
     if (!info) return {};
     return { cat: info.cat, shops: info.shops, iid: info.id, ...(info.price != null ? { price: info.price } : {}) };
   };
@@ -155,7 +155,7 @@ export function holoDaten(d: CollectionEntry<'vehicles'>['data'], id: string, la
           k: hp.k, g, p: hp.p,
           label,
           size: sizes.size === 1 ? (items[0].size ?? null) : null,
-          ...(single?.name ? enrich(single.name) : {}),
+          ...(single?.name ? enrich(single.name, single.cls) : {}),
           ...(g === 'core' ? { lab: t(`holo.kind.${hp.k}` as any) } : {}),
         });
       } else {
@@ -225,7 +225,7 @@ export function holoDaten(d: CollectionEntry<'vehicles'>['data'], id: string, la
     grpLabels: Object.fromEntries(HOLO_GRP_ORDER.map((g) => [g, t(`holo.grp.${g}` as any)])),
     icons: Object.fromEntries([...new Set(holoPorts.map((p2) => p2.k))].filter((k) => HOLO_ICON[k]).map((k) => [k, HOLO_ICON[k]])),
     loc,
-    finder: L('/item-finder.html'),
+    finder: L('/items.html'),
     /* Masskette der Gruppe „Ausstattung" (Phase 17): fertige Zeichenketten,
        weil die Sprache und die Einheit hier bekannt sind und im Viewer
        nicht. NUR wenn beide Masse wirklich vorliegen — eine 0 ist kein Mass

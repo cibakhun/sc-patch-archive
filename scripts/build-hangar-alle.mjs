@@ -6,7 +6,9 @@
 //
 // Je Schiff höchstens 16 MB (GLB plus neu in der Ablage); darüber in dieser
 // Folge: Innenraum weg, auch hinter dem Glas, Farbkarten 512 px, WebP-Qualität
-// 72, stärker dezimiert.
+// 72, stärker dezimiert. Ausnahme: die großen Schiffe in VOLL_TEX
+// (scripts/lib/hangar-texturbudget.mjs, Paket Q1) baut er in einer einzigen
+// Stufe, ohne Innenraum und mit vollen Farbkarten, über die 16 MB hinaus.
 //
 // --kind interior (.planning/notes/hangar-innenleben.md): begehbare Innenräume,
 // public/hangar/interior/<slug>.glb, Stand in alle-innen.json; Stufen gegen
@@ -16,6 +18,7 @@
 import { readFileSync, writeFileSync, existsSync, readdirSync, statSync, unlinkSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { VOLL_TEX } from './lib/hangar-texturbudget.mjs';
 
 const argv = process.argv.slice(2);
 const arg = (k) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : null);
@@ -64,23 +67,26 @@ for (const slug of order) {
   const before = poolFiles();
   const t0 = Date.now();
   let entry = null, size = 0, step = 0, err = null;
-  for (step = 0; step < STEPS.length; step++) {
+  // volles Texturbudget: eine Stufe, ohne Innenraum, Geometrie wie zuletzt gebaut
+  const voll = !INNER && Object.hasOwn(VOLL_TEX, slug);
+  const steps = voll ? [{ ...NG, ...VOLL_TEX[slug] }] : STEPS;
+  for (step = 0; step < steps.length; step++) {
     // Stufe 0 ohne mitgebrachte HANGAR_SHIP_*, sonst nennt step nicht, wie gebaut wurde
     const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^HANGAR_SHIP_/.test(k)));
-    const r = spawnSync(process.execPath, ['--max-old-space-size=28000', f('scripts/build-hangar-assets.mjs'), '--kind', KIND, '--ships', slug, '--only', slug, '--force'], { env: { ...env, ...STEPS[step] }, encoding: 'utf8', maxBuffer: 1 << 28 });
+    const r = spawnSync(process.execPath, ['--max-old-space-size=28000', f('scripts/build-hangar-assets.mjs'), '--kind', KIND, '--ships', slug, '--only', slug, '--force'], { env: { ...env, ...steps[step] }, encoding: 'utf8', maxBuffer: 1 << 28 });
     entry = JSON.parse(readFileSync(MANIFEST, 'utf8'))[KIND]?.[slug] ?? null;
     if (r.status !== 0 || !entry) { err = (r.stderr || r.stdout || '').trim().split('\n').slice(-3).join(' | '); break; }
     const after = poolFiles();
     const fresh = [...after].filter(([k]) => !before.has(k)).reduce((a, [, b]) => a + b, 0);
     size = entry.bytes + fresh;
-    if (size <= LIMIT || step === STEPS.length - 1) break;
+    if (size <= LIMIT || step === steps.length - 1) break;
     // Bilder des verworfenen Versuchs aus der Ablage, sonst zählen sie beim nächsten mit
     for (const [k] of after) if (!before.has(k)) unlinkSync(`${POOL}${k}`);
   }
   const s = Math.round((Date.now() - t0) / 1000);
   stand[slug] = err ? { ok: false, error: err, s } : {
     ok: true, rawMtime: statSync(`${RAW}${slug}.glb`).mtimeMs, bytes: entry.bytes, fresh: size - entry.bytes, total: size, over16: size > LIMIT,
-    step: Math.min(step, STEPS.length - 1), tris: entry.tris, images: entry.pool?.images ?? null, interiorDropped: entry.interiorDropped ?? null,
+    step: voll ? 'voll' : Math.min(step, STEPS.length - 1), tris: entry.tris, images: entry.pool?.images ?? null, interiorDropped: entry.interiorDropped ?? null,
     gear: !!entry.gear, gearWhy: entry.gear ? null : entry.gearCheck?.why ?? null, s,
     ...(INNER ? { containers: entry.containers, trisRaw: entry.trisInterior, lights: entry.lights?.length ?? 0, spots: entry.spots?.length ?? 0, inHull: entry.inHull?.ok ?? null, inHullWhy: entry.inHull?.why ?? null } : {}),
   };

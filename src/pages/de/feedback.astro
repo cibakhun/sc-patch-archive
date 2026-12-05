@@ -21,7 +21,7 @@ import { versioned } from '../../lib/assetVersion';
 <link slot="head" rel="stylesheet" href={versioned('assets/detail.css', '/assets/detail.css')} />
 <style is:inline>
 /* Feedback-Theme — Community-Hub in Bernstein/Gold (warm -> Ember-Feld aktiv) */
-:root{--bg:#0f0b06;--bg-2:#161009;--surface:#1b130a;--surface-2:#241a0f;--accent:#f0a830;--accent-2:#ffd27a;--hot:#f0a830;--text:#f4ede0;--muted:#b6a892;--line:rgba(240,168,48,.20);--line-soft:rgba(244,237,224,.10);--glow:0 0 46px rgba(240,168,48,.24);--ink:#140d05;--maxw:1180px;}
+:root{--bg:#0f0b06;--bg-2:#161009;--surface:#1b130a;--surface-2:#241a0f;--accent:#f0a830;--accent-2:#ffd27a;--hot:#f0a830;--text:#f4ede0;--muted:#b6a892;--line:rgba(240,168,48,.20);--line-soft:rgba(244,237,224,.10);--glow:0 0 46px rgba(240,168,48,.24);--ink:#140d05;--maxw:calc(1180rem / 18);}
 
 .hero__in{max-width:var(--maxw)}
 .fbwrap{max-width:var(--maxw);margin:0 auto;padding:0 clamp(1.25rem,5vw,4rem) 1rem}
@@ -29,7 +29,7 @@ import { versioned } from '../../lib/assetVersion';
 /* Auf Formularbreite (760px) gebracht, damit Karte und Formular auf einer
    Flucht stehen — die Karte selbst gibt sich keine Breite vor, weil sie auf
    der Startseite die volle Spalte fuellt. */
-.dscwrap{max-width:760px;margin:0 auto;padding-bottom:3rem}</style>
+.dscwrap{max-width:calc(760rem / 18);margin:0 auto;padding-bottom:3rem}</style>
 <a class="skip" href="#main">Zum Inhalt springen</a>
 
 <SiteNav crumbs={[{ label: 'Archiv', href: '/de/archiv.html' }, { label: 'Feedback' }]} hasEn={true} />

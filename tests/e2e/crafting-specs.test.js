@@ -35,11 +35,15 @@ const deHtml = fs.readFileSync(path.resolve('dist/de/topics/crafting.html'), 'ut
 // 4.10.2-Datenlauf 11.10.2026: 1540 -> 1550 (1.617 Bauplaene, Ursache in scripts/verify-crafting-specs.mjs).
 // 4.10.3-Datenlauf 12.11.2026: 1550 -> 1557 (1.623 Bauplaene, Ursache in scripts/verify-crafting-specs.mjs).
 // 19.11.2026: 1557 -> 1593 (Sprachdatei-Schluessel mit ",P", Ursache in scripts/verify-crafting-specs.mjs).
-const TOTAL_SPEC_ROWS = 1593;
+// 26.11.2026: 1593 -> 1599 (6 Tankduesen tragen ihre Groesse aus dem Spiel, Ursache in scripts/verify-crafting-specs.mjs).
+// 03.12.2026: 1599 -> 1600 (die Tankduese RN-7s ist ein Item, Ursache in scripts/verify-crafting-specs.mjs).
+const TOTAL_SPEC_ROWS = 1600;
 // 4.10.2-Datenlauf 11.10.2026: 504 -> 506, beide aus game.class (404 -> 406,
 // s. scripts/verify-crafting-specs.mjs).
 // 4.10.3-Datenlauf 12.11.2026: 506 -> 511 (+2 game.class, +3 Raider-Camo-Kanonen aus dem Pfad).
-const TOTAL_TONE_CHIPS = 511;
+// 03.12.2026: 511 -> 590 (+79 Handwaffen mit Energie-Klasse aus dem Spieltext,
+// Ursache in scripts/verify-crafting-specs.mjs).
+const TOTAL_TONE_CHIPS = 590;
 
 /** Schneidet das <article class="cbp" …>…</article> heraus, das den Karten-
  * Namen <name> als Linktext im h3.cbp__name traegt. Wirft, wenn keine
@@ -81,8 +85,11 @@ function cardsWithCategoryRoot(html, root) {
   const cards = [];
   let m;
   while ((m = articleRe.exec(html))) {
-    const catMatch = /<span class="cbp__cat">([^<]*)/.exec(m[0]);
-    if (catMatch && catMatch[1] === root) cards.push(m[0]);
+    // Seit der Sprachregel (24.11.2026, docs/sprachregel.md) ist die sichtbare
+    // Kategorie auf /de/ deutsch; der englische Schluessel steht in data-top.
+    const catMatch = /<span class="cbp__cat"([^>]*)>([^<]*)/.exec(m[0]);
+    const top = catMatch && (/data-top="([^"]*)"/.exec(catMatch[1])?.[1] ?? catMatch[2]);
+    if (top === root) cards.push(m[0]);
   }
   return cards;
 }
@@ -93,11 +100,12 @@ function specChips(card) {
   const lis = [...m[1].matchAll(/<li([^>]*)>([^<]*)<\/li>/g)];
   return lis.map(([, attrs, text]) => ({
     tone: /class="tone"/.test(attrs),
+    roh: /data-roh="([^"]*)"/.exec(attrs)?.[1] ?? null,
     text,
   }));
 }
 
-// Froggys eigene Beispiele (05-01) plus die Referenzkarten dieses Plans:
+// Die Beispiele aus der Rückmeldung (05-01) plus die Referenzkarten dieses Plans:
 // die drei zusaetzlichen game.class-Karten (Lotus, Cassandra, Cirrus) und die
 // beiden Schiffswaffen, deren Ton NICHT aus game.class kommt, sondern aus dem
 // Kategorie-Pfad (D-04) — sowie Agure als Beleg, dass Groesse 0 ein echter
@@ -110,7 +118,11 @@ function specChips(card) {
 // behauptet eine Einstufung, die es nicht gibt. Siehe GRADE_BEARING_TYPES in
 // src/lib/crafting.ts.
 const REFERENCE_CARDS = [
-  ['Allegro', 'S4', 'A', 'Civilian'],
+  // Allegro: Spieltext „Grade: Bespoke" -> kein Grade-Chip (bis 03.12.2026 "A",
+  // der Vorgabewert aus AttachDef.Grade)
+  ['Allegro', 'S4', null, 'Civilian'],
+  // Draug: Spieltext „Grade: C" schlaegt AttachDef.Grade 1
+  ['Draug', 'S3', 'C', 'Civilian'],
   ['Atlas', 'S1', 'A', 'Civilian'],
   ['Hemera', 'S2', 'A', 'Civilian'],
   ['Erebos', 'S3', 'A', 'Civilian'],
@@ -131,6 +143,10 @@ const REFERENCE_CARDS = [
 // geschrieben (Gross-/Kleinschreibung ist fachlich, nicht kosmetisch).
 const LOCKED_GROUPS = ['BroadSpec', 'Main Powerplant'];
 
+// Sichtbarer Ton auf /de/ nach der Sprachregel (src/i18n/craftingWerte.ts,
+// KLASSEN_DE und PFADGLIEDER_DE); der englische Schluessel steht in data-roh.
+const TON_DE = { Civilian: 'Zivil', Stealth: 'Tarnung', Military: 'Militär', Ballistic: 'Ballistisch', Laser: 'Laser' };
+
 for (const [label, html] of [['EN', enHtml], ['DE', deHtml]]) {
   describe(`Crafting-Karten Groesse/Grade/Ton (${label})`, () => {
     for (const [name, size, grade, tone] of REFERENCE_CARDS) {
@@ -145,13 +161,14 @@ for (const [label, html] of [['EN', enHtml], ['DE', deHtml]]) {
         if (grade === null) {
           assert.ok(
             !chips.some((c) => !c.tone && /^[A-D]$/.test(c.text)),
-            `${name}: traegt einen Grade-Chip, obwohl diese Bauteilart keinen aussagekraeftigen Grade hat`,
+            `${name}: traegt einen Grade-Chip, obwohl das Spiel hier keine Stufe nennt (Bauteilart ohne Grade oder „Bespoke")`,
           );
         } else {
           assert.strictEqual(chips[1].text, grade);
         }
         const last = chips[chips.length - 1];
-        assert.strictEqual(last.text, tone);
+        assert.strictEqual(last.roh, tone, `${name}: data-roh des Ton-Chips`);
+        assert.strictEqual(last.text, label === 'DE' ? TON_DE[tone] : tone);
         assert.strictEqual(last.tone, true, `${name}: Ton-Chip ohne class="tone"`);
       });
     }
@@ -169,7 +186,7 @@ for (const [label, html] of [['EN', enHtml], ['DE', deHtml]]) {
       assert.strictEqual(count, TOTAL_SPEC_ROWS);
     });
 
-    test(`die Seite enthaelt genau ${TOTAL_TONE_CHIPS} Ton-Chips (400 aus game.class + 96 aus dem Kategorie-Pfad)`, () => {
+    test(`die Seite enthaelt genau ${TOTAL_TONE_CHIPS} Ton-Chips (491 aus game.class + 99 aus dem Kategorie-Pfad)`, () => {
       const count = (html.match(/class="tone"/g) || []).length;
       assert.strictEqual(count, TOTAL_TONE_CHIPS);
     });

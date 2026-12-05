@@ -35,15 +35,19 @@
 // { ground }; das Schiff steht dann darauf statt auf dem tiefsten Punkt
 // seines Hüllquaders (standOn).
 //
-// BILDER: Schiffe im Werkslack holen ihre Bilder aus der gemeinsamen Ablage
-// /hangar/tex/ (embeddedImages); opts.texBytes nennt je Modelldatei (Pfad
-// ohne ?v=) ihre Summe, damit der Ladebalken sie mitzählt.
+// BILDER: Schiffe im Werkslack und die Hallen fester Größe holen ihre Bilder
+// aus der gemeinsamen Ablage /hangar/tex/ (embeddedImages); opts.texBytes
+// nennt je Modelldatei (Pfad ohne ?v=) ihre Summe, damit der Ladebalken sie
+// mitzählt (shipTex, hallTex).
+// Am PC kommt jedes Bild aus seinem komprimierten Zwilling unter
+// /hangar/ktx/ (KTX_BAU), am Telefon aus dessen kleiner Fassung unter
+// /hangar/ktx-klein/ (KTX_KLEIN); opts.bilder 'webp' stellt das ab.
 //
 // INNENRAUM: opts.interior nennt je Werkslack-Datei (Pfad ohne ?v=) den
 // begehbaren Innenraum im selben Modellraum (url) und seine Lampen und
 // Einstiegspunkte (meta, JSON { lights, spots }); enter() lädt beides.
 //
-// API:  initHangar(container, { reduceMotion, hall?: { id, url, room, floor?, bytes?, lights?, probes?, lite?: { url, bytes? }, furniture?: { url, bytes? }, patch?: { url, bytes? }, lift?: { url, json, bytes? }, workshop?: { url, json, bytes?, boden?: { url, bytes? } } }, crew?: { url }, gear?: { [pfad]: { contacts } | { ground } }, texBytes?: { [pfad]: bytes }, interior?: { [pfad]: { url, meta, bytes? } }, holo?: { module }, sound?: false }) -> Promise<{
+// API:  initHangar(container, { reduceMotion, hall?: { id, url, room, floor?, bytes?, lights?, probes?, lite?: { url, bytes? }, furniture?: { url, bytes? }, patch?: { url, bytes? }, lift?: { url, json, bytes? }, workshop?: { url, json, bytes?, boden?: { url, bytes? } } }, crew?: { url }, gear?: { [pfad]: { contacts } | { ground } }, texBytes?: { [pfad]: bytes }, bilder?: 'webp', interior?: { [pfad]: { url, meta, bytes? } }, holo?: { module }, sound?: false }) -> Promise<{
 //         show(url, { maker, tex? }) -> Promise<void>, setLivery(key), fit([{ port, item, url }]) -> Promise<n>,
 //         paint({ cols, base } | null) -> n, setSound(on), sound() -> { on, can },
 //         resetView(), onProgress(fn), dispose(),
@@ -58,6 +62,18 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// three r185 fragt in setProgram `object.colorTexture`, BatchedMesh führt
+// seine Farbkarte aber als `_colorsTexture`. `undefined !== null` gilt immer:
+// Für jedes BatchedMesh ohne eigene Farben (hier alle: Wartungsplatz,
+// Hallendeko, Schachttor) suchte der Renderer bei JEDEM Zeichnen das
+// Shaderprogramm neu (Parameter sammeln, Schlüssel bauen), 91 Mal je Bild auf
+// der hohen Stufe (13.11.2026, RTX 3070 Ti, Gladius). Der Name, den der
+// Renderer fragt, zeigt hier auf die Karte, die BatchedMesh führt. Bringt
+// eine spätere Fassung das Feld selbst mit, verdeckt es diesen Zugriff.
+if (!('colorTexture' in THREE.BatchedMesh.prototype)) {
+  Object.defineProperty(THREE.BatchedMesh.prototype, 'colorTexture', { configurable: true, get() { return this._colorsTexture; } });
+}
 
 // ─── Bildlook ─────────────────────────────────────────────────────────────
 // 20.10.2026, Krisz: „besseres licht (nicht mehr, qualitativ besser also
@@ -250,7 +266,328 @@ const nextTask = () => new Promise((r) => setTimeout(r, 0));
 // (images[].uri ../tex/<inhalt>.webp, scripts/lib/glb-texpool.mjs). Die holt
 // fetch gleich los, dekodiert wird in derselben Reihe; jedes fertige Bild
 // meldet seine Bytes an tally(parser) (Fortschritt des Ladebalkens).
+// Seit 13.11.2026 gibt embeddedImages() eine Fabrik zurück: images(mean)
+// je Loader, alle teilen sich die eine Reihe. mean sagt, ob der Loader das
+// Mittel seiner Farbkarten misst (imageMean). Das liest nur dressTextured(),
+// also Schiff, Tauschteile und Innenraum; gemessen wurde es für jede
+// Farbkarte jeder Datei: 439 Messungen beim Laden der Gladius in der hohen
+// Stufe, davon 324 für die Halle. Jede verkleinert das Bild im Hauptfaden
+// und liest es zurück, zusammen 0,45 bis 0,5 s Rechenzeit (im Viewer
+// gestoppt, sichtbares Fenster, RTX 3070 Ti mit i5-13400F); ohne die der
+// Halle sind es 115 Messungen und 0,11 s. Am ersten Bild ändert das auf
+// dem Rechner nichts Messbares (im Wechsel, 3 Runden), der Hauptfaden hat
+// in der Phase Luft; es ist Rechenzeit, die niemand braucht.
 const pooledImage = (def) => def.bufferView === undefined && typeof def.uri === 'string' && !/^(data|blob):/.test(def.uri);
+// Am Telefon kleiner auspacken (13.11.2026, Krisz: „Das Handy versucht es
+// immer noch die ganze Zeit zu laden“). Der Texturdeckel vom Vortag
+// (TEX_MAX) verkleinerte erst in prepare(), also nachdem jede Datei alle
+// ihre Bilder in voller Größe ausgepackt hatte. Gemessen an dem Tag im
+// Telefonformat mit der Gladius: 844 Bilder, 900 MB, davon bis zu 818 MB
+// zugleich im Arbeitsspeicher der Seite, in der niedrigen Stufe immer noch
+// 698 MB. Die Spitze lag vor dem Deckel und in jeder Stufe gleich hoch;
+// eine Stufe zu senken (Wächter der Seite) half dem Laden deshalb nicht.
+// Mit `max` packt embeddedImages() höchstens FIT_AT_ONCE Bilder zugleich
+// aus und bringt jedes sofort auf seine Zielgröße; das große geht, bevor
+// das nächste kommt.
+// fitSize: Zielgröße [w, h] bei höchstens max px an der längeren Kante,
+// null, wenn das Bild schon passt (auch ohne Maße).
+export const fitSize = (w, h, max) => {
+  const k = max / Math.max(w, h);
+  return !(k < 1) ? null : [Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))];
+};
+// Höchstens n Aufgaben zugleich, in der Reihenfolge ihres Eintreffens.
+export function limiter(n) {
+  let free = Math.max(1, n);
+  const wait = [];
+  const done = () => { const next = wait.shift(); if (next) next(); else free++; };
+  return (fn) => new Promise((go) => { if (free > 0) { free--; go(); } else wait.push(go); }).then(fn).finally(done);
+}
+const FIT_AT_ONCE = 3;
+let fitCv = null, fitTurn = Promise.resolve();
+// Verkleinertes Bild oder null (passt schon, oder der Browser kann es
+// nicht). In der Regel ein ImageBitmap. Ohne Größenangabe in
+// createImageBitmap geht es über EINE Leinwand, die jedes Mal
+// wiederverwendet wird, ein Bild nach dem anderen (fitTurn): eine Leinwand
+// je Bild bliebe im Speicher (freeImages gibt nur ImageBitmaps frei), und
+// iOS gibt allen Leinwänden einer Seite zusammen nur 384 MB.
+// Kann der Browser gar kein createImageBitmap (der Loader nimmt dann den
+// TextureLoader, und shrinkTextures() verkleinert), bekommt das Bild als
+// letzten Ausweg doch eine eigene Leinwand, wie vor dem 13.11.2026: Die
+// gemeinsame darf nie selbst Quelle einer Textur werden, das nächste Bild
+// überschriebe sie. Ohne diesen Ausweg blieb dort jedes Bild in voller
+// Größe (nachgestellt im Telefonformat: 903 statt 198 MB Texturen).
+async function fitImage(im, max) {
+  const to = fitSize(im?.width || 0, im?.height || 0, max);
+  if (!to) return null;
+  const [nw, nh] = to;
+  let out = null;
+  try {
+    out = await createImageBitmap(im, { resizeWidth: nw, resizeHeight: nh, resizeQuality: 'high', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+    if (out.width !== nw || out.height !== nh) { out.close(); out = null; }   // Größe nicht unterstützt
+  } catch { out = null; }
+  if (out) return out;
+  const draw = async () => {
+    try {
+      fitCv ??= document.createElement('canvas');
+      fitCv.width = nw; fitCv.height = nh;
+      const c = fitCv.getContext('2d');
+      c.clearRect(0, 0, nw, nh);
+      c.drawImage(im, 0, 0, nw, nh);
+    } catch { return null; }
+    try {
+      return await createImageBitmap(fitCv, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+    } catch { /* kein createImageBitmap: eigene Leinwand */ }
+    try {
+      const own = document.createElement('canvas');
+      own.width = nw; own.height = nh;
+      own.getContext('2d').drawImage(fitCv, 0, 0);
+      return own;
+    } catch { return null; }
+  };
+  return (fitTurn = fitTurn.then(draw));
+}
+// Entpacker der Geometrie (Draco: WebAssembly in Workern), 14.11.2026.
+// Krisz wählte an dem Tag „Volle Halle fürs Handy abspecken“, nachdem die
+// volle Halle auf seinem iPhone 12 abgebrochen war. Gemessen im
+// Telefonformat (Gladius, volle Halle): Der Prozess der Seite brauchte beim
+// Laden bis zu 946 MB und hielt danach 809 MB. Der größte einzelne Posten
+// waren die vier Worker des DRACOLoader. Der Speicher eines Entpackers
+// wächst mit dem größten Stück, das er je ausgepackt hat (3.988 KB Eingang:
+// 187 MB, 2.554 KB: 100 MB, unter 500 KB: höchstens 19 MB), schrumpft nie
+// wieder, und three.js beendet die Worker erst mit dispose(): zusammen
+// 343 MB, solange die Seite offen war, auf jedem Gerät. Deshalb:
+// - Ruhe: Hat ENTPACKER.ruhe ms lang kein Worker im Pool mehr zu tun,
+//   enden alle. Die nächste Datei startet neue (der Decoder selbst bleibt
+//   geladen).
+// - Ein Stück ab ENTPACKER.gross Bytes nimmt seinen Worker aus dem Pool:
+//   Er bekommt nichts Neues mehr und endet, sobald er fertig ist.
+// - Höchstens ENTPACKER.faeden Worker, am Telefon ENTPACKER.telefon. Die
+//   Grenze zählt alle lebenden Worker (zwei Befunde im Review der PR #364):
+//   three fragt vor jedem neuen Worker nur `workerPool.length <
+//   workerLimit`. Der Worker eines großen Stücks steht nicht mehr im Pool,
+//   läuft aber noch; ohne Abzug lebten am Telefon drei statt zwei. Deshalb
+//   ist workerLimit hier die gesetzte Grenze weniger die Worker, die
+//   draußen noch arbeiten.
+// - Große Stücke haben Plätze, einen weniger als die Grenze (Telefon 1,
+//   PC 3): So bleibt dem Pool immer ein Worker, und die Grenze hält auch,
+//   wenn mehr große Stücke kommen, als sie zählt (die Halle hat zwei,
+//   Polaris und Ironclad haben drei; kamen fünf nacheinander, lebten ohne
+//   Plätze im Test am PC sechs Worker statt vier. Im Browser trat das in
+//   einem Lauf mit Halle und Polaris nicht auf, dort waren es vorher wie
+//   nachher höchstens vier). Ein Platz gilt vom Start des Stücks bis zum
+//   Ende seines Workers: Hat der noch ein kleines Stück hinter sich, hält
+//   er so lange den Speicher des großen. Am Telefon läuft damit ein großes
+//   Stück nach dem anderen; zwei zugleich hielten 287 MB. Die Rechnung
+//   gilt ab einer Grenze von 2: Bei 1 lebte neben dem Worker eines großen
+//   Stücks einer im Pool (verify:hangar [12] hält die 2 als untere
+//   Klinke).
+// - Gezählt wird der Platz je Stück, nicht je Worker (vierter Befund):
+//   three wählt den Worker für ein Stück, bevor der des vorigen aus dem
+//   Pool genommen ist. Kommen am PC zwei große im selben Augenblick und
+//   trägt ein Worker deutlich weniger als die anderen, liegen beide bei
+//   ihm. Mit einem Platz je Worker kam dann nur einer zurück: Von da an
+//   fehlte ein Platz (bei drei Stücken zwei), und große Stücke liefen bis
+//   zum Neuladen einzeln. Kein Abbruch, nur langsamer; am Telefon mit
+//   seinem einen Platz kommt es nicht vor.
+// - Abbau (dritter Befund im selben Review), gehalten wie beim Umwandler
+//   der Bilder (ktxTot): Nach dispose() endet jedes Stück, das noch offen
+//   ist, mit einem Fehler, ob es bei einem Worker liegt oder auf einen
+//   Platz wartet; jedes spätere wird abgewiesen, und kein Worker bleibt
+//   (three gibt die Quelle der Worker mit dispose() zurück, ein Worker
+//   danach käme nie an). Lud der Decoder beim Abbau noch, legt three
+//   danach trotzdem einen Worker an: Der wird sofort beendet. Die Antwort
+//   eines Workers, die nach dem Abbau noch eintrifft, gilt nicht mehr.
+//   Nicht abgedeckt: was three selbst nach dispose() tut (preload). Die
+//   Seite baut die Bühne heute nirgends ab; geprüft ist das an Workern,
+//   die nur zählen, nicht im Browser.
+// Die Klasse greift in drei Stellen des DRACOLoader von three.js, die
+// keine Schnittstelle sind (_getWorker, _releaseTask, die Felder
+// workerPool und _taskLoad), und sie verlässt sich darauf, dass er
+// workerLimit bei jedem neuen Worker liest; verify:hangar [12] prüft das am
+// ausgelieferten Modul, damit ein neues three.js nicht still daran
+// vorbeiläuft.
+export const ENTPACKER = { faeden: 4, telefon: 2, gross: 1 << 20, ruhe: 1500 };
+export class Entpacker extends DRACOLoader {
+  constructor(telefon = false) {
+    super();
+    this.telefon = !!telefon;
+    this.setWorkerLimit(this.telefon ? ENTPACKER.telefon : ENTPACKER.faeden);
+    this.lebend = new Set();   // alle Worker, auch die aus dem Pool genommenen
+    this.draussen = new Set(); // aus dem Pool genommen, arbeiten noch
+    this.belegt = 0;           // Plätze, die große Stücke gerade halten
+    this.wartet = [];          // große Stücke, die auf einen Platz warten
+    this.traeger = null;       // Platz des großen Stücks, das gerade seinen Worker holt
+    this.offen = new Set();    // Ablehnen jedes Stücks, das noch nicht fertig ist
+    this.abgebaut = false;
+    this.uhr = 0;
+    this.stat = { stuecke: 0, gross: 0, gestartet: 0, beendet: 0, gesagt: 0 };
+  }
+  // three liest workerLimit vor jedem neuen Worker und kennt nur den Pool
+  get workerLimit() { return Math.max(1, this.grenze - (this.draussen?.size ?? 0)); }
+  set workerLimit(n) { this.grenze = n; }
+  // so viele große Stücke zugleich: Jedes hält einen Worker außerhalb des Pools
+  get plaetze() { return Math.max(1, this.grenze - 1); }
+  // Jedes Stück bekommt ein eigenes Versprechen, das dispose() ablehnen kann
+  decodeGeometry(buffer, taskConfig) {
+    return new Promise((ja, nein) => {
+      if (this.abgebaut) { nein(new Error(Entpacker.AB)); return; }
+      const p = this.hole(buffer, taskConfig);
+      this.offen.add(nein);
+      const zu = (f) => (v) => { if (this.offen.delete(nein)) f(v); };
+      p.then(zu(ja), zu(nein));
+    });
+  }
+  hole(buffer, taskConfig) {
+    if (buffer.byteLength < ENTPACKER.gross) return super.decodeGeometry(buffer, taskConfig);
+    return this.platz().then(() => {
+      const platz = { worker: null };
+      let p;
+      try {
+        if (this.abgebaut) throw new Error(Entpacker.AB);
+        this.traeger = platz; // _getWorker liest ihn im selben Zug
+        p = super.decodeGeometry(buffer, taskConfig);
+      } catch (f) {
+        this.frei();
+        throw f;
+      } finally { this.traeger = null; }
+      // Nimmt das Stück keinen Worker mit (three hatte es schon, oder es
+      // scheitert davor), gibt es seinen Platz selbst zurück
+      const selbst = () => { if (!platz.worker) this.frei(); };
+      p.then(selbst, selbst);
+      return p;
+    });
+  }
+  // Ein Platz für ein großes Stück, von seinem Start bis zum Ende des
+  // Workers, den es mitnimmt
+  platz() {
+    if (this.belegt < this.plaetze) { this.belegt++; return Promise.resolve(); }
+    return new Promise((ok) => this.wartet.push(ok));
+  }
+  // Der Platz geht an das nächste wartende Stück, sonst wird er frei
+  frei() {
+    const ok = this.wartet.shift();
+    if (ok) ok(); else this.belegt--;
+  }
+  _getWorker(taskID, taskCost) {
+    const platz = this.traeger;
+    this.traeger = null;
+    return super._getWorker(taskID, taskCost).then((worker) => {
+      if (this.abgebaut) {
+        // der Decoder lud beim Abbau noch: three hat den Worker trotzdem angelegt
+        worker.terminate();
+        const i = this.workerPool.indexOf(worker);
+        if (i >= 0) this.workerPool.splice(i, 1);
+        throw new Error(Entpacker.AB);
+      }
+      clearTimeout(this.uhr); this.uhr = 0;
+      this.stat.stuecke++;
+      if (!this.lebend.has(worker)) { this.lebend.add(worker); this.stat.gestartet++; }
+      if (taskCost >= ENTPACKER.gross) {
+        this.stat.gross++;
+        worker._geht = true;
+        const i = this.workerPool.indexOf(worker);
+        if (i >= 0) { this.workerPool.splice(i, 1); this.draussen.add(worker); }
+        // three wählt den Worker, bevor der des vorigen großen Stücks aus
+        // dem Pool ist: Zwei können beim selben liegen, jedes hält seinen Platz
+        if (platz) { platz.worker = worker; worker._plaetze = (worker._plaetze || 0) + 1; }
+      }
+      return worker;
+    });
+  }
+  _releaseTask(worker, taskID) {
+    super._releaseTask(worker, taskID);
+    if (this.abgebaut) return;
+    if (worker._geht && worker._taskLoad === 0) this.beenden(worker);
+    if (!this.uhr && this.workerPool.every((w) => w._taskLoad === 0)) this.uhr = setTimeout(() => { this.uhr = 0; this.ruhe(); }, ENTPACKER.ruhe);
+  }
+  beenden(worker) {
+    if (!this.lebend.delete(worker)) return;
+    worker.terminate();
+    this.stat.beendet++;
+    this.draussen.delete(worker);
+    const n = worker._plaetze || 0;
+    worker._plaetze = 0;
+    for (let i = 0; i < n; i++) this.frei();
+  }
+  // Jeden Worker ohne Arbeit beenden; liefert, wie viele es waren.
+  ruhe() {
+    let n = 0;
+    for (let i = this.workerPool.length - 1; i >= 0; i--) {
+      const w = this.workerPool[i];
+      if (w._taskLoad !== 0) continue;
+      this.workerPool.splice(i, 1);
+      this.beenden(w);
+      n++;
+    }
+    const s = this.stat;
+    if (n && s.stuecke > s.gesagt) {
+      s.gesagt = s.stuecke;
+      console.info(`[hangar] Entpacker der Geometrie in Ruhe: ${s.stuecke} Stücke ausgepackt (${s.gross} große), ${s.gestartet} Worker gestartet, ${s.beendet} beendet, ${this.lebend.size} laufen noch`);
+    }
+    return n;
+  }
+  dispose() {
+    clearTimeout(this.uhr); this.uhr = 0;
+    this.abgebaut = true;
+    const ab = new Error(Entpacker.AB);
+    for (const nein of [...this.offen]) nein(ab);
+    this.offen.clear();
+    // beenden() gibt dabei die Plätze der großen Stücke zurück: Wer auf
+    // einen wartet, kommt dran, sieht abgebaut und startet nichts
+    for (const w of [...this.lebend]) this.beenden(w);
+    return super.dispose();
+  }
+}
+Entpacker.AB = 'der Entpacker der Geometrie ist abgebaut';
+// Komprimierte Zwillinge der Bilder (KTX2/Basis, 13.11.2026; Anlass,
+// Zahlen und Bauweise: scripts/lib/hangar-ktx.mjs). Zu jedem Bild liegt
+// unter /hangar/ktx/<kennung>.ktx2 dasselbe Bild in einer Form, die bei der
+// Grafikkarte komprimiert bleibt (am PC BC7, 1 Byte je Bildpunkt statt 4).
+// Die Kennung ist der Inhalt des WebP: bei Bildern der Ablage steht sie im
+// Dateinamen, bei eingebetteten rechnet sie der Browser aus den Bytes im
+// GLB (SHA-256, erste 16 Hex-Zeichen). embeddedImages() fragt je Bild erst
+// den Zwilling (twin, nur wenn die Grafikkarte ein komprimiertes Format
+// kann) und geht ohne ihn den Weg über das WebP.
+// KTX_BAU ist das jüngste Rezept der Zwillinge (BAU in
+// scripts/lib/hangar-ktx.mjs, verify:hangar-ktx vergleicht beide) und hängt
+// als ?v= an jeder URL: /hangar/ wird ein Jahr unveränderlich gecacht.
+// KTX_BAUTEN sind alle Rezepte, deren Dateien noch gelten (BAUTEN dort):
+// Ein neues Rezept baut nur neu, was es anders macht (d2, 28.11.2026: die
+// Farbkarten mit feiner Schrift als UASTC; d3, 29.11.2026: die Normal-Karten
+// mit RDO), der Rest behält sein HGbau.
+// Am Telefon kommt die kleine Fassung des Zwillings aus
+// /hangar/ktx-klein/ (seit 15.11.2026; KTX_TEL in initHangar): dieselbe
+// Datei ohne die Mip-Stufen über KTX_KLEIN px. Ihre URL trägt Rezept und
+// Kante (KTX_KLEIN_MAX in scripts/lib/hangar-ktx.mjs, verify:hangar-ktx [8]).
+export const KTX_BAU = 'd3';
+export const KTX_BAUTEN = ['d1', 'd2', 'd3'];
+export const KTX_KLEIN = 256;
+// Handy-Halle (Bildtafel Large-Ausbau, Punkt 4, Krisz 28.11.2026 „passt“:
+// „Leichtere Halle: weniger Dreiecke, nichts, was hinter Wänden liegt,
+// kleinere Bilder“): Am Telefon trägt die Halle selbst Bilder bis zu dieser
+// Kante, eine Mip-Stufe unter KTX_KLEIN: Von dem Grafikspeicher ihrer
+// Bilder bleibt ein Viertel. Schiff, Werkhalle und alles andere, was mit der
+// Halle lädt, behalten KTX_KLEIN.
+export const HALL_TEL_KANTE = 128;
+const KTX_ABLAGE = /(?:^|\/)([0-9a-f]{16})\.webp$/;
+const hex16 = (hash) => Array.from(new Uint8Array(hash, 0, 8), (v) => v.toString(16).padStart(2, '0')).join('');
+// Schlüssel-Wert-Daten einer KTX2-Datei: Offset und Länge stehen im Kopf
+// (Byte 56 und 60), jeder Eintrag ist Länge, Schlüssel, NUL, Wert, auf 4
+// Byte aufgefüllt. Eine Datei, die nicht passt, hat keine Schlüssel.
+export function ktxKv(buf) {
+  const out = {};
+  if (!buf || buf.byteLength < 80) return out;
+  const v = new DataView(buf), off = v.getUint32(56, true), len = v.getUint32(60, true);
+  if (off < 80 || off + len > buf.byteLength) return out;
+  const bytes = new Uint8Array(buf), td = new TextDecoder();
+  for (let at = off; at + 4 <= off + len;) {
+    const n = v.getUint32(at, true), body = bytes.subarray(at + 4, at + 4 + n), nul = body.indexOf(0);
+    if (n < 2 || at + 4 + n > off + len || nul < 0) break;
+    out[td.decode(body.subarray(0, nul))] = td.decode(body.subarray(nul + 1)).replace(/\0+$/, '');
+    at += 4 + n + ((4 - (n % 4)) % 4);
+  }
+  return out;
+}
 // Mittel einer Farbkarte, linear je Kanal (für albedoFloor): auf 8 × 8
 // verkleinert (mit Mip-Stufen, nicht nur einzelne Punkte) und gemittelt.
 // Nur für Bilder, die eine Farbkarte sind; ohne Erfolg undefined.
@@ -275,6 +612,47 @@ async function imageMean(bitmap) {
     small?.close();
   }
 }
+// Ausgepackte Bilder nach dem Hochladen freigeben (13.11.2026, Krisz: „es
+// braucht viel zu viele Ressourcen um das Hangar laufen zu lassen“). Jede
+// Karte lag doppelt im Speicher: als Textur bei der Grafikkarte und, mit 4
+// Byte je Bildpunkt ausgepackt, als ImageBitmap in der Seite. Gemessen an
+// dem Tag (Gladius, hohe Stufe, Chrome unter Windows): 901 Bilder mit
+// 1.055 MB; die Seite hielt 2,1 GB Arbeitsspeicher, ohne die Bilder 1,0 GB.
+// three.js braucht ein Bild nach dem Hochladen nur noch in zwei Fällen:
+// wenn eine Texture derselben Quelle mit anderen Sampler-Werten (texKey,
+// sie bekommt eine eigene WebGL-Textur) zum ersten Mal gezeichnet wird, und
+// nach dispose(). Gegen den ersten Fall merkt sich texUsers je Quelle alle
+// Texturen der Datei (afterRoot des Loaders, also auch die Kopien, die der
+// Loader für weitere Sampler anlegt). freeImages() in prepare() gibt eine
+// Quelle erst frei, wenn jede davon hochgeladen ist oder ihre Sampler-Werte
+// mit einer hochgeladenen teilt; Quellen, die texUsers nicht kennt,
+// bleiben. Der zweite Fall kommt im Viewer nicht vor: dispose() trifft nur
+// Texturen, die mit ihrem Schiff gehen (release), und Tauschteile nimmt
+// unfit() vorher heraus.
+const isBitmap = (im) => typeof ImageBitmap !== 'undefined' && im instanceof ImageBitmap;
+// wie getTextureCacheKey in three.js (WebGLTextures): gleiche Quelle und
+// gleicher Schlüssel teilen sich eine WebGL-Textur
+const texKey = (t) => [t.wrapS, t.wrapT, t.wrapR || 0, t.magFilter, t.minFilter, t.anisotropy, t.internalFormat, t.format, t.type, t.generateMipmaps, t.premultiplyAlpha, t.flipY, t.unpackAlignment, t.colorSpace].join();
+const texUsers = new WeakMap();   // Source -> [WeakRef<Texture>]
+const texNoted = new WeakSet();
+// Eine Textur in texUsers eintragen (auch die schärferen Schiffskarten, die
+// nach dem Stehen kommen: scharf in initHangar)
+function noteTexture(t) {
+  if (typeof WeakRef === 'undefined') return;   // ohne WeakRef bleibt jedes Bild
+  if (!t?.isTexture || texNoted.has(t) || !(isBitmap(t.source?.data) || t.isCompressedTexture)) return;
+  texNoted.add(t);
+  // Ein Zwilling bringt immer Mip-Stufen mit. Eine Textur, deren Sampler
+  // keine liest (linear oder nächster Punkt), lädt nur die größte hoch:
+  // sonst läge ein Drittel mehr bei der Grafikkarte als mit dem WebP.
+  // Die Liste gehört der Textur, die Stufen teilt sie mit ihren Kopien.
+  if (t.isCompressedTexture && t.mipmaps.length > 1 && (t.minFilter === THREE.LinearFilter || t.minFilter === THREE.NearestFilter)) t.mipmaps = [t.mipmaps[0]];
+  const u = texUsers.get(t.source);
+  if (u) u.push(new WeakRef(t)); else texUsers.set(t.source, [new WeakRef(t)]);
+}
+function noteTextures(result) {
+  if (typeof WeakRef === 'undefined') return;   // ohne WeakRef bleibt jedes Bild
+  for (const sc of result.scenes ?? []) sc.traverse((n) => { for (const m of [].concat(n.material ?? [])) for (const k in m) noteTexture(m[k]); });
+}
 const colourImages = (json) => {
   const out = new Set();
   for (const m of json.materials ?? []) {
@@ -284,40 +662,110 @@ const colourImages = (json) => {
   }
   return out;
 };
-function embeddedImages(ms, tally = () => null) {
-  const pause = slicer(ms, nextTask);
+// twin (oder null): { id(bytes) -> Promise<kennung>, load(kennung) ->
+// Promise<{ t, webp, mean } | null> }, der Weg zu den komprimierten
+// Zwillingen (ktxTwin in initHangar). load() scheitert nie: ohne Zwilling
+// null, und das Bild kommt wie bisher aus dem WebP. Am Telefon (KTX_TEL)
+// kommen max und twin zusammen: Der Zwilling trägt dort schon nur die
+// kleinen Stufen, und max gilt dem WebP, wenn er fehlt.
+// Die Bühne, die lädt, nennt sich an der Fabrik (images.buehne = { rast,
+// tot, signal }, in initHangar): Ist sie abgebaut, beginnt hier kein Bild
+// mehr, und was unterwegs ist, hält an seinem nächsten Schritt an (vor dem
+// Abruf, vor dem Auspacken, nach dem Auspacken; ein fertiges Bild wird
+// geschlossen, ein fertiger Zwilling freigegeben). Vorher fiel jeder
+// Zwilling, den der Abbau abbrach, auf sein WebP zurück: Die tote Bühne
+// holte und packte dann alle Bilder aus, die noch offen waren, neben der
+// neuen Halle (vierte Runde des Reviews an PR #371, 15.11.2026).
+// Fünfte Runde, selber Tag: Am Telefon (max) warten die Bilder im Limiter,
+// höchstens FIT_AT_ONCE werden zugleich ausgepackt und verkleinert. Was beim
+// Abbau schon dort wartete, hatte die Frage vor dem Auspacken hinter sich
+// und kam trotzdem noch dran, Bild für Bild. Deshalb fragt decode() selbst,
+// und zwar erst, wenn es wirklich beginnt, und noch einmal, wenn es fertig
+// ist (das Bild wird geschlossen, verkleinert wird nicht mehr). Und kein
+// Bild beginnt mehr: Die Frage steht am Anfang von loadImageSource, vor der
+// Kennung des Zwillings, die aus den Bytes gerechnet wird.
+function embeddedImages(ms, tally = () => null, max = 0, twin = null) {
+  const pause = slicer(ms, () => (fabrik.buehne?.rast ?? nextTask)());
+  const ende = () => !!fabrik.buehne?.tot();
+  const nie = () => new Promise(() => {});
+  const gate = max ? limiter(FIT_AT_ONCE) : null;
   let turn = Promise.resolve();
-  return (parser) => {
+  // zaehl: wem die Bytes der Ablage-Bilder dieses Loaders zufallen (Schiff
+  // oder Halle); ohne Angabe tally. kante: Bilder dieses Loaders höchstens so
+  // groß (nur zusammen mit max, also am Telefon; die Handy-Halle, HALL_TEL_KANTE)
+  const fabrik = (mean, zaehl = tally, kante = 0) => (parser) => {
+    const cap = max && kante ? Math.min(max, kante) : max;
     const load = parser.loadImageSource.bind(parser);
-    const count = tally(parser);
+    const count = zaehl(parser);
     const colour = colourImages(parser.json);
     parser.loadImageSource = (i, loader) => {
+      if (ende()) return nie();
       const def = parser.json.images[i];
       const pooled = pooledImage(def);
       if (parser.sourceCache[i] !== undefined || (def.bufferView === undefined && !pooled) || !loader.isImageBitmapLoader) return load(i, loader);
       const url = pooled ? THREE.LoaderUtils.resolveURL(def.uri, parser.options.path) : null;
-      const got = pooled ? fetch(url, { credentials: 'same-origin' }).then((r) => {
-        if (!r.ok) throw new Error(`${r.status} ${url}`);
-        return r.blob();
-      }).then((b) => { count?.(b.size); return b; }) : null;
-      const go = (turn = turn.then(pause));
-      const p = go
-        .then(() => got ?? parser.getDependency('bufferView', def.bufferView).then((view) => new Blob([view], { type: def.mimeType })))
-        .then((blob) => createImageBitmap(blob, { ...loader.options, colorSpaceConversion: 'none' }))
-        .then(async (bitmap) => {
-          const t = new THREE.Texture(bitmap);
-          t.needsUpdate = true;
-          if (def.extras && typeof def.extras === 'object') Object.assign(t.userData, def.extras);
-          t.userData.mimeType = def.mimeType;
-          if (colour.has(i)) t.userData.mean = await imageMean(bitmap);
-          return t;
-        });
-      if (pooled) p.catch(() => console.error(`[hangar] Bild ${url} nicht geladen: das Material bleibt ohne diese Karte`));
+      const dress = (t) => {
+        if (def.extras && typeof def.extras === 'object') Object.assign(t.userData, def.extras);
+        t.userData.mimeType = def.mimeType;
+        // Kennung in der Ablage: an ihr findet scharf die Karten mit einer
+        // schärferen Fassung (die Kopien des Loaders erben userData)
+        if (pooled) t.userData.ablage = KTX_ABLAGE.exec(def.uri)?.[1] ?? null;
+        return t;
+      };
+      const bild = () => {
+        if (ende()) return nie();
+        const got = pooled ? fetch(url, { credentials: 'same-origin', signal: fabrik.buehne?.signal }).then((r) => {
+          if (!r.ok) throw new Error(`${r.status} ${url}`);
+          return r.blob();
+        }).then((b) => { count?.(b.size); return b; }, (e) => (ende() ? nie() : Promise.reject(e))) : null;
+        const go = (turn = turn.then(pause));
+        const q = go
+          .then(() => got ?? parser.getDependency('bufferView', def.bufferView).then((view) => new Blob([view], { type: def.mimeType })))
+          .then((blob) => {
+            if (ende()) return nie();
+            // decode() fragt die Bühne selbst: wenn es beginnt (am Telefon
+            // erst, wenn der Limiter das Bild an die Reihe lässt) und wenn
+            // es fertig ist. Ist sie abgebaut, endet es nie: Der Platz im
+            // Limiter bleibt belegt, und was dahinter wartet, beginnt nicht.
+            const decode = () => (ende() ? nie() : createImageBitmap(blob, { ...loader.options, colorSpaceConversion: 'none' }).then((b) => { if (!ende()) return b; b.close(); return nie(); }));
+            if (!gate) return decode();
+            return gate(async () => {
+              const big = await decode(), small = await fitImage(big, cap);
+              if (!small) return big;
+              big.close();
+              return small;
+            });
+          })
+          .then(async (bitmap) => {
+            if (ende()) { bitmap.close?.(); return nie(); }
+            const t = dress(new THREE.Texture(bitmap));
+            t.needsUpdate = true;
+            if (mean && colour.has(i)) t.userData.mean = await imageMean(bitmap);
+            return t;
+          });
+        if (pooled) q.catch(() => console.error(`[hangar] Bild ${url} nicht geladen: das Material bleibt ohne diese Karte`));
+        return q;
+      };
+      // Kennung des Zwillings: aus dem Dateinamen der Ablage, sonst aus den
+      // Bytes im GLB. Der Balken zählt die Bytes des WebP (opts.texBytes kennt
+      // nur sie), das Farbmittel steht in der Datei.
+      const id = !twin ? null : pooled ? KTX_ABLAGE.exec(def.uri)?.[1] ?? null
+        : def.mimeType === 'image/webp' ? parser.getDependency('bufferView', def.bufferView).then(twin.id).catch(() => null) : null;
+      const p = id === null ? bild() : Promise.resolve(id).then((k) => (k ? twin.load(k, cap) : null)).then((z) => {
+        if (ende()) { z?.t.dispose(); return nie(); }
+        if (!z) return bild();
+        const t = dress(z.t);
+        if (pooled) count?.(z.webp);
+        if (mean && colour.has(i)) t.userData.mean = z.mean;
+        return t;
+      });
       parser.sourceCache[i] = p;
       return p;
     };
-    return { name: 'hg_embedded_images' };
+    return { name: 'hg_embedded_images', afterRoot: noteTextures };
   };
+  fabrik.buehne = null;
+  return fabrik;
 }
 
 // Spielteile, die in der Halle nicht stehen sollen, je Halle (Schlüssel wie
@@ -486,10 +934,317 @@ function hallShiftPoint(h, p) {
   return d ? [p[0] + d, p[1], p[2]] : p;
 }
 
-// Mitte des Schiffsfelds (mit Aufzug) oder des Raums, im Modellraum
+// Hallen in fester Größe (14.11.2026). Krisz: „Baue mal alle Gangarten
+// vollständig aus in vollste Tiefe, Assets Textur Materialien Szene npc ui
+// deko alles“, als Baustil wählte er „Industrie wie Lorville und Area18“.
+// Bis dahin stand jedes Schiff in der Revel-&-York-Halle, die für Large und
+// Extra Large an Streifen auseinandergezogen wurde (HALL_GROW): viermal
+// dieselbe Halle, in den großen Stufen mit kahlen Wänden und leerem Boden.
+// Jetzt hat jede Hangargröße die Halle, die das Spiel für sie baut (Bausatz
+// util_a), und die Seite lädt je Schiff die seiner Stufe (StageConfig.halls).
+// Eine solche Halle wächst nicht und wird nie skaliert: Sie ist so groß, wie
+// sie im Spiel ist. `size`: ihre Stufe, wie die Seite sie nennt. `pad`: die
+// Landefläche des Spiels im Modellraum (x/z von, bis), das Schiff steht auf
+// ihrer Mitte; `clear`: so hoch ist sie frei (m, Höhe der Landefläche im
+// Spiel). `tint`: Faktor auf die Grundfarben; der Bausatz bringt Tönung und
+// Abnutzung in seinen Schichten mit, anders als die weiße Halle.
+// `licht`: Faktor auf die Stärke aller Spiellampen dieser Halle (echte
+// Lampen und Lichtgitter). Das Spiel regelt die Belichtung selbst nach, der
+// Viewer belichtet fest: In der großen Industriehalle kommt am Boden der
+// Landefläche ein Achtel des Lichts der weißen Halle an (0,20 gegen 1,69 je
+// Stärke-Einheit, Hauptstrahler 600 gegen 2500), auf dunklerem Material.
+// Am Bild abgeglichen (Carrack in util-lrgtop, 14.11.2026): bei 10 liest
+// sich der Boden, die Wände bleiben schwarz; bei 18 wird die Oberseite des
+// Schiffs hell, ohne auszubrennen; 16 steht.
+// `fuell`: Stärke des neutralen Fülllichts von oben und unten (Halbkugel),
+// sobald die Umgebungskugel der Halle steht (sonst HALL_HEMI_WITH_ENV). Die
+// Kugel wird über der Landefläche aufgenommen; in einer Halle von 144 m
+// Breite kommt davon an den Wänden kaum etwas an, sie blieben fast schwarz.
+// 0,5 hebt sie, ohne das Bild zu verflachen (so abgenommen, Krisz
+// 14.11.2026 zu den ersten Bildern: „ja“). In der Large-Halle seit dem 18.11.2026 0,3: Die
+// Wände hebt inzwischen das Grundlicht (`grund`), und die Halbkugel trifft
+// auch das Schiff von allen Seiten gleich, es stand ohne Form da (siehe
+// `strahler`). Oben im Bild ändert das 0,5 Punkte (37,1 statt 36,6 % unter
+// 16, Grundlicht 4,5).
+// `grund`: Grundlicht der Halle, im Lichtgitter auf jede Hallenfläche gelegt
+// (hallGrund), nicht auf Schiff und Gerät. Krisz am 15.11.2026 zur
+// ausgelieferten Halle: „es ist zu dunkel in der halle, man sieht überhaupt
+// nicht die wände undso, also dass es dunkel ist ist gut aber es ist viel zu
+// dunkel“. Nachgemessen an seiner Startansicht (Carrack, 1600 × 900): 55 %
+// des Bildes lagen unter 16 von 255, in den oberen zwei Fünfteln mit Wänden
+// und Decke 84 %. Das Spiel hebt eine solche Halle mit Streulicht und
+// nachgeführter Belichtung; hier fehlt beides. Mehr Fülllicht (`fuell` 1,5)
+// oder mehr Lampenstärke im Gitter (vierfach) ließen oben noch 63 und 70 %
+// im Schwarz und hellen zuerst das Schiff auf, das schon richtig steht.
+// Am Bild abgeglichen (dieselbe Ansicht): bei 2 liegen oben noch 54 % unter
+// 16, bei 3 sind es 47 %, bei 4,5 noch 37 % (Decke und Schatten), bei 7
+// steht die Halle hell da und die dunkle Stimmung ist weg; 4,5 steht.
+// In der Large-Halle seit dem 18.11.2026 4 zusammen mit `gitter` 3: Was das
+// Grundlicht nachgibt, bringt das Lampenlicht. An derselben Ansicht liegen
+// oben 33,4 % unter 16 (vorher 36,6 %), das Bildmittel bleibt (60,0 gegen 58,7 von
+// 255); mit 3 und `gitter` 2,5 waren es 43,2 %, dunkler als abgenommen.
+// `gitter`: Faktor auf das Licht der Lampen im Lichtgitter, die
+// Hauptstrahler ausgenommen (hallGitterLampen). Das Grundlicht legt auf
+// jede Fläche denselben Ton; daneben ging das Licht der Wandleuchten unter,
+// und die Wände standen flach da, ohne dass man sah, woher ihr Licht kommt
+// (Krisz 18.11.2026 zur Beleuchtung: „super kacke“). Mit 3 zeichnen sich
+// die Lampen an Wänden und Pfeilern als Lichtflecken ab, dazwischen bleibt
+// das Grundlicht. Am Bild abgeglichen (Carrack, sechs Ansichten): 2,5 mit
+// Grundlicht 4,5 hebt die Flecken kaum ab, 3,5 mit 2,5 lässt die Flächen
+// dazwischen absaufen (oben 42,1 % unter 16).
+// `daempf`: Faktor auf die Stärke der Lampen einzelner Lichtgruppen, nach
+// `licht` (hallLampenStaerke; die Gruppe ist der Name der Lampe ohne ihre
+// Nummern). `licht` gleicht aus, dass in der weiten Halle wenig Licht am
+// Boden ankommt. In der Kabine eines Frachtaufzugs hängen die Lampen wenige
+// Meter über ihrem Boden: Mit `licht` 16 und dem Grundlicht brannte er aus,
+// der Rand weiß, die Farbe der Fläche weg (am Bild, 15.11.2026). Damals
+// 0,25, so steht es in den Hallen ohne `gitter`; in der Large-Halle seit
+// `gitter` 3 das Lampenlicht im Gitter verdreifacht, 0,085, die
+// Kabine bekommt so viel Lampenlicht wie abgenommen (16 · 0,085 · 3 ≈ 4).
+// `strahler`: die Hauptstrahler der Halle, ihre Lampen ab der Spielstärke
+// `ab` (hallStrahler). In util-lrgtop sind es die sechs Fluter unter der
+// Decke, je 600 und drei über jeder Längsseite der Landefläche; die
+// nächststärkste Lampe der Halle hat 80. Krisz am 18.11.2026 zur
+// ausgelieferten Halle: „die beleuchtung [ist] super kacke“. Am Bild seiner
+// Ansicht (Carrack): Die sechs strahlen im Spiel türkis (0,52 / 0,95 / 0,96)
+// und von beiden Seiten gleich stark. Der weiße Lack stand türkis da, jede
+// Seite des Rumpfs gleich hell und ohne Form, der Boden mit türkisem Glanz,
+// der Schatten des Schiffs kaum zu sehen.
+// `weiss`: Anteil Weiß in ihrer Farbe (0 = Farbe des Spiels, 1 = weiß). Bei
+// 0,65 liest sich der Lack als Weiß mit einem kühlen Rest, der Boden grau.
+// `seiten`: Faktor auf ihre Stärke, zuerst die Seite +x der Landefläche
+// (Führungslicht; auf dieser Seite steht die Kamera beim Start), dann −x
+// (Aufhellung). Am Bild abgeglichen: 0,8 und 0,32 geben Form, die
+// abgewandte Seite steht aber zu dunkel; 1,2 und 0,35 brennen die
+// Glanzlichter auf dem Deck aus; 1 und 0,5 stehen. Die Rangfolge der Bühne
+// stellt die Hauptstrahler vor alle anderen Lampen, auch die schwächer
+// gestellten.
+// Seit dem 24.11.2026 auch in util-smltop (zwei Fluter, je 300, einer auf
+// jeder Seite der Landefläche) und util-medtop (vier, je 600, zwei auf
+// jeder Seite), mit denselben Werten: Dieselben türkisen Fluter färbten dort
+// Lack und Deck türkis (Origin 300i in Small, 400i und Cutlass Black in
+// Medium, Bilder vom PC am 24.11.2026), und auch dort steht die Kamera beim
+// Start auf der Seite +x. Krisz am
+// 24.11.2026 auf die Frage, ob das Licht der Large-Halle so passt:
+// „Schau doch selber“.
+// `bis`: nur Lampen schwächer als diese Spielstärke; `mal`: Faktor auf
+// beide Seiten. In util-xltop sind es die vier Fluter über den Längsseiten
+// (je 300, 105 m über dem Boden, 146 m von der Mitte der Landefläche). Ohne
+// sie stand die Polaris (Lack #2b2b2b) dort fast schwarz (Aufnahme vom PC,
+// 19.11.2026), und die vier Strahler an den Stirnwänden (je 1000, 44 m hoch)
+// machten als stärkste echte Lampen je einen gleißenden Fleck auf den Boden
+// vor Bug und Heck, statt das Schiff zu treffen; sie bleiben gewöhnliche
+// Lampen (`bis` 1000). `mal` 12 bringt so viel Licht aufs Schiff wie in der
+// Large-Halle: dort 600 aus 61 m, hier 300 · 12 aus 146 m (600 / 61² ≈
+// 3600 / 146²). Am Bild abgeglichen (Polaris, Startansicht, Mittel der
+// Fläche des Schiffs von 255): ohne 24, mit 8 (Seite +x) 43, mit 12 51;
+// der obere Bildteil dabei 33,4 und 32,4 % unter 16 (vorher 35,4 %).
+// Der eigene Aufzug einer solchen Halle (Bodentor und Plattform aus ihrem
+// Modell) steht nicht hier: Die Seite reicht seine Bahnen als `aufzug`
+// durch, ownLift baut ihn.
+const HALL_FEST = /* hall-fest */ {
+  "util-lrgtop": { "size": "L", "pad": { "from": [-108, 48], "to": [-36, 176] }, "clear": 48, "tint": 1, "licht": 16, "fuell": 0.3, "grund": 4, "gitter": 3, "daempf": { "lg_elev_util_cargo_hangar_lrg_a": 0.085 }, "strahler": { "ab": 300, "weiss": 0.65, "seiten": [1, 0.5] } },
+  "util-medtop": { "size": "M", "pad": { "from": [28, -111], "to": [84, -23] }, "clear": 32, "tint": 1, "licht": 16, "fuell": 0.5, "grund": 4.5, "daempf": { "lg_elev_util_cargo_hangar_med_a": 0.25 }, "strahler": { "ab": 300, "weiss": 0.65, "seiten": [1, 0.5] } },
+  "util-smltop": { "size": "S", "pad": { "from": [30, 32], "to": [54, 64] }, "clear": 16, "tint": 1, "licht": 16, "fuell": 0.5, "grund": 4.5, "daempf": { "lg_elev_util_cargo_hangar_sml_a": 0.25 }, "strahler": { "ab": 300, "weiss": 0.65, "seiten": [1, 0.5] } },
+  "util-xltop": { "size": "XL", "pad": { "from": [-192, 32], "to": [-32, 304] }, "clear": 64, "tint": 1, "licht": 16, "fuell": 0.5, "grund": 4.5, "daempf": { "lg_elev_util_cargo_hangar_xlrg_a": 0.25 }, "strahler": { "ab": 300, "bis": 1000, "weiss": 0.65, "seiten": [1, 0.5], "mal": 12 } }
+} /* /hall-fest */;
+
+// Grundlicht einer Halle fester Größe (HALL_FEST.grund) als Bestrahlung im
+// Lichtgitter, in der Höhe `hoch` (0 = Boden, 1 = Decke): am Boden voll, zur
+// Decke hin weniger, damit die Halle oben dunkel ausläuft und die Stimmung
+// bleibt. Flächen, die nach unten zeigen, bekommen weniger, sonst stünde
+// jede Unterseite so hell wie ihre Wand und die Formen flachten ab. Kühles
+// Weiß in der Farbe der Hauptstrahler (linear). null: die Halle hat keins.
+export const VOL_GRUND = { decke: 0.4, unten: 0.6, farbe: [0.75, 0.92, 1] };
+export function hallGrund(id, hoch) {
+  const g = HALL_FEST[id]?.grund;
+  if (!(g > 0)) return null;
+  const s = g * (1 - (1 - VOL_GRUND.decke) * Math.min(1, Math.max(0, hoch)));
+  return { seite: s, oben: s, unten: s * VOL_GRUND.unten };
+}
+
+// Faktor auf die Stärke einer Spiellampe in der Halle `id`: HALL_FEST.licht
+// für jede, mal HALL_FEST.daempf für die Lampen der dort genannten
+// Lichtgruppen. Die Gruppe ist der Name der Lampe ohne die Nummern an seinem
+// Ende („lg_elev_util_cargo_hangar_lrg_a-012“; aus einem eingehängten
+// Container mit zweien: „lg_cargo_elevator_lrg-001-059“).
+export const lampenGruppe = (name) => String(name ?? '').replace(/(-\d+)+$/, '');
+export function hallLampenStaerke(id, name) {
+  const F = HALL_FEST[id];
+  return (F?.licht ?? 1) * (F?.daempf?.[lampenGruppe(name)] ?? 1);
+}
+
+// Hauptstrahler einer Halle fester Größe (HALL_FEST.strahler): die Lampen,
+// deren Stärke im Spiel mindestens `ab` und, wo `bis` steht, weniger als
+// `bis` beträgt. Für sie liefert die
+// Funktion den Faktor ihrer Seite der Landefläche (`seiten`: +x, −x; im
+// Modellraum gegen `mitteX`, die Mitte der Landefläche) und ihre Farbe mit
+// dem Anteil `weiss` zu Weiß gemischt; für jede andere Lampe null. Steht
+// hier oben wie hallLampenStaerke, damit Tor und Test dieselbe Rechnung
+// fahren wie die Bühne.
+export function hallStrahler(id, lampe, mitteX) {
+  const S = HALL_FEST[id]?.strahler;
+  if (!S || !(S.ab > 0) || !(lampe?.intensity >= S.ab) || (S.bis > 0 && !(lampe.intensity < S.bis)) || !Array.isArray(lampe.pos)) return null;
+  const w = Math.min(1, Math.max(0, S.weiss ?? 0));
+  return {
+    staerke: ((lampe.pos[0] > mitteX ? S.seiten?.[0] : S.seiten?.[1]) ?? 1) * (S.mal ?? 1),
+    farbe: (lampe.color || [1, 1, 1]).map((v) => v + (1 - v) * w),
+  };
+}
+
+// Die Lampen einer Halle fester Größe, wie sie ins Lichtgitter gehen: ihre
+// Stärke mal HALL_FEST.gitter. Die Hauptstrahler (`haupt`, von der Bühne
+// nach hallStrahler gesetzt) bleiben, wie sie sind: Brennt einer auf einer
+// kleineren Grafikstufe nicht echt, steht er im Gitter so stark wie als
+// Lampe, sonst wäre der Boden dort um den Faktor heller als auf „hoch“.
+// Die Liste selbst bleibt unverändert (die Bühne zählt an ihr).
+export function hallGitterLampen(id, list) {
+  const g = HALL_FEST[id]?.gitter ?? 1;
+  return g === 1 ? list : list.map((l) => (l.haupt ? l : { ...l, intensity: l.intensity * g }));
+}
+
+// Spielstärke -> three.js (Candela bei decay 2), am Render abgeglichen:
+// bei 1,5 lesen sich Boden und Wände klar, ab 4,5 brennt der Boden weiß aus.
+const HALL_LIGHT_SCALE = 2;
+const DEG = Math.PI / 180;
+// Flächenlicht ≈ Halbraum vor der Fläche, weich auslaufend; ein Stück vor
+// die Fläche gesetzt, damit direkt davor kein gleißender Fleck entsteht.
+const AREA_HALF = 80 * DEG, AREA_OFFSET = 0.6;
+// Gerichtet strahlen Spots und ausgerichtete Flächenlichter; Punktlichter rundum
+const aimed = (l) => !!l.dir && (l.type === 'spot' || l.type === 'area');
+
+// Licht der übrigen Spiellampen als Lichtgitter. Echt brennen nur die
+// sechs der Bühne (MAX_LIGHTS); die übrigen gut 300 im Raum (Wandleuchten,
+// Eck-Lichtsäulen, Spots über der Stirnwand, Galerie) trugen nichts bei, und
+// jede Wand stand im selben flachen Grau aus Halbkugel und Umgebungskugel.
+// Hier wird ihr Licht einmal beim Laden auf ein Gitter im Modellraum
+// gerechnet, je Zelle als Würfel aus sechs Richtungen (Helligkeit je ±x, ±y,
+// ±z und eine Lichtfarbe), so wie three.js die echten Lampen rechnet (Stärke
+// mal HALL_LIGHT_SCALE, 1/d² bis zur Reichweite, Kegel), nur ohne Schatten.
+// Der Hallenshader liest es als Streulicht: zwei Abrufe je Bildpunkt statt
+// einer Lampe je Spiellampe. Wände, Boden und Decke liegen achsparallel,
+// für sie ist der Würfel genau. Lampen außerhalb des Raums bleiben
+// draußen, ohne Schatten schienen sie sonst durch die Wand. Dazu kommt in
+// jede Zelle das Grundlicht der Halle (hallGrund).
+// Steht hier oben und nicht in der Bühne, damit das Tor dieselbe Rechnung
+// fährt (verify:hangar-hallen [2]): Es liest zurück, was die Bühne als
+// Textur lädt, statt am Quelltext abzulesen, ob das Grundlicht ankommt.
+// `h`: die Halle der Seite (room, id), `f`: Höhe ihres Bodens. Liefert zwei
+// RGBA-Halbfloat-Felder: a = +x −x +y −y, b = +z −z und die Lichtfarbe als
+// Rot und Blau je Helligkeit (Grün folgt daraus).
+export const VOL_STEP = 2;   // Gitterweite in Modellmetern
+const VOL_SOFT = 1;   // m: näher wird keine Lampe heller (Leuchte statt Punkt)
+const VOL_GAIN = 1;   // Stärke gegen die echten Lampen, am Render abgeglichen
+export async function hallGitter(list, h, f, pause = noPause) {
+  const { center: c, halfW, halfL, height } = h.room;
+  const x0 = c[0] - halfW, y0 = f - 1, z0 = c[2] - halfL;
+  const nx = Math.round((2 * halfW) / VOL_STEP) + 1, ny = Math.ceil((height + 1) / VOL_STEP) + 1, nz = Math.round((2 * halfL) / VOL_STEP) + 1;
+  const N = nx * ny * nz, face = new Float32Array(N * 6), rgb = new Float32Array(N * 3);
+  const lo = [x0 - 0.5, y0 - 0.5, z0 - 0.5], hi = [x0 + 2 * halfW + 0.5, f + height + 0.5, z0 + 2 * halfL + 0.5];
+  const soft = VOL_SOFT * VOL_SOFT;
+  let used = 0;
+  for (const l of list) {
+    await pause();
+    if (!l.pos.every((v, i) => v >= lo[i] && v <= hi[i])) continue;
+    const R = l.radius || 30, R4 = R ** 4, I = l.intensity * HALL_LIGHT_SCALE * VOL_GAIN;
+    const col = l.color || [1, 1, 1], lum = 0.2126 * col[0] + 0.7152 * col[1] + 0.0722 * col[2];
+    // Kegel wie bei den echten Lampen: Spot mit Halbschatten 0,5, Flächenlicht weich bis zur Achse
+    const spot = l.type === 'spot', dir = aimed(l) ? l.dir : null;
+    const half = spot ? Math.min(89, (l.angle || 60) / 2) * DEG : AREA_HALF;
+    const cosO = Math.cos(half), cosI = Math.cos(spot ? half * 0.5 : 0);
+    const [px, py, pz] = l.pos;
+    const i0 = Math.max(0, Math.floor((px - R - x0) / VOL_STEP)), i1 = Math.min(nx - 1, Math.ceil((px + R - x0) / VOL_STEP));
+    const j0 = Math.max(0, Math.floor((py - R - y0) / VOL_STEP)), j1 = Math.min(ny - 1, Math.ceil((py + R - y0) / VOL_STEP));
+    const k0 = Math.max(0, Math.floor((pz - R - z0) / VOL_STEP)), k1 = Math.min(nz - 1, Math.ceil((pz + R - z0) / VOL_STEP));
+    used++;
+    for (let k = k0; k <= k1; k++) for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const dx = px - (x0 + i * VOL_STEP), dy = py - (y0 + j * VOL_STEP), dz = pz - (z0 + k * VOL_STEP);
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 >= R * R) continue;
+      const d = Math.sqrt(d2) || 1, w = 1 - (d2 * d2) / R4;
+      let E = (I / (d2 + soft)) * w * w;
+      if (dir) {
+        const cs = -(dir[0] * dx + dir[1] * dy + dir[2] * dz) / d;
+        if (cs <= cosO) continue;
+        const t = Math.min(1, (cs - cosO) / (cosI - cosO));
+        E *= t * t * (3 - 2 * t);
+      }
+      if (E < 1e-4) continue;
+      // Richtung zur Lampe: Eine Fläche mit Normale +x empfängt, was von +x kommt
+      const n = (k * ny + j) * nx + i, e = (E * lum) / d, lx = dx * e, ly = dy * e, lz = dz * e;
+      if (lx > 0) face[n * 6] += lx; else face[n * 6 + 1] -= lx;
+      if (ly > 0) face[n * 6 + 2] += ly; else face[n * 6 + 3] -= ly;
+      if (lz > 0) face[n * 6 + 4] += lz; else face[n * 6 + 5] -= lz;
+      rgb[n * 3] += E * col[0]; rgb[n * 3 + 1] += E * col[1]; rgb[n * 3 + 2] += E * col[2];
+    }
+  }
+  // Grundlicht der Halle (hallGrund) in jede Zelle, je Schicht nach ihrer Höhe
+  if (hallGrund(h.id, 0)) {
+    const [gr, gg, gb] = VOL_GRUND.farbe, gl = 0.2126 * gr + 0.7152 * gg + 0.0722 * gb;
+    for (let j = 0; j < ny; j++) {
+      await pause();
+      const g = hallGrund(h.id, (y0 + j * VOL_STEP - f) / height), q = g.seite / gl;
+      for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
+        const n = (k * ny + j) * nx + i;
+        face[n * 6] += g.seite; face[n * 6 + 1] += g.seite; face[n * 6 + 2] += g.oben;
+        face[n * 6 + 3] += g.unten; face[n * 6 + 4] += g.seite; face[n * 6 + 5] += g.seite;
+        rgb[n * 3] += q * gr; rgb[n * 3 + 1] += q * gg; rgb[n * 3 + 2] += q * gb;
+      }
+    }
+  }
+  const A = new Uint16Array(N * 4), B = new Uint16Array(N * 4), hf = THREE.DataUtils.toHalfFloat;
+  for (let n = 0; n < N; n++) {
+    if (!(n & 4095)) await pause();
+    for (let s = 0; s < 4; s++) A[n * 4 + s] = hf(face[n * 6 + s]);
+    B[n * 4] = hf(face[n * 6 + 4]); B[n * 4 + 1] = hf(face[n * 6 + 5]);
+    const r = rgb[n * 3], g = rgb[n * 3 + 1], b = rgb[n * 3 + 2], L = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    B[n * 4 + 2] = hf(L > 1e-6 ? r / L : 1); B[n * 4 + 3] = hf(L > 1e-6 ? b / L : 1);
+  }
+  return { a: A, b: B, min: [x0, y0, z0], res: [nx, ny, nz], used };
+}
+
+// Die dunkelste Stelle eines Lichtgitters, an seinen beiden gepackten Feldern
+// gelesen: je Zelle die sechs Richtungen (a ganz, von b die ersten zwei). Die
+// Bühne meldet damit, was ihre Uniformen nach dem Laden wirklich tragen, nicht
+// was sie gerechnet hat; check:hangar-shader hält es für Hallen fester Größe
+// fest. Halbfloats ab null ordnen sich wie ihre Bitmuster, darum genügt ein
+// Entpacken am Ende. null: keine zwei gleich langen Felder aus Zellen.
+export function gitterDunkel(a, b) {
+  if (!(a instanceof Uint16Array) || !(b instanceof Uint16Array) || !a.length || a.length % 4 || a.length !== b.length) return null;
+  let m = 0xffff;
+  for (let i = 0; i < a.length; i += 4) m = Math.min(m, a[i], a[i + 1], a[i + 2], a[i + 3], b[i], b[i + 1]);
+  return THREE.DataUtils.fromHalfFloat(m);
+}
+
+// Mitte des Schiffsfelds (mit Aufzug), der Landefläche (HALL_FEST) oder des
+// Raums, im Modellraum
 function hallSpot(h) {
-  const c = h.room.center, L = liftField(h);
+  const c = h.room.center, L = liftField(h) ?? HALL_FEST[h.id]?.pad;
   return L ? [(L.from[0] + L.to[0]) / 2, c[1], (L.from[1] + L.to[1]) / 2] : c;
+}
+
+// Gerätesatz des Wartungsplatzes am Schiff (WORK_DIENST, layDienst) für die
+// Halle h: In der Halle von Revel & York kommt er mit ihrer Werkstatt
+// (h.workshop.dienst), in einer Halle fester Größe (HALL_FEST) steht er in
+// ihrer eigenen Zeile (h.dienst). Krisz am 18.11.2026: „die assets wieder
+// um die schiffe herum platzieren in den neuen hallen“; seit die Stufen
+// ihre eigenen Hallen haben (PR #371), stand dort kein Gerät mehr am Schiff.
+export function dienstSatz(h) {
+  return HALL_LIFT[h.id] ? h.workshop?.dienst ?? null : HALL_FEST[h.id] ? h.dienst ?? null : null;
+}
+
+// Ursprung der Halle im Modellraum: Ein Punkt p des Modells (Halle und
+// Einrichtung) steht in der Halle bei p − hallOrigin(h), solange ihn weder
+// die Feldmitte (HALL_SHIFT) noch der Zuwachs der Halle bewegt. loadRealHall
+// setzt das Modell genau so. Fehlt die Höhe des Bodens im Manifest, lotet
+// loadRealHall sie erst am geladenen Modell: dann null.
+// verify:hangar-orte [8] rechnet damit am ausgelieferten Modell nach, ob der
+// Monitor des Leitstands steht, wo HALL_LEIT ihn nennt (absolut, nicht nur
+// gegen das Pult), und [6] hält die Zeilen in loadRealHall fest.
+export function hallOrigin(h) {
+  if (!Array.isArray(h?.room?.center) || !Number.isFinite(h.floor)) return null;
+  const o = hallSpot(h);
+  return [o[0], h.floor, o[2]];
 }
 
 // Die Halle wächst mit dem Schiff, alles darin bleibt in Spielgröße
@@ -519,8 +1274,18 @@ function hallSpot(h) {
 // beim Wachsen hängen und schnitten die Idris auf Deckhöhe. `clear`: so
 // hoch ist das Feld frei (m über dem Boden, bis zu den Wannen); growFor
 // hält das Schiff 4 m darunter.
+// `sizes`: die festen Hangargrößen (13.11.2026). Krisz: „Wir könnten auch
+// mal small Hangar, Medium, large und extra large einführen genau wie
+// ingame, dann haben wir auch richtige grössenreferenzen“. Bis dahin wuchs
+// die Halle für jedes Schiff auf sein Maß, 19 verschiedene Hallen für 190
+// Schiffe, und keine sagte etwas über die Größe des Schiffs. Jetzt rastet
+// sie auf eine von vier Stufen ein, je [Name, Zuwachs x, y, z] in m, von
+// klein nach groß und in ganzen Schritten je Seite (step): S ist die Halle
+// ohne Zuwachs (Feld 32 x 96 m, 35,5 m frei), M 56 x 96 m, L 88 x 160 m und
+// 59,5 m frei, XL 184 x 304 m und 99,5 m frei. Das Seitenverhältnis bleibt
+// das unserer Halle, die Stufen und ihre Namen sind die des Spiels.
 const HALL_GROW = /* hall-grow */ {
-  "revelyork-single": { "x": [[23.141, 23.189, -0.5], [48.815, 48.867, 0.5]], "y": [[34.067, 34.221, 1]], "z": [[-107.09, -107.01, -0.5], [-43.09, -43.01, 0.5]], "small": 8, "step": 4, "clear": 35.48 }
+  "revelyork-single": { "x": [[23.141, 23.189, -0.5], [48.815, 48.867, 0.5]], "y": [[34.067, 34.221, 1]], "z": [[-107.09, -107.01, -0.5], [-43.09, -43.01, 0.5]], "small": 8, "step": 4, "clear": 35.48, "sizes": [["S", 0, 0, 0], ["M", 24, 0, 0], ["L", 56, 24, 64], ["XL", 152, 64, 208]] }
 } /* /hall-grow */;
 
 // Streifen aus HALL_GROW in einem Raum, der um org gegen den Modellraum
@@ -529,7 +1294,7 @@ const HALL_GROW = /* hall-grow */ {
 function growSpec(h, org = [0, 0, 0]) {
   const G = HALL_GROW[h.id];
   if (!G) return null;
-  const s = { lo: [-1e9, -1e9, -1e9], hi: [1e9, 1e9, 1e9], flo: [0, 0, 0], fhi: [0, 0, 0], zones: [[], [], []], small: G.small ?? 8, step: G.step ?? 4, clear: G.clear ?? null };
+  const s = { lo: [-1e9, -1e9, -1e9], hi: [1e9, 1e9, 1e9], flo: [0, 0, 0], fhi: [0, 0, 0], zones: [[], [], []], small: G.small ?? 8, step: G.step ?? 4, clear: G.clear ?? null, sizes: G.sizes ?? null };
   ['x', 'y', 'z'].forEach((a, i) => {
     for (const [p, q, f] of G[a] ?? []) {
       const z = [p - org[i], q - org[i]], mid = (z[0] + z[1]) / 2;
@@ -541,6 +1306,155 @@ function growSpec(h, org = [0, 0, 0]) {
 }
 // Anteil am Zuwachs für die Lage v auf Achse i (wie hgFrac im Shader)
 const growFrac = (s, v, i) => (v <= s.lo[i] ? s.flo[i] : v >= s.hi[i] ? s.fhi[i] : 0);
+// Hangargröße und Zuwachs für ein Schiff mit den Maßen info. need: so viel
+// braucht es, mit 1 m Rand aufs Feld L, 4 m unter die Wannen (s.clear, sonst
+// die Raumhöhe height), je Seite in ganzen Schritten (s.step). Die Halle
+// bekommt die kleinste Stufe aus s.sizes, die das fasst, und nie eine
+// kleinere als info.hangar: Das ist die Stufe des Schiffs von der Seite (aus
+// seiner Größenklasse), ohne sie zählt allein das Maß. s: growSpec.
+// Ergebnis { size, grow: [x, y, z] in Modellmetern }. size '': Keine Stufe
+// fasst das Schiff (Javelin, 470 m), die Halle wächst dann wie vor den
+// Stufen auf sein Maß. size null: Die Halle kennt keine Stufen.
+function growPick(info, L, s, height) {
+  const st = s.step, q = (need, f) => (need > 1e-6 && f > 0 ? (Math.ceil((need * f) / st - 1e-6) * st) / f : 0);
+  const need = [q(2 * info.halfW + 2 - (L.to[0] - L.from[0]), s.fhi[0]), q(info.height + 4 - (s.clear ?? height), s.fhi[1]), q(info.len + 2 - (L.to[1] - L.from[1]), s.fhi[2])];
+  if (!s.sizes?.length) return { size: null, grow: need };
+  for (let i = Math.max(0, s.sizes.findIndex((z) => z[0] === info.hangar)); i < s.sizes.length; i++) {
+    const [size, ...grow] = s.sizes[i];
+    if (need.every((v, a) => v <= grow[a] + 1e-6)) return { size, grow };
+  }
+  return { size: '', grow: need };
+}
+
+// Raum der Kamera in der echten Halle (13.11.2026). Krisz: „es auch am
+// glitchen wenn man zb grosse schiffe reinruft“. Die Grenze der Kamera war
+// eine Kugel um das Blickziel, so groß, wie sie in die Breite der Halle
+// passt (0,9 x halbe Breite / 0,94). Die Halle wächst mit dem Schiff aber
+// vor allem in die Länge, und ab 69 m Schiffslänge ragten Bug und Heck aus
+// der Kugel: Ganz herausgezoomt stand die Kamera vor Bug und Heck im Rumpf
+// (Carrack bis 4,9 m, Idris 11 m; keepFree schob sie nur bis zur Kugel,
+// das Bild war schwarz mit Innenteilen). Dazu lag der Mindestabstand (0,45
+// x Spannweite) bei 15 Schiffen nach den Maßen im Katalog auf oder über der
+// Kugel, bei der Carrack nach den Maßen ihres Modells, also zoomte nichts
+// mehr (Carrack 58,1 bis 58,1 m), und die Startansicht stand so nah, dass
+// der weiteste Blickwinkel das Schiff anschnitt.
+// Jetzt bleibt die Kugel, wie sie war (ball), und dazu kommt ein Gang längs
+// der Halle (box), in dem die Kamera bis CAM_AIR m hinter Bug und Heck darf
+// (far). Der Gang endet, wo die Halle beginnt, und zwar mit so viel Rand,
+// dass der Federarm (keepFree, Kegel von 3 Grad) darin nicht eingreift: An
+// einer glatten Wand rückte er die Kamera sonst in Stufen von 0,4 bis 0,9 m.
+//   CAM_SIDE  Breite: 0,9 x halbe Raumbreite − 6,75 m. Die Galerien stehen
+//             7 m vor den Längswänden, der Kegel braucht längs einer Wand
+//             rund 8 % ihres Abstands.
+//   CAM_TOP   m unter den Lichtwannen (HALL_GROW.clear + Zuwachs), sonst
+//             unter der Raumhöhe. Höher hinauf gilt die Kugel wie bisher.
+//   CAM_END   m vor den Stirnwänden des Raums
+//   CAM_NEAR  Mindestabstand höchstens so viel: Näher am Rumpf hält ohnehin
+//             die gemessene Hülle (shipNeed). Schiffe bis 66 m behalten
+//             0,45 x Spannweite.
+// Schiffe bis 34 m Spannweite merken davon nichts (far = ball). Gemessen an
+// Carrack, Idris, Constellation und Gladius, je 864 Richtungen: Die Kamera
+// kommt überall vor die Hülle, wo die Halle es zulässt (vorher Carrack 30,
+// Idris 22 Richtungen im Rumpf), der Federarm greift im Gang nur noch vor
+// dem Kontrollraum der Stirnwand ein.
+// info: Maße des Schiffs, room: Raum der Halle mit Zuwachs (Modellmeter),
+// k: Maßstab der Halle, at: Raummitte in der Welt [x, z], top: freie Höhe
+// über dem Boden (Modellmeter, null: Raumhöhe).
+// edge: So tief liegt das Blickziel der Startansicht (0, homeY, 0) im Gang,
+// der Abstand zur nächsten seiner fünf Flächen (camReach).
+const CAM_NEAR = 30, CAM_AIR = 17.4, CAM_SIDE = [0.9, 6.75], CAM_TOP = 4.5, CAM_END = 4;
+// Höhe des Blickziels der Startansicht über dem Boden
+const homeY = (height) => Math.max(1.2, height * 0.45 + 0.3);
+export function camSpace(info, room, k = 1, at = [0, 0], top = null) {
+  const span = Math.max(info.len, info.halfW * 2, 6);
+  const min = Math.max(4, Math.min(span * 0.45, CAM_NEAR));
+  const ball = Math.max(min, (0.9 * Math.min(room.halfW, room.halfL) * k) / 0.94);
+  const far = Math.max(ball, span / 2 + CAM_AIR * k);
+  const hx = Math.max(0, CAM_SIDE[0] * room.halfW - CAM_SIDE[1]) * k, hz = Math.max(0, room.halfL - CAM_END) * k;
+  const y = ((top ?? room.height) - CAM_TOP) * k;
+  const edge = Math.max(1, Math.min(hx - Math.abs(at[0]), y - homeY(info.height), hz - Math.abs(at[1])));
+  return { min, ball, far, edge, box: { x: [at[0] - hx, at[0] + hx], y, z: [at[1] - hz, at[1] + hz] } };
+}
+// So weit darf die Kamera vom Ziel t in Richtung d (Einheitsvektor): im
+// Gang bis far, sonst bis zur Kugel.
+// Das Ziel bleibt nicht in der Hallenmitte: Schieben trägt es bis vor die
+// Wände, ein Hardpoint liegt am Flügelende oder auf dem Rumpf. Nur bis zur
+// Fläche gerechnet, durch die die Linie den Gang verlässt, sprang die Grenze
+// dort (Review PR #354): mit dem Ziel 1 cm neben dem Gang und der Kamera
+// längs der Halle bei 0,01 Grad Drehung von far auf die Kugel (Carrack
+// 24,5 m, Idris 54,7 m), und knapp vor einer Fläche fast so steil. Darum
+// schrumpft der Höchstabstand mit der Tiefe des Ziels im Gang (dem Abstand
+// zur nächsten Fläche): far · Wurzel(Tiefe / edge), ab der Tiefe des Ziels
+// der Startansicht (edge) voll, an und neben dem Gang nur die Kugel. Mit der
+// Wurzel ändert sich die Grenze für jedes Ziel beim Drehen höchstens um
+// far² / edge je Bogenmaß, so viel wie um das Ziel der Startansicht an
+// seiner nächsten Fläche, und beim Schieben höchstens um far² / (edge ·
+// Kugel) je Meter. Die Startansicht selbst ändert sich dadurch nicht.
+export function camReach(sp, t, d) {
+  if (sp.far <= sp.ball) return sp.ball;
+  const B = sp.box, deep = Math.min(t.x - B.x[0], B.x[1] - t.x, B.y - t.y, t.z - B.z[0], B.z[1] - t.z);
+  if (!(deep > 0)) return sp.ball;
+  let L = sp.far * Math.sqrt(Math.min(1, deep / sp.edge));
+  if (d.x > 1e-9) L = Math.min(L, (B.x[1] - t.x) / d.x); else if (d.x < -1e-9) L = Math.min(L, (B.x[0] - t.x) / d.x);
+  if (d.y > 1e-9) L = Math.min(L, (B.y - t.y) / d.y);
+  if (d.z > 1e-9) L = Math.min(L, (B.z[1] - t.z) / d.z); else if (d.z < -1e-9) L = Math.min(L, (B.z[0] - t.z) / d.z);
+  return Math.max(sp.ball, L);
+}
+// Federarm der Kamera (keepFree): der erste freie Abstand vom Blickziel, von
+// L aus zum Ziel hin gesucht. ok(x): Steht die Kamera im Abstand x frei?
+// 48 Schritte, dann 12 Halbierungen: Die Grenze ist damit auf
+// L / 48 / 4096 genau getroffen (CAM_PULL). -1: nirgends frei.
+const CAM_PULL = [48, 12];
+export function camPull(L, ok) {
+  let lo = -1, hi = L;
+  for (let i = 1; i <= CAM_PULL[0]; i++) {
+    const x = L * (1 - i / CAM_PULL[0]);
+    if (ok(x)) { lo = x; break; }
+    hi = x;
+  }
+  if (lo < 0) return -1;
+  for (let i = 0; i < CAM_PULL[1]; i++) {
+    const x = (lo + hi) / 2;
+    if (ok(x)) lo = x; else hi = x;
+  }
+  return lo;
+}
+// Raste des Federarms. Hält die Halle die Kamera vor dem gewünschten Abstand
+// fest, gleitet sie jedes Bild ein Stück hinaus (camWant) und der Federarm
+// holt sie zurück, je nach Start auf Bruchteile eines Millimeters anders:
+// Sie zitterte (Carrack hinter dem Heck: 0,3 mm je Bild), galt den Tafeln
+// nie als ruhend, sodass sie ihren Platz nicht fanden (die Ausrüstung stand
+// vor den Schiffswerten), und der Viewer schlief nie ein. Selten war das,
+// solange die Kugel die Kamera vor den Wänden hielt; mit dem Gang hinter Bug
+// und Heck trifft es jedes große Schiff (gemessen 13.11.2026). Liegt der neue
+// Abstand lo bei gleichem Ziel t und gleicher Richtung d innerhalb der
+// vierfachen Genauigkeit der Suche am vorigen Halt H { t, d, x }, gilt der
+// vorige (true, die Kamera gehört nach H.t + H.d · H.x, auf das Bit dieselbe
+// Stelle); sonst wird lo der neue Halt.
+export function camRest(H, t, d, lo, L) {
+  const same = H.x >= 0 && H.t[0] === t.x && H.t[1] === t.y && H.t[2] === t.z
+    && (H.d[0] - d.x) ** 2 + (H.d[1] - d.y) ** 2 + (H.d[2] - d.z) ** 2 < 1e-18
+    && Math.abs(H.x - lo) <= (4 * L) / CAM_PULL[0] / 2 ** CAM_PULL[1];
+  if (!same) { H.t[0] = t.x; H.t[1] = t.y; H.t[2] = t.z; H.d[0] = d.x; H.d[1] = d.y; H.d[2] = d.z; H.x = lo; }
+  return same;
+}
+// Dieselbe Rechnung aus dem, was die Seite der Bühne mitgibt (hall:
+// opts.hall), für ein Schiff mit den Maßen info (und info.hangar, seiner
+// Stufe von der Seite): Hangargröße (size, wie growPick) und Zuwachs der
+// Halle, ihr Raum und die Grenzen der Kamera, dazu die Grenze in der
+// Startansicht (home).
+// null: Halle ohne Feld oder Zuwachs. verify:hangar [23] rechnet damit
+// jedes Schiff des Docks.
+export function camPlan(hall, info) {
+  const L = liftField(hall), R = hall?.room;
+  if (!L || !R) return null;
+  const o = hallSpot(hall), s = growSpec(hall, [o[0], Number.isFinite(hall.floor) ? hall.floor : R.center[1], o[2]]);
+  if (!s) return null;
+  const { size, grow } = growPick(info, L, s, R.height);
+  const room = { center: R.center, halfW: R.halfW + grow[0] / 2, halfL: R.halfL + grow[2] / 2, height: R.height + grow[1] };
+  const sp = camSpace(info, room, 1, [R.center[0] - o[0], R.center[2] - o[2]], (s.clear ?? R.height) + grow[1]);
+  return { size, grow, room, ...sp, home: camReach(sp, new THREE.Vector3(0, homeY(info.height), 0), HOME_DIR) };
+}
 // Matrix vom Raum des Knotens o in den von root (oder ganz hinauf, wenn
 // root kein Vorfahre ist: was noch eingehängt wird)
 function relMatrix(root, o, out = new THREE.Matrix4()) {
@@ -589,7 +1503,7 @@ async function hallGrowPrep(root, list, s, pause = noPause) {
   root.updateMatrixWorld(true);
   const uses = new Map();
   root.traverse((n) => { if (n.isMesh) uses.set(n.geometry, (uses.get(n.geometry) || 0) + 1); });
-  const M = new THREE.Matrix4(), bb = new THREE.Box3(), v = new THREE.Vector3();
+  const M = new THREE.Matrix4(), bb = new THREE.Box3();
   const crosses = (b) => [0, 1, 2].some((i) => s.zones[i].some(([p, q]) => b.min.getComponent(i) < q && b.max.getComponent(i) > p));
   for (const mesh of list) {
     await pause();
@@ -602,16 +1516,43 @@ async function hallGrowPrep(root, list, s, pause = noPause) {
     if (!crosses(bb.copy(g.boundingBox).applyMatrix4(M))) continue;
     if (uses.get(g) > 1) { g = mesh.geometry = g.clone(); out.shared++; }
     const P = g.attributes.position, n = P.count, X = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) v.fromBufferAttribute(P, i).applyMatrix4(M).toArray(X, i * 3);
+    // Ecken in den Raum von root: dieselbe Rechnung wie
+    // fromBufferAttribute().applyMatrix4().toArray() (Vector3 in three.js),
+    // Glied für Glied in derselben Reihenfolge, also dieselben Werte. Die
+    // Kette über Vector3 kostete hier und in den beiden Schleifen darunter
+    // 1 s Rechenzeit bei jedem Laden (13.11.2026, CPU-Profil: toArray, die
+    // Funktion je Ecke für die Streifen, die Map der Schweißstellen); die
+    // Halle hat 1,7 Mio. Dreiecke, und wer einen Streifen kreuzt, kommt ganz
+    // hier durch.
+    {
+      const e = M.elements, e0 = e[0], e1 = e[1], e2 = e[2], e3 = e[3], e4 = e[4], e5 = e[5], e6 = e[6], e7 = e[7], e8 = e[8], e9 = e[9], e10 = e[10], e11 = e[11], e12 = e[12], e13 = e[13], e14 = e[14], e15 = e[15];
+      const plain = !P.isInterleavedBufferAttribute && !P.normalized && P.itemSize >= 3, A = P.array, sz = P.itemSize;
+      for (let i = 0; i < n; i++) {
+        let x, y, z;
+        if (plain) { x = A[i * sz]; y = A[i * sz + 1]; z = A[i * sz + 2]; } else { x = P.getX(i); y = P.getY(i); z = P.getZ(i); }
+        const w = 1 / (e3 * x + e7 * y + e11 * z + e15);
+        X[i * 3] = (e0 * x + e4 * y + e8 * z + e12) * w;
+        X[i * 3 + 1] = (e1 * x + e5 * y + e9 * z + e13) * w;
+        X[i * 3 + 2] = (e2 * x + e6 * y + e10 * z + e14) * w;
+      }
+    }
+    // Pausen auch zwischen den Schritten eines Netzes: Ein großes Stück der
+    // Halle allein stand am PC 122 ms (CPU-Profil vom 23.11.2026)
+    await pause();
     const I = g.index ? g.index.array : null, T = I ? I.length / 3 : Math.floor(n / 3);
     const at = (t, k) => (I ? I[t * 3 + k] : t * 3 + k);
-    // je Ecke und Achse: Anteil (2 · f) und ob sie in einem Streifen liegt
+    // je Ecke und Achse: Anteil (2 · f, wie growFrac) und ob sie in einem Streifen liegt
     const C = new Int8Array(n * 3), Z = new Uint8Array(n);
-    for (let i = 0; i < n; i++) for (let a = 0; a < 3; a++) {
-      const x = X[i * 3 + a];
-      C[i * 3 + a] = Math.round(2 * growFrac(s, x, a));
-      if (s.zones[a].some(([p, q]) => x > p && x < q)) Z[i] |= 1 << a;
+    for (let a = 0; a < 3; a++) {
+      const lo = s.lo[a], hi = s.hi[a], clo = Math.round(2 * s.flo[a]), chi = Math.round(2 * s.fhi[a]), bit = 1 << a;
+      const zn = s.zones[a], nz = zn.length, zp = zn.map((r) => r[0]), zq = zn.map((r) => r[1]);
+      for (let i = 0; i < n; i++) {
+        const x = X[i * 3 + a];
+        C[i * 3 + a] = x <= lo ? clo : x >= hi ? chi : 0;
+        for (let k = 0; k < nz; k++) if (x > zp[k] && x < zq[k]) { Z[i] |= bit; break; }
+      }
     }
+    await pause();
     // 0 bleibt, 1 über einer Ebene, 2 berührt einen Streifen, 3 starr
     const cls = new Uint8Array(T), lamp = growLamp(mesh.material);
     // Achsen, deren Ebene ein Dreieck kreuzt (Bits)
@@ -622,6 +1563,7 @@ async function hallGrowPrep(root, list, s, pause = noPause) {
       if (Z[a] | Z[b] | Z[c]) { cls[t] = 2; touch++; continue; }
       if (crossAx(a, b, c)) { cls[t] = 1; if (lamp) touch++; }
     }
+    await pause();
     // kleine Teile: über Ecken an derselben Stelle (1 mm) zusammenhängend,
     // von den berührenden Dreiecken aus gesucht (bei Leuchten auch von denen
     // über einer Ebene); wird eins zu lang oder ist es eine Platte, zählen
@@ -633,15 +1575,35 @@ async function hallGrowPrep(root, list, s, pause = noPause) {
       let q = 1000;
       while (q > 1 && (span[0] * q + 2) * (span[1] * q + 2) * (span[2] * q + 2) > 2 ** 52) q /= 2;
       const nx = Math.round(span[0] * q) + 2, ny = Math.round(span[1] * q) + 2;
-      const weld = new Map(), W = new Int32Array(n);
+      // Schweißstellen in der Reihenfolge ihres ersten Auftretens nummeriert,
+      // wie zuvor mit einer Map (ihre Schlüssel über 2^31 kosteten je Ecke
+      // einen Eintrag auf der Halde). Streutabelle über die drei Rasterwerte,
+      // verglichen wird der Schlüssel: solange er genau ist (das Raster oben
+      // hält ihn unter 2^52), gehört zu jedem Schlüssel genau ein Tripel. Wo
+      // nicht (NaN, unendlich, Riesenmaße), bleibt die Map.
+      const W = new Int32Array(n), exact = (span[0] * q + 2) * (span[1] * q + 2) * (span[2] * q + 2) <= 2 ** 52;
+      let cap = 16;
+      while (cap < n * 2) cap *= 2;
+      const hk = new Float64Array(cap), hv = new Int32Array(cap).fill(-1), mask = cap - 1, odd = new Map();
+      let nw = 0;
       for (let i = 0; i < n; i++) {
-        const key = Math.round((X[i * 3] - lo[0]) * q) + nx * (Math.round((X[i * 3 + 1] - lo[1]) * q) + ny * Math.round((X[i * 3 + 2] - lo[2]) * q));
-        let w = weld.get(key);
-        if (w === undefined) { w = weld.size; weld.set(key, w); }
-        W[i] = w;
+        const qx = Math.round((X[i * 3] - lo[0]) * q), qy = Math.round((X[i * 3 + 1] - lo[1]) * q), qz = Math.round((X[i * 3 + 2] - lo[2]) * q);
+        const key = qx + nx * (qy + ny * qz);
+        if (!exact || !Number.isFinite(key)) {
+          let w = odd.get(key);
+          if (w === undefined) { w = nw++; odd.set(key, w); }
+          W[i] = w;
+          continue;
+        }
+        let h = Math.imul(qx, 73856093) ^ Math.imul(qy, 19349663) ^ Math.imul(qz, 83492791);
+        h = (h ^ (h >>> 15)) & mask;
+        while (hv[h] >= 0 && hk[h] !== key) h = (h + 1) & mask;
+        if (hv[h] < 0) { hk[h] = key; hv[h] = nw++; }
+        W[i] = hv[h];
       }
+      await pause();
       // Dreiecke je geschweißter Ecke (CSR)
-      const nw = weld.size, cnt = new Int32Array(nw + 1);
+      const cnt = new Int32Array(nw + 1);
       for (let t = 0; t < T; t++) for (let k = 0; k < 3; k++) cnt[W[at(t, k)] + 1]++;
       for (let i = 0; i < nw; i++) cnt[i + 1] += cnt[i];
       const fill = cnt.slice(0, nw), adj = new Int32Array(T * 3);
@@ -1703,6 +2665,100 @@ function gatePose(G, dir, tau, blend = 1) {
   }
 }
 
+// Aufzug einer Halle in fester Größe aus ihrem eigenen Modell (HALL_FEST,
+// <halle>.aufzug.json des Builds). Im Modell steht die Plattform oben (Knoten
+// aufzug_pad, mit ihren Landeleuchten) und das Bodentor zu (aufzug_tor_*, je
+// bewegtem Knochen des Spiels ein Knoten). Die Plattform wird das Feld
+// (group), das Tor bekommt die Gestalt von buildGate, damit Fahrt, Ton und
+// Bildschleife beide gleich führen: parts mit Bahnen ([t, x, y, z], hier der
+// Versatz gegen zu im Modellraum), T die Dauer im Spiel, cover die Zeit der
+// Schließbahn, ab der das Feld gedeckt ist, bottom die Unterkante unter dem
+// Boden, ease die Fahrkurve der Plattform. Ruhelage wie im Spiel mit Schiff:
+// Tor offen (seine Teile liegen unter dem Hallenboden neben der Öffnung und
+// sind aus), Plattform oben.
+function ownLift(model, info, floorY) {
+  const P = info.plattform, D = info.tor, F = info.feld;
+  const padNode = P?.node ? model.getObjectByName(P.node) : null;
+  if (!padNode || !F || !(P.weg > 0)) throw new Error(`Plattform ${P?.node ?? '?'} fehlt in der Halle`);
+  const trisOf = (m) => (m.geometry.index?.count ?? m.geometry.attributes.position.count) / 3;
+  const T = Math.max(D?.s?.close ?? 0, D?.s?.open ?? 0);
+  if (!(T > 0) || !D.teile?.length) throw new Error('Bodentor ohne Teile oder Dauer');
+  // erst prüfen, dann umhängen: Scheitert der Aufzug, bleibt die Halle, wie sie geladen ist
+  const nodes = D.teile.map((p) => {
+    const node = model.getObjectByName(p.node);
+    if (!node || !(p.keys?.close?.length > 1) || !(p.keys?.open?.length > 1) || !p.box) throw new Error(`Torteil ${p.node} fehlt in der Halle`);
+    return node;
+  });
+  // die Netze der Plattform direkt in die Gruppe (gebacken: ihr Knoten hat keine eigene Lage)
+  const group = new THREE.Group(), meshes = [];
+  group.name = 'hall:pad';
+  padNode.traverse((n) => { if (n.isMesh) meshes.push(n); });
+  // trägt der Knoten doch eine Lage (ein Build, der Ecken quantisiert, legt sie dorthin), geht sie an seine Netze
+  padNode.updateMatrix();
+  for (const m of meshes) { if (m !== padNode) m.applyMatrix4(padNode.matrix); group.add(m); }
+  if (!padNode.isMesh) padNode.removeFromParent();
+  model.add(group);
+  const gate = new THREE.Group(), parts = [];
+  gate.name = 'hall:gate';
+  let tris = 0;
+  for (const [i, p] of D.teile.entries()) {
+    const node = nodes[i], keys = p.keys;
+    gate.add(node);
+    node.traverse((n) => { if (n.isMesh) tris += trisOf(n); });
+    const rest = node.position.clone(), open = keys.open.at(-1);
+    // Riegel, die um ihren Knochen schwenken (Tor der XL-Halle): keysRot [t, qx, qy, qz, qw] um pivot, keys der Versatz des pivot
+    const R = p.keysRot, rot = R?.close?.length > 1 && R?.open?.length > 1 && p.pivot?.length === 3 ? { close: R.close, open: R.open } : null;
+    // gatePose setzt Matrizen an Exemplaren (BatchedMesh); hier steht dafür der Knoten selbst
+    let self;
+    if (rot) {
+      node.updateMatrix();
+      const M0 = node.matrix.clone(), piv = new THREE.Vector3().fromArray(p.pivot), A = new THREE.Matrix4(), B = new THREE.Matrix4().makeTranslation(-piv.x, -piv.y, -piv.z);
+      // x' = q (x − pivot) + pivot + Versatz, auf die Lage des Knotens in Ruhe
+      self = { setMatrixAt(_, M) { A.copy(M); A.elements[12] += piv.x; A.elements[13] += piv.y; A.elements[14] += piv.z; node.matrix.multiplyMatrices(A, B).multiply(M0); node.matrix.decompose(node.position, node.quaternion, node.scale); } };
+    } else self = { setMatrixAt(_, M) { node.position.setFromMatrixPosition(M).add(rest); } };
+    parts.push({ node: p.node, keys, rot, lo: p.box[0], hi: p.box[1], at: new THREE.Vector3(open[1], open[2], open[3]), snap: new THREE.Vector3(), q: new THREE.Quaternion(), snapQ: new THREE.Quaternion(), ids: [{ b: self, iid: 0 }] });
+  }
+  model.add(gate);
+  // Ab wann deckt das Tor das Feld? Zellen von 0,5 m unter den Teilen, die
+  // bis an die Oberkante reichen; früheste Stützstelle der Schließbahn, zu
+  // der keine Zelle offen ist
+  const CELL = 0.5, nx = Math.round((F.to[0] - F.from[0]) / CELL), nz = Math.round((F.to[1] - F.from[1]) / CELL), cells = new Uint8Array(nx * nz), at = new THREE.Vector3();
+  // schwenkende Riegel decken nur in der letzten Sekunde, und ihr Kasten gilt in Ruhe: sie zählen nicht
+  const tops = parts.filter((u) => !u.rot && u.hi[1] >= D.oben - 0.6);
+  const full = (t) => {
+    cells.fill(0);
+    for (const u of tops) {
+      gateAt(u.keys.close, t, at);
+      const i0 = Math.max(0, Math.ceil((u.lo[0] + at.x - F.from[0]) / CELL - 0.5)), i1 = Math.min(nx - 1, Math.floor((u.hi[0] + at.x - F.from[0]) / CELL - 0.5));
+      const j0 = Math.max(0, Math.ceil((u.lo[2] + at.z - F.from[1]) / CELL - 0.5)), j1 = Math.min(nz - 1, Math.floor((u.hi[2] + at.z - F.from[1]) / CELL - 0.5));
+      for (let j = j0; j <= j1; j++) if (i1 >= i0) cells.fill(1, j * nx + i0, j * nx + i1 + 1);
+    }
+    return cells.indexOf(0) < 0;
+  };
+  let cover = 0;
+  for (const [t] of parts[0].keys.close) if (full(t)) { cover = t; break; }
+  // Fahrkurve der Plattform aus dem Spiel (hinab: 0 bis −weg), auf 0..1; nur wenn sie stetig steigt
+  const pad = P.keys?.down, ps = P.s?.down;
+  let ease = null;
+  if (Array.isArray(pad) && pad.length > 2 && ps > 0) {
+    const depth = pad.at(-1)[1], f = pad.map(([t, y]) => [t / ps, y / depth]);
+    if (depth < 0 && f.every((v, i) => i === 0 || (v[0] > f[i - 1][0] && v[1] >= f[i - 1][1]))) {
+      ease = (k) => {
+        if (k <= 0) return 0;
+        if (k >= 1) return 1;
+        let i = 1;
+        while (i < f.length - 1 && f[i][0] < k) i++;
+        const a = f[i - 1], b = f[i];
+        return pchipAt(f, i, (k - a[0]) / (b[0] - a[0]), 1);
+      };
+    }
+  }
+  const G = { group: gate, parts, batches: [], used: parts.length, dropped: [], tris, T, cover: cover || T, ease, bottom: D.unten - floorY, own: true, state: 'open', run: null, pend: null, wait: [], v: new THREE.Vector3(), q: new THREE.Quaternion(), one: new THREE.Vector3(1, 1, 1), M: new THREE.Matrix4() };
+  gatePose(G, 'open', T);
+  gate.visible = false;
+  return { own: true, group, field: { from: F.from, to: F.to }, gate: G, parts: meshes.length, tris: Math.round(meshes.reduce((a, m) => a + trisOf(m), 0)), travel: P.weg, top: P.oben, riders: Object.values(P.mit ?? {}).reduce((a, b) => a + b, 0) };
+}
+
 // Fester Rand um die Öffnung (19.10.2026, Krisz: „es soll so aussehen wie
 // ein element was da fest verbaut ist und soll halt ein glaubhaftes
 // mechanismus sein“). Im Spiel liegt zwischen Schachtkante und Hallenboden
@@ -2184,12 +3240,13 @@ function swapHallDetail(model, extra) {
 // rückt senkrecht zur Feldkante, an der es liegt, hinaus, bis es frei
 // steht; käme es so nicht mehr in die Halle, bleibt es weg. F: das Feld
 // (Modellraum der Halle, nach HALL_SHIFT), rim: Breite des Rands.
-// Werkhalle (WERK.logo): Das Logo der Westnische säße mitten im Durchgang.
-// Seine Ecken im Kasten rücken nach oben und schrumpfen um ihre Mitte, in
-// der Geometrie selbst (das Logo ist ein eigenes, ungeteiltes Mesh). o:
-// hallSpot, floorY: Boden im Modell. Liefert die Zahl der Ecken.
-function werkLogo(model, o, floorY) {
-  const L = WERK.logo, toModel = new THREE.Matrix4(), back = new THREE.Matrix4(), v = new THREE.Vector3();
+// Werkhalle (WERK.logo, L: logo der Lage werkOrt): Das Logo der Westnische
+// säße mitten im Durchgang. Seine Ecken im Kasten rücken nach oben und
+// schrumpfen um ihre Mitte, in der Geometrie selbst (das Logo ist ein
+// eigenes, ungeteiltes Mesh). o: hallSpot, floorY: Boden im Modell. Liefert
+// die Zahl der Ecken.
+function werkLogo(model, o, floorY, L) {
+  const toModel = new THREE.Matrix4(), back = new THREE.Matrix4(), v = new THREE.Vector3();
   model.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(model.matrixWorld).invert();
   const hits = [];
@@ -2226,10 +3283,11 @@ function werkLogo(model, o, floorY) {
   }
   return count;
 }
-// Möbel, deren Hüllquader mittig in WERK.frei liegt (Hallenmeter): Sie
-// stünden auf dem Weg zum Durchgang (die zwei Pflanzkübel der Westnische)
-function werkFrei(model, furn, o, floorY) {
-  const F = WERK.frei, b = new THREE.Box3(), c = new THREE.Vector3();
+// Möbel, deren Hüllquader mittig in F liegt (WERK.frei, frei der Lage
+// werkOrt; Hallenmeter): Sie stünden auf dem Weg zum Durchgang (die zwei
+// Pflanzkübel der Westnische)
+function werkFrei(model, furn, o, floorY, F) {
+  const b = new THREE.Box3(), c = new THREE.Vector3();
   model.updateMatrixWorld(true);
   const toModel = new THREE.Matrix4().copy(model.matrixWorld).invert();
   return furn.filter((n) => {
@@ -2408,6 +3466,12 @@ function scaleFurniture(list, s) {
 // Budget je Stufe zählt Materialien, also Zeichenbefehle nach dem
 // Zusammenlegen (mergeFurniture).
 const WORK_BUDGET = { hoch: { props: 96, decals: 24 }, mittel: { props: 40, decals: 16 }, niedrig: { props: 0, decals: 10 } };
+// Steht eine Zone der Deko auf dieser Stufe (telefon: am Telefon, gleich
+// welche Stufe)? Den Satz lädt die Bühne nur, wo die Stufe Requisiten trägt
+// (WORK_BUDGET, dekoReady), Zonen der hohen Stufe stellt sie nur dort
+// (buildDeko). verify:hangar-hallen [10] rechnet damit, welche Plätze der
+// Crew je Stufe besetzt werden können.
+export const dekoSteht = (zn, stufe, telefon = false) => (WORK_BUDGET[telefon ? 'niedrig' : stufe]?.props ?? 0) > 0 && (zn.stufe !== 'hoch' || stufe === 'hoch');
 const WORK_CELL = 0.5;          // Raster der Bodenbelegung, m
 const WORK_BAND = [0.12, 2.4];  // belegt ist, was so hoch über dem Boden liegt, m
 const WORK_EDGE = 1;            // Requisiten mindestens so weit vom Feldrand, m
@@ -2489,6 +3553,11 @@ const WORK_PAD = /* work-pad */ { "mats": "mtl_(metal_dotty_01_016|metal_white_0
 // nur Werkzeug, Treibstoff, Diagnose, Werkbank und Kegel: Generator,
 // Kistenstapel, zweite Diagnose und Leiter waren größer als das Fahrzeug,
 // es stand in einem Haufen Gerät (19.10.2026).
+// Ab 130 m (Polaris, Reclaimer, 890 Jump, Idris; alle in der XL-Halle) sechs
+// Plätze mehr an den Längsseiten, je eine Zusammensetzung von oben noch
+// einmal: An der Polaris (155 m) standen auf der Seite zur Kamera vier
+// Plätze auf 155 m Rumpf, bis zu 100 m auseinander, und der Wartungsplatz
+// ging auf der Fläche der Halle unter (Aufnahme vom PC, 19.11.2026).
 // leitungen: Schlauch oder Kabel aus dem Satz, vom Anschluss am Gerät
 // ([Platz, x, z, Höhe der Achse] im Platz: auf der Fläche, die zum Schiff
 // zeigt; der Stecker steckt darin) über den Boden unter den Rumpf und dort
@@ -2588,6 +3657,31 @@ const WORK_DIENST = /* work-dienst */ {
       ["prop_lager_crate_metal_2_01x005x0025_a", 1.9, 1.5, 90, 0.25], ["prop_lager_drum_dry_1_a", 3.6, 0.4, 0], ["prop_lager_drum_dry_1_a", 4.2, 0.8, 0],
       ["prop_lager_drum_dry_1_a", 3.7, 1.1, 0], ["prop_licht_light_portable_tripod_1_base_a", -4.6, 0.3, 160],
       ["prop_sicherheit_tool_fire_extinguisher_1_a", 5.2, 0.0, 30], ["prop_sicherheit_cone_1_a", -1.0, -1.3, 0], ["prop_sicherheit_cone_1_a", 2.6, -1.3, 15]] },
+    { "name": "transport-seite", "ab": 130, "wo": ["seite", 1, 0.05], "sonst": [["seite", 1, 0.15], ["seite", 1, -0.1]], "glieder": [
+      ["prop_transport_machine_forklift_1_b", 0, 0.6, 90], ["prop_transport_machine_forklift_1_extension_console_a", 3.3, 0.4, 0],
+      ["prop_transport_prop_dumper_transport_pallet_a", -3.9, 0.5, 0], ["prop_lager_crate_dry_2_0125x0125x0125_a", -4.3, 0.15, 5, 0.25],
+      ["prop_lager_crate_dry_1_0125x0125x00625_a", -3.5, 1.15, -8, 0.25]] },
+    { "name": "lager-seite", "ab": 130, "wo": ["seite", 1, -0.48], "sonst": [["seite", 1, -0.4], ["seite", 1, 0.55]], "glieder": [
+      ["prop_lager_storage_container_1_025x05x025_a", -1.4, 1.0, 0], ["prop_lager_storage_container_1_025x05x025_a", 1.4, 1.0, 0],
+      ["prop_lager_storage_container_1_025x05x025_a", -1.4, 1.0, 0, 2.5], ["prop_lager_crate_stack_1_025x0125x00625_a", 4.0, 0.6, 0],
+      ["prop_transport_prop_dumper_transport_pallet_a", -4.7, 0.2, 0], ["prop_lager_crate_dry_2_0125x0125x0125_a", -4.9, -0.1, 3, 0.25],
+      ["prop_lager_crate_metal_2_01x005x0025_a", -4.4, 0.75, 85, 0.25], ["prop_transport_trolley_pallet_1_a", 1.0, -2.6, 90],
+      ["prop_lager_crate_multipurpose_1_0125x0125x0125_a", -1.58, -3.2, -98], ["prop_lager_crate_multipurpose_1_0125x0125x0125_a", -0.08, -2.83, 177]] },
+    { "name": "schweiss-seite", "ab": 130, "wo": ["seite", 1, 0.55], "sonst": [["seite", 1, 0.5], ["seite", 1, 0.2]], "glieder": [
+      ["prop_werkzeug_crane_welding_arm_1_a", 0, 1.5, 0], ["prop_treibstoff_tank_gas_2_025x0125x0125_a", 4.2, 0.4, 90],
+      ["prop_treibstoff_tank_gas_1_005x005x005_a", -3.6, 0.2, 0], ["prop_treibstoff_tank_gas_1_005x005x005_a", -3.95, 0.75, 0],
+      ["prop_sicherheit_tool_fire_extinguisher_1_a", -3.3, 1.2, 40], ["prop_werkzeug_tool_welder_a", 2.4, -1.4, -25]] },
+    { "name": "fracht-links", "ab": 130, "wo": ["seite", -1, -0.12], "sonst": [["seite", -1, 0.2], ["seite", -1, -0.9]], "glieder": [
+      ["prop_transport_trolley_cargo_1_a", 0, 1.2, 90], ["prop_lager_crate_dry_2_0125x0125x0125_a", -4.6, 0.4, 12],
+      ["prop_lager_crate_dry_2_0125x0125x0125_a", -4.4, 1.8, -6], ["prop_lager_crate_dry_1_0125x0125x00625_a", -4.5, 1.1, 0, 1.25]] },
+    { "name": "strom-links", "ab": 130, "wo": ["seite", -1, 0.2], "sonst": [["seite", -1, -0.1], ["seite", -1, 0.9]], "glieder": [
+      ["prop_energie_generator_mobile_1_b", 0, 0.15, 0], ["prop_kabel_cable_reel_6_a", 2.9, 0.2, 0], ["prop_kabel_cable_terminal_6_a", -2.35, -0.15, 15],
+      ["prop_licht_light_portable_tripod_1_base_a", -2.9, 1.1, 200]] },
+    { "name": "werkzeug-links", "ab": 130, "wo": ["seite", -1, 0.9], "sonst": [["seite", -1, -0.9], ["seite", -1, 0.5]], "glieder": [
+      ["prop_werkzeug_cabinet_tool_1_a", 0, 0, 0], ["prop_werkzeug_storage_toolbox_a", 1.3, -0.15, 25], ["prop_licht_light_work_light_2_a", -1.6, 0.4, 0],
+      ["prop_transport_trolley_creeper_a", 2.6, -0.9, 95], ["prop_werkzeug_tool_socket_set_1_a", 1.05, -0.95, 35],
+      ["prop_werkzeug_tool_manual_1_ratchet_a", 1.7, -1.35, 65], ["prop_werkzeug_tool_manual_1_pliers_a", 2.0, -1.6, 140],
+      ["prop_werkzeug_bag_toolbox_2_a", -0.95, -0.9, -20]] },
     { "name": "kegel-links", "wo": ["ende", 1, -0.9], "sonst": [["ende", 1, -0.6]], "glieder": [
       ["prop_sicherheit_cone_1_a", 0, 0, 0], ["prop_sicherheit_cone_1_a", 1.1, -0.2, 30], ["prop_sicherheit_cone_1_closed_a", 0.5, 0.8, 70]] },
     { "name": "kegel-rechts", "wo": ["ende", 1, 0.9], "sonst": [["ende", 1, 0.6]], "glieder": [
@@ -3027,8 +4121,156 @@ const WORK_DEKO = /* work-deko */ {
       ["decal_linie_lowtech_a_int_decal_05m_a", 5.4, -7.05, 0.5, 90]] }
   ]
 } /* /work-deko */;
+// Deko der Hallen fester Größe (HALL_FEST), je Halle eigene Zonen im Raum
+// ihres Modells, aus demselben Satz (deko.glb) und im selben Format. Dazu
+// boden: Höhe des Bodens der Zone über dem Hallenboden (die Plattform eines
+// Frachtaufzugs, eine abgesenkte Gasse); ohne sie 0. Diese Hallen wachsen
+// nicht und tragen keine Werkstatt: Der Viewer misst für sie keinen
+// Grundriss, ob ein Stück frei steht, prüft das Tor am ausgelieferten Modell.
+const WORK_DEKO_FEST = /* work-deko-fest */ {
+  "util-lrgtop": {
+    "zonen": [
+      { "name": "fracht-west", "stufe": "mittel", "aus": "lager+transport", "wand": "w", "at": [-152, 54], "glieder": [
+        ["prop_fracht_hurston_freight_container_a", -8.6, -2.75, 0], ["prop_fracht_hurston_freight_container_a", -8.1, -2.85, 2, 2.76],
+        ["prop_fracht_hurston_freight_container_a", 1, -3, 357], ["prop_fracht_shipping_container_1_025x05x025_a", 8.6, -4, 0],
+        ["prop_fracht_shipping_container_1_025x05x025_a", 11.6, -4.2, 2], ["prop_fracht_shipping_container_1_025x05x025_a", 10.1, -3.9, 90, 2.51],
+        ["prop_lager_crate_stack_1_03x025x0125_a", -11.2, -6.9, 90], ["prop_lager_crate_stack_1_03x025x0125_a", -7.4, -7.9, 4],
+        ["prop_fracht_crate_metal_4_0125x0125x0125_a", -7.143, -8.519, 26, 1.29], ["prop_transport_prop_dumper_transport_pallet_a", -2.2, -8.9, 11],
+        ["prop_fracht_crate_metal_4_0125x0125x0125_a", -2.974, -9.422, 11, 0.25], ["prop_fracht_crate_metal_4_0125x0125x0125_a", -1.678, -9.674, 13, 0.25],
+        ["prop_lager_crate_dry_2_0125x0125x0125_a", -2.722, -8.126, 10, 0.25], ["prop_fracht_cargo_multipurpose_1_0125x0125x0125_a", -1.426, -8.378, 12, 0.25],
+        ["prop_fracht_crate_metal_4_0125x0125x0125_a", -2.976, -9.381, 14, 1.51], ["prop_fracht_crate_metal_4_0125x0125x0125_a", -1.664, -9.656, 9, 1.51],
+        ["prop_fracht_pallet_shipping_1_025x0125x0025_a", 2.6, -7.7, 84], ["prop_fracht_cargo_multipurpose_1_0125x0125x0125_a", 2.532, -7.054, 84, 0.25],
+        ["prop_fracht_crate_metal_4_0125x0125x0125_a", 2.668, -8.346, 87, 0.25], ["prop_fracht_cargo_multipurpose_1_0125x0125x0125_a", 2.535, -7.083, 82, 1.51],
+        ["prop_fracht_pallet_shipping_1_025x0125x0025_a", 5.6, -9.4, 71], ["prop_fracht_crate_dry_1_0125x0125x0125_b", 5.385, -8.776, 72, 0.25],
+        ["prop_lager_crate_dry_1_0125x0125x00625_a", 5.834, -10.081, 69, 0.25], ["prop_transport_prop_dumper_transport_pallet_a", 9.6, -9.1, 353],
+        ["prop_fracht_crate_metal_4_0125x0125x0125_a", 9.025, -9.836, 354, 0.25], ["prop_fracht_crate_metal_4_0125x0125x0125_a", 10.336, -9.675, 351, 0.25],
+        ["prop_fracht_crate_metal_4_0125x0125x0125_a", 8.864, -8.525, 353, 0.25], ["prop_fracht_crate_metal_4_0125x0125x0125_a", 10.175, -8.364, 355, 0.25],
+        ["prop_fracht_crate_metal_4_0125x0125x0125_a", 9.693, -9.038, 24, 1.51], ["prop_licht_light_work_light_2_a", 12.9, -7.9, 200],
+        ["prop_transport_machine_forklift_1_a", 0.8, -15.4, 14], ["prop_fracht_pallet_shipping_1_025x0125x0025_a", 0.522, -16.516, 14, 0.54],
+        ["prop_fracht_crate_metal_4_0125x0125x0125_a", -0.119, -16.356, 14, 0.79], ["prop_fracht_crate_dry_1_0125x0125x0125_c", 1.162, -16.676, 16, 0.79],
+        ["prop_fracht_pallet_shipping_1_025x0125x0025_a", -4.4, -12.6, 336], ["prop_fracht_crate_metal_4_0125x0125x0125_a", -5.003, -12.868, 336, 0.25],
+        ["prop_fracht_crate_metal_4_0125x0125x0125_a", -3.797, -12.332, 338, 0.25], ["prop_transport_trolley_cargo_4_a", -10.4, -16.6, 28],
+        ["prop_lager_box_plastic_4_005x005x005_a", -12.2, -14.2, 40], ["prop_lager_box_plastic_4_005x005x005_a", -12.6, -12.6, 75],
+        ["prop_lager_crate_dry_1_0125x0125x00625_a", -12.3, -10.6, 8], ["prop_transport_trolley_mobile_1_a", 8.8, -15.6, 338],
+        ["prop_fracht_crate_metal_4_0125x0125x0125_a", 9.1, -16.342, 341, 0.58], ["prop_fracht_crate_metal_4_0125x0125x0125_a", 8.631, -15.075, 336, 0.58],
+        ["prop_sicherheit_cone_2_a", -12.8, -21.2, 0], ["prop_sicherheit_cone_2_a", 12.8, -21.2, 30],
+        ["prop_sicherheit_cone_2_a", -5.6, -21.2, 10], ["prop_sicherheit_cone_2_a", 6.4, -21.3, 50]
+      ] },
+      { "name": "treibstoff-ost", "stufe": "mittel", "aus": "lager+treibstoff", "wand": "o", "at": [8, 165.5], "glieder": [
+        ["prop_treibstoff_tank_gas_3_05x025x025_a", -10.6, -2.75, 0], ["prop_treibstoff_tank_gas_3_05x025x025_a", -5.2, -2.85, 1],
+        ["prop_treibstoff_tank_gas_3_05x025x025_a", -7.9, -2.8, 0, 2.48], ["prop_treibstoff_cell_fuel_1_a", -1.9, -1.7, 0],
+        ["prop_treibstoff_cell_fuel_1_a", -1.5, -2, 30], ["prop_treibstoff_cell_fuel_1_a", -1.9, -2.4, 60],
+        ["prop_treibstoff_cell_fuel_1_a", -1.2, -1.6, 10], ["prop_treibstoff_cell_fuel_1_a", -1.1, -2.5, 45],
+        ["prop_sicherheit_tool_fire_extinguisher_1_a", -2, -4.4, 20], ["prop_sicherheit_tool_fire_extinguisher_1_a", -12.9, -4.6, 200]
+      ] },
+      { "name": "munition-ost", "stufe": "mittel", "aus": "lager+munition", "wand": "o", "at": [8, 165.5], "glieder": [
+        ["prop_munition_rack_torpedo_1_a", 3.2, -3.6, 0], ["prop_munition_uee_lawless_prop_missilestack_large", 6.4, -3.4, 3],
+        ["prop_munition_uee_lawless_prop_missilestack_large", 8.6, -3.5, 358], ["prop_munition_uee_lawless_prop_missilestack_medium", 10.4, -2.6, 6],
+        ["prop_lager_cell_power_1_rack_a", 12.3, -8.4, 90], ["prop_munition_crate_torpedo_1_07x0075x0075_a", -8, -7.2, 6],
+        ["prop_munition_crate_torpedo_1_07x0075x0075_a", -7.9, -8.3, 4], ["prop_munition_crate_torpedo_1_07x0075x0075_a", -8, -7.75, 9, 0.77],
+        ["prop_munition_crate_torpedo_1_05x0075x0075_a", -6.4, -10.4, 348], ["prop_munition_ammo_box_1_pallet_250x125x025_a", 1.6, -8.4, 10],
+        ["prop_munition_ammo_box_1_pallet_250x125x025_a", 1.6, -8.4, 7, 0.25], ["prop_munition_ammo_box_1_pallet_250x125x025_a", 1.6, -8.4, 12, 0.5],
+        ["prop_munition_ammo_box_1_ballistic_open_1x05x025_a", 1.3, -8.3, 24, 0.75], ["prop_munition_ammo_box_1_ballistic_1x05x025_a", 2.1, -8.6, 352, 0.75],
+        ["prop_munition_uee_lawless_prop_ammocrate_01", 5.3, -8.2, 352], ["prop_munition_uee_lawless_prop_ammocrate_01", 7.1, -8.9, 12],
+        ["prop_fahrzeug_grin_ptv", -2.6, -15.8, 325], ["prop_transport_trolley_mobile_1_a", 9.2, -15.4, 30],
+        ["prop_munition_crate_torpedo_1_03x0075x0075_a", 9.1, -15.573, 120, 0.58], ["prop_munition_crate_torpedo_1_03x0075x0075_open_a", 4.6, -13.4, 78],
+        ["prop_munition_crate_torpedo_1_03x0075x0075_a", 5.9, -13, 70], ["prop_sicherheit_cone_2_a", -12.8, -21.2, 0],
+        ["prop_sicherheit_cone_2_a", 12.8, -21.2, 30], ["prop_sicherheit_cone_2_a", -8.2, -21.2, 10],
+        ["prop_sicherheit_cone_2_a", 8.6, -21.3, 50], ["prop_sicherheit_cone_1_a", -11.6, -11.6, 0]
+      ] },
+      { "name": "betankung-west", "stufe": "hoch", "aus": "schlauch", "wand": "w", "at": [-126, 92], "glieder": [
+        ["prop_schlauch_hose_reel_1_065x045x045_a", -4.2, -2.7, 0], ["prop_schlauch_maintenance_hose_1_a", 4.6, -6.36, 99.3],
+        ["prop_energie_generator_mobile_1_d", 3.4, -1.3, 0], ["prop_kabel_cable_reel_2_a", 6.6, -1.2, 20],
+        ["prop_kabel_cable_terminal_1_floor_a", 7.6, -0.5, 0], ["prop_fracht_pallet_shipping_1_025x0125x0025_a", 0.4, -3.6, 90],
+        ["prop_treibstoff_tank_gas_1_005x005x005_a", 0.1, -2.75, 90, 0.25], ["prop_treibstoff_tank_gas_1_005x005x005_a", 0.7, -3.45, 110, 0.25],
+        ["prop_treibstoff_tank_gas_1_005x005x005_a", 0.7, -2.75, 130, 0.25], ["prop_treibstoff_cell_fuel_1_a", 0.1, -4.1, 90, 0.25],
+        ["prop_treibstoff_cell_fuel_1_a", 0.15, -4.45, 120, 0.25], ["prop_treibstoff_cell_fuel_1_a", 0.6, -4.25, 150, 0.25],
+        ["prop_licht_light_portable_tripod_1_base_a", -7, -6.6, 150], ["prop_sicherheit_cone_2_a", -6, -8.4, 0],
+        ["prop_sicherheit_cone_2_a", -0.8, -8.5, 30], ["prop_sicherheit_cone_2_a", 4.4, -8.4, 70]
+      ] },
+      { "name": "wartung-ost", "stufe": "hoch", "aus": "energie+werkzeug", "wand": "o", "at": [-16, 70], "glieder": [
+        ["prop_maschine_construction_scaffold_base_04x02x02_a", -3.4, -1.4, 0], ["prop_maschine_construction_scaffold_mid_04x02x02_a", -3.4, -1.4, 0, 2.01],
+        ["prop_maschine_construction_scaffold_top_04x02x01_a", -3.4, -1.4, 0, 4.01], ["prop_maschine_lift_scissor_1_a", 3, -4.3, 24],
+        ["prop_transport_prop_dumper_transport_pallet_a", -2.6, -5.6, 12], ["prop_bauteile_powr_aegs_s03_pl03", -2.6, -5.6, 17, 0.25],
+        ["prop_werkzeug_workbench_mobile_1_a", 2.6, -1, 90], ["prop_werkzeug_tool_socket_set_closed_1_a", 1.7, -1, 110, 0.99],
+        ["prop_werkzeug_tool_power_1_drill_a", 2.7, -1.1, 150, 0.99], ["prop_werkzeug_bag_toolbox_1_a", 3.15, -0.95, 170, 0.99],
+        ["prop_werkzeug_tool_drawer_1_a", 5.4, -0.5, 0], ["prop_werkzeug_tool_welder_a", -0.4, -2.8, 40],
+        ["prop_heben_ladder_step_1_a", -5.3, -3.8, 200], ["prop_crew_steat_stool_1_a", -0.6, -4.4, 0],
+        ["prop_transport_trolley_creeper_a", 0.4, -7.2, 70], ["prop_werkzeug_bag_toolbox_2_a", -5, -7.8, 30],
+        ["prop_sicherheit_cone_2_a", -5, -10.4, 0], ["prop_sicherheit_cone_2_a", 0.4, -10.5, 30],
+        ["prop_sicherheit_cone_2_a", 5.4, -10.4, 70]
+      ] }
+    ]
+  }
+} /* /work-deko-fest */;
+// Plan der Deko für die Halle `id`: der Block, der ihre Koordinaten trägt
+export const dekoPlan = (id) => (WORK_DEKO.halle === id ? WORK_DEKO : WORK_DEKO_FEST[id]?.zonen?.length ? WORK_DEKO_FEST[id] : null);
 // Drehung des Platzes je Wand (Grad um y): z des Platzes zeigt zur Wand
 const DEKO_WAND = { w: -90, o: 90, n: 180, s: 0 };
+// Lage der Glieder einer Zone im Modellraum bei Maßstab 1, so wie buildDeko
+// sie stellt: at die Mitte der Grundfläche, a die Drehung um y, y die
+// Unterkante und top die Oberkante über dem Hallenboden, hx und hz die
+// halben Maße, ex und ez die halben Kanten der achsparallelen Hülle; auf:
+// steht auf einem anderen Stück statt am Boden der Zone. groesse(Knoten)
+// nennt die Maße des Knotens im Satz ({ x, y, z }) oder nichts, wenn der
+// Satz ihn nicht trägt (ohne zählt sie). Herausgegeben, damit das Tor einer
+// Halle fester Größe mit derselben Rechnung prüft, ob jedes Stück frei
+// steht (verify:hangar-hallen [5]).
+export function dekoGlieder(zn, groesse) {
+  const R = Math.PI / 180, th = DEKO_WAND[zn.wand] * R, c = Math.cos(th), s = Math.sin(th), [ax, az] = zn.at, bo = zn.boden ?? 0, glieder = [];
+  let ohne = 0;
+  for (const [node, x, z, r = 0, y = 0] of zn.glieder ?? []) {
+    const g = groesse(node);
+    if (!g) { ohne++; continue; }
+    const a = th + r * R, ca = Math.abs(Math.cos(a)), sa = Math.abs(Math.sin(a));
+    glieder.push({ node, at: [ax + x * c + z * s, az - x * s + z * c], a, y: y + bo, auf: y > 0.05, ex: (ca * g.x + sa * g.z) / 2, ez: (sa * g.x + ca * g.z) / 2, hx: g.x / 2, hz: g.z / 2, top: y + bo + g.y, lokal: [x, z] });
+  }
+  return { glieder, ohne };
+}
+
+// Arbeitsplätze der Crew an den Szenen einer Halle fester Größe (Krisz
+// 28.11.2026 zur Bildtafel des Large-Ausbaus „passt“: Arbeiter auch an
+// Fracht, Munition, Betankung, Wartung und am Tunnel). Je Platz ein Name,
+// wo er liegt, at der Standort der Figur, blick der Punkt, zu dem sie sich
+// dreht (dort steht ihr Gerät), und arbeit die Abläufe, die sie dort
+// spielt (WORK in assets/hangar-crew.js, nur solche ohne Gehen:
+// SZENE_ARBEIT). zone: im Raum dieser Zone aus WORK_DEKO_FEST, wie deren
+// glieder (der Platz rückt mit der Zone); werk: in Hallenmetern wie
+// WERK_ORTE.zufahrt. Die Folge ist die Rangfolge: Eine Stufe mit weniger
+// Figuren an den Szenen (CREW_ZAHL) besetzt die ersten. Steht eine Zone
+// auf dieser Stufe nicht (hoch) oder fehlt die Werkhalle, bleibt ihr Platz
+// leer; die Figur geht ans Schiff, soweit dort unter CREW_SCHIFF Platz ist
+// (crewTeilung im Crew-Modul), sonst fehlt sie.
+// verify:hangar-hallen [10] liest diesen Block und prüft jeden Platz am
+// ausgelieferten Modell: frei von Halle und Deko, Boden darunter, außerhalb
+// des Aufzugs, am Blickpunkt ein Gerät der Szene.
+const CREW_SZENEN = /* crew-szenen */ {
+  "util-lrgtop": [
+    { "name": "zufahrt-nord", "werk": true, "at": [-49.2, 34.2], "blick": [-49.2, 40.03], "arbeit": ["einweisen", "schauen"] },
+    { "name": "fracht-stapler", "zone": "fracht-west", "at": [-2.2, -18.4], "blick": [0.8, -15.4], "arbeit": ["bestand", "schauen"] },
+    { "name": "munition-ptv", "zone": "munition-ost", "at": [-5.2, -16.4], "blick": [-2.6, -15.8], "arbeit": ["fahrwerk", "bestand"] },
+    { "name": "zufahrt-sued", "werk": true, "at": [-47.8, 46.2], "blick": [-50.6, 44.2], "arbeit": ["bestand", "schauen"] },
+    { "name": "betankung-generator", "zone": "betankung-west", "at": [3.4, -2.6], "blick": [3.4, -1.3], "arbeit": ["unten", "schalttafel"] },
+    { "name": "wartung-kraftwerk", "zone": "wartung-ost", "at": [-2.6, -7.6], "blick": [-2.6, -5.6], "arbeit": ["schalttafel", "unten"] }
+  ]
+} /* /crew-szenen */;
+// Plätze der Halle id in ihrer Rangfolge (leer: keine Szenen mit Crew)
+export const crewSzenen = (id) => CREW_SZENEN[id] ?? [];
+// Wie viele Figuren je Stufe: alle zusammen, davon an den Szenen (Krisz
+// 28.11.2026, Vorschlag der Bildtafel: 14 bei hoher Grafik, 10 bei
+// mittlerer, 4 am Handy). Am Schiff gehen höchstens CREW_SCHIFF
+// (assets/hangar-crew.js); eine Halle ohne Plätze behält dort ihre acht.
+// telefon gilt auf jedem Telefon, gleich welche Stufe.
+export const CREW_ZAHL = { hoch: { alle: 14, szenen: 6 }, mittel: { alle: 10, szenen: 4 }, niedrig: { alle: 4, szenen: 0 }, telefon: { alle: 4, szenen: 0 } };
+// Standort und Blickpunkt eines Platzes im Modellraum der Halle (Maßstab 1),
+// mit der Rechnung von dekoGlieder: zn ist die Zone des Platzes; ein Platz
+// an der Zufahrt (werk) liegt in Hallenmetern und bleibt, wie er ist.
+export function szenePunkte(zn, s) {
+  if (!zn) return { at: [...s.at], blick: [...s.blick], boden: 0 };
+  const th = DEKO_WAND[zn.wand] * (Math.PI / 180), c = Math.cos(th), si = Math.sin(th), [ax, az] = zn.at;
+  const p = ([x, z]) => [ax + x * c + z * si, az - x * si + z * c];
+  return { at: p(s.at), blick: p(s.blick), boden: zn.boden ?? 0 };
+}
 
 // Grundriss des Schiffs von unten für den Wartungsplatz: je Zelle
 // (DIENST_CELL) die tiefste Höhe des Rumpfs darüber, Infinity, wo nichts
@@ -3806,6 +5048,18 @@ const starTexture = () => canvasTex(2048, 1024, (g, w, h) => {
   }
 });
 
+// Ein Generator für alle Umgebungskugeln (Ersatzhalle, Halle, Sonde aus dem
+// Spiel). Vorher baute jede Stelle ihren eigenen und gab ihn danach frei,
+// mit ihm seine Shader: Die Kugel der Halle übersetzte sie deshalb ein
+// zweites Mal, 0,4 s Stillstand kurz nach dem ersten Bild (13.11.2026 auf
+// Krisz' PC). Er behält ein Zwischenbild von 768 × 1024 (6 MB Grafikspeicher).
+const pmremOf = new WeakMap();
+function pmremFor(renderer) {
+  let pm = pmremOf.get(renderer);
+  if (!pm) pmremOf.set(renderer, pm = new THREE.PMREMGenerator(renderer));
+  return pm;
+}
+
 // Umgebungslicht für die Reflexe: kleine Ersatzhalle, einmal per PMREM.
 function buildEnvironment(renderer) {
   const env = new THREE.Scene();
@@ -3822,9 +5076,8 @@ function buildEnvironment(renderer) {
   right.scale.set(0.5, 8, 30); right.position.set(18, 5, 0); env.add(right);
   const floor = new THREE.Mesh(box, lit(0x22262e, 1));
   floor.scale.set(60, 0.2, 60); floor.position.set(0, -1, 0); env.add(floor);
-  const pm = new THREE.PMREMGenerator(renderer);
-  const rt = pm.fromScene(env, 0.04);
-  pm.dispose(); box.dispose();
+  const rt = pmremFor(renderer).fromScene(env, 0.04);
+  box.dispose();
   env.traverse((o) => o.material?.dispose?.());
   return rt;
 }
@@ -4543,17 +5796,20 @@ function buildLife(scene, reduceMotion, withStage = true) {
   // Gelenkgerüst der gebauten Arbeiter gehängt — so laufen, schweißen und
   // hämmern echte Figuren mit denselben Bewegungen.
   let rigged = false;
-  // Leistungsstufe: Schatten der Crew (nur hoch) und wie viele gehen
-  let castOn = true, count = crew.length;
+  // Leistungsstufe: Schatten der Crew (nur hoch) und wie viele gehen:
+  // count zusammen, davon bis szenen an den Szenen der Halle (CREW_ZAHL;
+  // die gebauten Arbeiter gehen nur am Schiff, höchstens acht)
+  let castOn = true, count = crew.length, szenen = 0;
   function setShadows(on) {
     castOn = on;
     root.traverse((n) => { if (n.userData.crewPart) n.castShadow = on; });
     rig?.setShadows(on);
   }
-  function setCount(n) {
-    count = Math.min(n, crew.length);
-    crew.forEach((w, i) => { w.root.visible = i < count; });
-    rig?.setCount(count);
+  function setCount(n, sz = 0) {
+    count = n; szenen = sz;
+    crew.forEach((w, i) => { w.root.visible = i < Math.min(n, crew.length); });
+    rig?.setCount(count, szenen);
+    crewMeldung();
   }
   // Crew mit Skelett und Spielanimationen (assets/hangar-crew.js): ersetzt
   // die gebauten Arbeiter ganz. Sie bekommt Gerät, Rumpf, Arbeitsplätze, Feld
@@ -4566,7 +5822,7 @@ function buildLife(scene, reduceMotion, withStage = true) {
     for (const w of crew) root.remove(w.root);
     rig = r;
     for (const o of r.roots) root.add(o);
-    r.setShadows(castOn); r.setCount(count);
+    r.setShadows(castOn); r.setCount(count, szenen);
     rigged = true;
     if (L) rigLayout();
   }
@@ -4580,7 +5836,27 @@ function buildLife(scene, reduceMotion, withStage = true) {
       ship: L.ship ?? { len: 10, halfW: 4, height: 3 }, shipYaw: SHIP_YAW, hull, visible: root.visible, snap: first,
       blocks: (places?.boxes ?? blocks).map((r) => ({ x: r.x, z: r.z, ex: r.ex + CREW_GAP, ez: r.ez + CREW_GAP })),
       stations: places?.spots ?? [], field: places?.field ?? null, feet: L.ship?.feet ?? [],
+      szenen: places?.szenen ?? [],
     });
+    crewMeldung();
+  }
+  // Wie die Crew steht, als eine Zeile, neu sobald sie sich ändert
+  // (check:hangar-shader hält sie gegen die Klinke crew der Halle).
+  // VERTRAG: Gezählt werden die sichtbaren Figuren selbst, am Schiff und an
+  // einer Szene; für jede an einer Szene misst platzMass (initHangar) den
+  // Abstand ihrer Lage von ihrem Platz, ohne szenenWelt gerechnet. Gemessen
+  // wird im Moment nach layout und setCount. GRENZEN: was danach mit einer
+  // Figur geschieht (Weg, Animation), ob der Platz frei ist
+  // (verify:hangar-hallen [10]) und wie sie dasteht (Sichturteil, WINDOWS
+  // #197), misst die Zeile nicht.
+  let crewZeile = '', platzMass = null;
+  function crewMeldung() {
+    if (!rig) return;
+    const st = rig.stehen(), schiff = st.filter((f) => !f.szene).length, an = st.filter((f) => f.szene);
+    // eine Figur an einer Szene ohne Platz oder ohne Mass zählt als unbekannt
+    const ab = an.length ? Math.max(...an.map((f) => (f.platz && platzMass ? platzMass(places?.halle, f.platz, f.root) : Infinity))) : null;
+    const z = `[hangar] Crew steht: ${schiff} am Schiff, ${an.length} an den Szenen der Halle ${places?.halle ?? '—'} (${rig.info().plaetze} Plätze), größte Abweichung vom Platz ${ab === null ? '—' : Number.isFinite(ab) ? `${ab.toFixed(2)} m` : 'unbekannt'}`;
+    if (z !== crewZeile) console.info((crewZeile = z));
   }
   // Die echte Figur als EIN Mesh je Arbeiter: Die Gelenke des Gerüsts sind
   // seine Knochen, jedes Dreieck hängt mit Gewicht 1 an seinem Glied, und
@@ -4751,7 +6027,7 @@ function buildLife(scene, reduceMotion, withStage = true) {
     blocks = rs.map(([x0, x1, z0, z1]) => ({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, ex: (x1 - x0) / 2, ez: (z1 - z0) / 2 }));
   }
 
-  return { layout, update, root, setCrew, showCrew, crewMeshes: () => crewMeshes, addStage, setShadows, setCount, isRigged: () => rigged, setBlocks, useRig, rig: () => rig };
+  return { layout, update, root, setCrew, showCrew, crewMeshes: () => crewMeshes, addStage, setShadows, setCount, isRigged: () => rigged, setBlocks, useRig, rig: () => rig, setPlatzMass: (f) => { platzMass = f; } };
 }
 
 // Gelenke des Arbeitergerüsts in der Folge der Knochen (worker(), rigCrew())
@@ -5584,7 +6860,7 @@ function buildHolo(container, reduceMotion) {
   // Hologramm mit dem Herstellerlogo schmücken): das Bild ist nur Maske
   // (CSS --logo), die Farbe kommt vom Hologramm; die äußere Hülle trägt das
   // Glühen, eine Maske schnitte es sonst ab.
-  const rows = ['k', 'm', 'n', 'r'].map((c) => {
+  const rows = ['k', 'm', 'n', 'r', 'g'].map((c) => {
     const p = document.createElement('p');
     p.className = `hg-holo__${c}`;
     el.append(p);
@@ -5603,13 +6879,15 @@ function buildHolo(container, reduceMotion) {
   // told: zuletzt der Seite gemeldet (null: noch nie); gone: seit wann sie
   // am stehenden Fahrzeug keinen Platz findet
   let shown = null, power = 0, last = 0, onShow = null, told = null, gone = 0;
+  // Fläche des Namens im Bild (Pixel der Leinwand), solange er zu sehen ist
+  let box = null;
   // Oberseite je Rumpf: { G, it, pts }
   let tops = null;
   const disp = { A: new THREE.Vector3(), f: 1, ok: false };
   const V = new THREE.Vector3(), P = new THREE.Vector3(), Q = new THREE.Vector3(), R = new THREE.Vector3(), U = new THREE.Vector3(), F = new THREE.Vector3(), S = new THREE.Vector3();
   const M = new THREE.Matrix4();
   let sx = new Float32Array(0), sy = sx, sd = sx;
-  const keyOf = (t) => [t.logo?.url, t.maker, t.name, t.role].join('\u0001');
+  const keyOf = (t) => [t.logo?.url, t.maker, t.name, t.role, t.hangar].join('\u0001');
   // Schriftgröße des Namens für die Bühnenhöhe, Breite höchstens der freie Teil
   const sizeOf = (h) => Math.round(THREE.MathUtils.clamp(h * HOLO_NAME[0], HOLO_NAME[1], HOLO_NAME[2]));
   const maxOf = (w) => Math.round(Math.max(160, (w - safe.l - safe.r) * 0.9));
@@ -5624,7 +6902,8 @@ function buildHolo(container, reduceMotion) {
       logo.style.setProperty('--logo-ar', String(L.ar || 1));
       logo.toggleAttribute('data-full', !!L.full);
     }
-    [null, t.maker, t.name, t.role].forEach((s, i) => { if (i) { rows[i].textContent = s || ''; rows[i].hidden = !s; } });
+    // letzte Zeile: die Hangargröße des Schiffs (t.hangar, von der Seite nach onHangar)
+    [null, t.maker, t.name, t.role, t.hangar].forEach((s, i) => { if (i) { rows[i].textContent = s || ''; rows[i].hidden = !s; } });
     el.style.setProperty('--holo-n', `${N}px`);
     el.style.setProperty('--holo-max', `${max}px`);
     el.style.transform = 'none';
@@ -5785,6 +7064,10 @@ function buildHolo(container, reduceMotion) {
       for (const k of ['l', 't', 'r']) if (Number.isFinite(s?.[k])) safe[k] = Math.max(HOLO_EDGE, s[k]);
       if (Array.isArray(s?.rects)) safe.rects = s.rects;
     },
+    // Wo der Name gerade im Bild steht ({ l, r, t, b }) oder null. Er liegt als
+    // Text über der Leinwand, also vor allem, was in ihr gezeichnet ist: Das
+    // Fenster der Auswahl (hangar-holo3d.js) bleibt deshalb unter ihm.
+    rect() { return box; },
     // je Bild nach der Kamera; c: { camera, w, h, rest, group, info, low,
     // ceil, boxes, more, free }. true, solange sie sich auf- oder abbaut
     frame(now, c) {
@@ -5824,10 +7107,13 @@ function buildHolo(container, reduceMotion) {
         // beim Aufbau ein Zittern um ein, zwei Bildpunkte
         const jx = run ? Math.round((Math.random() - 0.5) * 3) : 0;
         el.style.transform = `translate(${Math.round(x - shown.w / 2) + jx}px, ${Math.round(y - shown.h)}px) scale(${f.toFixed(3)})`;
+        // gestaucht wird um die Mitte der Unterkante (transform-origin im CSS)
+        box = { l: x - (shown.w * f) / 2, r: x + (shown.w * f) / 2, t: y - shown.h * f, b: y };
         el.style.setProperty('--holo-on', power.toFixed(3));
         el.toggleAttribute('data-run', run);
       }
       el.hidden = !vis;
+      if (!vis) box = null;
       // Der Seite melden: an, sobald sie steht; aus erst, wenn sie am
       // stehenden Fahrzeug HOLO_GONE_MS lang keinen Platz findet, nicht im Wechsel
       if (vis) gone = 0;
@@ -6090,6 +7376,53 @@ const WERK = /* werk */ {
   "frei": { "x": [-51, -46.5], "z": [-9.5, 9.5] },
   "bahn": { "vor": -26, "nische": 7, "y": 2.4, "aus": 4, "zurueck": [-26, 5.0] }
 } /* /werk */;
+// Wo die Werkhalle liegt, je Halle. WERK beschreibt sie hinter der
+// Westnische der Halle von Revel & York; jede Halle hier hat sie, in ihrer
+// eigenen Lage. Krisz am 28.11.2026 zur Bildtafel des Large-Ausbaus
+// („passt“): In der Large-Halle (util-lrgtop) liegt sie hinter der
+// Drohnenbucht West, die Kamera fährt durch deren Tunnel hinein, ohne
+// Hallenwechsel. Vermessen an der Halle (Koordinatenkarten, Hallenmeter,
+// Feldmitte 0): Tunnel ab x −53,5 (Sturz 6,4 m), Boden y −0,25, Seitenwände
+// ab 2 m bei z 32,1 und 47,9; Stirnwand x −71,0, die Tür darin bis x −71,8
+// vertieft, z 35,0 … 45,05, y −0,25 … 4,45; dahinter die Rückplatte
+// (x −71,94) und die Außenhaut (x −72), westlich davon nichts.
+//   versatz: um so viel liegt hier alles aus WERK (Garage, Bühne, Licht,
+//     Weg, Grenzen der Kamera) gegenüber der Halle von Revel & York
+//     (x, y, z); y: Boden der Garage auf dem Boden des Tunnels
+//   tuer, bahn, logo, frei: wie in WERK und in dessen Raum (Hallenmeter
+//     minus versatz); fehlt einer, gilt der aus WERK, null: gibt es hier
+//     nicht. Ausnahme wie in WERK: bahn.y und die Höhe in bahn.zurueck
+//     sind Hallenmeter über dem Hallenboden (werkPath). tuer.unten: Unterkante des Schnitts über dem Boden der Garage
+//     (in WERK 0,03); bahn.mund: x vor der Mündung, durch das die Fahrt
+//     knapp über Türhöhe geht (der Sturz des Tunnels hängt tiefer als der
+//     Weg vom Feld herab)
+//   zufahrt (Hallenmeter): Mündung des Tunnels, eine Ebene in x, so breit
+//     (z) und hoch (y). Überfahren nennt sie (onZufahrt), ein Klick fährt
+//     hinein. Schild über ihr (Mitte, Breite; ersetzt das Spielschild
+//     „Drone Repair“), Pfeile am Boden (je Mitte x/y/z, Länge in x, Breite),
+//     Torlicht: zwei Leisten innen am Rahmen des Durchgangs (x, z beider Seiten, y
+//     von bis)
+// verify:hangar-hallen [9] liest diesen Block und misst ihn am Modell der
+// Halle nach (werkOrt).
+const WERK_ORTE = /* werk-orte */ {
+  "revelyork-single": { "versatz": [0, 0, 0] },
+  "util-lrgtop": {
+    "versatz": [-20, -0.25, 40.03],
+    "tuer": { "x": -51.55, "b": 9.98, "h": 4.7, "tief": 0.45, "rahmen": 0.3, "vor": 0.15, "unten": 0.05 },
+    "bahn": { "vor": -25, "mund": -31, "nische": 7, "y": 2.4, "aus": 4, "zurueck": [-22, 5.5] },
+    "logo": null,
+    "frei": null,
+    "zufahrt": { "x": -53.6, "z": [32.1, 47.9], "y": [-0.25, 6.4], "schild": { "x": -51.2, "y": 12.1, "z": 43.3, "b": 8.6 }, "pfeile": [[-48.5, 0.006, 40.03, 4.5, 9], [-62, -0.244, 40.03, 4.5, 9]], "torlicht": { "x": -71.55, "z": [35.1, 44.96], "y": [-0.25, 4.4] } }
+  }
+} /* /werk-orte */;
+// Lage für die Halle id: WERK_ORTE mit den Werten aus WERK, wo die Halle
+// keine eigenen nennt; null: Diese Halle hat keine Werkhalle
+export function werkOrt(id) {
+  const O = WERK_ORTE[id];
+  if (!O) return null;
+  const pick = (k) => (k in O ? O[k] : WERK[k]);
+  return { id, versatz: O.versatz, tuer: { unten: 0.03, ...pick('tuer') }, bahn: pick('bahn'), logo: pick('logo'), frei: pick('frei'), zufahrt: O.zufahrt ?? null };
+}
 // Das Fahrzeug steht mit dem Bug zum Durchgang (+x); die Kamera sieht es
 // von vorn, mittig und knapp über Augenhöhe, mit dem Durchgang im Rücken
 // und der Rückwand im Bild (Krisz, 24.10.2026, mit Bild: „in dieser
@@ -6103,8 +7436,312 @@ const WERK_PAD_DOWN = -(WERK.feld.tief - 0.5);
 // Fahrt der Kamera zwischen Halle und Werkhalle: Dauer aus der Weglänge in
 // Hallenmetern (s = a + Weg / v, gedeckelt). Das Tor ist so viel früher
 // offen, als die Kamera es erreicht (ms).
+// Am Telefon kürzer (Bildtafel Large-Ausbau, Punkt 4: „Werkhalle per
+// Leiste, Fahrt kürzer“): schneller und knapper gedeckelt. Nie unter der
+// Bühne (WERK_UP_MS + 600 in werkIn) und nie, bevor das Tor offen ist
+// (werkIn und werkOut strecken die Fahrt dafür selbst).
 const WERK_TRIP = { a: 1.6, v: 22, min: 4.2, max: 6.4 };
+const WERK_TRIP_TEL = { a: 1.0, v: 32, min: 3.4, max: 4.6 };
+// So lange wartet das erste Bild auf die Halle, wenn der Aufruf im Leitstand
+// beginnt (showShip, o.sitz), statt 6 s: Dort gibt es ohne Halle nichts zu
+// zeigen. Danach kommt das Schiff allein, und die Kamera fährt hinauf, sobald
+// die Halle steht (leitGo).
+const SITZ_FRIST = 30000;
 const WERK_TOR_VOR = 1200;
+
+// Leitstand (13.11.2026). Krisz will die Seite nach und nach in die Halle
+// holen; der erste Ort dafür ist der Glaskasten über der Südtür, den die
+// Halle schon hat (Spielassets: Pult mit drei Monitoren, Stühle,
+// Pflanzkästen). Auf dem mittleren Monitor des Pults läuft die Seite selbst:
+// Die Kamera fährt hinauf und setzt sich gerade davor, die Seite legt ihr
+// Fenster genau über das Fenster auf dem Glas (onPlace nennt das Rechteck).
+// Den Ausschlag gab die Leiste des Terminals: „da oben ist ein menü wo man
+// so hin und her switchen kann ohne seite nezuladen“ (Halle und Schiff
+// bleiben geladen).
+// Bis zum 14.11.2026 stand dafür ein eigener Schirm frei im Raum, südlich
+// vor den Monitoren. Krisz: „es gibt in den control raum allerdings jetzt 2
+// bildschirme infront of each other“ und „da ist son deko desktop auf dem
+// tisch, wir können das mal so umbauen dass unser bildschirmscreen wirklich
+// auf einem bildschirm drauf ist der in den control raum sitzt“. Seither
+// gehört das Glas des mittleren Monitors dem Terminal, und im Raum steht
+// nur, was das Spiel hineingestellt hat.
+// Maße je Halle in Hallenmetern (Feldmitte, Boden 0, Bug nach -z), gemessen
+// an der Gladius, also ohne Zuwachs; mit HALL_GROW rückt alles mit der
+// Südwand (leitAt). schirm: das Glas dieses Monitors, wie es im Modell steht
+// (seine Südseite, den Stühlen zugewandt): Mitte, Breite b und Höhe h,
+// Rundung der Ecken (ecke: eine für alle, oder je Ecke [oben rechts, oben
+// links, unten links, unten rechts], von vorn gesehen; 0 ist eckig) und
+// saum, so viel Glas bleibt um das Fenster der Seite (alles m). Das Glas ist 3,8-mal so breit wie hoch, eine Seite der
+// Website braucht eher 16 zu 9: Ihr Fenster steht darum in der Mitte des
+// Glases, so hoch wie dieses ohne Saum und so breit, wie form es verlangt.
+// form: Höhe zu Breite des Fensters, in diesen Grenzen so, wie das freie
+// Bild ist; fov, d: Wunschwinkel und Grenzen des Abstands (die Kamera sitzt
+// am Platz vor dem Pult, über dem mittleren Stuhl); rand: so viel Luft
+// bleibt im Bild um das Fenster der Seite (px); glas: Ebene der Glasfront
+// und Höhe, in der die Kamera sie kreuzt (über dem Querholm); innen: Höhe
+// unter der abgehängten Decke (Lichtbänder auf 19,0 ab z 61); raum: der
+// lichte Raum von der Glasfront bis zur Rückwand und vom Boden bis unter
+// diese Decke, in dem die Kamera vor dem Terminal bleiben muss
+// (verify:hangar-orte rechnet das für viele Fenstergrößen nach und misst
+// das Glas am ausgelieferten Modell); bank: wo die Monitore des Pults
+// stehen (leitBuild warnt, wenn das Modell sie woanders hat).
+// Seit der Large-Halle (14.11.2026) muss der Monitor nicht mehr nach Süden
+// zeigen: schirm.dreh und schirm.neig (Grad, leitAchsen) nennen, wohin sein
+// Glas sieht, die Kamera sieht ihm gerade ins Gesicht, und d zählt entlang
+// dieser Blickachse. schirm.fase: die Ecken des Glases sind gefast statt
+// rund; schirm.mat: Material des Glases, wenn der Monitor im Modell der
+// Halle selbst steht (dann ohne bank); voll: Quader, in die die Kamera nie
+// gerät (Pult, Stühle).
+// Unter dieser Reichweite (m) ist ein Flächenlicht nur Glimmen an seiner
+// Leuchte (Bodenleuchten: 0,1 m). Zusammengelegt würde daraus eine Lampe
+// mit Metern Reichweite, die es im Spiel nicht gibt.
+export const LAMP_MIN_RADIUS = 1;
+// Welche Einträge einer <halle>.lights.json die Bühne setzt (loadHallLights):
+// mit Ort und Stärke, kein Umgebungslicht (das hellt nur flächig auf, die
+// Umgebungskugel aus der Halle übernimmt es) und kein Flächenlicht unter
+// LAMP_MIN_RADIUS. Bleibt keiner, steht die Halle mit dem Bühnenlicht. Eine
+// Regel für Bühne und Tor: verify:hangar-hallen zählt mit ihr, was von der
+// ausgelieferten Datei wirklich leuchtet (Befund von CodeRabbit an PR #371:
+// das Tor zählte erst jeden Eintrag, auch die, die hier wegfallen).
+export const hallLampeGilt = (l) => !!l && Array.isArray(l.pos) && l.intensity > 0 && l.type !== 'ambient'
+  && !(l.type === 'area' && (l.radius || 0) < LAMP_MIN_RADIUS);
+
+export const HALL_LEIT = {
+  'revelyork-single': { schirm: { x: 0.1215, y: 17.7925, z: 57.555, b: 3.107, h: 0.817, ecke: 0.049, saum: 0.03 }, form: [0.5, 0.8], fov: 40, d: [1, 2.2], rand: 18, glas: { z: 56.05, y: 19.4, x: 4.8 }, innen: 18.7, raum: { x: [-12, 12], y: [16, 19.01], z: [56.05, 67.62] }, bank: { x: [-2.87, 3.04], y: [17.0, 18.2], z: [57.54, 58.44] } },
+  // Large-Halle (util_a, 14.11.2026): der Kontrollraum der Landefelder über
+  // dem Eingang (Boden 17,5, Decke 21,0, Glasfront bei z 91,17).
+  // Bis zum 03.12.2026 lag das Terminal auf dem großen Bildschirm an der
+  // Rückwand (Pult mit zwei Stühlen, 15° nach vorn geneigt, das Gesicht zur
+  // Halle): Wer davor saß, hatte die Halle im Rücken. Krisz 03.12.2026: „der
+  // das bilschirm umstellt so dass das bildschirm richtung halle schaut“.
+  // Seither liegt es auf einem der kleinen Monitore an der Fensterbank, die
+  // das Spiel vorn an die Glasfront gestellt hat (Theke mit Monitoren über
+  // die ganze Breite): Sein Glas sieht in den Raum, 30° nach hinten gelegt,
+  // die Kamera sitzt davor und schaut über ihn hinweg durch die Glasfront
+  // hinab auf das Feld. Gewählt der Monitor rechts der Mitte (x 4,83): Er
+  // sieht gerade in den Raum, sein Nachbar weiter innen steht um 45°
+  // gedreht. Das Glas ist 0,53 × 0,39 m groß, zwei Ecken gefast (oben
+  // rechts und unten links, ecke), gemessen am gebauten Modell.
+  // Alle Höhen zählen ab dem Boden, den das Manifest der Halle nennt (floor:
+  // die Oberseite ihrer Landefläche, im Modell bei 2,501). Die erste Fassung
+  // war gegen 2,25 gemessen, die Höhe der Torflügel darunter: So hoch lotete
+  // der Build, bevor die Halle ihren eigenen Aufzug bekam. Das Fenster der
+  // Seite stand damit 25 cm über dem Glas und ragte über den Rahmen des
+  // Bildschirms hinaus. Gefunden hat es verify:hangar-orte [8] beim ersten
+  // Lauf gegen das ausgelieferte Modell („trägt die Halle kein … Glas“).
+  // Die Kamera bleibt im lichten Raum vor der Theke (raum: bis vor die
+  // Anzeigen, die ab z 100,7 von der Decke hängen; seitlich bis vor die
+  // Nachbarn auf der Theke), in die Theke selbst gerät sie nie (voll).
+  'util-lrgtop': { schirm: { x: 4.8268, y: 18.8648, z: 92.0635, b: 0.5317, h: 0.3907, ecke: [0.038, 0, 0.032, 0], fase: true, saum: 0.01, neig: -30, mat: 'medical_prop_a_mtl_screen_glow' }, form: [0.5, 0.8], fov: 40, d: [0.35, 1.5], rand: 18, glas: { z: 91.17, y: 19.9, x: 4.8 }, innen: 19.75, raum: { x: [3.9, 5.75], y: [17.5, 20.5], z: [91.17, 100.5] }, voll: [{ x: [3.9, 5.75], y: [17.5, 18.5], z: [91.17, 92.25] }] },
+  // Small- und Medium-Halle (18.11.2026): derselbe Kontrollraum wie in der
+  // Large-Halle, um 180° gedreht vor dem Bug (-z). Glasfront bei z -31,175
+  // und -55,176, Boden des Raums in beiden 17,5 über dem Boden der Halle.
+  // Das Terminal liegt wie dort auf dem Monitor an der Fensterbank (seit
+  // 03.12.2026), gemessen an den gebauten Modellen: (-4,8268, 18,8658,
+  // -32,0635) und (-4,8268, 18,8658, -56,0635), das Glas sieht nach -z in
+  // den Raum. Alles Übrige wie in Large, gespiegelt (x → −x, z → 60 − z und
+  // 36 − z).
+  // Medium stand bis zum 29.11.2026 1,9 cm höher (Monitor 19,7159, Raum ab
+  // 17,519): Ihre leichtere Stufe LOD 1 lotete den Boden bei 6,481 statt
+  // 6,5. Seit Medium aus der vollen Stufe kommt (Paket Q5), lotet sie 6,5
+  // wie Small, und verify:hangar-orte [8] fand das Glas 1,8 cm unter dem
+  // Fenster der Seite („… am Glas hinauf von -0.788 bis 0.752 …“).
+  'util-smltop': { schirm: { x: -4.8268, y: 18.8658, z: -32.0635, b: 0.5317, h: 0.3907, ecke: [0.038, 0, 0.032, 0], fase: true, saum: 0.01, dreh: 180, neig: -30, mat: 'medical_prop_a_mtl_screen_glow' }, form: [0.5, 0.8], fov: 40, d: [0.35, 1.5], rand: 18, glas: { z: -31.175, y: 19.9, x: 4.8 }, innen: 19.75, raum: { x: [-5.75, -3.9], y: [17.5, 20.5], z: [-40.5, -31.175] }, voll: [{ x: [-5.75, -3.9], y: [17.5, 18.5], z: [-32.25, -31.175] }] },
+  'util-medtop': { schirm: { x: -4.8268, y: 18.8658, z: -56.0635, b: 0.5317, h: 0.3907, ecke: [0.038, 0, 0.032, 0], fase: true, saum: 0.01, dreh: 180, neig: -30, mat: 'medical_prop_a_mtl_screen_glow' }, form: [0.5, 0.8], fov: 40, d: [0.35, 1.5], rand: 18, glas: { z: -55.176, y: 19.9, x: 4.8 }, innen: 19.75, raum: { x: [-5.75, -3.9], y: [17.5, 20.5], z: [-64.5, -55.176] }, voll: [{ x: [-5.75, -3.9], y: [17.5, 18.5], z: [-56.25, -55.176] }] },
+  // XL-Halle (18.11.2026): zwei Kontrollräume wie der der Large-Halle, einer
+  // an jeder Stirnseite. Der Terminal sitzt im Raum hinter dem Heck (+z),
+  // wie in Large auf dem Monitor an der Fensterbank (seit 03.12.2026): dort
+  // (4,8278, 18,8737, 164,0646), Glasfront bei z 163,174; alles 72 m weiter
+  // als in Large und 8 mm höher (die XL lotet ihren Boden bei 2,493 statt
+  // 2,501), am gebauten Modell nachgemessen. Ihr Monitor ist 1,4 mm breiter
+  // und steht um 0,28° gedreht und 0,18° steiler als der in Large. Das Glas
+  // der Front ist hier gefrostet (glass_util_frosted_a).
+  'util-xltop': { schirm: { x: 4.8278, y: 18.8737, z: 164.0646, b: 0.5331, h: 0.3903, ecke: [0.038, 0, 0.032, 0], fase: true, saum: 0.01, dreh: -0.28, neig: -30.18, mat: 'medical_prop_a_mtl_screen_glow' }, form: [0.5, 0.8], fov: 40, d: [0.35, 1.5], rand: 18, glas: { z: 163.174, y: 19.908, x: 4.8 }, innen: 19.758, raum: { x: [3.9, 5.75], y: [17.508, 20.508], z: [163.174, 172.5] }, voll: [{ x: [3.9, 5.75], y: [17.508, 18.508], z: [163.174, 164.25] }] },
+};
+/**
+ * Achsen eines Monitors in Hallenmetern: X nach rechts (von vorn gesehen), Y
+ * am Glas nach oben, Z aus dem Glas heraus zum Betrachter. Ohne Angaben
+ * zeigt er nach Süden (+z) und steht senkrecht, wie der des Pults in der
+ * Halle von Revel & York. dreh: Grad um die Hochachse (180: Gesicht nach
+ * Norden, zur Halle); neig: Grad nach vorn geneigt (die Oberkante kommt dem
+ * Betrachter entgegen).
+ *   leitAchsen({ dreh: 180, neig: 15 }) -> { X: [-1, 0, 0], Y: [0, 0.966, -0.259], Z: [0, -0.259, -0.966] }
+ * @param {{ dreh?: number, neig?: number }} S
+ * @returns {{ X: number[], Y: number[], Z: number[] }}
+ */
+export function leitAchsen(S) {
+  const a = ((S.dreh ?? 0) * Math.PI) / 180, p = ((S.neig ?? 0) * Math.PI) / 180;
+  // 180° ohne den Rest von sin π: Die Achsen eines gerade stehenden Monitors bleiben ganze Zahlen
+  const ca = S.dreh === 180 ? -1 : Math.cos(a), sa = S.dreh === 180 ? 0 : Math.sin(a), cp = Math.cos(p), sp = Math.sin(p);
+  return { X: [ca, 0, -sa], Y: [sa * sp, cp, ca * sp], Z: [sa * cp, -sp, ca * cp] };
+}
+// Weiter als so öffnet sich der Bildwinkel vor dem Terminal nicht (Grad);
+// so viel Luft hält die Kamera zu Boden und Decke des Leitstands (m)
+export const LEIT_FOV_MAX = 62, LEIT_LUFT = 0.3;
+/**
+ * Stellung der Kamera vor dem Terminal: gerade vor dem Monitor (das Fenster
+ * der Seite bleibt im Bild ein Rechteck), so weit weg und so verschoben, dass
+ * es das freie Stück der Bühne füllt. Das Fenster steht mitten auf dem Glas
+ * (L.schirm), so hoch wie dieses ohne Saum; seine Breite folgt der Form des
+ * freien Stücks (L.form).
+ *   leitFit(1600, 900, { l: 132, t: 94, r: 1468, b: 790 }, HALL_LEIT['revelyork-single'])
+ *   -> { b: 1.453, h: 0.757, d: 1.345, fov: 40, dx: 0, dy: -0.009, s: 919.4, rect: { l: 132, t: 94, r: 1468, b: 790 } }
+ * @param {number} W Breite der Bühne (px) @param {number} H Höhe (px)
+ * @param {{ l: number, t: number, r: number, b: number }} frei Rechteck im Bild, das das Fenster füllen darf
+ * @param {{ schirm: { y: number, b: number, h: number, saum: number }, form: number[], fov: number, d: number[], raum?: { y: number[] } }} L
+ * @returns {{ b: number, h: number, d: number, fov: number, dx: number, dy: number, s: number, rect: { l: number, t: number, r: number, b: number } }}
+ *   b, h: Fenster der Seite in Metern (h sonst die Höhe des Glases ohne
+ *   Saum, kleiner nur, wo der Bildwinkel an LEIT_FOV_MAX stößt); d: Abstand;
+ *   fov: Bildwinkel (Grad, senkrecht);
+ *   dx, dy: Kamera gegen die Mitte des Glases (m, +x rechts im Bild, +y oben);
+ *   s: px je Meter; rect: das Fenster im Bild
+ */
+export function leitFit(W, H, frei, L) {
+  const fw = Math.max(1, frei.r - frei.l), fh = Math.max(1, frei.b - frei.t), S = L.schirm;
+  const form = Math.min(L.form[1], Math.max(L.form[0], fh / fw));
+  // so hoch wie das Glas ohne Saum; breiter als das Glas wird es nie
+  let b = Math.min(S.b - 2 * S.saum, (S.h - 2 * S.saum) / form), h = b * form;
+  // px je Meter, bei denen das Fenster gerade hineinpasst
+  let s = Math.min(fw / b, fh / h);
+  // Abstand beim Wunschwinkel, in den Grenzen des Raums; der Winkel gleicht aus
+  const d = Math.min(L.d[1], Math.max(L.d[0], H / 2 / Math.tan((L.fov * Math.PI) / 360) / s));
+  let fov = (2 * Math.atan(H / 2 / (s * d)) * 180) / Math.PI;
+  // Ein schmales freies Stück in einem hohen Fenster verlangte am fernen Ende
+  // des Abstands einen Weitwinkel. Der Bildwinkel bleibt bei LEIT_FOV_MAX;
+  // beim engeren Winkel füllte dasselbe Fenster aber mehr vom Bild, als frei
+  // ist (800 × 1500 mit offener Schiffsauswahl: 25 px über den Rand der
+  // Bühne, Review PR #355). Darum wird es dort in Metern kleiner, sein
+  // Rechteck im Bild bleibt das freie Stück.
+  if (fov > LEIT_FOV_MAX) {
+    fov = LEIT_FOV_MAX;
+    const eng = H / 2 / Math.tan((fov * Math.PI) / 360) / d;
+    b *= s / eng; h = b * form; s = eng;
+  }
+  const cx = (frei.l + frei.r) / 2;
+  // Liegt das freie Stück weit unter oder über der Bildmitte und ist es
+  // klein, stiege die Kamera sonst bis an die Decke: Sie bleibt im Raum, das
+  // Fenster rückt dafür im Bild ein Stück aus der Mitte des freien Stücks.
+  let dy = ((frei.t + frei.b) / 2 - H / 2) / s;
+  // Vor einem geneigten Monitor steht sie um d · sin tiefer als seine Mitte,
+  // und ein Meter am Glas hinauf hebt sie nur um cos.
+  if (L.raum) {
+    const p = ((S.neig ?? 0) * Math.PI) / 180, ab = d * Math.sin(p), c = Math.cos(p);
+    dy = Math.min((L.raum.y[1] - LEIT_LUFT - S.y + ab) / c, Math.max((L.raum.y[0] + LEIT_LUFT - S.y + ab) / c, dy));
+  }
+  const cy = H / 2 + dy * s;
+  return { b, h, d, fov, dx: -(cx - W / 2) / s, dy, s, rect: { l: cx - (b * s) / 2, t: cy - (h * s) / 2, r: cx + (b * s) / 2, b: cy + (h * s) / 2 } };
+}
+// So lange blendet der Monitor zwischen Ruhe (LEIT_DIM) und voller Helligkeit.
+// In Ruhe stand er bei 0,6 und wirkte neben den Monitoren des Spiels wie aus
+// (Krisz 14.11.2026: „es geht aber besser alles“).
+const LEIT_FADE_MS = 500, LEIT_DIM = 0.8;
+// Farben auf dem Glas: Grund, Schrift und Akzent der Hangarseite (--bg,
+// --text, --accent), Linien im Blau der Monitore daneben (r, g, b)
+const LEIT_FARBE = { glas: '#060d17', grund: '#0b0d12', marke: '#f5a623', schrift: '#e9edf5', blau: '120, 205, 255' };
+// Schriften der Seite (public/assets/fonts.css) für das Bild auf dem Glas
+const LEIT_ORB = "'Orbitron', 'Rajdhani', system-ui, sans-serif", LEIT_UI = "'Rajdhani', 'Barlow', system-ui, sans-serif";
+const LEIT_FONTS = ['700 16px Orbitron', '900 16px Orbitron', '600 16px Rajdhani', '700 16px Rajdhani'];
+/** Marke von VerseBase im Fenster des Terminals: Breite (Anteil der Fensterbreite) und Mitte (Anteil der Fensterhöhe von oben) */
+export const LEIT_MARKE = { b: 0.07, y: 0.36 };
+/** Wortmarke unter der Marke: Oberkante so weit unter der Mitte der Marke und Schriftgröße (Anteile der Fensterbreite), Sperrung in em */
+export const LEIT_WORT = { ab: 0.052, h: 0.019, ls: 0.18 };
+/**
+ * Wer zuletzt am Terminal angemeldet war, für das Bild auf dem Glas: nur was
+ * gezeichnet werden darf (Name gekürzt, Zeichen höchstens vier, Farbe #rrggbb).
+ *   leitWerVon({ name: 'Ada', zeichen: 'A', farbe: '#2dd4ff' }) → { name: 'Ada', zeichen: 'A', farbe: '#2dd4ff' }
+ *   leitWerVon({ name: '', zeichen: 'x' }) → null   (ohne Namen steht nichts da)
+ * @param {unknown} v @returns {{ name: string, zeichen: string, farbe: string } | null}
+ */
+export function leitWerVon(v) {
+  const name = typeof v?.name === 'string' ? v.name.trim().slice(0, 60) : '';
+  if (!name) return null;
+  const zeichen = [...(typeof v.zeichen === 'string' ? v.zeichen.trim() : '')].slice(0, 4).join('') || ([...name.replace(/^@+/, '')][0] ?? '◆').toUpperCase();
+  return { name, zeichen, farbe: typeof v.farbe === 'string' && /^#[0-9a-f]{6}$/i.test(v.farbe) ? v.farbe : '#2dd4ff' };
+}
+/**
+ * Das Sperrbild des Terminals: was das Fenster der Seite zeigt, solange keine
+ * Seite darin steht. Der Monitor der Halle zeichnet es aufs Glas (leitDraw),
+ * die Anmeldung der Seite nimmt dasselbe Bild als ihren Grund
+ * (Haken bild von initTerminal, assets/hangar-terminal.js): ein Bild aus einer Quelle,
+ * damit beim Hinsetzen nichts springt. Alle Maße hängen an der Breite w
+ * (u = w / 100, wie cqw im Stil der Anmeldung). Wörter stehen hier keine
+ * außer dem Namen der Seite und „Terminal“, das in beiden Sprachen gleich
+ * heißt; alles Übrige sagt die Anmeldung aus dem Markup.
+ * @param {CanvasRenderingContext2D} g
+ * @param {number} x @param {number} y @param {number} w @param {number} h Fenster in px der Leinwand
+ * @param {{ uhr?: string, wer?: { name: string, zeichen: string, farbe: string } | null }} o
+ *   uhr 'HH:MM' (leer: keine Uhr), wer: die Sitzung unten in der Mitte
+ */
+export function leitFenster(g, x, y, w, h, o = {}) {
+  const u = w / 100, cx = x + w / 2, my = y + LEIT_MARKE.y * h, blau = (a) => `rgba(${LEIT_FARBE.blau}, ${a})`;
+  // gesperrte Schrift: Zeichen einzeln, die Sperrung steht zwischen ihnen (nicht hinter dem letzten)
+  const text = (str, px, py, size, font, color, align = 'left', ls = 0, farben = null) => {
+    g.font = `${font.w} ${size}px ${font.f}`; g.textBaseline = 'middle'; g.textAlign = 'left';
+    const ch = [...str], ws = ch.map((c) => g.measureText(c).width), sum = ws.reduce((a, c) => a + c, 0) + ls * size * (ch.length - 1);
+    let at = align === 'center' ? px - sum / 2 : align === 'right' ? px - sum : px;
+    ch.forEach((c, i) => { g.fillStyle = farben?.[c] ?? color; g.fillText(c, at, py); at += ws[i] + ls * size; });
+    return sum;
+  };
+  g.save();
+  g.beginPath(); g.rect(x, y, w, h); g.clip();
+  g.fillStyle = LEIT_FARBE.grund;
+  g.fillRect(x, y, w, h);
+  // Schein hinter der Marke: Das Fenster ist an, auch ohne Seite
+  const schein = g.createRadialGradient(cx, my, 0, cx, my, 48 * u);
+  schein.addColorStop(0, 'rgba(56, 150, 255, 0.17)'); schein.addColorStop(0.42, 'rgba(56, 150, 255, 0.055)'); schein.addColorStop(1, 'rgba(56, 150, 255, 0)');
+  g.fillStyle = schein;
+  g.fillRect(x, y, w, h);
+  // feines Raster von der Mitte aus
+  g.strokeStyle = blau(0.05); g.lineWidth = Math.max(1, 0.07 * u);
+  g.beginPath();
+  for (let i = 0; i * 5 * u <= w / 2; i++) for (const sx of i ? [-1, 1] : [1]) { const X = Math.round(cx + sx * i * 5 * u) + 0.5; g.moveTo(X, y); g.lineTo(X, y + h); }
+  for (let i = 0; i * 5 * u <= h; i++) for (const sy of i ? [-1, 1] : [1]) { const Y = Math.round(my + sy * i * 5 * u) + 0.5; if (Y < y || Y > y + h) continue; g.moveTo(x, Y); g.lineTo(x + w, Y); }
+  g.stroke();
+  // zu den Rändern dunkler: eine Ellipse um die Marke (1,25 Breiten, 0,95 Höhen), außen 42 % Schwarz
+  g.save();
+  g.translate(cx, my); g.scale(1.25 * w, 0.95 * h);
+  const rand = g.createRadialGradient(0, 0, 0.52, 0, 0, 1);
+  rand.addColorStop(0, 'rgba(0, 0, 0, 0)'); rand.addColorStop(1, 'rgba(0, 0, 0, 0.42)');
+  g.fillStyle = rand;
+  g.fillRect(-1, -1, 2, 2);
+  g.restore();
+  // Winkel in den vier Ecken, oben links „Terminal“, oben rechts die Uhr
+  const e = 2.2 * u, arm = 3.2 * u;
+  g.strokeStyle = blau(0.55); g.lineWidth = Math.max(1.5, 0.16 * u); g.lineCap = 'square';
+  g.beginPath();
+  for (const [px, py, sx, sy] of [[x + e, y + e, 1, 1], [x + w - e, y + e, -1, 1], [x + e, y + h - e, 1, -1], [x + w - e, y + h - e, -1, -1]]) { g.moveTo(px + sx * arm, py); g.lineTo(px, py); g.lineTo(px, py + sy * arm); }
+  g.stroke();
+  text('TERMINAL', x + e + 1.7 * u, y + e + 1.75 * u, 1.15 * u, { w: 700, f: LEIT_UI }, blau(0.78), 'left', 0.24);
+  if (o.uhr) text(o.uhr, x + w - e - 1.7 * u, y + e + 1.75 * u, 1.25 * u, { w: 700, f: LEIT_ORB }, 'rgba(233, 237, 245, 0.86)', 'right', 0.1);
+  // Marke: Sechseck mit Punkt (wie in der Kopfzeile der Seite, dort im Kasten 64 × 64)
+  const m = (LEIT_MARKE.b * w) / 64, mx = cx - 32 * m, mY = my - 32 * m;
+  g.strokeStyle = g.fillStyle = LEIT_FARBE.marke;
+  g.lineWidth = 5 * m; g.lineJoin = 'round'; g.lineCap = 'butt';
+  g.beginPath();
+  [[32, 8], [52, 20], [52, 44], [32, 56], [12, 44], [12, 20]].forEach(([a, c], i) => (i ? g.lineTo(mx + a * m, mY + c * m) : g.moveTo(mx + a * m, mY + c * m)));
+  g.closePath();
+  g.stroke();
+  g.beginPath();
+  g.arc(mx + 32 * m, mY + 32 * m, 6 * m, 0, Math.PI * 2);
+  g.fill();
+  // Wortmarke, der Punkt in der Farbe der Marke
+  text('VERSE·BASE', cx, my + (LEIT_WORT.ab + LEIT_WORT.h / 2) * w, LEIT_WORT.h * w, { w: 700, f: LEIT_ORB }, LEIT_FARBE.schrift, 'center', LEIT_WORT.ls, { '·': LEIT_FARBE.marke });
+  // Sitzung: Kreis mit dem Zeichen des Kontos und sein Name
+  if (o.wer) {
+    const r = 1.8 * u, py = y + h - e - 3.4 * u, size = 2.1 * u, font = { w: 600, f: LEIT_UI };
+    g.font = `${font.w} ${size}px ${font.f}`;
+    let name = o.wer.name;
+    while (name.length > 1 && g.measureText(name).width > 36 * u) name = `${name.slice(0, -2).trimEnd()}…`;
+    const nw = g.measureText(name).width, x0 = cx - (2 * r + 1.1 * u + nw) / 2;
+    g.globalAlpha = 0.16; g.fillStyle = o.wer.farbe;
+    g.beginPath(); g.arc(x0 + r, py, r, 0, Math.PI * 2); g.fill();
+    g.globalAlpha = 1; g.strokeStyle = o.wer.farbe; g.lineWidth = Math.max(1.5, 0.16 * u);
+    g.stroke();
+    text(o.wer.zeichen, x0 + r, py + 0.08 * u, [...o.wer.zeichen].length > 1 ? 1.4 * u : 2 * u, { w: 700, f: LEIT_UI }, o.wer.farbe, 'center');
+    text(name, x0 + 2 * r + 1.1 * u, py + 0.08 * u, size, font, 'rgba(233, 237, 245, 0.88)');
+  }
+  g.restore();
+}
 // Die Bänder (WERK.reihen, je eine Lampenreihe der Garage) gehen einzeln
 // nacheinander an, von hinten nach vorn, alle abstand ms eins; der Spot
 // spot ms nach dem letzten (Krisz, 25.10.2026: „es sollen mehr lampen
@@ -6146,7 +7783,12 @@ const WERK_LIGHT = {
 // Krisz: „die wände etwas dunkler beleuchten“), danach eine Spur zurück
 // (ab 0,15, rest 0,07; Krisz: „so dass der hintergrund so dunkel ist ist an
 // sich gut, es könnte minimal heller sein“; die Wände etwa 20 % heller).
-const WERK_WAND = { ab: 0.2, rest: 0.1, glow: 0.5 };
+// Seit der Hangar-Politur (23.11.2026, Stelle 6 der Liste „zehn Stellen,
+// die noch nach Alpha aussehen“) rest 0,5 statt 0,1: Die Werkhalle las sich
+// als dunkler, leerer Raum. Wände und Rahmen sind jetzt zu erkennen, der Spot
+// über der Bühne bleibt das Hellste im Bild (mit der ATLS gemessen: in den
+// oberen 40 % des Bilds 41 % fast schwarze Punkte statt 73 %).
+const WERK_WAND = { ab: 0.2, rest: 0.5, glow: 0.5 };
 const WERK_OFF_MS = 350;
 // Einschalten einer Leuchtstoffreihe: Flackern (Zeit in ms, Helligkeit),
 // mit Blitzen über voll, dann glüht sie auf voll aus; der Spot schlägt
@@ -6338,6 +7980,167 @@ const werkDeckePlaetze = (D) => [
   }),
   ...(D.stuecke ?? []),
 ];
+// Arbeitsplätze am Boden der Werkhalle (Krisz 22.11.2026 „alles noch sehr
+// alpha vibey“, Runde 6 der Politur): Bis hier stand das Fahrzeug allein in
+// der leeren Halle. Aus demselben Gerätekatalog wie die Decke, gepackt in
+// denselben Satz (scripts/build-werkhalle-decke.mjs): Werkbankwand und
+// Reifenlager in den Buchten links unter dem Vorbau (2,44 m), Hebebühne
+// und Schweißplatz in den Buchten rechts, Tankecke und Werkzeugecke vorn
+// an den Seiten, Schubladen, Schrank, Fässer und Flaschen neben den Türen
+// der beiden Rücknischen (die Mittelnische bleibt frei, hinter dem Fahrzeug
+// unter dem Logo).
+//   zonen: name, glieder [node, x, unten, z, r] in Hallenmetern (k = 1,
+//     ohne den Versatz wkX): Mitte der Grundfläche, Unterkante, Drehung um
+//     y in Grad. Die Front der Modelle ist -z: r -90 zeigt von der
+//     Rückwand zur Halle, 180 von der linken Wand (z < 0), 0 von der rechten.
+// Was mit der Unterkante über dem Boden steht, liegt auf einem Stück seiner
+// Zone (Regalbrett, Werkbank, Schublade). Seitenstreifen und Buchten liegen
+// 12 cm tiefer als das Mittelfeld. Die Kamera bleibt WERK_BODEN_RAND vor
+// der Hülle jeder Zone (keepWerk), das Blickziel auch (panAllowed).
+// verify:hangar-hall [18] prüft am Modell der Garage: Boden unter jedem
+// Stück am Boden, keine Wand im Stück, jedes Stück auf einem anderen
+// getragen, keines im anderen, alle im Raum, frei von Grube und Spot.
+const WERK_BODEN = /* work-werkboden */ {
+  "zonen": [
+    { "name": "nische-links", "glieder": [
+      ["prop_werkzeug_cabinet_tool_1_a", -95.2, -0.12, -6.96, -90],
+      ["prop_werkzeug_tool_drawer_1_a", -95.4, -0.12, -12.05, -90],
+      ["prop_werkzeug_tool_tester_1_a", -95.42, 1.08, -12.22, -90],
+      ["prop_werkzeug_tool_power_1_drill_a", -95.36, 1.08, -11.86, -60],
+      ["prop_sicherheit_canister_medical_1_oxygen_a", -95.5, -0.12, -12.85, 0],
+      ["prop_sicherheit_canister_medical_1_oxygen_a", -95.46, -0.12, -13.1, 40],
+      ["prop_sicherheit_tool_fire_extinguisher_1_a", -94.72, -0.12, -12.95, -90]
+    ] },
+    { "name": "nische-rechts", "glieder": [
+      ["prop_werkzeug_tool_drawer_1_a", -95.4, -0.12, 6.45, -90],
+      ["prop_werkzeug_tool_drawer_1_a", -95.4, -0.12, 7.22, -90],
+      ["prop_werkzeug_bag_toolbox_1_a", -95.4, 1.08, 6.45, -90],
+      ["prop_werkzeug_tool_power_1_drill_a", -95.38, 1.08, 7.2, -120],
+      ["prop_lager_drum_dry_1_a", -95.42, -0.12, 11.8, 0],
+      ["prop_treibstoff_cell_fuel_1_a", -95.5, -0.12, 12.35, 0],
+      ["prop_treibstoff_cell_fuel_1_a", -95.5, -0.12, 12.65, 90],
+      ["prop_treibstoff_cell_fuel_1_a", -95.18, -0.12, 12.5, 0]
+    ] },
+    { "name": "werkbankwand", "glieder": [
+      ["prop_werkzeug_workbench_table_1_a", -87.0, -0.12, -18.44, 180],
+      ["prop_lager_box_plastic_4_005x005x005_a", -87.9, 0.4, -18.5, 180],
+      ["prop_werkzeug_bag_toolbox_2_a", -85.8, 0.4, -18.55, 170],
+      ["prop_werkzeug_tool_power_1_drill_a", -85.3, 0.4, -17.95, 150],
+      ["prop_werkzeug_cabinet_tool_1_a", -90.15, -0.12, -18.735, 180],
+      ["prop_werkzeug_tool_drawer_1_a", -84.15, -0.12, -18.935, 180],
+      ["prop_werkzeug_tool_drawer_1_a", -83.35, -0.12, -18.935, 180],
+      ["prop_werkzeug_storage_toolbox_a", -84.15, 1.08, -18.95, 180],
+      ["prop_werkzeug_tool_socket_set_closed_1_a", -83.35, 1.08, -18.95, 180],
+      ["prop_crew_steat_stool_1_a", -87.4, -0.12, -17.2, 30],
+      ["prop_transport_trolley_creeper_a", -85.6, -0.12, -16.2, 75],
+      ["prop_licht_light_work_light_2_a", -89.0, -0.12, -17.25, 200]
+    ] },
+    { "name": "reifenlager", "glieder": [
+      ["prop_regal_shelf_wall_1_a", -80.375, -0.12, -18.85, 180],
+      ["prop_reifen_landing_wheel_1_a", -80.95, 0.88, -18.85, 0],
+      ["prop_reifen_landing_wheel_1_a", -80.3, 0.88, -18.85, 30],
+      ["prop_lager_box_plastic_4_005x005x005_a", -80.85, 1.38, -18.85, 180],
+      ["prop_reifen_ptv_tire", -79.85, 1.38, -18.85, 0],
+      ["prop_reifen_ptv_tire", -81.0, -0.12, -16.35, 0],
+      ["prop_reifen_ptv_tire", -81.0, 0.2, -16.35, 25],
+      ["prop_reifen_ptv_tire", -81.0, 0.52, -16.35, 50],
+      ["prop_reifen_ptv_tire", -81.0, 0.84, -16.35, 15],
+      ["prop_reifen_ptv_tire", -80.2, -0.12, -16.45, 10],
+      ["prop_reifen_ptv_tire", -80.2, 0.2, -16.45, 40],
+      ["prop_reifen_ptv_tire", -80.2, 0.52, -16.45, 70],
+      ["prop_reifen_ptv_tire", -80.6, -0.12, -15.7, 0]
+    ] },
+    { "name": "hebebucht", "glieder": [
+      ["prop_maschine_col_lift_platform_small_a", -79.0, -0.12, 18.12, 0]
+    ] },
+    { "name": "schweissplatz", "glieder": [
+      ["prop_werkzeug_workbench_mobile_1_a", -72.6, -0.12, 18.6, 90],
+      ["prop_werkzeug_tool_socket_set_closed_1_a", -73.6, 0.86, 18.6, 80],
+      ["prop_werkzeug_bag_toolbox_1_a", -71.9, 0.86, 18.55, 100],
+      ["prop_werkzeug_tool_welder_a", -75.6, -0.12, 18.6, 0],
+      ["prop_sicherheit_canister_medical_1_oxygen_a", -76.35, -0.12, 19.0, 0],
+      ["prop_sicherheit_canister_medical_1_oxygen_a", -76.35, -0.12, 18.7, 50],
+      ["prop_kabel_cable_reel_7_a", -70.1, -0.12, 17.55, 30],
+      ["prop_sicherheit_tool_fire_extinguisher_1_a", -68.6, -0.12, 19.0, 0],
+      ["prop_crew_steat_stool_1_a", -72.9, -0.12, 17.45, -20]
+    ] },
+    { "name": "tankecke", "glieder": [
+      ["prop_treibstoff_tank_gas_2_025x0125x0125_a", -67.8, -0.12, -15.38, 0],
+      ["prop_lager_drum_dry_1_a", -70.7, -0.12, -15.75, 0],
+      ["prop_treibstoff_cell_fuel_1_a", -65.7, -0.12, -15.8, 0],
+      ["prop_treibstoff_cell_fuel_1_a", -65.4, -0.12, -15.85, 90],
+      ["prop_sicherheit_tool_fire_extinguisher_1_a", -64.9, -0.12, -15.85, 180],
+      ["prop_reinigung_tool_mop_1_bucket_a", -62.8, -0.12, -15.7, 20]
+    ] },
+    { "name": "werkzeugecke", "glieder": [
+      ["prop_werkzeug_tool_drawer_1_a", -60.6, -0.12, 16.05, 0],
+      ["prop_werkzeug_storage_toolbox_a", -60.6, 1.08, 16.05, 0],
+      ["prop_licht_light_portable_tripod_1_base_a", -57.9, -0.12, 15.55, 160],
+      ["prop_reifen_landing_wheel_1_a", -62.7, -0.12, 15.75, 0]
+    ] }
+  ]
+} /* /work-werkboden */;
+// so weit bleiben Kamera und Blickziel vor der Hülle jeder Zone, m
+const WERK_BODEN_RAND = 0.3;
+// Deckkraft der Kontaktschatten unter den Stücken am Boden
+const WERK_BODEN_SCHATTEN = 0.55;
+// Farbe der Stücke am Boden mal diesem Faktor (garMat): Die Geräte des
+// Katalogs sind dunkel lackiert und stehen im Abfall des Lichts zu den
+// Wänden; ohne ihn blieben sie Schatten vor der helleren Wand
+const WERK_BODEN_TON = 2;
+// Eine Lampe je Arbeitsplatz (Zone von WERK_BODEN, gleicher Name): Am
+// ausgelieferten Stand auf Krisz' PC lasen sich die Stücke aus der Nähe, aus
+// der Startansicht und dem Überblick aber nicht; sie standen im Abfall des
+// Lichts zu den Wänden (WERK_WAND) unter dem Vorbau. Je Platz ein warmes
+// Arbeitslicht vor der Zone, ohne den Abfall der Reihen, mit ihnen an.
+// orte: x und z in Hallenmetern vor der Zone in Richtung Mitte, hoehe über
+// dem Boden (unter dem Vorbau in 2,44 m); reichweite in m, staerke wie
+// WERK_LIGHT.rowI, farbe wärmer als die Reihen. verify:hangar-hall [18]
+// prüft, dass jede Zone ihre Lampe hat, jede vor ihrer Zone im Innenraum
+// steht und in keinem Stück.
+const WERK_BODEN_LICHT = /* work-werkbodenlicht */ {
+  "staerke": 12, "reichweite": 5.5, "hoehe": 1.7, "farbe": [1.0, 0.86, 0.68],
+  "orte": {
+    "nische-links": [-92.4, -10.0],
+    "nische-rechts": [-92.4, 9.6],
+    "werkbankwand": [-87.0, -14.8],
+    "reifenlager": [-80.5, -13.8],
+    "hebebucht": [-79.0, 15.0],
+    "schweissplatz": [-72.6, 15.0],
+    "tankecke": [-67.0, -13.6],
+    "werkzeugecke": [-60.0, 13.8]
+  }
+} /* /work-werkbodenlicht */;
+// Geometrien gleicher Attribute (position, normal, uv) zu einer
+function werkVerbinde(gs) {
+  const keys = ['position', 'normal', 'uv'].filter((k) => gs.every((g) => g.attributes[k]));
+  const out = new THREE.BufferGeometry();
+  for (const k of keys) {
+    const size = gs[0].attributes[k].itemSize, arr = new Float32Array(gs.reduce((a, g) => a + g.attributes[k].count * size, 0));
+    let off = 0;
+    for (const g of gs) { arr.set(g.attributes[k].array, off); off += g.attributes[k].array.length; }
+    out.setAttribute(k, new THREE.BufferAttribute(arr, size));
+  }
+  for (const g of gs) g.dispose();
+  out.computeBoundingBox(); out.computeBoundingSphere();
+  return out;
+}
+// Karte des Kontaktschattens: weiches Rechteck, innen voll, zum Rand hin aus (alphaMap liest Grün)
+function werkSchattenKarte() {
+  const N = 64, cv = document.createElement('canvas');
+  cv.width = cv.height = N;
+  const g = cv.getContext('2d'), img = g.createImageData(N, N);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    // Abstand zum Rand in Anteilen der halben Kante: ab 0,35 innen voll
+    const d = Math.min(i + 0.5, N - i - 0.5, j + 0.5, N - j - 0.5) / (N / 2), v = Math.round(255 * THREE.MathUtils.smoothstep(d, 0, 0.35));
+    const o = (j * N + i) * 4;
+    img.data[o] = img.data[o + 1] = img.data[o + 2] = v; img.data[o + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.NoColorSpace;
+  return t;
+}
 const flicker = (curve, ms) => {
   if (ms <= 0) return 0;
   for (let i = 1; i < curve.length; i++) {
@@ -6492,7 +8295,8 @@ for ( int i = 0; i < HG_WK_N; i ++ ) {
 	float att = ( 1.0 - q * q ) * ( 1.0 - q * q ) / ( d2 + 1.0 );
 	if ( c.w > -1.5 ) att *= smoothstep( c.w, d.w, dot( - directLight.direction, normalize( ( viewMatrix * vec4( d.xyz, 0.0 ) ).xyz ) ) );
 	if ( i == HG_WK_N - 1 && vHgWk.x < hgWkTor.x ) att *= hgWkTor.y;
-	if ( i < HG_WK_N - 2 ) att *= hgWkV;
+	// zur Wand hin dunkler nur die Reihen; die Lampen der Arbeitsplätze stehen dort
+	if ( i < HG_WK_ROW_N ) att *= hgWkV;
 	directLight.color = c.rgb * att * hgWkSh.x * ( 1.0 - 0.88 * hgWkDeep );
 	directLight.visible = true;
 	RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
@@ -6525,8 +8329,16 @@ const GPU_MID = /iris|intel.*\b(xe|arc\(tm\) graphics)\b|radeon\s*(\(tm\)\s*)?(g
 const GPU_PHONE_STRONG = /apple|adreno\D*([7-9]\d\d)\b|immortalis|mali-g7\d\d|xclipse/i;
 // gpu: Name des Chips, small: Telefon (schmal oder Touch), forced: Stufe
 // aus ?grafik= oder der Einstellung, memory/cores: navigator.deviceMemory
-// und hardwareConcurrency (fehlen in Safari und Firefox).
-export function pickQuality({ gpu = '', small = false, forced = null, memory = null, cores = null } = {}) {
+// und hardwareConcurrency (fehlen in Safari und Firefox). cap: Deckel der
+// Seite, wenn die Bühne auf diesem Gerät wiederholt abbrach (Wächter in
+// assets/hangar-overview.js); er gilt auch über einer Wahl von Hand, sonst
+// lüde dieselbe Stufe wieder und bräche wieder ab.
+export function pickQuality({ cap = null, ...o } = {}) {
+  const p = pickFree(o);
+  if (!QUALITY_LEVELS.includes(cap) || QUALITY_LEVELS.indexOf(p.level) <= QUALITY_LEVELS.indexOf(cap)) return p;
+  return { level: cap, why: `nach Abbruch gedeckelt, sonst ${p.level}` };
+}
+function pickFree({ gpu = '', small = false, forced = null, memory = null, cores = null } = {}) {
   if (QUALITY_LEVELS.includes(forced)) return { level: forced, why: 'gewählt' };
   const g = String(gpu || '');
   const out = (level, why) => ({ level, why });
@@ -6546,22 +8358,97 @@ const gpuName = (gl) => {
   } catch { return ''; }
 };
 
+// Takt des Schirms (20.10.2026): Median der Abstände zwischen den
+// Bildaufrufen des Browsers (aufruf je requestAnimationFrame), je 40 Stück.
+// Seit 03.12.2026 zählt der Abstand nach einem gezeichneten Bild nicht
+// (gezeichnet): Er misst dessen Arbeit, nicht den Schirm. Dauerte ein Bild
+// länger als ein Takt, kam der nächste Aufruf erst nach zweien, und
+// zeichnet die Bühne jedes dritte Bild, war das die Hälfte der Abstände:
+// Der Median kippte zwischen einem und zwei Takten, und der Deckel beim
+// Bedienen sprang (Krisz' 240-Hz-Schirm, der Browser ruft dort alle 6 ms:
+// 6 und 12 ms, 56 und 83 Bilder je Sekunde, gemessen im sichtbaren
+// Fenster; mit der Crew an den Szenen kippte er öfter). Zeichnet die Bühne
+// jedes Bild, bleibt der Startwert (60 Hz). verify:hangar [29] spielt Folgen
+// mit und ohne gezeichnete Bilder durch.
+export function schirmTakt() {
+  let ms = 1000 / 60, zuletzt = 0, gez = false;
+  const D = [];
+  return {
+    get ms() { return ms; },
+    gezeichnet() { gez = true; },
+    aufruf(ts) {
+      const d = ts - zuletzt, nachBild = gez;
+      zuletzt = ts; gez = false;
+      if (nachBild || !(d > 3 && d < 45)) return;
+      D.push(d);
+      if (D.length < 40) return;
+      D.sort((a, b) => a - b);
+      ms = D[D.length >> 1];
+      D.length = 0;
+    },
+  };
+}
+
 export async function initHangar(container, opts = {}) {
   const reduceMotion = !!opts.reduceMotion;
   const W = () => container.clientWidth || 1;
   const H = () => container.clientHeight || 1;
+  // Abgebaut (dispose): Die Seite baut die Bühne für eine andere Halle neu auf
+  // (assets/hangar-overview.js, Hallenwechsel), diese hier ist dann am Ende.
+  // Was sie noch lud, bleibt an den Engstellen stehen (fetchGltf, prepare,
+  // compileFor lösen nie mehr auf, auch nicht nach einer Pause mittendrin),
+  // statt in eine abgebaute Szene zu bauen.
+  let tot = false;
+  const nieMehr = () => new Promise(() => {});
+  // Jede Pause, die diese Bühne beim Laden und Rechnen macht (statt
+  // nextTask): Ist die Bühne danach abgebaut, geht es nicht weiter. So endet
+  // auch, was zwischen den Engstellen in Häppchen rechnet oder hochlädt
+  // (Halle aufbereiten, Schiffsmaße, Texturen, Shader einzeln übersetzen),
+  // statt am aufgegebenen Renderer weiterzuarbeiten.
+  const rast = async () => { await nextTask(); if (tot) await nieMehr(); };
+  // Was von außen in die Bühne kommt (Leitung, Modul, Schrift, Uhr), geht
+  // durch lebt(): Kommt es an, wenn die Bühne schon abgebaut ist, geht es
+  // nicht weiter, auch nicht als Fehler. Sechs Runden Review haben je eine
+  // andere Fortsetzung gefunden, die nach dem Abbau weiterlief (Pausen,
+  // Shader, Bilder, deren Warteschlange, zuletzt die Spiegelungssonde).
+  // Statt jede Fortsetzung einzeln zu fragen, endet sie hier an der Quelle:
+  // verify:hangar [24] zählt die Quellen im Rumpf von initHangar und reißt,
+  // wenn eine ohne lebt() dazukommt (die Ausnahmen sind dort benannt).
+  const lebt = (p) => Promise.resolve(p).then((v) => (tot ? nieMehr() : v), (e) => { if (tot) return nieMehr(); throw e; });
+  // Was diese Bühne über die Leitung holt und beim Abbau nicht mehr braucht
+  // (die Bilder aus dem WebP, embeddedImages): dispose() bricht es ab.
+  const abbau = new AbortController();
   // Echte Halle aus dem Spiel: Dann wird die gebaute Halle gar nicht erst
   // gemalt (sie wiche ohnehin), und das Bild erscheint erst, wenn Halle und
   // Schiff übersetzt und hochgeladen sind — ohne Zwischenstand, der springt.
   const REAL = !!(opts.hall?.url && opts.hall.room);
+  // Für einen Hallenwechsel aufgebaut (assets/hangar-overview.js, umbauen):
+  // Bis das Schiff steht, liegt über der Bühne das Standbild der alten
+  // Halle. Das erste Bild wartet dann wie im Leitstand auf die Halle
+  // (SITZ_FRIST), statt das Schiff nach 6 s allein auf Schwarz zu stellen.
+  const WECHSEL = REAL && opts.wechsel === true;
   // Fahrwerk je Modelldatei (Pfad ohne ?v=): { contacts } oder { ground }, standOn
   const gearOf = (u) => (u && opts.gear?.[u.split('?')[0]]) || null;
   // Telefon: schmal oder Touch
   const SMALL = matchMedia('(max-width: 760px), (pointer: coarse)').matches;
+  // Handy-Halle (Bildtafel Large-Ausbau, Punkt 4, Krisz 28.11.2026 „passt“:
+  // „nichts, was hinter Wänden liegt“): Die Garage der Werkhalle steht hinter
+  // dem Tor am Ende des Tunnels, von der Halle aus sieht man sie nie. Am
+  // Telefon lädt sie darum erst, wenn ein Fahrzeug hineinwill (werkLaden);
+  // bis dahin steht nur die Zufahrt. Gemessen 03.12.2026 in der Cloud
+  // (Telefonformat, Carrack in der Large-Halle, je zwei Läufe): Die Garage
+  // trägt 557.300 Dreiecke und 107 Materialien; ohne sie lädt die Seite
+  // 10,5 MB weniger (47,7 statt 37,3 MB), übersetzt 66 statt 111 bis 140
+  // Shaderprogramme, und Seite und Grafikprozess belegen zusammen rund
+  // 300 MB weniger Arbeitsspeicher (Software-WebGL, streut um ±80 MB).
+  // Die Sichtprobe der Halle selbst fand dagegen kaum etwas hinter
+  // ihren Wänden (rund 8 % der Dreiecke, meist abgewandte Seiten sichtbarer
+  // Teile, mit Lücken im Bild an den Wänden) und blieb ungebaut.
+  const WERK_ABRUF = SMALL;
   // Leistungsstufe beim Start (pickQuality). Q0 legt fest, was beim Laden
   // entsteht (Lampen, Schattenkarten, Möbel, Texturgröße, Kantenglättung);
   // level kann danach nur sinken (adapt in frame()).
-  const device = { small: SMALL, forced: opts.quality, memory: navigator.deviceMemory, cores: navigator.hardwareConcurrency };
+  const device = { small: SMALL, forced: opts.quality, cap: opts.cap, memory: navigator.deviceMemory, cores: navigator.hardwareConcurrency };
   let pick = pickQuality({ ...device, gpu: opts.gpu });
   const rank = (l) => QUALITY_LEVELS.indexOf(l);
   // Bildschärfe: startet bei der Pixeldichte des Geräts, gedeckelt je Stufe,
@@ -6569,14 +8456,44 @@ export async function initHangar(container, opts = {}) {
   const PR_CAP = { hoch: 2, mittel: 1.5, niedrig: 1 };
 
   const renderer = new THREE.WebGLRenderer({ antialias: pick.level !== 'niedrig', powerPreference: 'high-performance' });
+  // Kontextverluste von Anfang an zählen: Die Horcher der Bühne stehen erst
+  // hinter den Pausen des Aufbaus (unten bei lostFn), und die Seite hört
+  // erst zu, wenn initHangar zurück ist (halter.auf in hangar-overview.js).
+  // Was davor verloren geht, wird dort nachgetragen und dem Horcher
+  // nachgereicht, sobald er gesetzt ist (onLost).
+  let kontextWeg = 0;
+  renderer.domElement.addEventListener('webglcontextlost', () => { kontextWeg++; });
   // Ohne Namen von der Seite: aus dem eigenen Zeichenkontext, nur abwärts
   if (opts.gpu == null && pick.why !== 'gewählt') {
     const p2 = pickQuality({ ...device, gpu: gpuName(renderer.getContext()) });
     if (rank(p2.level) <= rank(pick.level)) pick = p2;
   }
   const Q0 = pick.level, FORCED = pick.why === 'gewählt';
+  // Deckel der Texturkante in px (0 = keiner): am Telefon in jeder Stufe,
+  // sonst nur in der niedrigen. Anlass und Zahlen bei shrinkTextures(); die
+  // Bilder der Dateien kommen am Telefon schon so klein aus dem Loader
+  // (embeddedImages mit max).
+  // Am Telefon startet die Automatik seit 13.11.2026 in jeder Stufe mit
+  // TEX_PHONE_AUTO (Krisz: „Das Handy versucht es immer noch die ganze Zeit
+  // zu laden“): Die Stufe bestimmt dort weiter Bildschärfe, Kantenglättung
+  // und Lampen, aber nicht mehr, wie viel Speicher die Texturen brauchen.
+  // Mit 512 px brach sein iPhone in jeder Stufe ab, und was ein Telefon einer
+  // Seite an Speicher lässt, verrät es nicht (kein navigator.deviceMemory in
+  // Safari). Gemessen im Telefonformat mit der Gladius, hohe Stufe: 256 px
+  // sind 206 MB Texturen statt 518 MB und beim Laden 129 MB ausgepackte Bilder
+  // zugleich statt 412 MB. Wer im Grafik-Schalter eine Stufe wählt, bekommt TEX_PHONE,
+  // drei Stufen mit echtem Abstand; bricht die Bühne dann ab, nimmt der
+  // Wächter der Seite die Wahl zurück, und es gilt wieder die Automatik.
+  // Bricht sie auch in der Automatik ab, läuft sie unter dem Deckel des
+  // Wächters (opts.cap) mit TEX_PHONE_CAP: Jede Stufe, die er senkt, spart
+  // dann wirklich Speicher, auch beim Laden. Ohne das lüde jede Stufe
+  // dieselben 256 px, und er senkte dreimal ins Leere (nachgestellt mit 150
+  // MB für Texturen: drei Läufe, jeder brach bei 150 MB ab). Unscharf ist
+  // besser als keine Halle.
+  const TEX_PHONE = { hoch: 512, mittel: 384, niedrig: 256 }, TEX_PHONE_AUTO = 256, TEX_PHONE_CAP = { mittel: 192, niedrig: 128 };
+  const TEX_MAX = SMALL ? (FORCED ? TEX_PHONE[Q0] : (opts.cap === Q0 && TEX_PHONE_CAP[Q0]) || TEX_PHONE_AUTO) : Q0 === 'niedrig' ? 512 : 0;
   // Wartungsplatz am Schiff, wo die Stufe Requisiten hat (loadRealHall)
-  const DIENST_ON = REAL && !!opts.hall?.workshop?.dienst && (WORK_BUDGET[SMALL ? 'niedrig' : Q0]?.props ?? 0) > 0;
+  const DIENST_ON = REAL && !!(opts.hall && dienstSatz(opts.hall)) && (WORK_BUDGET[SMALL ? 'niedrig' : Q0]?.props ?? 0) > 0;
   let level = Q0;
   // Stand der Schattenkarten unter hoch (shadowsDue); leer = neu zeichnen
   let shadowSig = '';
@@ -6584,6 +8501,23 @@ export async function initHangar(container, opts = {}) {
   // Im Leerlauf zeichnet die Bühne mit pixelRatio · pixelScale (frame())
   let pixelScale = 1;
   console.info(`[hangar] Leistungsstufe ${Q0} (${pick.why})`);
+  // three warnt, sobald ein Material die 17. Textureinheit belegt
+  // (allocateTextureUnit), und misst das an MAX_TEXTURE_IMAGE_UNITS: 16 unter
+  // Windows, die Grenze je Bildshader. Einheiten zählen aber über beide
+  // Shader zusammen (MAX_COMBINED_TEXTURE_IMAGE_UNITS, mindestens 32), und ein
+  // BatchedMesh liest zwei Karten im Eckenshader (Matrizen, Reihenfolge).
+  // Jede Requisite mit 15 oder 16 Karten im Bildshader löste so bei jedem
+  // Zeichnen eine Warnung aus: rund 100 je Bild, 2.500 Zeilen je Sekunde in
+  // Ruhe und 6.500 bis 7.000 beim Drehen (13.11.2026, RTX 3070 Ti und
+  // i5-13400F, hohe Stufe, sichtbares Fenster). Mit den beiden Stellen
+  // daneben (colorTexture oben, forceSinglePass in hangar-holo3d.js) waren
+  // das 3 von 13 ms Rechenzeit je Bild. Die Grenze je Bildshader prüft
+  // texBudget unten selbst und meldet sie als Fehler; three liest
+  // maxTextures nur für diese Warnung.
+  {
+    const gl = renderer.getContext(), units = gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS);
+    if (units > renderer.capabilities.maxTextures) renderer.capabilities.maxTextures = units;
+  }
   renderer.setPixelRatio(pixelRatio);
   renderer.setSize(W(), H());
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -6606,7 +8540,7 @@ export async function initHangar(container, opts = {}) {
   // Aufbau gibt dann zwischen seinen großen Schritten dem Browser das Wort
   // (am Stück 0,5 s bei vierfach gedrosselter CPU, 15.10.2026). Nur vor den
   // Steuerelementen: danach könnten Ereignisse auf Späteres zugreifen.
-  const breathe = () => (REAL ? nextTask() : undefined);
+  const breathe = () => (REAL ? rast() : undefined);
   await breathe();
 
   const scene = new THREE.Scene();
@@ -6683,10 +8617,11 @@ export async function initHangar(container, opts = {}) {
   const life = buildLife(scene, reduceMotion, !REAL);
   // In der echten Halle werfen die Arbeiter keinen Schatten (sie laufen: die
   // Karten müssten sonst jedes Bild neu, in hoch 315 Aufrufe und 2 ms
-  // Prozessorzeit je Bild mit der Gladius), in der niedrigen Stufe gehen
-  // vier statt acht
+  // Prozessorzeit je Bild mit der Gladius)
   if (Q0 !== 'hoch' || REAL) life.setShadows(false);
-  if (Q0 === 'niedrig') life.setCount(4);
+  // Figuren je Stufe (CREW_ZAHL), am Telefon die des Telefons
+  const crewZahl = CREW_ZAHL[SMALL ? 'telefon' : Q0] ?? CREW_ZAHL.niedrig;
+  life.setCount(crewZahl.alle, crewZahl.szenen);
   await breathe();
   // die Crew erscheint mit der Halle, nicht vorher im Leeren
   life.root.visible = !REAL;
@@ -6695,10 +8630,14 @@ export async function initHangar(container, opts = {}) {
   const camera = new THREE.PerspectiveCamera(38, W() / H(), 0.1, 4000);
   let S = 1, span = 14;
   // camLimit: in der echten Halle darf die Kamera nicht durch die Wand
-  // (Kugel um das Ziel; was in die Halle ragt, hält keepFree() fern)
-  let camLimit = Infinity;
+  // (Kugel um das Ziel; was in die Halle ragt, hält keepFree() fern).
+  // camSp: ihr Raum in der Halle (camSpace: die Kugel und der Gang zu den
+  // Stirnwänden, keepRoom hält sie darin), null ohne echte Halle und in der
+  // Werkhalle. camHome: so weit darf sie in der Startansicht zurück.
+  let camLimit = Infinity, camSp = null, camHome = Infinity;
+  const homeAt = new THREE.Vector3();
   const wantDist = (sp = span) => sp * 1.45 * Math.min(2.2, Math.max(1, 1.3 / (W() / H()))) + 6;
-  const homeDist = () => Math.min(camLimit, wantDist());
+  const homeDist = () => Math.min(camHome, wantDist());
   // Shift-Optik (setCover): Am Telefon liegt der Titelblock der Seite samt
   // Knöpfen über dem oberen Teil der Bühne (390 x 844: 319 von 523 px). Das
   // Bild rückt dann nach unten wie bei einem verschobenen Objektiv:
@@ -6716,8 +8655,16 @@ export async function initHangar(container, opts = {}) {
   const fitFov = (now = performance.now()) => {
     // drinnen eigener Blickwinkel, ohne Shift-Optik
     if (walk?.fov) { camera.fov = walk.fov; camera.aspect = W() / H(); camera.clearViewOffset(); return; }
+    // im Leitstand der Winkel der Stellung (leitFit), unterwegs gleitet er
+    if (post) {
+      const t = post.state === 'an' || !post.ms ? 1 : THREE.MathUtils.clamp((now - post.t0) / post.ms, 0, 1);
+      camera.fov = post.state === 'an' ? post.fit.fov : THREE.MathUtils.lerp(post.fovA, post.fovB, inOut3(t));
+      camera.aspect = W() / H();
+      camera.clearViewOffset();
+      return;
+    }
     const d = wantDist(), k = 1 + lensS;
-    baseFov = d > camLimit ? Math.min(64, 2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(19)) * d / camLimit))) : 38;
+    baseFov = d > camHome ? Math.min(64, 2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(19)) * d / camHome))) : 38;
     if (fovGlide) {
       const t = Math.min(1, (now - fovGlide.t0) / fovGlide.dur);
       baseFov = THREE.MathUtils.lerp(fovGlide.a, baseFov, inOut3(t));
@@ -6733,12 +8680,22 @@ export async function initHangar(container, opts = {}) {
   // laufende Fahrt der Kamera zwischen beiden (tripStart). Startansicht in
   // der Werkhalle von vorn rechts oben (WERK_HOME_DIR).
   let ort = 'halle', trip = null;
+  // Hülle je Zone der Arbeitsplätze am Boden (WERK_BODEN), aus den Maßen
+  // der Stücke im Satz (werkBauen): { name, h: [x0, x1, oben, z0, z1] }.
+  // Je Bühne: Eine neue ohne Boden (Stufe niedrig) erbte sonst die Hüllen
+  // der vorigen, und keepWerk sperrte Zonen, in denen nichts steht.
+  const werkBodenHuellen = [];
+  // liegt p (Hallenmeter) in der Hülle einer Zone, um rand größer
+  const werkImBoden = (x, y, z, rand) => werkBodenHuellen.some(({ h }) => x > h[0] - rand && x < h[1] + rand && y < h[2] + rand && z > h[3] - rand && z < h[4] + rand);
   const homeDir = () => (ort === 'werk' ? WERK_HOME_DIR : HOME_DIR);
   const homePos = () => homeDir().clone().multiplyScalar(homeDist()).add(controls.target);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.target.set(0, 2.2, 0);
   controls.enableDamping = true;
-  controls.dampingFactor = 0.08;
+  // Dämpfung je Bild bei 60 Bildern je Sekunde; im Bildtakt nach der Uhr
+  // umgerechnet (frame(), vor controls.update)
+  const DAMPING = 0.08;
+  controls.dampingFactor = DAMPING;
   // Rechte Maustaste ziehen schiebt den Blick durch die Halle (Krisz,
   // 29.10.2026: „mit rechtsclick gedrückthalten und ziehen sich in der
   // hangar mit der kamera bewegen“): Ziel und Kamera wandern zusammen
@@ -6761,6 +8718,15 @@ export async function initHangar(container, opts = {}) {
   // Leerlauf und Ruhe (frame()).
   let activeUntil = 0, dragging = false, seen = performance.now();
   const wake = (ms) => { activeUntil = Math.max(activeUntil, performance.now() + ms); };
+  // Auslaufen nach dem Loslassen (frame()): Im Hintergrund (Fenster nicht
+  // vorn, Zeiger nicht über der Bühne) zeichnet sie sonst nichts. Ohne dies
+  // blieb das Bild mitten im Nachlaufen der Kamera stehen, die Tafeln noch
+  // nicht an ihrem Platz: die Ausrüstung quer über dem Namen des Schiffs
+  // (Aufnahme vom PC 19.11.2026, Fenster im Hintergrund). Bis settleUntil
+  // zeichnet sie weiter; die Tafeln verlängern das, solange sie noch
+  // wandern, höchstens SETTLE_MAX ab dem Loslassen.
+  let settleUntil = 0, settleFrom = 0;
+  const SETTLE_MAX = 10000;
   // Ziel kam aus focus(): ein Punkt am Schiff, der mit dem Schiff wandert
   let onPoint = false;
   // panned: das Ziel ist geschoben, also nicht mehr Schiffsmitte oder
@@ -6770,6 +8736,12 @@ export async function initHangar(container, opts = {}) {
   // walk: Einsteigen läuft (enter, walkStep); solange ruhen OrbitControls,
   // Grenzen und Shift-Optik
   let walk = null;
+  // post: die Kamera fährt in den Leitstand, steht dort vor dem Terminal oder
+  // fährt zurück (leitGo, leitLeave); leitScreen: dessen Bild auf dem Monitor des Pults
+  // placeWish: zählt die Wünsche der Seite (place) und jeden Schiffswechsel;
+  // wer auf eine laufende Fahrt oder auf die Halle wartet, fährt danach nur,
+  // wenn seiner noch der letzte ist
+  let post = null, leitScreen = null, placeFn = null, placeTold = '', placeWish = 0;
   controls.addEventListener('start', () => { touched = true; dragging = true; fly = null; });
   // Kamerafahrt statt Sprung: Ziel und Abstand gleiten, die Richtung läuft
   // auf der Kugel um das Schiff herum (nicht quer hindurch).
@@ -6826,6 +8798,7 @@ export async function initHangar(container, opts = {}) {
     // die Dämpfung läuft nach dem Loslassen noch etwa eine Sekunde
     dragging = false;
     wake(1500);
+    settleFrom = performance.now(); settleUntil = settleFrom + 1500;
   });
 
   // Echte Halle: wird geladen, sobald die Bühne steht. room = Innenraum im
@@ -6838,17 +8811,18 @@ export async function initHangar(container, opts = {}) {
   // umrunden kann (Constellation k 2,1, Carrack 4,1); so sah jedes Schiff
   // in der Halle gleich groß aus. Jetzt stehen 176 von 231 in der Halle in
   // Spielgröße; passt ein Schiff nicht mit Abstand ins Bild, weitet sich
-  // der Blickwinkel (fitFov), und die Kamera bleibt im Raum (camRoom: ihr
-  // waagrechter Abstand, 0,94 x Entfernung, unter 90 % der halben Breite).
+  // der Blickwinkel (fitFov), und die Kamera bleibt im Raum (camSpace: in
+  // der Kugel ihr waagrechter Abstand, 0,94 x Entfernung, unter 90 % der
+  // halben Breite; seit 13.11.2026 dazu der Gang zu den Stirnwänden).
   // Gerät und Crew stellen sich aufs Feld und frei vom Rumpf (layDienst).
-  const camRoom = (room, k) => (0.9 * Math.min(room.halfW, room.halfL) * k) / 0.94;
   // Mit Aufzug steht das Schiff ganz auf dem Feld, mit 1 m Rand.
   const liftScale = () => {
     const L = realHall?.liftL;
     return L && lastInfo ? Math.max((2 * lastInfo.halfW + 2) / (L.to[0] - L.from[0]), (lastInfo.len + 2) / (L.to[1] - L.from[1])) : 0;
   };
-  // Wächst die Halle (HALL_GROW), bleibt sie im Maßstab 1
-  const realHallScale = (room) => (realHall?.grow ? 1 : Math.max(1, liftScale(), lastInfo ? Math.max((2 * lastInfo.halfW + 4) / (2 * room.halfW),
+  // Wächst die Halle (HALL_GROW), bleibt sie im Maßstab 1, ebenso eine Halle
+  // in fester Größe (HALL_FEST)
+  const realHallScale = (room) => (realHall?.grow || realHall?.fest ? 1 : Math.max(1, liftScale(), lastInfo ? Math.max((2 * lastInfo.halfW + 4) / (2 * room.halfW),
     (lastInfo.len + 4) / (2 * room.halfL), (lastInfo.height + 4) / room.height) : 0));
 
   // Zuwachs der Halle (HALL_GROW, hallGrowPrep): grow.d gilt gerade
@@ -6867,8 +8841,16 @@ export async function initHangar(container, opts = {}) {
     if (!s) return out.set(0, 0, 0);
     return out.set(growFrac(s, x, 0) * d.x, growFrac(s, y, 1) * d.y, growFrac(s, z, 2) * d.z);
   }
-  // Versatz der Werkhalle in x (Hallenmeter), sie rückt mit der Westwand
+  // Lage der Werkhalle in dieser Halle (werkOrt), null ohne Werkhalle.
+  // Versatz (Hallenmeter): ihre Lage (versatz), in der Halle von Revel &
+  // York dazu das Rücken mit der Westwand (growApply). Alles aus WERK und
+  // aus tuer und bahn der Lage steht in ihrem Raum: Hallenmeter = Wert +
+  // Versatz.
+  let wkOrt = null;
+  const wkBase = new THREE.Vector3();
   const wkX = () => werkU.off.value.x;
+  const wkY = () => werkU.off.value.y;
+  const wkZ = () => werkU.off.value.z;
   // ein Punkt der Halle dorthin, wo er gestreckt steht, und zurück (im
   // gestreckten Stück auf die Ebene)
   const growMap = (p, out = new THREE.Vector3(), d = grow.d) => out.copy(p).add(growOff(p.x, p.y, p.z, growW, d));
@@ -6882,13 +8864,28 @@ export async function initHangar(container, opts = {}) {
     }
     return out;
   }
-  // Zuwachs für ein Schiff: mit 1 m Rand aufs Feld, 4 m unter die Decke
-  // (über dem Feld: HALL_GROW.clear); je Seite in ganzen Schritten (HALL_GROW.step)
+  // Zuwachs für ein Schiff: die Hangargröße, die es fasst (growPick,
+  // HALL_GROW.sizes). Welche das ist, erfährt die Seite (hangarTell).
   function growFor(info) {
     const G = realHall?.grow, L = realHall?.liftL, out = new THREE.Vector3();
     if (!G || !L) return out;
-    const st = G.s.step, q = (need, f) => (need > 1e-6 && f > 0 ? (Math.ceil((need * f) / st - 1e-6) * st) / f : 0);
-    return out.set(q(2 * info.halfW + 2 - (L.to[0] - L.from[0]), G.s.fhi[0]), q(info.height + 4 - (G.s.clear ?? realHall.room.height), G.s.fhi[1]), q(info.len + 2 - (L.to[1] - L.from[1]), G.s.fhi[2]));
+    const pick = growPick(info, L, G.s, realHall.room.height);
+    if (pick.size != null) hangarTell(info.id ?? null, pick.size, L.to[0] - L.from[0] + pick.grow[0], L.to[1] - L.from[1] + pick.grow[2], (G.s.clear ?? realHall.room.height) + pick.grow[1]);
+    return out.fromArray(pick.grow);
+  }
+  // Hangargröße der Halle, wie sie steht oder gerade wird, und für welches
+  // Schiff: { id, size, w, l, h }, id wie in show(url, { id }) (null: noch
+  // kein Schiff), size 'S' bis 'XL' oder '' für eine Halle nach Maß
+  // (growPick), dazu das Feld (Breite w, Länge l) und die freie Höhe h
+  // darüber in m. null, solange keine echte Halle steht oder sie keine Stufen
+  // kennt. Die Seite hört mit onHangar zu.
+  let hangarFn = null, hangarNow = null;
+  function hangarTell(id, size, w, l, h) {
+    if (hangarNow && hangarNow.id === id && hangarNow.size === size && hangarNow.w === w && hangarNow.l === l && hangarNow.h === h) return;
+    hangarNow = { id, size, w, l, h };
+    hangarFn?.({ ...hangarNow });
+    // der Monitor im Leitstand nennt die Hangargröße neben dem Fenster (leitDraw)
+    if (leitScreen) { leitDraw(); wake(200); }
   }
   // Maßstab der Hallenlampen (scaleLamps, growApply). Wächst die Halle an
   // Streifen, bleibt sie im Maßstab 1, die sechs Lampen aber rücken um die
@@ -6957,11 +8954,17 @@ export async function initHangar(container, opts = {}) {
     }
     if (realHall.werk) {
       const g = realHall.werk.group;
-      growOff(WERK.feld.x, 1, WERK.feld.z, werkU.off.value, d);
-      g.position.copy(g.userData.growAt ??= g.position.clone()).add(werkU.off.value);
+      growOff(WERK.feld.x, 1, WERK.feld.z, werkU.zug.value, d);
+      werkU.off.value.copy(werkU.zug.value).add(wkBase);
+      g.position.copy(werkU.off.value);
+      // der Innenraum der Garage rückt mit ihr (hallWerkG, gesetzt in werkBauen am Versatz wkBase)
+      if (G.werkG?.z > 0) hallWerkG.value.x = G.werkG.x + werkU.zug.value.x;
     }
     if (realHall.deko) layDeko(realHall.deko, realHall.deko.k || hallRoot.scale.x, d);
     growBounds(d);
+    // der Leitstand rückt mit der Südwand: Schirm und Kamera davor mit
+    leitLay();
+    if (post?.state === 'an') leitSet();
   }
   // Hüllen für die Sichtprüfung von three.js: je mitwachsendem Mesh der
   // Quader in Ruhe, im Raum der Halle verschoben. Geteilte Geometrie (eine
@@ -7013,8 +9016,13 @@ export async function initHangar(container, opts = {}) {
     if (!g) return;
     const t = Math.min(1, (now - g.t0) / g.dur);
     growApply(growT.copy(g.a).lerp(g.b, inOut3(t)));
-    // die festen Schatten gleiten mit (wie propStep), am Ende genau
-    if (t >= 1 || now - g.shade >= PROP_SHADOW_MS) { g.shade = now; renderHallShadows(); }
+    // die festen Schatten gleiten mit (wie propStep), am Ende genau. Am Ende
+    // dazu die Schattenkegel neu richten (scaleLamps): scaleWorld() hat sie
+    // vor dem Gleiten gerichtet, als die Lampen noch am alten Ort standen,
+    // und der Schatten des Schiffs blieb nach dem Wechsel gröber als nach
+    // frischem Laden (Carrack nach der Pisces: focus 1 statt 0,77).
+    if (t >= 1) scaleLamps();
+    else if (now - g.shade >= PROP_SHADOW_MS) { g.shade = now; renderHallShadows(statZug++); }
     if (t < 1) return;
     grow.glide = null;
     g.done();
@@ -7023,13 +9031,14 @@ export async function initHangar(container, opts = {}) {
   // Die Halle steht im neuen Zuwachs: Spiegelungskugel, Freiraum der Kamera
   // und Grundflächen der Crew für sie
   function growSettled() {
-    if (hallEnv && !realHall.probe) captureHallEnv(true);
+    if (hallEnv && !realHall.probe) captureHallEnv(true).catch((e) => console.error(e));
     camFree = null; freeDirty = true;
     const deko = realHall.deko ? dekoBlocks(realHall.deko, hallRoot.scale.x) : [];
     life.setBlocks([...(realHall.dienst?.blocks ?? []), ...deko], realHall.dienst?.hull ?? null, crewPlaces(deko));
   }
-  // Arbeitsplätze, Feld und Grundflächen je Stück für die Crew mit Skelett
-  const crewPlaces = (deko) => ({ spots: realHall?.dienst?.spots ?? [], field: realHall?.dienst?.field ?? null, boxes: [...(realHall?.dienst?.boxes ?? []), ...deko] });
+  // Arbeitsplätze, Feld und Grundflächen je Stück für die Crew mit Skelett,
+  // dazu die Plätze an den Szenen der Halle (szenenWelt) und ihre Id (für die Zeile zur Teilung, crewMeldung)
+  const crewPlaces = (deko) => ({ spots: realHall?.dienst?.spots ?? [], field: realHall?.dienst?.field ?? null, boxes: [...(realHall?.dienst?.boxes ?? []), ...deko], szenen: szenenWelt(), halle: realHall?.id ?? null });
 
   // Einrichtung und Deko stehen in Originalgröße: gelegt für den Maßstab kk
   // (1/kk im Modell der Halle), im Ruhezustand kk = k. propGlide { a, t0,
@@ -7066,7 +9075,7 @@ export async function initHangar(container, opts = {}) {
     const t = Math.min(1, (now - propGlide.t0) / propGlide.dur);
     const b = hallRoot.scale.x;
     layProps(t >= 1 ? b : propGlide.a * Math.pow(b / propGlide.a, inOut3(t)), t < 1);
-    if (t >= 1 || now - propGlide.shade >= PROP_SHADOW_MS) { propGlide.shade = now; statK = ''; renderHallShadows(); }
+    if (t >= 1 || now - propGlide.shade >= PROP_SHADOW_MS) { propGlide.shade = now; statK = ''; renderHallShadows(t >= 1 ? -1 : statZug++); }
     if (t >= 1) propGlide = null;
   };
 
@@ -7083,7 +9092,12 @@ export async function initHangar(container, opts = {}) {
     }
     return L * k;
   };
-  const spanOf = (info) => Math.max(info.len, info.halfW * 2, 6);
+  // Bezugsmaß der Kamera (wantDist). Auf dem Schiffsfeld mindestens 6 m. In
+  // der Werkhalle sieht die Startansicht das Fahrzeug von vorn (WERK_HOME_DIR):
+  // Dort zählt auch die Höhe, und kleine Fahrzeuge (Pulse, PTV, ATLS) stehen
+  // mit 3 m Mindestmaß näher; mit 6 m wirkten sie verloren auf der Bühne
+  // (Hangar-Politur 23.11.2026, Stelle 6).
+  const spanOf = (info) => (ort === 'werk' ? Math.max(info.len, info.halfW * 2, info.height * 1.5, 3) : Math.max(info.len, info.halfW * 2, 6));
   const werkScale = (info) => {
     const F = WERK.feld;
     return Math.max(1, (info.len + 1) / (2 * F.hx), (2 * info.halfW + 1) / (2 * F.hz), (info.height + 0.6) / (-WERK_PAD_DOWN - 0.1), (info.height + 1.2) / WERK.spot.y, wantDist(spanOf(info)) / werkRoom(1));
@@ -7097,7 +9111,7 @@ export async function initHangar(container, opts = {}) {
   // Halle, werkRescale)
   function scaleWorld(shipInfo, hold = false, keep = false) {
     lastInfo = shipInfo;
-    span = Math.max(shipInfo.len, shipInfo.halfW * 2, 6);
+    span = spanOf(shipInfo);
     S = Math.max(1, span / 16);
     if (hall) {
       hall.scale.setScalar(S);
@@ -7116,6 +9130,10 @@ export async function initHangar(container, opts = {}) {
       if (realHall.grow && ort !== 'werk') {
         grow.to.copy(growFor(shipInfo));
         if (!hold && !grow.to.equals(grow.d)) { grow.glide?.done(); grow.glide = null; growApply(grow.to); grew = true; }
+      } else if (realHall.fest && ort !== 'werk') {
+        // Halle in fester Größe: ihre Stufe und ihre Landefläche, für jedes Schiff dieselbe
+        const P = realHall.fest;
+        hangarTell(shipInfo.id ?? null, P.size, P.pad.to[0] - P.pad.from[0], P.pad.to[1] - P.pad.from[1], P.clear);
       }
       if (!hold) { propGlide = null; layProps(k); }
       if (realHall.dienst && !keep) layDienst(realHall.dienst, shipInfo, k);
@@ -7123,6 +9141,7 @@ export async function initHangar(container, opts = {}) {
       const R = realHall.grow ? grownRoom(grow.to) : realHall.room;
       scene.fog.near = R.halfL * k * 1.2; scene.fog.far = R.halfL * k * 4;
       scaleLamps();
+      leitLay();
       if (grew) growSettled();
     }
     key.position.set(9 * S, HALL_H * S * 0.92, 12 * S);
@@ -7135,11 +9154,20 @@ export async function initHangar(container, opts = {}) {
     camera.far = HALL_R * S * 6; camera.updateProjectionMatrix();
     controls.minDistance = Math.max(4, span * 0.45);
     controls.maxDistance = HALL_R * S * 0.95;
-    camLimit = Infinity;
+    camLimit = Infinity; camSp = null; camHome = Infinity;
     if (realHall) {
       const k = hallRoot.scale.x, R = realHall.grow ? grownRoom(grow.to) : realHall.room;
-      camLimit = ort === 'werk' && realHall.werk ? werkRoom(k) : camRoom(R, k);
-      controls.maxDistance = Math.max(controls.minDistance, camLimit);
+      if (ort === 'werk' && realHall.werk) {
+        camLimit = camHome = werkRoom(k);
+        controls.maxDistance = Math.max(controls.minDistance, camLimit);
+      } else {
+        // Kugel und Gang (camSpace); die Halle steht mit dem Feld im Ursprung
+        const mp = realHall.model.position, G = realHall.grow;
+        camSp = camSpace(shipInfo, R, k, [(R.center[0] + mp.x) * k, (R.center[2] + mp.z) * k], G ? (G.s.clear ?? realHall.room.height) + grow.to.y : null);
+        camLimit = camSp.ball;
+        controls.minDistance = camSp.min; controls.maxDistance = camSp.far;
+        camHome = camReach(camSp, homeAt.set(0, homeY(shipInfo.height), 0), HOME_DIR);
+      }
       camera.far = Math.max(R.halfL, R.height) * k * 4;
       camera.updateProjectionMatrix();
     }
@@ -7160,9 +9188,262 @@ export async function initHangar(container, opts = {}) {
     life.layout(S, shipInfo);
   }
 
-  const draco = new DRACOLoader().setDecoderPath('/vendor/three/addons/libs/draco/gltf/');
+  const draco = new Entpacker(SMALL).setDecoderPath('/vendor/three/addons/libs/draco/gltf/');
+  // Komprimierte Texturen (KTX_BAU oben; Krisz 13.11.2026: „es braucht viel
+  // zu viele Ressourcen um das Hangar laufen zu lassen“). Gemessen an dem Tag
+  // in der Probe mit Halle und Gladius, hohe Stufe, RTX 3070 Ti: Texturen am
+  // Zeichenkontext 1.507 MB, komprimiert 516 MB; Grafikspeicher im
+  // Task-Manager 2,0 GB, komprimiert 1,0 GB; Bildrate und Ladezeit gleich.
+  // Den Loader und seinen Umwandler (WebAssembly, in bis zu vier Workern)
+  // holt erst das erste Bild. Aus bleibt der Weg
+  //  - am Telefon unter einem Deckel des Wächters (opts.cap) und mit einer
+  //    gewählten Stufe (KTX_TEL unten);
+  //  - ohne BC7 oder ASTC: der Umwandler packte sonst nach RGBA aus oder in
+  //    ein schwächeres Format, und nichts wäre gewonnen;
+  //  - mit ?bilder=webp (opts.bilder), zum Vergleich beider Wege;
+  //  - ohne crypto.subtle (keine sichere Herkunft): die Kennung der
+  //    eingebetteten Bilder ließe sich nicht rechnen.
+  // Fehlt ein Zwilling, kommt das Bild aus dem WebP, und die Konsole nennt
+  // es (verify:hangar-ktx hält die Zwillinge vollständig, check:hangar-shader
+  // zählt einen fehlenden als FEHLER).
+  //
+  // Am Telefon (seit 15.11.2026). Krisz' iPhone 12 lud die volle Halle an
+  // dem Tag zum ersten Mal ganz, danach nahm ihm das Telefon den
+  // Zeichenkontext („Hoch, nach dem Laden, Grafik verloren“). Im
+  // Telefonformat gezählt lagen mit Halle und Gladius 198 MB Texturen bei
+  // der Grafikkarte (540 Karten zu 256 px als RGBA8), dazu 139 MB Geometrie
+  // und 25 bis 39 MB Zwischenbilder; die leichte Ansicht, die auf dem Gerät
+  // steht, braucht zusammen 120 MB. Mit den Zwillingen sind es 82 MB
+  // Texturen bei derselben Kante, und beim Laden warten 38 statt 132 MB
+  // ausgepackte Bilder auf das Hochladen.
+  // Das Telefon holt die kleine Fassung jedes Zwillings (KTX_KLEIN oben,
+  // scripts/lib/hangar-ktx.mjs): die ganzen wögen für Halle und Gladius
+  // 34 MB, das WebP der Ablage 10 MB, und der Umwandler packte Stufen aus,
+  // die niemand hochlädt. Zwei Worker statt vier: jeder hält seinen eigenen
+  // Umwandler im Arbeitsspeicher.
+  // Unter einem Deckel des Wächters (leichte Ansicht) und mit einer
+  // gewählten Stufe bleibt es beim WebP: Die leichte Ansicht steht auf
+  // seinem Gerät so, wie sie ist, und sie ist der Weg zurück, wenn die
+  // Zwillinge dort etwas nicht tragen. Erprobt ist der Weg am Telefon erst,
+  // wenn er auf einem echten steht (.planning/WINDOWS.md).
+  const KTX_TEL = SMALL && !FORCED && !opts.cap;
+  const KTX_AN = (!SMALL || KTX_TEL) && opts.bilder !== 'webp' && !!globalThis.crypto?.subtle;
+  const KTX_ORT = KTX_TEL ? '/hangar/ktx-klein/' : '/hangar/ktx/', KTX_V = KTX_TEL ? `${KTX_BAU}-${KTX_KLEIN}` : KTX_BAU;
+  const KTX_NAMEN = { 36492: 'BC7', 36493: 'BC7', 37808: 'ASTC', 37496: 'ETC2', 37492: 'ETC2', 33776: 'BC1', 33777: 'BC1', 33779: 'BC3' };
+  const ktxStat = { n: 0, bytes: 0, miss: 0, fmt: new Map(), told: -1, timer: 0, why: null };
+  const ktxTell = () => {
+    if (ktxStat.timer) return;
+    ktxStat.timer = setTimeout(() => {
+      ktxStat.timer = 0;
+      if (ktxStat.told === ktxStat.n + ktxStat.miss) return;
+      ktxStat.told = ktxStat.n + ktxStat.miss;
+      const fmt = [...ktxStat.fmt].map(([k, n]) => `${KTX_NAMEN[k] ?? k} ${n}`).join(', ');
+      console.info(`[hangar] Texturen komprimiert: ${ktxStat.n} (${fmt || 'keine'}; ${Math.round(ktxStat.bytes / 1048576)} MB für die Grafikkarte), ohne Zwilling aus dem WebP: ${ktxStat.miss}`);
+    }, 2000);
+  };
+  // Woher die Bilder dieses Laufs kamen, für die Spur des Wächters der Seite
+  // (hangar-overview.js, WAECHTER.bilder): 'komprimiert' (jedes aus seinem
+  // Zwilling), 'gemischt' (ein Teil aus dem WebP: ein Zwilling fehlte, oder
+  // der Umwandler wurde abgestellt), 'webp' (keines aus einem Zwilling).
+  const bilder = () => (!ktxStat.n ? 'webp' : ktxStat.miss || ktxWach.aus ? 'gemischt' : 'komprimiert');
+  let ktxLoader = null;
+  // Gibt einen Loader samt Workern frei. dispose() von three beendet nur,
+  // was es gerade gibt: Ist der Umwandler noch unterwegs, baut init() danach
+  // trotzdem die Quelle der Worker und startet die wartenden Aufträge.
+  // Deshalb erst die Zahl der Worker auf null (kein neuer entsteht, was
+  // wartet, bleibt liegen) und nach dem Start noch einmal aufräumen
+  // (Review zu PR #361).
+  const ktxFrei = (L) => {
+    if (!L) return;
+    L.setWorkerLimit(0);
+    L.dispose();
+    L.transcoderPending?.then(() => { L.workerPool.dispose(); if (L.workerSourceURL) URL.revokeObjectURL(L.workerSourceURL); }).catch(() => {});
+  };
+  const ktxStart = () => (ktxLoader ??= import('three/addons/loaders/KTX2Loader.js').then(({ KTX2Loader }) => {
+    if (ktxWach.aus) throw new Error(ktxStat.why ?? 'abgestellt');
+    const L = new KTX2Loader().setTranscoderPath('/vendor/three/addons/libs/basis/').setWorkerLimit(KTX_TEL ? 2 : Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) - 1))).detectSupport(renderer);
+    if (!(L.workerConfig.bptcSupported || L.workerConfig.astcSupported)) { L.dispose(); throw new Error('die Grafikkarte kann weder BC7 noch ASTC'); }
+    // Den Umwandler (basis_transcoder.js und .wasm) sofort anfordern, nicht
+    // erst mit dem ersten Bild: three holte ihn sonst hinter Hunderten von
+    // Zwillingen, und über eine Leitung mit 16 Mbit/s kam er 20 s nach
+    // seiner Anfrage an (gemessen 13.11.2026). Erst wenn er da ist, zählt
+    // der Wächter unten; scheitert sein Abruf, ist der Weg sofort aus.
+    L.init().then(() => { ktxWach.bereit = true; }, (e) => ktxTot(`der Umwandler lädt nicht (${e?.message ?? e})`));
+    return L;
+  }).catch((e) => {
+    if (ktxWach.aus) return null;
+    ktxStat.why = String(e?.message ?? e);
+    console.info(`[hangar] Texturen bleiben WebP: ${ktxStat.why}`);
+    return null;
+  }));
+  // Wächter des Umwandlers (13.11.2026). Der Umwandler läuft in Workern, und
+  // ein Worker, der beim Start scheitert, antwortet nie: KTX2Loader wartet
+  // dann ohne Ende, und mit ihm jede Datei der Halle. Genau so stand der
+  // Hangar unter der Richtlinie der Seite beim Laden still, bevor die Kopie
+  // des Umwandlers korrigiert war (scripts/lib/hangar-basis.mjs). Der
+  // Wächter zählt Sekunden, in denen Bilder warten und keines fertig wird.
+  // Nach KTX_STILL_S davon gilt der Umwandler als tot: Die wartenden Bilder
+  // und alle späteren kommen aus dem WebP, die Konsole nennt es, und
+  // check:hangar-shader reißt daran. Gezählt werden Takte der Uhr, nicht
+  // die Zeit: Steht der Hauptfaden selbst (Shader, große Datei), zählt das
+  // eine Sekunde, nicht die ganze Pause.
+  // Er zählt erst, wenn der Umwandler selbst angekommen ist (bereit): Bis
+  // dahin wartet ein Bild auf die Leitung, nicht auf einen toten Worker.
+  // Die erste Fassung zählte von Anfang an und stellte den Weg über eine
+  // Leitung mit 16 Mbit/s nach 15 s ab, obwohl nichts kaputt war; 451 Bilder
+  // kamen aus dem WebP, und der Rest lief danach doch noch durch den
+  // Umwandler (gemessen 13.11.2026 gegen den nginx des Repos). Seitdem gilt
+  // das Aus für alles: Wer noch lädt, bricht ab (ab), wer noch umwandeln
+  // will, wird abgewiesen, und kein zweiter Aufruf stellt noch einmal ab.
+  const KTX_STILL_S = 15;
+  const ktxWach = { offen: new Set(), fertig: 0, gesehen: 0, still: 0, timer: 0, bereit: false, aus: false, stumm: false, ab: new AbortController() };
+  const ktxTot = (why, laut = true) => {
+    if (ktxWach.aus) return;
+    ktxWach.aus = true;
+    if (laut) { ktxStat.why = why; console.info(`[hangar] Texturen bleiben WebP: ${why}`); } else ktxWach.stumm = true;
+    clearInterval(ktxWach.timer); ktxWach.timer = 0;
+    const alt = ktxLoader;
+    ktxLoader = Promise.resolve(null);
+    alt?.then(ktxFrei).catch(() => {});
+    ktxWach.ab.abort();
+    const offen = [...ktxWach.offen];
+    ktxWach.offen.clear();
+    for (const nein of offen) nein(new Error(why));
+  };
+  const ktxWandle = (L, buf) => new Promise((ja, nein) => {
+    if (ktxWach.aus) { nein(new Error(ktxStat.why ?? 'abgestellt')); return; }
+    // Eine Antwort nach dem Aus gilt nicht mehr; ihr Bild wird verworfen.
+    const fertig = (f, v) => { if (!ktxWach.offen.delete(nein)) { if (f === ja) v?.dispose?.(); return; } ktxWach.fertig++; f(v); };
+    ktxWach.offen.add(nein);
+    ktxWach.timer ||= setInterval(() => {
+      if (!ktxWach.offen.size) { clearInterval(ktxWach.timer); ktxWach.timer = 0; ktxWach.still = 0; return; }
+      if (!ktxWach.bereit) return;
+      if (ktxWach.fertig !== ktxWach.gesehen) { ktxWach.gesehen = ktxWach.fertig; ktxWach.still = 0; return; }
+      if (++ktxWach.still >= KTX_STILL_S) ktxTot(`der Umwandler antwortet seit ${KTX_STILL_S} s nicht`);
+    }, 1000);
+    L.parse(buf, (t) => fertig(ja, t), (e) => fertig(nein, e));
+  });
+  const ktxTwin = !KTX_AN ? null : {
+    id: (view) => crypto.subtle.digest('SHA-256', view).then(hex16),
+    // kante: höchstens so groß (embeddedImages, cap); ohne Angabe TEX_MAX
+    async load(id, kante = 0) {
+      const L = await ktxStart();
+      if (!L) return null;
+      let stage = 'Datei';
+      try {
+        const r = await fetch(`${KTX_ORT}${id}.ktx2?v=${KTX_V}`, { credentials: 'same-origin', signal: ktxWach.ab.signal });
+        if (!r.ok) throw new Error(`Antwort ${r.status}`);
+        const buf = await r.arrayBuffer();
+        // vor dem Umwandeln lesen: parse() gibt den Puffer an den Worker ab
+        const kv = ktxKv(buf);
+        if (!KTX_BAUTEN.includes(kv.HGbau)) throw new Error(`Rezept ${kv.HGbau ?? 'fehlt'} statt eines aus ${KTX_BAUTEN.join(', ')}`);
+        stage = 'Umwandeln';
+        const t = await ktxWandle(L, buf);
+        if (!t?.isCompressedTexture || !t.mipmaps?.length) { t?.dispose?.(); throw new Error('kein komprimiertes Bild'); }
+        // Der Loader liest den Farbraum aus der Datei (sRGB oder linear). Wie
+        // beim WebP soll ihn allein der Platz im Material bestimmen, den der
+        // GLTFLoader danach setzt: eine Karte, die als Farbe und als Daten
+        // dient, läse sonst an beiden Plätzen als Farbe.
+        t.colorSpace = THREE.NoColorSpace;
+        // Deckel der Stufe (TEX_MAX, shrinkTextures): die größeren Stufen
+        // gehen gar nicht erst zur Grafikkarte. Die kleine Fassung am
+        // Telefon trägt sie schon nicht mehr (TEX_MAX ist dort KTX_KLEIN).
+        const deckel = kante || TEX_MAX;
+        if (deckel) while (t.mipmaps.length > 1 && Math.max(t.mipmaps[0].width, t.mipmaps[0].height) > deckel) t.mipmaps.shift();
+        t.image.width = t.mipmaps[0].width; t.image.height = t.mipmaps[0].height;
+        const mean = (kv.HGmittel ?? '').split(',').map(Number);
+        ktxStat.n++;
+        ktxStat.fmt.set(t.format, (ktxStat.fmt.get(t.format) ?? 0) + 1);
+        for (const mm of t.mipmaps) ktxStat.bytes += mm.data.byteLength;
+        ktxTell();
+        return { t, webp: Number(kv.HGwebp) || 0, mean: mean.length === 3 && mean.every((v) => Number.isFinite(v) && v >= 0) ? mean : undefined };
+      } catch (e) {
+        if (ktxWach.stumm) return null;
+        ktxStat.miss++;
+        if (ktxStat.miss <= 5) console.warn(`[hangar] Zwilling ${id} nicht geladen (${stage}: ${ktxWach.aus ? ktxStat.why : e?.message ?? e}): das Bild kommt aus dem WebP`);
+        ktxTell();
+        return null;
+      }
+    },
+  };
+  // Loader und Umwandler vor der ersten Datei der Halle anfordern: Sie
+  // stehen dann vorn in der Schlange der Leitung, nicht hinter den GLB
+  // (über 16 Mbit/s kam KTX2Loader.js sonst 13 s nach seiner Anfrage an).
+  if (KTX_AN) ktxStart();
+  // Schärfere Schiffskarten (Paket Q4 der zweiten Leistungsrunde; Krisz
+  // 29.11.2026 „Ja, alle Schiffe“): Jede Farb- und Leuchtkarte eines Schiffs
+  // mit 1.024 px (bei einigen großen Schiffen auch 512 px) hat eine Fassung
+  // mit 2.048 px, /hangar/ktx-gross/<kennung>.ktx2, gebaut wie die Farbzwillinge (Bau
+  // und Regeln in scripts/lib/hangar-ktx.mjs, verify:hangar-ktx [10]); die
+  // Kennungen stehen in der Liste opts.gross. Das Schiff steht zuerst mit
+  // seinen Zwillingen, die scharfen Karten kommen danach (scharf unten).
+  // Nur am PC (nicht am Telefon, nicht unter einem Deckel) in der hohen
+  // Stufe mit Zwillingen: Sie kosten nach dem Plan rund 11 MB Download je
+  // Schiff und etwa das Vierfache des Grafikspeichers ihrer Zwillinge, an der
+  // Polaris rund 340 MB.
+  const SCHARF_AN = !!ktxTwin && !SMALL && !opts.cap && typeof opts.gross === 'string';
+  const KTX_GROSS_ORT = '/hangar/ktx-gross/';
+  const scharfStat = { schiffe: 0, n: 0, bytes: 0, vorher: 0, miss: 0 };
+  // Gemerkt wird nur eine geladene Liste. Ein Fehlschlag gilt nur dem
+  // Auftrag, der fragte: Auch ein Schiff, das gewählt wird, während die
+  // Anfrage noch hängt, fragt selbst (Review von #510). Gemeldet wird er nur,
+  // solange der Auftrag gilt (gilt): sonst stünde nach dem Erfolg des
+  // nächsten Schiffs noch "aus" in der Konsole.
+  let scharfListe = null;
+  const scharfIds = (gilt) => (scharfListe ? Promise.resolve(scharfListe) : lebt(fetch(opts.gross, { credentials: 'same-origin' }))
+    .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`Antwort ${r.status}`))))
+    .then((l) => (scharfListe = new Set(Array.isArray(l?.ids) ? l.ids.filter((x) => /^[0-9a-f]{16}$/.test(x)) : [])))
+    .catch((e) => { if (gilt()) console.info(`[hangar] Schärfere Karten aus: die Liste lädt nicht (${e?.message ?? e})`); return new Set(); }));
+  // Der laufende Auftrag (scharf unten) hat ein eigenes Abbruchsignal: Ein
+  // neues Schiff (showShip) oder der Fall aus der hohen Stufe (stepDown)
+  // bricht seine Abrufe sofort ab, nicht erst, wenn scharfLaden zurückkommt;
+  // sonst luden und wandelten bis zu drei alte Karten neben dem nächsten
+  // Schiff weiter (Review von #510). Das Aus des Wächters und das Ende der
+  // Bühne brechen es mit ab.
+  let scharfAb = null;
+  const scharfHalt = () => { scharfAb?.abort(); scharfAb = null; };
+  // Eine schärfere Karte holen und umwandeln wie ktxTwin.load; null, wenn
+  // es nicht geht (dann bleibt der Zwilling, die Konsole nennt die ersten)
+  // oder der Auftrag abgelöst ist (signal).
+  async function scharfLaden(id, signal) {
+    const L = await ktxStart();
+    if (!L || signal.aborted) return null;
+    let stage = 'Datei';
+    try {
+      const r = await lebt(fetch(`${KTX_GROSS_ORT}${id}.ktx2?v=${KTX_BAU}`, { credentials: 'same-origin', signal }));
+      if (!r.ok) throw new Error(`Antwort ${r.status}`);
+      const buf = await r.arrayBuffer();
+      // abgelöst, während die Datei kam: nicht mehr zum Umwandler
+      if (signal.aborted) return null;
+      const kv = ktxKv(buf);
+      if (!KTX_BAUTEN.includes(kv.HGbau) || kv.HGart !== 'c') throw new Error(`Rezept ${kv.HGbau ?? 'fehlt'}, Art ${kv.HGart ?? 'fehlt'} statt Farbe`);
+      stage = 'Umwandeln';
+      const t = await ktxWandle(L, buf);
+      if (!t?.isCompressedTexture || !t.mipmaps?.length) { t?.dispose?.(); throw new Error('kein komprimiertes Bild'); }
+      t.colorSpace = THREE.NoColorSpace;
+      t.image.width = t.mipmaps[0].width; t.image.height = t.mipmaps[0].height;
+      return t;
+    } catch (e) {
+      // abgelöst ist kein Fehlschlag (das Aus des Wächters schon)
+      if (ktxWach.stumm || (signal.aborted && !ktxWach.aus)) return null;
+      scharfStat.miss++;
+      if (scharfStat.miss <= 3) console.warn(`[hangar] Schärfere Karte ${id} nicht geladen (${stage}: ${ktxWach.aus ? ktxStat.why : e?.message ?? e}): es bleibt der Zwilling`);
+      return null;
+    }
+  }
   // Bilder aus der Ablage zählen zum Ladebalken des Schiffs (shipTex)
-  const loader = new GLTFLoader().setDRACOLoader(draco).register(embeddedImages(8, (parser) => shipTex.count(parser)));
+  const images = embeddedImages(8, (parser) => shipTex.count(parser), SMALL ? TEX_MAX : 0, ktxTwin);
+  images.buehne = { rast, tot: () => tot, signal: abbau.signal };
+  const loader = new GLTFLoader().setDRACOLoader(draco).register(images(true));
+  // Dateien der Halle (HALL_FILES) laden ohne Farbmittel: Ihre Materialien
+  // gehen nie durch dressTextured(). Ein neuer Schlüssel misst, bis er hier steht.
+  // Ihre Bilder aus der Ablage (die Hallen fester Größe) zählen zum Teil
+  // Halle des Ladebalkens (hallTex), nicht zu dem des Schiffs.
+  const hallLoader = new GLTFLoader().setDRACOLoader(draco).register(images(false, (parser) => hallTex.count(parser)));
+  // Die Halle selbst (Schlüssel hall) am Telefon mit kleineren Bildern
+  // (HALL_TEL_KANTE, Handy-Halle); alles andere der Halle wie bisher
+  const hallBildLoader = SMALL ? new GLTFLoader().setDRACOLoader(draco).register(images(false, (parser) => hallTex.count(parser), HALL_TEL_KANTE)) : hallLoader;
+  const HALL_FILES = new Set(['hall', 'furniture', 'lift', 'gate', 'rand', 'workshop', 'workshop-floor', 'dienst', 'werk', 'buehne', 'werkdecke', 'deko', 'crew']);
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
   // Höchstens 16 Texturen je Bildshader: so viele erlaubt Chrome unter
@@ -7180,7 +9461,11 @@ export async function initHangar(container, opts = {}) {
     for (const p of progs) {
       if (texSeen.has(p) || (p.isReady && !p.isReady())) continue;
       texSeen.add(p); neu = true; texN++;
-      const frag = (gl.getAttachedShaders(p.program) ?? []).find((sh) => gl.getShaderParameter(sh, gl.SHADER_TYPE) === gl.FRAGMENT_SHADER);
+      // Den Bildshader kennt three (fragmentShader). Ihn über den Typ der
+      // angehängten Shader zu suchen, fragte je Programm zweimal beim
+      // Grafikprozess nach und wartete auf die Antwort: mitten im Laden bis
+      // 0,13 s je Frage (13.11.2026).
+      const frag = p.fragmentShader ?? (gl.getAttachedShaders(p.program) ?? []).find((sh) => gl.getShaderParameter(sh, gl.SHADER_TYPE) === gl.FRAGMENT_SHADER);
       const src = frag ? gl.getShaderSource(frag) ?? '' : '';
       let n = 0;
       for (let i = 0, c = gl.getProgramParameter(p.program, gl.ACTIVE_UNIFORMS); i < c; i++) {
@@ -7207,11 +9492,22 @@ export async function initHangar(container, opts = {}) {
   // Halle (bis 90 %), der Rest ist Übersetzen und Hochladen.
   const prog = new Map();          // Schlüssel -> [geladen, gesamt]
   let progressFn = null;
+  // Zweites Argument (Ladebild der Seite, Hangar-Politur 22.11.2026): wie weit
+  // Halle und Schiff je für sich sind, 0..1, oder null, solange gerade nichts
+  // davon lädt (noch nicht begonnen oder schon fertig). Der Innenraum zählt
+  // nicht, er kommt erst beim Einsteigen.
   function report() {
     if (!progressFn) return;
     let a = 0, b = 0;
-    for (const [l, t] of prog.values()) { a += l; b += t; }
-    progressFn(b ? Math.min(90, Math.round((a / b) * 90)) : 0);
+    const teil = { halle: [0, 0], schiff: [0, 0] };
+    for (const [k, [l, t]] of prog) {
+      a += l; b += t;
+      if (k === 'interior') continue;
+      const g = teil[k === 'ship' || k === 'ship-tex' ? 'schiff' : 'halle'];
+      g[0] += l; g[1] += t;
+    }
+    const anteil = ([l, t]) => (t ? Math.min(1, l / t) : null);
+    progressFn(b ? Math.min(90, Math.round((a / b) * 90)) : 0, { halle: anteil(teil.halle), schiff: anteil(teil.schiff) });
   }
   // Bilder des Werkslacks aus der gemeinsamen Ablage: ihre Summe kennt die
   // Seite (opts.texBytes je Datei, Pfad ohne ?v=), der Balken zählt sie von
@@ -7235,15 +9531,37 @@ export async function initHangar(container, opts = {}) {
       };
     },
   };
+  // Bilder der Halle aus der Ablage (seit 27.11.2026 die Hallen fester
+  // Größe, HALL_ABLAGE in scripts/lib/glb-texpool.mjs): wie shipTex, die
+  // Summe nennt die Seite in opts.texBytes, gezählt wird unter 'hall-tex'
+  // (Teil Halle). Von den Dateien der Halle trägt nur das Modell selbst
+  // Bilder der Ablage. start() vor dem Laden der Halle.
+  const hallTex = {
+    on: false,
+    start(url) {
+      const total = opts.texBytes?.[url.split('?')[0]];
+      this.on = Number.isFinite(total) && total > 0;
+      if (this.on) prog.set('hall-tex', [0, total]);
+    },
+    count(parser) {
+      if (!this.on || !(parser.json.images ?? []).some(pooledImage)) return null;
+      let got = 0;
+      return (n) => {
+        got += n;
+        const t = prog.get('hall-tex');
+        if (t) { prog.set('hall-tex', [Math.min(got, t[1]), t[1]]); report(); }
+      };
+    },
+  };
   // my: Marke des show(), das lädt. Ein überholtes show() lädt zu Ende,
   // meldet aber keinen Fortschritt mehr: der Balken gehört dem gewählten Schiff.
-  const fetchGltf = (url, key = 'ship', guess = 8e6, my = null) => new Promise((resolve, reject) => {
-    loader.load(url, resolve, (e) => {
-      if (my !== null && my !== token) return;
+  const fetchGltf = (url, key = 'ship', guess = 8e6, my = null) => (tot ? nieMehr() : new Promise((resolve, reject) => {
+    (key === 'hall' ? hallBildLoader : HALL_FILES.has(key) ? hallLoader : loader).load(url, (g) => { if (!tot) resolve(g); }, (e) => {
+      if (tot || (my !== null && my !== token)) return;
       prog.set(key, [e.loaded, e.total || Math.max(guess, e.loaded)]);
       report();
-    }, reject);
-  });
+    }, (e) => { if (!tot) reject(e); });
+  }));
 
   // Gleiche Merkmale, gleiches Programm: three.js übersetzt für jede
   // Kombination von Karten ein eigenes Shaderprogramm. Fehlende Karten
@@ -7290,7 +9608,6 @@ export async function initHangar(container, opts = {}) {
   // Zug. Übersetzt wird mit dem Zwischenbild der Nachbearbeitung als Ziel,
   // sobald es sie gibt: Ziel mit/ohne Tonwertabbildung sind zwei Programme.
   const TEX_SLOTS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap'];
-  const yieldToBrowser = () => new Promise((r) => setTimeout(r, 0));
   let composerReady = Promise.resolve();
   // Spiellampen stehen (true) oder kommen nicht (false); vorher wird nichts übersetzt
   let lampsReady = Promise.resolve(false);
@@ -7303,15 +9620,54 @@ export async function initHangar(container, opts = {}) {
   // jedes in einer eigenen Aufgabe, statt alle am Stück im ersten Bild.
   const PARALLEL = renderer.extensions.has('KHR_parallel_shader_compile');
   const linked = new WeakSet();
+  // Warten, bis die Programme dieser Materialien übersetzt sind: wie
+  // compileAsync von three.js (0.185, alle 10 ms isReady fragen), nur mit
+  // Ende. Nach dem Abbau (forceContextLoss) meldet dort kein Programm mehr
+  // fertig, three fragte für immer weiter und griffe dabei in abgebaute
+  // Materialien. Dieser Takt hört mit dem Abbau auf; sein Versprechen löst
+  // dann nie auf, wie alles an den Engstellen.
+  const fertigUebersetzt = (mats) => new Promise((fertig) => {
+    const takt = () => {
+      if (tot) return;
+      for (const m of mats) { const pr = renderer.properties.get(m).currentProgram; if (!pr || pr.isReady()) mats.delete(m); }
+      if (mats.size) setTimeout(takt, 10); else fertig();
+    };
+    takt();
+  });
   // target: Zielbild beim späteren Zeichnen (null = Leinwand); world: die
   // Szene, deren Lichter mitzählen (Vollbildpässe zeichnen ohne Lichter).
+  const COMPILE_JE = 4;
   async function compileFor(root, target, world = scene) {
+    if (tot) await nieMehr();
     const prev = renderer.getRenderTarget();
     if (PARALLEL) {
-      renderer.setRenderTarget(target);
-      let p;
-      try { p = renderer.compileAsync(root, camera, world); } finally { renderer.setRenderTarget(prev); }
-      await p;
+      // In Häppchen (Hangar-Politur 23.11.2026, Stelle 4): renderer.compile
+      // über das ganze Modell legte am PC beim Hallenwechsel zur Carrack bis
+      // 475 ms Programme-Anlegen in eine Aufgabe. Jetzt je COMPILE_JE Teile
+      // ein Aufruf, nach je 8 ms eine Pause. Teile und Welt reichen
+      // Stellvertreter: Die Lichter sind einmal gesammelt (sonst ginge jeder
+      // Aufruf durch die ganze Szene), Dunst und Kugel sind die der Welt.
+      // Die Lichter von root zählen nur, wenn root nicht in world hängt.
+      // Vorher zählte compile sie für die Halle (hallRoot trägt die Lampen)
+      // doppelt, und die vorab übersetzten Programme passten nicht zu denen,
+      // die das Bild dann brauchte.
+      const nodes = [], mats = new Set(), lichter = [];
+      root.traverse((n) => { if (n.isMesh || n.isPoints || n.isLine || n.isSprite) nodes.push(n); });
+      let drin = false;
+      for (let o = root; o && !drin; o = o.parent) drin = o === world;
+      world.traverseVisible((o) => { if (o.isLight) lichter.push(o); });
+      if (!drin) root.traverseVisible((o) => { if (o.isLight) lichter.push(o); });
+      const welt = { isScene: true, fog: world.fog, environment: world.environment, environmentRotation: world.environmentRotation,
+        traverseVisible: (f) => lichter.forEach(f) };
+      let t = performance.now();
+      for (let i = 0; i < nodes.length; i += COMPILE_JE) {
+        const part = nodes.slice(i, i + COMPILE_JE);
+        const teil = { traverse: (f) => part.forEach(f), traverseVisible: () => {} };
+        renderer.setRenderTarget(target);
+        try { for (const m of renderer.compile(teil, camera, welt)) mats.add(m); } finally { renderer.setRenderTarget(prev); }
+        if (performance.now() - t > 8) { await rast(); t = performance.now(); }
+      }
+      await fertigUebersetzt(mats);
       return;
     }
     const items = [], seen = new Set();
@@ -7329,7 +9685,7 @@ export async function initHangar(container, opts = {}) {
         pr.getUniforms();
         fresh = true;
       }
-      if (fresh) await yieldToBrowser();
+      if (fresh) await rast();
     }
   }
   // Laden läuft (prepare, show): Nachregeln (adapt) misst dann nicht, und
@@ -7338,9 +9694,11 @@ export async function initHangar(container, opts = {}) {
   const busyStart = () => { if (!busy) busyAt = performance.now(); busy++; };
   const busyEnd = () => { busy = Math.max(0, busy - 1); quietAt = performance.now() + 1000; };
   async function prepare(root) {
+    if (tot) await nieMehr();
     busyStart();
     try {
       await composerReady;
+      if (tot) await nieMehr();
       const tex = new Set();
       root.traverse((n) => {
         if (n.isMesh) for (const m of [].concat(n.material)) {
@@ -7349,43 +9707,115 @@ export async function initHangar(container, opts = {}) {
         }
       });
       if (TEX_MAX) await shrinkTextures(tex);
+      if (tot) await nieMehr();
       const compiled = compileFor(root, composer ? composer.readBuffer : null);
       let t0 = performance.now();
       for (const t of tex) {
         renderer.initTexture(t);
-        if (performance.now() - t0 > 6) { await yieldToBrowser(); t0 = performance.now(); }
+        if (performance.now() - t0 > 6) { await rast(); t0 = performance.now(); }
       }
+      freeImages(tex);
       await compiled;
     } finally { busyEnd(); }
+  }
+  // Bilder, die bei der Grafikkarte liegen, aus dem Arbeitsspeicher nehmen
+  // (Anlass, Zahlen und Regel bei texUsers oben). An die Stelle des Bildes
+  // tritt ein Platzhalter von 1 × 1. Fragt jemand dessen Größe ab, soll er
+  // hochgeladen werden: dann fehlt ein Bild. Das meldet die Konsole als
+  // Fehler (einmal je Quelle), und die Fläche zeigt eine Farbe statt ihrer
+  // Karte; die Bühne läuft weiter. Ob eine Texture hochgeladen ist, sagt
+  // three.js selbst (renderer.properties). Geht der Zeichenkontext
+  // verloren, lädt die Seite neu (onLost in hangar-overview.js); von da an
+  // wird nichts mehr freigegeben und nichts gemeldet (texQuiet).
+  const texGone = new WeakSet();   // Quellen, deren Bild freigegeben ist
+  const KTX_LEER = new Uint8Array(0);
+  const texStat = { n: 0, bytes: 0, held: 0, asked: 0, told: 0, timer: 0 };
+  let texQuiet = false;
+  const texUp = (t) => { const p = renderer.properties.get(t); return p.__webglTexture !== undefined && p.__version === t.version; };
+  function goneImage(label) {
+    const im = new ImageData(new Uint8ClampedArray([128, 128, 255, 255]), 1, 1);
+    let asked = false;
+    const ask = () => {
+      if (!asked && !texQuiet) {
+        asked = true; texStat.asked++;
+        console.error(`[hangar] Bild nach der Freigabe noch einmal verlangt (${label}): die Fläche zeigt eine Farbe statt ihrer Karte`);
+      }
+      return 1;
+    };
+    try { for (const k of ['width', 'height']) Object.defineProperty(im, k, { get: ask }); } catch { /* dann ohne Meldung */ }
+    return im;
+  }
+  function freeImages(tex) {
+    if (texQuiet || renderer.getContext().isContextLost()) return;
+    const srcs = new Map();
+    for (const t of tex) if (t.source && !srcs.has(t.source)) srcs.set(t.source, t);
+    for (const [src, t0] of srcs) {
+      const im = src.data, users = texUsers.get(src), comp = t0.isCompressedTexture === true;
+      if (!users || texGone.has(src) || !(comp || isBitmap(im))) continue;
+      const keys = new Set(), open = [], live = [];
+      for (const r of users) { const u = r.deref(); if (u) { live.push(u); if (texUp(u)) keys.add(texKey(u)); else open.push(u); } }
+      if (!keys.size || open.some((u) => !keys.has(texKey(u)))) { texStat.held++; continue; }
+      texStat.n++;
+      if (comp) {
+        // Komprimierte Textur: ihre Bytes liegen je Mip-Stufe an der Textur,
+        // und die Kopien einer Quelle teilen sich die Stufen. An die Stelle
+        // der Bytes tritt ein leeres Feld, das meldet, wenn es doch noch
+        // jemand hochladen will (wie goneImage).
+        const label = t0.name || 'ohne Namen';
+        let asked = false;
+        const ask = () => {
+          if (!asked && !texQuiet) {
+            asked = true; texStat.asked++;
+            console.error(`[hangar] Bild nach der Freigabe noch einmal verlangt (${label}): die Fläche zeigt eine Farbe statt ihrer Karte`);
+          }
+          return KTX_LEER;
+        };
+        const seen = new Set();
+        for (const u of live) for (const mm of u.mipmaps ?? []) {
+          if (seen.has(mm)) continue;
+          seen.add(mm);
+          texStat.bytes += mm.data?.byteLength ?? 0;
+          try { Object.defineProperty(mm, 'data', { get: ask, configurable: true }); } catch { mm.data = KTX_LEER; }
+        }
+      } else {
+        texStat.bytes += im.width * im.height * 4;
+        im.close();
+        src.data = goneImage(t0.name || 'ohne Namen');
+      }
+      texGone.add(src);
+    }
+    if (texStat.n > texStat.told && !texStat.timer) texStat.timer = setTimeout(() => {
+      texStat.timer = 0; texStat.told = texStat.n;
+      console.info(`[hangar] Bilder nach dem Hochladen freigegeben: ${texStat.n} mit ${Math.round(texStat.bytes / 1048576)} MB, zurückgehalten ${texStat.held} Mal (eine Fassung mit anderen Sampler-Werten ist noch nicht hochgeladen)`);
+    }, 2000);
   }
   // Niedrige Stufe: Texturen höchstens TEX_MAX px an der längeren Kante,
   // verkleinert vor dem Hochladen (ein Viertel des Grafikspeichers je
   // halbierter Kante, kürzeres Hochladen). Dasselbe Bild aus dem Spiel, nur
   // kleiner; je Bildquelle einmal, auch wenn mehrere Texturen sie teilen.
-  const TEX_MAX = Q0 === 'niedrig' ? 512 : 0;
+  // Am Telefon gilt ein Deckel in jeder Stufe (Krisz, 12.11.2026: „Auf dem
+  // Handy lädt es die ganze Zeit neu“). Gemessen an dem Tag mit der Gladius
+  // im Telefonformat: ohne Deckel 905 MB Texturen (625 Stück, dazu 139 MB
+  // Netze), und ein iPhone bekam als „starker Chip“ genau das. So viel
+  // Grafikspeicher gibt ein Telefon einer Seite nicht: der Browser nimmt ihr
+  // den Zeichenkontext oder beendet sie, und sie lädt neu. Mit 512 px sind es
+  // 512 MB, mit 256 px (niedrige Stufe) 182 MB; die Bühne ist am Telefon
+  // keine 600 px breit.
   const shrunk = new WeakMap();
   async function shrinkTextures(tex) {
     const jobs = [];
     for (const t of tex) {
-      const src = t.source, im = src?.data, w = im?.width || 0, h = im?.height || 0;
-      if (!im || Math.max(w, h) <= TEX_MAX || t.isDataTexture || t.isCompressedTexture) continue;
+      const src = t.source;
+      if (!src || texGone.has(src)) continue;   // schon hochgeladen und freigegeben
+      const im = src.data, w = im?.width || 0, h = im?.height || 0;
+      // Leinwände bleiben: ein Bild an ihrer Stelle nähme spätere Zeichnungen nicht mehr an
+      if (!im || Math.max(w, h) <= TEX_MAX || t.isDataTexture || t.isCompressedTexture || t.isCanvasTexture) continue;
       if (!shrunk.has(src)) {
-        const k = TEX_MAX / Math.max(w, h), nw = Math.max(1, Math.round(w * k)), nh = Math.max(1, Math.round(h * k));
         shrunk.set(src, (async () => {
-          let out = null;
-          try {
-            out = await createImageBitmap(im, { resizeWidth: nw, resizeHeight: nh, resizeQuality: 'high', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
-            if (out.width !== nw) { out.close(); out = null; }   // Größe nicht unterstützt
-          } catch { out = null; }
-          if (!out) {
-            try {
-              out = document.createElement('canvas');
-              out.width = nw; out.height = nh;
-              out.getContext('2d').drawImage(im, 0, 0, nw, nh);
-            } catch { return; }
-          }
+          const out = await fitImage(im, TEX_MAX);
+          if (!out) return;
           src.data = out;
-          if (typeof ImageBitmap !== 'undefined' && im instanceof ImageBitmap) im.close();
+          if (isBitmap(im)) im.close();
         })());
       }
       jobs.push(shrunk.get(src).then(() => { t.needsUpdate = true; }));
@@ -7393,6 +9823,69 @@ export async function initHangar(container, opts = {}) {
     await Promise.all(jobs);
   }
 
+  // Geometrie der Halle im Arbeitsspeicher: three.js behält jeden Attribut-
+  // und Indexpuffer nach dem Hochladen (gemessen 13.11.2026, Gladius, hohe
+  // Stufe: 240 MB in 796 Geometrien, 183 MB davon in einfachen Netzen;
+  // freigegeben werden 159 MB).
+  // Gebraucht wird die Kopie nur, wenn jemand die Ecken noch einmal liest,
+  // und die Halle liest nach dem Bau niemand mehr: growApply schiebt über
+  // Uniformen, Sicht- und Schattenprüfung nehmen Kugel und Kasten, und die
+  // rechnet freeGeometry() vorher. Es gibt jeden Puffer in dem Moment frei,
+  // in dem three.js ihn hochgeladen hat (onUpload), also auch bei Netzen,
+  // die erst später sichtbar werden. Nicht für BatchedMesh (die Kugel je
+  // Teil entsteht dort erst beim ersten Zeichnen aus den Puffern), nicht
+  // für Netze mit Knochen, Instanzen oder Morphzielen, und nicht für das
+  // Schiff: Tafeln, Tauschteile und Messungen lesen es. Puffer in keep
+  // bleiben auch: die Ecken der Möbel rechnet scaleFurniture() neu, wenn
+  // die Halle mit einem größeren Schiff wächst. Wer einen
+  // freigegebenen Puffer doch liest, bekommt einen leeren und einen Fehler
+  // in der Konsole (einmal je Puffer); check:hangar-shader zählt ihn als
+  // FEHLER. Nach einem verlorenen Zeichenkontext baut niemand aus den
+  // Puffern neu auf, die Seite lädt neu (onLost in hangar-overview.js).
+  const geoStat = { n: 0, bytes: 0, asked: 0, told: 0, timer: 0 };
+  const geoArmed = new WeakSet(), geoBufs = new WeakSet();
+  function goneArray(at, label) {
+    const leer = new at.array.constructor(0);
+    let asked = false;
+    Object.defineProperty(at, 'array', {
+      configurable: true,
+      enumerable: true,
+      get() {
+        if (!asked && !texQuiet) {
+          asked = true; geoStat.asked++;
+          console.error(`[hangar] Geometrie nach der Freigabe noch einmal verlangt (${label}): der Leser bekommt einen leeren Puffer`);
+        }
+        return leer;
+      },
+      set(v) { Object.defineProperty(at, 'array', { value: v, writable: true, configurable: true, enumerable: true }); },
+    });
+  }
+  function freeGeometry(root, keep = null) {
+    root.traverse((n) => {
+      if (!n.isMesh || n.isBatchedMesh || n.isSkinnedMesh || n.isInstancedMesh) return;
+      const g = n.geometry;
+      if (!g || !g.attributes.position || Object.keys(g.morphAttributes).length) return;
+      if (!g.boundingBox) g.computeBoundingBox();
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      const label = n.name || 'ohne Namen';
+      for (const a of [...Object.values(g.attributes), g.index]) {
+        const at = a?.isInterleavedBufferAttribute ? a.data : a;
+        if (!at?.array?.buffer || geoArmed.has(at) || keep?.has(at)) continue;
+        geoArmed.add(at);
+        at.onUpload(function () {
+          if (texQuiet) return;
+          const buf = this.array.buffer;
+          if (!geoBufs.has(buf)) { geoBufs.add(buf); geoStat.bytes += buf.byteLength; }
+          geoStat.n++;
+          goneArray(this, label);
+          if (!geoStat.timer) geoStat.timer = setTimeout(() => {
+            geoStat.timer = 0; geoStat.told = geoStat.n;
+            console.info(`[hangar] Geometrie nach dem Hochladen freigegeben: ${geoStat.n} Puffer mit ${Math.round(geoStat.bytes / 1048576)} MB`);
+          }, 2000);
+        });
+      }
+    });
+  }
   // Lampen der Halle aus dem Spiel (Licht-Entities des socpak, vom Build als
   // <halle>.lights.json neben das GLB gelegt; Richtungen dort schon nach glTF
   // gedreht, Flächenlichter an ihrer Fläche ausgerichtet). Fehlt die Datei,
@@ -7410,27 +9903,16 @@ export async function initHangar(container, opts = {}) {
   // Boden um das Schiff 98 % des Lichts (Bewertung wie lampScore, mit den
   // Wänden 94 %), die nächsten vier sind Spots an der Rückwand; alle sechs
   // zusammen 97 %. Mehr Lampen kosten jedes Bild, ohne dass man es sieht.
-  // Unter hoch weniger: Was nicht brennt, geht ins Lichtgitter (buildHallVolume).
+  // Unter hoch weniger: Was nicht brennt, geht ins Lichtgitter (hallGitter).
   const MAX_LIGHTS = Q0 === 'niedrig' ? 2 : SMALL ? 3 : Q0 === 'mittel' ? 4 : 6;
   // So viele Spots über der Plattform werfen den Schatten des Schiffs (und
   // der Halle, renderHallShadows: dieselben Strahler, in derselben Folge)
   const SHADOW_LAMPS = SMALL || Q0 === 'niedrig' ? 1 : 2;
   // Kantenlänge der Schattenkarten (Schiff und Halle)
   const SHADOW_SIZE = SMALL || Q0 === 'niedrig' ? 1024 : 2048;
-  // Unter dieser Reichweite (m) ist ein Flächenlicht nur Glimmen an seiner
-  // Leuchte (Bodenleuchten: 0,1 m). Zusammengelegt würde daraus eine Lampe
-  // mit Metern Reichweite, die es im Spiel nicht gibt.
-  const LAMP_MIN_RADIUS = 1;
-  // Spielstärke -> three.js (Candela bei decay 2), am Render abgeglichen:
-  // bei 1,5 lesen sich Boden und Wände klar, ab 4,5 brennt der Boden weiß aus.
-  const HALL_LIGHT_SCALE = 2;
-  const DEG = Math.PI / 180;
-  // Flächenlicht ≈ Halbraum vor der Fläche, weich auslaufend; ein Stück vor
-  // die Fläche gesetzt, damit direkt davor kein gleißender Fleck entsteht.
-  const AREA_HALF = 80 * DEG, AREA_OFFSET = 0.6;
+  // HALL_LIGHT_SCALE, DEG, AREA_HALF, AREA_OFFSET und aimed stehen oben beim
+  // Lichtgitter (hallGitter), das dieselben Regeln rechnet.
   const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-  // Gerichtet strahlen Spots und ausgerichtete Flächenlichter; Punktlichter rundum
-  const aimed = (l) => !!l.dir && (l.type === 'spot' || l.type === 'area');
 
   function clusterAreaLights(list, reach = 5) {
     const cl = [];
@@ -7477,87 +9959,19 @@ export async function initHangar(container, opts = {}) {
     return s;
   }
 
-  // Licht der übrigen Spiellampen als Lichtgitter. Echt brennen nur die
-  // sechs oben; die übrigen gut 300 im Raum (Wandleuchten, Eck-Lichtsäulen,
-  // Spots über der Stirnwand, Galerie) trugen nichts bei, und jede Wand
-  // stand im selben flachen Grau aus Halbkugel und Umgebungskugel. Hier
-  // wird ihr Licht einmal beim Laden auf ein Gitter im Modellraum gerechnet,
-  // je Zelle als Würfel aus sechs Richtungen (Helligkeit je ±x, ±y, ±z und
-  // eine Lichtfarbe), so wie three.js die echten Lampen rechnet (Stärke mal
-  // HALL_LIGHT_SCALE, 1/d² bis zur Reichweite, Kegel), nur ohne Schatten.
-  // Der Hallenshader liest es als Streulicht: zwei Abrufe je Bildpunkt statt
-  // einer Lampe je Spiellampe. Wände, Boden und Decke liegen achsparallel,
-  // für sie ist der Würfel genau. Lampen außerhalb des Raums bleiben
-  // draußen, ohne Schatten schienen sie sonst durch die Wand.
-  const VOL_STEP = 2;   // Gitterweite in Modellmetern
-  const VOL_SOFT = 1;   // m: näher wird keine Lampe heller (Leuchte statt Punkt)
-  const VOL_GAIN = 1;   // Stärke gegen die echten Lampen, am Render abgeglichen
+  // Lichtgitter der Halle (hallGitter, oben): zwei 3D-Texturen für den
+  // Hallenshader, hgVolume liest sie.
   const hallVol = {
     a: { value: null }, b: { value: null }, on: { value: 0 },
     min: { value: new THREE.Vector3() }, at: null, inv: { value: 1 / VOL_STEP }, res: { value: new THREE.Vector3(1, 1, 1) },
   };
-  async function buildHallVolume(list, room, f, pause = noPause) {
-    const { center: c, halfW, halfL, height } = room;
-    const x0 = c[0] - halfW, y0 = f - 1, z0 = c[2] - halfL;
-    const nx = Math.round((2 * halfW) / VOL_STEP) + 1, ny = Math.ceil((height + 1) / VOL_STEP) + 1, nz = Math.round((2 * halfL) / VOL_STEP) + 1;
-    const N = nx * ny * nz, face = new Float32Array(N * 6), rgb = new Float32Array(N * 3);
-    const lo = [x0 - 0.5, y0 - 0.5, z0 - 0.5], hi = [x0 + 2 * halfW + 0.5, f + height + 0.5, z0 + 2 * halfL + 0.5];
-    const soft = VOL_SOFT * VOL_SOFT;
-    let used = 0;
-    for (const l of list) {
-      await pause();
-      if (!l.pos.every((v, i) => v >= lo[i] && v <= hi[i])) continue;
-      const R = l.radius || 30, R4 = R ** 4, I = l.intensity * HALL_LIGHT_SCALE * VOL_GAIN;
-      const col = l.color || [1, 1, 1], lum = 0.2126 * col[0] + 0.7152 * col[1] + 0.0722 * col[2];
-      // Kegel wie bei den echten Lampen: Spot mit Halbschatten 0,5, Flächenlicht weich bis zur Achse
-      const spot = l.type === 'spot', dir = aimed(l) ? l.dir : null;
-      const half = spot ? Math.min(89, (l.angle || 60) / 2) * DEG : AREA_HALF;
-      const cosO = Math.cos(half), cosI = Math.cos(spot ? half * 0.5 : 0);
-      const [px, py, pz] = l.pos;
-      const i0 = Math.max(0, Math.floor((px - R - x0) / VOL_STEP)), i1 = Math.min(nx - 1, Math.ceil((px + R - x0) / VOL_STEP));
-      const j0 = Math.max(0, Math.floor((py - R - y0) / VOL_STEP)), j1 = Math.min(ny - 1, Math.ceil((py + R - y0) / VOL_STEP));
-      const k0 = Math.max(0, Math.floor((pz - R - z0) / VOL_STEP)), k1 = Math.min(nz - 1, Math.ceil((pz + R - z0) / VOL_STEP));
-      used++;
-      for (let k = k0; k <= k1; k++) for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-        const dx = px - (x0 + i * VOL_STEP), dy = py - (y0 + j * VOL_STEP), dz = pz - (z0 + k * VOL_STEP);
-        const d2 = dx * dx + dy * dy + dz * dz;
-        if (d2 >= R * R) continue;
-        const d = Math.sqrt(d2) || 1, w = 1 - (d2 * d2) / R4;
-        let E = (I / (d2 + soft)) * w * w;
-        if (dir) {
-          const cs = -(dir[0] * dx + dir[1] * dy + dir[2] * dz) / d;
-          if (cs <= cosO) continue;
-          const t = Math.min(1, (cs - cosO) / (cosI - cosO));
-          E *= t * t * (3 - 2 * t);
-        }
-        if (E < 1e-4) continue;
-        // Richtung zur Lampe: Eine Fläche mit Normale +x empfängt, was von +x kommt
-        const n = (k * ny + j) * nx + i, e = (E * lum) / d, lx = dx * e, ly = dy * e, lz = dz * e;
-        if (lx > 0) face[n * 6] += lx; else face[n * 6 + 1] -= lx;
-        if (ly > 0) face[n * 6 + 2] += ly; else face[n * 6 + 3] -= ly;
-        if (lz > 0) face[n * 6 + 4] += lz; else face[n * 6 + 5] -= lz;
-        rgb[n * 3] += E * col[0]; rgb[n * 3 + 1] += E * col[1]; rgb[n * 3 + 2] += E * col[2];
-      }
-    }
-    // zwei RGBA-Halbfloat-Texturen: A = +x −x +y −y, B = +z −z und die
-    // Lichtfarbe als Rot und Blau je Helligkeit (Grün folgt daraus)
-    const A = new Uint16Array(N * 4), B = new Uint16Array(N * 4), h = THREE.DataUtils.toHalfFloat;
-    for (let n = 0; n < N; n++) {
-      if (!(n & 4095)) await pause();
-      for (let s = 0; s < 4; s++) A[n * 4 + s] = h(face[n * 6 + s]);
-      B[n * 4] = h(face[n * 6 + 4]); B[n * 4 + 1] = h(face[n * 6 + 5]);
-      const r = rgb[n * 3], g = rgb[n * 3 + 1], b = rgb[n * 3 + 2], L = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-      B[n * 4 + 2] = h(L > 1e-6 ? r / L : 1); B[n * 4 + 3] = h(L > 1e-6 ? b / L : 1);
-    }
-    const tex = (arr) => {
-      const t = new THREE.Data3DTexture(arr, nx, ny, nz);
-      t.type = THREE.HalfFloatType; t.format = THREE.RGBAFormat;
-      t.minFilter = t.magFilter = THREE.LinearFilter;
-      t.unpackAlignment = 1; t.needsUpdate = true;
-      return t;
-    };
-    return { a: tex(A), b: tex(B), min: [x0, y0, z0], res: [nx, ny, nz], used };
-  }
+  const volTex = (arr, [nx, ny, nz]) => {
+    const t = new THREE.Data3DTexture(arr, nx, ny, nz);
+    t.type = THREE.HalfFloatType; t.format = THREE.RGBAFormat;
+    t.minFilter = t.magFilter = THREE.LinearFilter;
+    t.unpackAlignment = 1; t.needsUpdate = true;
+    return t;
+  };
 
   // Halle samt Lampen: hallRoot steht ab dem Start in der Szene (die Leinwand
   // ist bis zum ersten Bild verborgen) und trägt erst die Lampen, dann das
@@ -7569,20 +9983,28 @@ export async function initHangar(container, opts = {}) {
   async function loadHallLights(h) {
     if (!GAME_LAMPS || !h?.lights) return false;
     let d = null;
-    try { const r = await fetch(h.lights); d = r.ok ? await r.json() : null; } catch { return false; }
+    try { const r = await lebt(fetch(h.lights)); d = r.ok ? await lebt(r.json()) : null; } catch { return false; }
     // Vor v 2 standen die Richtungen noch im Z-oben-Raum des Spiels. Ist die
     // Halle schon gescheitert, steht die gebaute mit ihrem Bühnenlicht.
     if ((d?.v || 1) < 2 || hallFailed) return false;
-    // Umgebungslichter des Spiels hellen nur flächig auf: das übernimmt die
-    // Umgebungskugel aus der Halle.
-    const all = (d.lights || []).filter((l) => Array.isArray(l.pos) && l.intensity > 0 && l.type !== 'ambient'
-      && !(l.type === 'area' && (l.radius || 0) < LAMP_MIN_RADIUS));
+    // welche Einträge gelten, sagt hallLampeGilt (oben, auch für das Tor)
+    const all = (d.lights || []).filter(hallLampeGilt);
     // Lampen im Boden von Feld und Streifen wandern mit (HALL_SHIFT)
     for (const l of all) l.pos = hallShiftPoint(h, l.pos);
     if (!all.length) return false;
+    const { center: c, halfW, halfL, height } = h.room, f = Number.isFinite(h.floor) ? h.floor : c[1], o = hallSpot(h);
+    // Stärke je Halle und Lichtgruppe (hallLampenStaerke), vor Rangfolge, Gruppen und Gitter;
+    // die Hauptstrahler dazu mit dem Faktor ihrer Seite und ihrer Farbe (hallStrahler)
+    const licht = hallLampenStaerke(h.id, '');
+    let haupt = 0;
+    for (const l of all) {
+      l.roh = l.intensity;
+      const s = hallStrahler(h.id, l, o[0]);
+      l.intensity *= hallLampenStaerke(h.id, l.name) * (s?.staerke ?? 1);
+      if (s) { l.color = s.farbe; l.haupt = true; haupt++; }
+    }
     const cand = [...all.filter((l) => l.type !== 'area'), ...clusterAreaLights(all.filter((l) => l.type === 'area'))];
     // Messpunkte: Boden und Schiff um die Plattform (doppelt), dazu die Wände
-    const { center: c, halfW, halfL, height } = h.room, f = Number.isFinite(h.floor) ? h.floor : c[1], o = hallSpot(h);
     const pts = [];
     for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) pts.push([o[0] + i * halfW * 0.22, f + 0.2, o[2] + j * halfL * 0.18, 2]);
     for (const y of [1.5, 4]) pts.push([o[0], f + y, o[2], 4]);
@@ -7591,7 +10013,13 @@ export async function initHangar(container, opts = {}) {
       pts.push([c[0] + t * halfW, f + y, c[2] - halfL + 1, 1], [c[0] + t * halfW, f + y, c[2] + halfL - 1, 1]);
     }
     for (const l of cand) l.score = lampScore(l, pts);
-    cand.sort((a, b) => b.score - a.score);
+    // Hauptstrahler zuerst: Schwächer gestellt (HALL_FEST.strahler.seiten)
+    // fielen sie sonst hinter kleine Lampen dicht am Boden zurück, die
+    // viele Messpunkte aus der Nähe treffen, und stünden nur noch im
+    // Gitter, das dem Schiff kein Licht gibt (gesehen 18.11.2026: zwei
+    // Punktlichter am Rand der Landefläche als echte Lampen, je ein
+    // gleißender Fleck am Boden).
+    cand.sort((a, b) => (b.haupt ? 1 : 0) - (a.haupt ? 1 : 0) || b.score - a.score);
     const lamps = new THREE.Group();
     lamps.position.set(-o[0], -f, -o[2]);
     for (const l of cand.slice(0, MAX_LIGHTS)) {
@@ -7631,27 +10059,34 @@ export async function initHangar(container, opts = {}) {
     hallRoot.add(lamps);
     if (!hallRoot.parent) scene.add(hallRoot);
     hallLamps = lamps;
-    // Die übrigen als Lichtgitter, ohne die echten und ihre Gruppen
+    // Die übrigen als Lichtgitter, ohne die echten und ihre Gruppen. Ihr
+    // Licht mal HALL_FEST.gitter (hallGitterLampen), die Hauptstrahler
+    // ausgenommen.
     const lit = new Set(cand.slice(0, MAX_LIGHTS).flatMap((l) => l.m || [l]));
     const t0 = performance.now();
-    const vol = await buildHallVolume(all.filter((l) => !lit.has(l)), h.room, f, slicer(12, nextTask));
+    const vol = await hallGitter(hallGitterLampen(h.id, all.filter((l) => !lit.has(l))), h, f, slicer(12, rast));
     // in Häppchen gerechnet: scheiterte die Halle derweil, bleibt die gebaute samt Bühnenlicht
-    if (hallFailed) { vol.a.dispose(); vol.b.dispose(); return false; }
-    hallVol.a.value = vol.a; hallVol.b.value = vol.b;
+    if (hallFailed) return false;
+    hallVol.a.value = volTex(vol.a, vol.res); hallVol.b.value = volTex(vol.b, vol.res);
     // Ecke im Modellraum merken: Die Halle verschiebt Lampen und Gitter beim
     // Einhängen um ihre eigene Lage (ohne floor im Manifest gelotet)
     hallVol.at = vol.min;
     hallVol.min.value.fromArray(vol.min).add(lamps.position);
     hallVol.res.value.set(...vol.res);
     hallVol.on.value = 1;
-    console.info(`[hangar] Lichtgitter ${vol.res.join('x')} aus ${vol.used} Spiellampen, ${Math.round(performance.now() - t0)} ms`);
+    // an den Uniformen zurückgelesen, die der Hallenshader liest (nicht an vol): die dunkelste Stelle dessen, was geladen ist
+    const dunkel = hallVol.on.value === 1 ? gitterDunkel(hallVol.a.value?.image?.data, hallVol.b.value?.image?.data) : null;
+    console.info(`[hangar] Lichtgitter ${vol.res.join('x')} aus ${vol.used} Spiellampen${hallGrund(h.id, 0) ? `, Grundlicht ${hallGrund(h.id, 0).seite}` : ''}, ${dunkel === null ? 'nicht geladen' : `geladen (dunkelste Stelle ${+dunkel.toFixed(3)})`}, ${Math.round(performance.now() - t0)} ms`);
     // Das Bühnenlicht geht ganz: Auf null gedreht stünde es weiter in jedem
     // Shader und kostete jedes Pixel.
     scene.remove(key, rim, fill, doorLight);
     scaleLamps();
     hallStage();
     const n = lamps.children.filter((q) => q.isLight).length;
-    console.info(`[hangar] ${n} Lampen aus ${all.length} Spiellampen (${cand.length} nach Gruppierung) gesetzt`);
+    // zurückgelesen an der Stärke, mit der Rangfolge und Gitter gerechnet haben (nicht am Faktor): Lampen, die
+    // schwächer gehoben sind als die Halle
+    const gedaempft = all.filter((l) => !l.haupt && l.intensity < l.roh * licht).length;
+    console.info(`[hangar] ${n} Lampen aus ${all.length} Spiellampen (${cand.length} nach Gruppierung) gesetzt${gedaempft ? `, ${gedaempft} gedämpft` : ''}${haupt ? `, ${haupt} Hauptstrahler` : ''}`);
     return true;
   }
 
@@ -7712,12 +10147,17 @@ export async function initHangar(container, opts = {}) {
   };
   // Die Deko rückt je Zone als Ganzes (layDeko): im zweiten Zug ohne
   // Streckung, nur sie (Ebene STAT_DEKO), in dieselben Karten
-  let statK = '';
+  // nur: im Gleiten (growStep, propStep) je Aufruf nur einer der beiden
+  // Strahler, reihum (statZug). Beide zusammen standen am PC bis 120 ms je
+  // Aufruf, alle 250 ms (Hangar-Politur 23.11.2026, Stelle 4); am Ende des
+  // Gleitens kommen beide genau.
+  let statK = '', statZug = 0;
   const STAT_DEKO = 7;
-  function renderHallShadows() {
+  function renderHallShadows(nur = -1) {
     const k = hallRoot.scale.x, key = `${k}|${grow.d.x}|${grow.d.y}|${grow.d.z}`;
-    if (!realHall?.model || !hallLamps || statK === key) return;
-    statK = key;
+    if (!realHall?.model || !hallLamps || (nur < 0 && statK === key)) return;
+    if (nur < 0) statK = key;
+    else statK = '';
     const t0 = performance.now();
     const lamps = hallLamps.children.filter((q) => shadowLamps.includes(q)).slice(0, 2);
     // Die Decke fehlt in Ruhe ab 70 % der Höhe; was darüber liegt, steigt mit ihr (HALL_GROW)
@@ -7745,6 +10185,9 @@ export async function initHangar(container, opts = {}) {
     if (realHall.shaft?.gate?.group.visible) hide.push(realHall.shaft.gate.group);
     // die Werkhalle liegt hinter der Wand, ihre Torblätter fahren
     if (realHall.werk?.group.visible) hide.push(realHall.werk.group);
+    // am Telefon bis zum Abruf die Zufahrt allein (werkNach.vorab), wie am
+    // Rechner, wo sie in der Gruppe der Werkhalle hängt (Review Runde 1)
+    if (realHall.werkNach?.vorab.visible) hide.push(realHall.werkNach.vorab);
     const deko = realHall.grow && realHall.deko?.group.visible && !hide.includes(realHall.deko.group) ? realHall.deko.group : null;
     if (deko) {
       hide.push(deko);
@@ -7756,6 +10199,7 @@ export async function initHangar(container, opts = {}) {
     renderer.shadowMap.needsUpdate = false; renderer.localClippingEnabled = true;
     const p = new THREE.Vector3(), t = new THREE.Vector3(), d = new THREE.Vector3(), K = new THREE.Matrix4().makeScale(k, k, k);
     lamps.forEach((L, i) => {
+      if (nur >= 0 && i !== nur % lamps.length) return;
       L.getWorldPosition(p); L.target.getWorldPosition(t);
       d.subVectors(t, p).normalize();
       let half = 0;
@@ -7786,7 +10230,7 @@ export async function initHangar(container, opts = {}) {
     renderer.shadowMap.needsUpdate = shadowUpd; renderer.localClippingEnabled = clip;
     for (const o of hide) o.visible = true;
     hallStat.n.value = lamps.length;
-    console.info(`[hangar] Hallenschatten aus ${lamps.length} Strahlern (${HALL_STAT_SIZE}², ${Math.round(performance.now() - t0)} ms)`);
+    if (nur < 0) console.info(`[hangar] Hallenschatten aus ${lamps.length} Strahlern (${HALL_STAT_SIZE}², ${Math.round(performance.now() - t0)} ms)`);
   }
 
   // Licht in der echten Halle. Mit Spiellampen gibt es kein Bühnenlicht
@@ -7801,7 +10245,7 @@ export async function initHangar(container, opts = {}) {
     const env = !!realHall.envOn;
     if (hallLamps) {
       hemi.color.set(0xffffff); hemi.groundColor.set(0x9a9a9a);
-      hemi.intensity = env ? HALL_HEMI_WITH_ENV : HALL_HEMI * 0.5;
+      hemi.intensity = env ? realHall.fest?.fuell ?? HALL_HEMI_WITH_ENV : HALL_HEMI * 0.5;
       return;
     }
     hemi.intensity = env ? HALL_HEMI_WITH_ENV : HALL_HEMI;
@@ -7834,10 +10278,64 @@ export async function initHangar(container, opts = {}) {
   // WebGLRenderer.setProgram). Dieselbe Kugel wie scene.environment, also
   // dasselbe Shaderprogramm.
   const setHallEnv = (tex) => { for (const m of realHall.mats) if (m.isMeshStandardMaterial) m.envMap = tex; };
-  function captureHallEnv(force = false) {
-    if (!realHall || !HALL_PROBE) return;
-    if (hallEnv && !force) return;
-    const k = hallRoot.scale.x;
+  // Die Halle für die Aufnahme in Ruhelage, gibt das Zurückstellen zurück:
+  // Schiffsfeld oben und sichtbar, Wartungsplatz da, Tor, Schacht und
+  // Schachtlicht aus. Beim Schiffswechsel wächst die Halle unter
+  // geschlossenem Tor, und growSettled() nimmt die Kugel dort neu auf: Feld
+  // und Wartungsplatz sind dann ausgeblendet (sealed im Bildtakt), unter der
+  // Kugel liegt das Tor. Sie kam so 25 bis 33 % dunkler heraus als nach
+  // frischem Laden desselben Schiffs (Carrack 0,137 statt 0,204) und blieb
+  // es bis zum nächsten Wechsel der Hallengröße (13.11.2026).
+  function hallRest() {
+    const lf = realHall.lift, dn = realHall.dienst?.group, sh = realHall.shaft;
+    if (!lf) return () => {};
+    const vis = [[lf, true], [dn, true], [sh?.gate?.group, false], [sh?.pit, false], [sh?.fx, false], [sh?.edge, false]]
+      .filter(([o]) => o).map(([o, v]) => { const was = o.visible; o.visible = v; return [o, was]; });
+    const ly = lf.position.y, dy = dn?.position.y, uy = hallLiftY.value, glow = sh?.glow?.emissiveIntensity;
+    const pk = hallPit.k.value.clone(), bm = hallShaft.beam.value.clone();
+    lf.position.y = 0;
+    if (dn) dn.position.y = realHall.floorY;
+    hallLiftY.value = 0;
+    hallPit.k.value.set(0, 0, 0);
+    hallShaft.beam.value.x = 0; hallShaft.beam.value.y = 0;
+    if (sh?.glow) sh.glow.emissiveIntensity = 0;
+    return () => {
+      for (const [o, was] of vis) o.visible = was;
+      lf.position.y = ly;
+      if (dn) dn.position.y = dy;
+      hallLiftY.value = uy;
+      hallPit.k.value.copy(pk); hallShaft.beam.value.copy(bm);
+      if (sh?.glow) sh.glow.emissiveIntensity = glow;
+    };
+  }
+  // Die Shader der Halle mit Kugel vorab übersetzen, ohne die Seite
+  // anzuhalten (compileFor): dieselben Programme braucht die Aufnahme und
+  // danach jedes Bild (die Kugel der Aufnahme hat dieselbe Größe wie envRT).
+  // Danach steht alles wieder wie vorher; die Aufnahme setzt die Kugel selbst.
+  async function envVorab() {
+    // dazu der Filter, der aus der Würfelkarte die Kugel macht (fromCubemap)
+    pmremFor(renderer).compileCubemapShader();
+    if (!realHall || !HALL_PROBE || hallEnv) return;
+    const env = scene.environment, vor = new Map();
+    for (const m of realHall.mats) if (m.isMeshStandardMaterial) vor.set(m, m.envMap);
+    scene.environment = envRT.texture;
+    setHallEnv(envRT.texture);
+    try { await compileFor(hallRoot, composer ? composer.readBuffer : null); } finally {
+      scene.environment = env;
+      for (const [m, e] of vor) m.envMap = e;
+    }
+  }
+  // Eine Seite der Kugel (captureHallEnv), in dem Zustand, den die Aufnahme
+  // immer hatte: ohne Schiff, Crew und Dunst, ohne Spiegelbild, mit der
+  // Ersatzkugel ganz schwach, die Halle in Ruhelage (hallRest), ohne die
+  // Hologramme der Stationen. Danach steht alles wieder wie vorher.
+  // Jede Seite zeichnet dazu die Schatten neu, ohne Schiff und Crew, wie
+  // die Aufnahme sie sieht: Zwischen zwei Seiten kann ein Bild sie mit dem
+  // Schiff neu gezeichnet haben (es fährt ein oder steigt). Danach zeichnet
+  // das nächste Bild sie wieder mit Schiff (shadowSig), sonst fehlte sein
+  // Schatten bis zur nächsten Bewegung. Ohne Schiff wirft dort fast nichts
+  // Schatten (die Halle hat ihre eigenen Karten, renderHallShadows).
+  function envSeite(cam, i) {
     const hide = [current?.group, leaving?.group, life.root].filter((o) => o && o.visible);
     for (const o of hide) o.visible = false;
     const fog = scene.fog, { near, far } = fog;
@@ -7845,22 +10343,76 @@ export async function initHangar(container, opts = {}) {
     // die Kugel ohne Spiegelbild des Schiffs (es ist ausgeblendet, das Bild noch vom letzten Mal)
     const reflOn = hallRefl.on.value;
     hallRefl.on.value = 0;
-    const gain = new Map();
-    for (const m of realHall.mats) { gain.set(m, m.envMapIntensity); m.envMapIntensity = Math.min(m.envMapIntensity, 0.05); }
+    const gain = new Map(), envs = new Map(), env = scene.environment;
+    for (const m of realHall.mats) {
+      gain.set(m, m.envMapIntensity); m.envMapIntensity = Math.min(m.envMapIntensity, 0.05);
+      if (m.isMeshStandardMaterial) envs.set(m, m.envMap);
+    }
     scene.environment = envRT.texture;
     setHallEnv(envRT.texture);
-    const pm = new THREE.PMREMGenerator(renderer);
-    // Schatten ohne Schiff und Crew, wie die Aufnahme sie sieht
     renderer.shadowMap.needsUpdate = true;
+    // Ohne die Hologramme der Stationen (wie renderMirror): Tafeln und
+    // Lichtlinien gehören nicht in das Licht, das die Halle zurückwirft.
+    // Bis zum 18.11.2026 lag mit ihnen ein schwarzes Rechteck über dem
+    // ganzen Bild und damit über jeder Seite der Kugel: Standen sie beim
+    // Aufnehmen schon (das Schiff war vor der Halle fertig, langsames
+    // Laden), kam die Kugel halb so hell heraus (Mittel 0,094 statt 0,19,
+    // Wände im Bild ein Viertel dunkler, 13.11.2026). Das Rechteck gibt es
+    // nicht mehr; die Halle steht mit und ohne Hologramme gleich hell.
+    // Dazu in Ruhelage (hallRest): Beim Schiffswechsel steht die Halle
+    // unter geschlossenem Tor ohne Feld und Wartungsplatz da.
+    const unrest = hallRest();
+    stLayer?.mirror(true);
+    const prev = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), lvl = renderer.getActiveMipmapLevel();
+    const xr = renderer.xr.enabled, ac = renderer.autoClear;
+    try {
+      renderer.xr.enabled = false; renderer.autoClear = true;
+      renderer.setRenderTarget(envCubeRT, i);
+      renderer.render(scene, cam);
+    } finally {
+      renderer.setRenderTarget(prev, face, lvl);
+      renderer.xr.enabled = xr; renderer.autoClear = ac;
+      stLayer?.mirror(false);
+      unrest();
+      scene.environment = env;
+      for (const [m, e] of envs) m.envMap = e;
+      for (const [m, g] of gain) m.envMapIntensity = g;
+      hallRefl.on.value = reflOn;
+      fog.near = near; fog.far = far;
+      for (const o of hide) o.visible = true;
+      shadowSig = '';
+    }
+  }
+  // Die Kugel entsteht Seite für Seite (Hangar-Politur 23.11.2026, Stelle 4):
+  // fromScene zeichnete alle sechs Seiten der ganzen Halle in einem Zug, am
+  // PC 209 bis 396 ms ohne Bild (Hallenwechsel, Fahrt in die Werkhalle;
+  // CPU-Profil). Jetzt eine Seite je Bild in eine Würfelkarte (envSeite),
+  // dazwischen steht die Szene wie sonst; fromCubemap filtert daraus die
+  // Kugel in derselben Größe (256), also mit denselben Programmen. Eine
+  // neuere Aufnahme oder eine andere Halle löst die laufende ab (envJob).
+  let envJob = 0, envCubeRT = null;
+  async function captureHallEnv(force = false) {
+    if (!realHall || !HALL_PROBE) return;
+    if (hallEnv && !force) return;
+    const job = ++envJob, h = realHall;
+    const k = hallRoot.scale.x;
     const R = realHall.grow ? grownRoom() : realHall.room;
-    const rt = pm.fromScene(scene, 0, 0.1, Math.max(R.halfL, R.height) * k * 4, { size: 256, position: new THREE.Vector3(0, 2.5 * k, 0) });
-    pm.dispose();
+    envCubeRT ??= new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
+    const cube = new THREE.CubeCamera(0.1, Math.max(R.halfL, R.height) * k * 4, envCubeRT);
+    cube.position.set(0, 2.5 * k, 0);
+    cube.coordinateSystem = renderer.coordinateSystem;
+    cube.updateCoordinateSystem();
+    cube.updateMatrixWorld(true);
+    for (let i = 0; i < 6; i++) {
+      if (i) {
+        await rast();
+        if (job !== envJob || realHall !== h) return;
+      }
+      envSeite(cube.children[i], i);
+    }
+    const rt = pmremFor(renderer).fromCubemap(envCubeRT.texture);
     // Die Karten sind jetzt die ohne Schiff: im nächsten Bild neu
     shadowSig = '';
-    fog.near = near; fog.far = far;
-    for (const [m, g] of gain) m.envMapIntensity = g;
-    hallRefl.on.value = reflOn;
-    for (const o of hide) o.visible = true;
     hallEnv?.dispose();
     hallEnv = rt;
     scene.environment = rt.texture;
@@ -7888,9 +10440,9 @@ export async function initHangar(container, opts = {}) {
   async function loadHallProbe(h) {
     if (!HALL_PROBE || !h?.probes) return null;
     try {
-      const r = await fetch(h.probes);
+      const r = await lebt(fetch(h.probes));
       if (!r.ok) return null;
-      const list = ((await r.json()).probes || []).filter((p) => p.spec && Array.isArray(p.pos));
+      const list = ((await lebt(r.json())).probes || []).filter((p) => p.spec && Array.isArray(p.pos));
       if (!list.length) return null;
       const c = h.room.center, f = Number.isFinite(h.floor) ? h.floor : c[1], o = hallSpot(h);
       const pad = [o[0], f + 2.5, o[2]];
@@ -7898,8 +10450,8 @@ export async function initHangar(container, opts = {}) {
       const holds = (p) => Array.isArray(p.box) && p.pos.every((v, i) => Math.abs(pad[i] - v) <= p.box[i]);
       const pick = [...list].sort((a, b) => (holds(b) - holds(a)) || ((b.priority ?? 0) - (a.priority ?? 0)) || (d2(a) - d2(b)))[0];
       const u = new URL(h.probes, location.href);
-      const { HDRLoader } = await import('three/addons/loaders/HDRLoader.js');
-      const tex = await new HDRLoader().loadAsync(u.pathname.replace(/\.json$/, '/') + pick.spec + u.search);
+      const { HDRLoader } = await lebt(import('three/addons/loaders/HDRLoader.js'));
+      const tex = await lebt(new HDRLoader().loadAsync(u.pathname.replace(/\.json$/, '/') + pick.spec + u.search));
       tex.mapping = THREE.EquirectangularReflectionMapping;
       return { tex, name: pick.name };
     } catch (e) {
@@ -7914,9 +10466,7 @@ export async function initHangar(container, opts = {}) {
     const sky = new THREE.Scene();
     sky.background = tex;
     sky.backgroundIntensity = PROBE_GAIN;
-    const pm = new THREE.PMREMGenerator(renderer);
-    const rt = pm.fromScene(sky, 0, 0.1, 10, { size: 256 });
-    pm.dispose();
+    const rt = pmremFor(renderer).fromScene(sky, 0, 0.1, 10, { size: 256 });
     tex.dispose();
     hallEnv?.dispose();
     hallEnv = rt;
@@ -7985,7 +10535,7 @@ vec4 hgNoTileSample( sampler2D s, vec2 uv ) {
 uniform highp sampler3D hgVolA, hgVolB;
 uniform vec3 hgVolMin, hgVolRes;
 uniform float hgVolInv, hgVolOn;
-// Lichtgitter (buildHallVolume): eine halbe Zelle vor der Fläche gelesen,
+// Lichtgitter (hallGitter): eine halbe Zelle vor der Fläche gelesen,
 // je Achse die Seite, in die die Normale zeigt, gewichtet mit n².
 vec3 hgVolume( vec3 p, vec3 n ) {
 	vec3 uvw = ( ( p + n * ( 0.5 / hgVolInv ) - hgVolMin ) * hgVolInv + 0.5 ) / hgVolRes;
@@ -8067,11 +10617,21 @@ ${hgUvAdd('hgUo')}
   // Halle (hgCutOn) und die Tiefenkarten ihrer Schatten; der Rahmen
   // (werkBauen) deckt die Kanten.
   const hallDoor = { value: new THREE.Vector4(0, 0, 0, 0) };
-  const HALL_CUT_GLSL = `uniform vec4 hgCut, hgDoor;
+  // dazu Mitte in z und Unterkante (Hallenmeter): in der Large-Halle liegt
+  // die Tür quer zur Achse der Halle versetzt, ihr Boden tiefer (WERK_ORTE)
+  const hallDoorB = { value: new THREE.Vector2(0, 0.03) };
+  // Innenraum der Garage hinter der Torebene (Hallenmeter): x der Torebene,
+  // Mitte und halbe Breite in z, Decke; an, wenn die halbe Breite > 0. Was
+  // die Halle dorthin ragen lässt (in der Large-Halle ein Rohr hinter der
+  // Außenhaut), stünde sonst in der Werkhalle; verify:hangar-hallen [9]
+  const hallWerkG = { value: new THREE.Vector4(0, 0, 0, 0) };
+  const HALL_CUT_GLSL = `uniform vec4 hgCut, hgDoor, hgWerkG;
+uniform vec2 hgDoorB;
 uniform float hgCutOn;
 void hgCutOut( vec3 p ) {
 	if ( hgCutOn < 0.5 ) return;
-	if ( hgDoor.w > 0.0 && p.x > hgDoor.x - 0.6 && p.x < hgDoor.x + 0.12 && abs( p.z ) < hgDoor.y && p.y > 0.03 && p.y < hgDoor.z ) discard;
+	if ( hgDoor.w > 0.0 && p.x > hgDoor.x - 0.6 && p.x < hgDoor.x + 0.12 && abs( p.z - hgDoorB.x ) < hgDoor.y && p.y > hgDoorB.y && p.y < hgDoor.z ) discard;
+	if ( hgWerkG.z > 0.0 && p.x < hgWerkG.x && abs( p.z - hgWerkG.y ) < hgWerkG.z && p.y < hgWerkG.w ) discard;
 	if ( hgCut.z <= 0.0 || p.y > 0.06 || p.y < -0.3 ) return;
 	vec2 q = abs( p.xz );
 	if ( q.x > hgCut.z || q.y > hgCut.w || ( q.x < hgCut.x && q.y < hgCut.y ) ) return;
@@ -8084,7 +10644,7 @@ void hgCutOut( vec3 p ) {
   // renderHallShadows in einem zweiten Zug mit statGrowOn 0
   const statGrowOn = { value: 1 };
   statMat.onBeforeCompile = (sh) => {
-    sh.uniforms.hgInvK = hallNoTileInvK; sh.uniforms.hgCut = hallCut; sh.uniforms.hgDoor = hallDoor; sh.uniforms.hgCutOn = { value: 1 };
+    sh.uniforms.hgInvK = hallNoTileInvK; sh.uniforms.hgCut = hallCut; sh.uniforms.hgDoor = hallDoor; sh.uniforms.hgDoorB = hallDoorB; sh.uniforms.hgWerkG = hallWerkG; sh.uniforms.hgCutOn = { value: 1 };
     growUniforms(sh, statGrowOn);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nuniform float hgInvK;\nvarying vec3 vHgP;\n' + HALL_GROW_VERT)
@@ -8425,7 +10985,7 @@ vec3 getIBLRadiance( const in vec3 viewDir, const in vec3 normal, const in float
     sh.uniforms.hgShadeOn = m.userData.hgShadeU = { value: m.userData.hgShade ? 1 : 0 };
     sh.uniforms.hgInvK = hallNoTileInvK;
     sh.uniforms.hgPocket = hallPocket;
-    sh.uniforms.hgCut = hallCut; sh.uniforms.hgDoor = hallDoor;
+    sh.uniforms.hgCut = hallCut; sh.uniforms.hgDoor = hallDoor; sh.uniforms.hgDoorB = hallDoorB; sh.uniforms.hgWerkG = hallWerkG;
     sh.uniforms.hgCutOn = { value: m.userData.cut ? 1 : 0 };
     sh.uniforms.hgLiftY = m.userData.lift ? hallLiftY : hallLiftNo;
     sh.uniforms.hgBoxOn = hallBox.on; sh.uniforms.hgBoxMin = hallBox.min; sh.uniforms.hgBoxMax = hallBox.max; sh.uniforms.hgBoxPos = hallBox.pos;
@@ -8438,8 +10998,10 @@ vec3 getIBLRadiance( const in vec3 viewDir, const in vec3 normal, const in float
     sh.uniforms.hgVolMin = hallVol.min; sh.uniforms.hgVolInv = hallVol.inv; sh.uniforms.hgVolRes = hallVol.res;
     // Streckung (HALL_GROW): an für Halle, Feld, Schacht, Rand und Tor (userData.grow)
     growUniforms(sh, { value: m.userData.grow ? 1 : 0 });
-    // Werkhalle im Licht der Halle: sie rückt als Ganzes (werkU.off), Rauschen und Lichtgitter in Ruhe
-    if (m.userData.werkHall) sh.uniforms.hgWkOff = werkU.off;
+    // Werkhalle im Licht der Halle: Sie rückt mit der wachsenden Halle (werkU.zug),
+    // Rauschen und Lichtgitter in Ruhe. Nicht werkU.off: das trägt auch den Versatz
+    // dieser Halle, und das Licht käme von dort, wo die Garage ohne ihn stünde.
+    if (m.userData.werkHall) sh.uniforms.hgWkOff = werkU.zug;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nuniform float hgInvK;' + (m.userData.werkHall ? '\nuniform vec3 hgWkOff;' : '') + '\nuniform float hgLiftY;\nuniform float hgShadeOn;\nattribute vec3 hgShade;\nvarying vec3 vHgP;\nvarying vec3 vHgN;\nvarying vec3 vHgS;\nvarying float vHgShade;\n' + HALL_GROW_VERT)
       // im BatchedMesh (Wartungsplatz) dazu die Matrix des Stücks; vHgP liegt
@@ -8571,7 +11133,10 @@ ${HG_UV.map(([d, v]) => `#ifdef USE_${d}\n\t${v} *= hgGate.xy;\n#endif`).join('\
   // Kegel einmal, die Bildschleife (werkFrame) die Farbe mal Helligkeit.
   // Die Leuchtflächen gehen mit ihrem Band an (glow, glowX).
   const WK_JE = Q0 === 'niedrig' ? 1 : WERK.lampen.je, WK_ROWS = WERK.reihen.length;
-  const WK_ROW_N = WK_JE * WK_ROWS, WK_SPOT = WK_ROW_N, WK_SPILL = WK_ROW_N + 1, WK_N = WK_ROW_N + 2;
+  // Nach den Reihen eine Lampe je Arbeitsplatz am Boden (WERK_BODEN_LICHT),
+  // nur ab Stufe mittel: auf „niedrig“ stehen dort keine Stücke
+  const WK_ROW_N = WK_JE * WK_ROWS, WK_ZONE_N = Q0 === 'niedrig' ? 0 : WERK_BODEN.zonen.length;
+  const WK_SPOT = WK_ROW_N + WK_ZONE_N, WK_SPILL = WK_SPOT + 1, WK_N = WK_SPILL + 1;
   const werkU = {
     p: { value: Array.from({ length: WK_N }, () => new THREE.Vector4(0, 1e4, 0, 1)) },   // Lage, 1/Reichweite²
     c: { value: Array.from({ length: WK_N }, () => new THREE.Vector4(0, 0, 0, -2)) },    // Farbe mal Stärke, cos Außenkegel (-2 rundum)
@@ -8587,9 +11152,13 @@ ${HG_UV.map(([d, v]) => `#ifdef USE_${d}\n\t${v} *= hgGate.xy;\n#endif`).join('\
     // Unterkante je Band in x, aufsteigend (Band 0 hinten)
     glowX: { value: WERK.reihen.map(([, z1], i) => (i ? WERK.garage.x - z1 * (WERK.garage.s ?? 1) : -1e4)) },
     pit: { value: new THREE.Vector4(WERK.feld.x, WERK.feld.z, WERK.feld.hx - 0.01, WERK.feld.hz - 0.01) },
-    // Versatz der Werkhalle mit der Westwand, wenn die Halle wächst (growApply,
-    // Hallenmeter): Licht und Maße bleiben in WERK, vHgWk zieht ihn ab
+    // Lage der Werkhalle in Hallenmetern: Versatz dieser Halle (WERK_ORTE,
+    // wkBase) und der Zug mit der Westwand, wenn die Halle wächst (growApply).
+    // Licht und Maße bleiben in WERK, vHgWk zieht ihn ab
     off: { value: new THREE.Vector3() },
+    // nur der Zug (off ohne wkBase): Die Garage im Licht der Halle (werkHall)
+    // liest Rauschen und Lichtgitter der Halle an ihrer Stelle in Ruhe
+    zug: { value: new THREE.Vector3() },
   };
   // Schatten des Fahrzeugs: auf der Bühne immer, auf dem Hallenboden erst, wenn sie oben ist
   const werkFootFloor = { value: 0 }, werkFootPad = { value: 0 };
@@ -8618,7 +11187,7 @@ ${HG_UV.map(([d, v]) => `#ifdef USE_${d}\n\t${v} *= hgGate.xy;\n#endif`).join('\
       .replace('#include <common>', '#include <common>\nuniform float hgWkK;\nuniform vec3 hgWkOff;\nvarying vec3 vHgWk;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHgWk = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz / hgWkK - hgWkOff;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n#define HG_WK_N ${WK_N}\n#define HG_WK_ROWS ${WK_ROWS}\n${foot ? '#define HG_WK_FOOT\n' : ''}${pit ? '#define HG_WK_PIT\n' : ''}${glow ? '#define HG_WK_GLOW\n' : ''}${fz ? '#define HG_WK_FZ\n' : ''}${WERK_LIGHTS_GLSL}`)
+      .replace('#include <common>', `#include <common>\n#define HG_WK_N ${WK_N}\n#define HG_WK_ROW_N ${WK_ROW_N}\n#define HG_WK_ROWS ${WK_ROWS}\n${foot ? '#define HG_WK_FOOT\n' : ''}${pit ? '#define HG_WK_PIT\n' : ''}${glow ? '#define HG_WK_GLOW\n' : ''}${fz ? '#define HG_WK_FZ\n' : ''}${WERK_LIGHTS_GLSL}`)
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n#ifdef HG_WK_PIT\n\tif ( abs( vHgWk.x - hgWkPit.x ) < hgWkPit.z && abs( vHgWk.z - hgWkPit.y ) < hgWkPit.w && vHgWk.y < 0.25 ) discard;\n#endif')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n#ifdef HG_WK_GLOW\n\ttotalEmissiveRadiance *= hgWkGlowAt() * mix( 1.0, hgWkVig(), ${WERK_WAND.glow.toFixed(2)} );\n#endif`)
       .replace('#include <lights_fragment_begin>', WERK_LIGHTS_BEGIN)
@@ -8710,16 +11279,25 @@ mat3 dienstTbn( vec3 q0, vec3 q1, vec2 st0, vec2 st1, vec3 N ) {
     if (!x?.tafel?.length || !x.namen?.length) return null;
     try {
       const n = x.namen.length, px = x.px, cols = x.spalten, rows = x.tafel.length / (x.texel * 4);
-      const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = new URL(`${x.karten}?v=${x.sha}`, new URL(url, location.href)).href; });
+      const img = await lebt(new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = new URL(`${x.karten}?v=${x.sha}`, new URL(url, location.href)).href; }));
       const W = px * cols, H = px * Math.ceil(n / cols);
       if (img.width !== W || img.height !== H) throw new Error(`Kartenraster ${img.width}×${img.height}, erwartet ${W}×${H}`);
+      // Ausgepackt wird außerhalb des Hauptfadens (decode), gelesen Reihe für
+      // Reihe des Rasters mit einer Pause dazwischen: Das ganze Raster am
+      // Stück (drawImage, getImageData, Umkopieren) stand beim Hallenwechsel
+      // am PC 135 ms (CPU-Profil vom 23.11.2026, Hangar-Politur Stelle 4).
+      await lebt(img.decode().catch(() => {}));
       const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
       const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(img, 0, 0);
-      const src = cx.getImageData(0, 0, W, H).data, buf = new Uint8Array(px * px * 4 * n);
+      const buf = new Uint8Array(px * px * 4 * n);
       // Karte i aus dem Raster (Spalte i % cols, Reihe i / cols) als Ebene i
-      for (let i = 0; i < n; i++) for (let y = 0; y < px; y++) {
-        const o = ((Math.floor(i / cols) * px + y) * W + (i % cols) * px) * 4;
-        buf.set(src.subarray(o, o + px * 4), (i * px + y) * px * 4);
+      for (let r = 0; r * cols < n; r++) {
+        if (r) await rast();
+        const src = cx.getImageData(0, r * px, W, px).data;
+        for (let i = r * cols; i < Math.min(n, (r + 1) * cols); i++) for (let y = 0; y < px; y++) {
+          const o = (y * W + (i % cols) * px) * 4;
+          buf.set(src.subarray(o, o + px * 4), (i * px + y) * px * 4);
+        }
       }
       const karten = new THREE.DataArrayTexture(buf, px, px, n);
       karten.wrapS = karten.wrapT = THREE.RepeatWrapping;
@@ -8866,20 +11444,17 @@ mat3 dienstTbn( vec3 q0, vec3 q1, vec2 st0, vec2 st1, vec3 N ) {
     }
     return [...head, ...mid, ...tail];
   }
-  function buildDeko(kitScene, S, grid, floorY, stufe) {
+  function buildDeko(kitScene, S, grid, floorY, stufe, plan) {
     const parts = kitParts(kitScene, S), uses = [], gone = [], frei = [], R = THREE.MathUtils.DEG2RAD;
     let missing = 0, zones = 0;
     const ext = (e, a, sc = 1) => [(Math.abs(Math.cos(a)) * e.size.x + Math.abs(Math.sin(a)) * e.size.z) * sc / 2, (Math.abs(Math.sin(a)) * e.size.x + Math.abs(Math.cos(a)) * e.size.z) * sc / 2];
-    WORK_DEKO.zonen.forEach((zn, zi) => {
-      if (zn.stufe === 'hoch' && stufe !== 'hoch') return;
-      const th = DEKO_WAND[zn.wand] * R, c = Math.cos(th), s = Math.sin(th), [ax, az] = zn.at, own = [];
+    plan.zonen.forEach((zn, zi) => {
+      if (!dekoSteht(zn, stufe)) return;
+      const th = DEKO_WAND[zn.wand] * R, c = Math.cos(th), s = Math.sin(th), [ax, az] = zn.at, own = [], bo = zn.boden ?? 0;
       const at = (x, z) => [ax + x * c + z * s, az - x * s + z * c];
-      for (const [node, x, z, r = 0, y = 0] of zn.glieder) {
-        const e = parts.get(node);
-        if (!e) { missing++; continue; }
-        const a = th + r * R, [ex, ez] = ext(e, a);
-        own.push({ kind: 'glied', zone: zi, node, at: at(x, z), a, y, sc: 1, ex, ez, hx: e.size.x / 2, hz: e.size.z / 2, top: y + e.size.y });
-      }
+      const gl = dekoGlieder(zn, (n) => parts.get(n)?.size);
+      missing += gl.ohne;
+      for (const g of gl.glieder) own.push({ kind: 'glied', zone: zi, sc: 1, ...g });
       for (const [x0, z0, x1, z1] of zn.freihalten ?? []) {
         const hx = (x1 - x0) / 2, hz = (z1 - z0) / 2;
         frei.push({ at: at(x0 + hx, z0 + hz), ex: Math.abs(c) * hx + Math.abs(s) * hz, ez: Math.abs(s) * hx + Math.abs(c) * hz });
@@ -8888,12 +11463,12 @@ mat3 dienstTbn( vec3 q0, vec3 q1, vec2 st0, vec2 st1, vec3 N ) {
         const e = parts.get(node);
         if (!e) { missing++; continue; }
         const a = th + r * R, sc = edge / Math.max(e.size.x, e.size.z, 1e-3), [ex, ez] = ext(e, a, sc);
-        own.push({ kind: 'spur', zone: zi, node, at: at(x, z), a, y: WORK_LIFT, sc, ex, ez, top: WORK_LIFT });
+        own.push({ kind: 'spur', zone: zi, node, at: at(x, z), a, y: bo + WORK_LIFT, sc, ex, ez, top: bo + WORK_LIFT });
       }
       // Was im Band des Grundrisses auf Halle oder Einrichtung stößt, fällt
       // weg; dazu, was darauf steht (seine Mitte über dem Weggefallenen)
       const hit = own.filter((q) => q.kind === 'glied' && grid && q.y < WORK_BAND[1] && q.top > WORK_BAND[0] && !grid.freeRot(q.at[0], q.at[1], q.hx, q.hz, q.a));
-      const on = (q, b) => q.y > 0.05 && Math.abs(q.at[0] - b.at[0]) < b.ex && Math.abs(q.at[1] - b.at[1]) < b.ez;
+      const on = (q, b) => q.auf && Math.abs(q.at[0] - b.at[0]) < b.ex && Math.abs(q.at[1] - b.at[1]) < b.ez;
       for (let more = true; more;) {
         more = false;
         for (const q of own) if (!hit.includes(q) && hit.some((b) => on(q, b))) { hit.push(q); more = true; }
@@ -8917,12 +11492,12 @@ mat3 dienstTbn( vec3 q0, vec3 q1, vec2 st0, vec2 st1, vec3 N ) {
     // Grundfläche. Eingetragen wird das achsparallele Rechteck samt
     // angeschnittener Zellen; daran fiel ein Regal neben einer schräg
     // stehenden Kabeltrommel der Nachbarzone samt Inhalt still weg.
-    if (grid) for (const q of uses) if (q.kind === 'glied' && q.y < 0.05) grid.fill(q.at[0], q.at[1], q.ex, q.ez);
+    if (grid) for (const q of uses) if (q.kind === 'glied' && !q.auf) grid.fill(q.at[0], q.at[1], q.ex, q.ez);
     // Gehwege der Eingänge ebenso: Die Werkstatt stellt dort nichts hin
     if (grid) for (const f of frei) grid.fill(f.at[0], f.at[1], f.ex, f.ez);
     // und nichts auf eine Leitung (alle 0,25 m ihres Wegs eine Zelle)
     if (grid) for (const u of uses) if (u.kind === 'leitung') {
-      const [ax, az] = WORK_DEKO.zonen[u.zone].at;
+      const [ax, az] = plan.zonen[u.zone].at;
       for (let i = 0; i + 1 < u.pts.length; i++) {
         const p = u.pts[i], q = u.pts[i + 1], n = Math.ceil(p.distanceTo(q) / 0.25);
         for (let k = 0; k <= n; k++) grid.fill(ax + p.x + ((q.x - p.x) * k) / n, az + p.z + ((q.z - p.z) * k) / n, 0.1, 0.1);
@@ -8937,7 +11512,7 @@ mat3 dienstTbn( vec3 q0, vec3 q1, vec2 st0, vec2 st1, vec3 N ) {
     }
     // Schatten wie die Einrichtung: aus den Hallenlampen (renderHallShadows), nicht vom Schiffslicht
     for (const b of batches.values()) b.castShadow = false;
-    return { group, uses, parts, batches, missing, gone, tris, zones, frei: frei.length, floorY, k: 0 };
+    return { group, uses, parts, batches, missing, gone, tris, zones, frei: frei.length, floorY, k: 0, plan };
   }
   // Matrizen der Deko im Modell für den Maßstab k der Halle: jedes Stück
   // um den Bezugspunkt seiner Zone auf der Wand in 1/k, also in Metern wie
@@ -8945,7 +11520,7 @@ mat3 dienstTbn( vec3 q0, vec3 q1, vec2 st0, vec2 st1, vec3 N ) {
   // ihrem Bezugspunkt als Ganzes (dekoOff).
   const dekoV = new THREE.Vector3();
   function dekoOff(d, zone, gd, out = dekoV) {
-    const G = realHall?.grow, [ax, az] = WORK_DEKO.zonen[zone].at;
+    const G = realHall?.grow, [ax, az] = d.plan.zonen[zone].at;
     return G ? growOff(ax - G.org.x, d.floorY - G.org.y, az - G.org.z, out, gd) : out.set(0, 0, 0);
   }
   function layDeko(d, k, gd = grow.d) {
@@ -8954,9 +11529,9 @@ mat3 dienstTbn( vec3 q0, vec3 q1, vec2 st0, vec2 st1, vec3 N ) {
     (d.gd ??= new THREE.Vector3()).copy(gd);
     const M = new THREE.Matrix4(), R = new THREE.Matrix4(), S0 = new THREE.Matrix4(), T0 = new THREE.Matrix4();
     for (const u of d.uses) {
-      const e = d.parts.get(u.node), [ax, az] = WORK_DEKO.zonen[u.zone].at, q = dekoOff(d, u.zone, gd);
+      const e = d.parts.get(u.node), [ax, az] = d.plan.zonen[u.zone].at, q = dekoOff(d, u.zone, gd);
       if (u.kind === 'leitung') {
-        M.makeTranslation(ax + q.x, d.floorY + q.y, az + q.z).multiply(S0.makeScale(1 / k, 1 / k, 1 / k));
+        M.makeTranslation(ax + q.x, d.floorY + q.y + (d.plan.zonen[u.zone].boden ?? 0) / k, az + q.z).multiply(S0.makeScale(1 / k, 1 / k, 1 / k));
         for (const id of u.ids) id.b.setMatrixAt(id.iid, M);
         continue;
       }
@@ -8980,9 +11555,65 @@ mat3 dienstTbn( vec3 q0, vec3 q1, vec2 st0, vec2 st1, vec3 N ) {
     d.group.updateWorldMatrix(true, false);
     for (const u of d.uses) {
       if (u.kind !== 'glied') continue;
-      const [ax, az] = WORK_DEKO.zonen[u.zone].at, e = d.parts.get(u.node), q = dekoOff(d, u.zone, gd);
+      const [ax, az] = d.plan.zonen[u.zone].at, e = d.parts.get(u.node), q = dekoOff(d, u.zone, gd);
       const x = ax + q.x + (u.at[0] - ax) / k, z = az + q.z + (u.at[1] - az) / k, y = d.floorY + q.y + u.y / k;
       out.push(new THREE.Box3(new THREE.Vector3(x - u.ex / k, y, z - u.ez / k), new THREE.Vector3(x + u.ex / k, y + e.size.y / k, z + u.ez / k)).applyMatrix4(d.group.matrixWorld).expandByScalar(m));
+    }
+    return out;
+  }
+  // Plätze der Crew an den Szenen dieser Halle (CREW_SZENEN) in der Welt,
+  // in ihrer Rangfolge, mit der Drehung zum Blickpunkt; gelegt wie die Deko
+  // (dekoBoxes), y auf dem Boden ihrer Zone. Ohne die, deren Zone die Stufe
+  // nicht gebaut hat oder deren Zufahrt fehlt (wohin diese Figuren gehen,
+  // sagt crewTeilung im Crew-Modul).
+  const szV = new THREE.Vector3(), szB = new THREE.Vector3();
+  // Gegenrechnung für die Zeile der Crew (crewMeldung in buildLife): Abstand
+  // einer Figur an einer Szene von ihrem Platz in Weltmetern, ohne
+  // szenenWelt. Gerechnet im Raum von hallRoot (Modell minus hallOrigin,
+  // Boden der Halle bei 0; wächst die Halle mit einem Fahrzeug in der
+  // Werkhalle, sind das Modellmeter). Zonenplatz aus CREW_SZENEN mit
+  // szenePunkte, um den Bezugspunkt der Zone gelegt wie die Deko gerade
+  // liegt (Maßstab d.k und Zuwachs wie layDeko: Stücke in Originalgröße);
+  // ein Platz an der Zufahrt wächst mit der Halle und bleibt, wie er ist.
+  // Die Figur über hallRoot zurück, der Abstand mal dessen Maßstab. Ohne
+  // Platz, Zone, Deko oder Ursprung der Halle: Infinity.
+  const pmV = new THREE.Vector3();
+  life.setPlatzMass((halle, name, root) => {
+    const s = crewSzenen(halle).find((q) => q.name === name), O = realHall?.origin;
+    if (!s || !O || halle !== realHall.id) return Infinity;
+    let soll;
+    if (s.zone) {
+      const d = realHall.deko, zi = d ? d.plan.zonen.findIndex((z) => z.name === s.zone) : -1, zn = WORK_DEKO_FEST[halle]?.zonen?.find((z) => z.name === s.zone);
+      if (!zn || zi < 0) return Infinity;
+      const P = szenePunkte(zn, s), [ax, az] = zn.at, kD = d.k || hallRoot.scale.x, q = dekoOff(d, zi, d.gd ?? grow.d, pmV);
+      soll = [ax + q.x + (P.at[0] - ax) / kD - O[0], d.floorY + q.y + (P.boden ?? 0) / kD - O[1], az + q.z + (P.at[1] - az) / kD - O[2]];
+    } else soll = [s.at[0], 0, s.at[1]];
+    root.getWorldPosition(pmV);
+    hallRoot.worldToLocal(pmV);
+    return Math.hypot(pmV.x - soll[0], pmV.y - soll[1], pmV.z - soll[2]) * hallRoot.scale.x;
+  });
+  // Die Zufahrt zur Werkhalle, die gerade steht: mit der Werkhalle, am
+  // Telefon bis zu deren Abruf die vorab gestellte (werkNach)
+  const zufahrtJetzt = () => realHall?.werk?.zufahrt ?? realHall?.werkNach?.zufahrt ?? null;
+  function szenenWelt(k = hallRoot.scale.x, gd = grow.d) {
+    const liste = crewSzenen(realHall?.id), out = [];
+    if (!liste.length) return out;
+    const d = realHall.deko, Z = zufahrtJetzt()?.group;
+    const gebaut = new Set((d?.uses ?? []).filter((u) => u.kind === 'glied').map((u) => u.zone));
+    d?.group.updateWorldMatrix(true, false);
+    Z?.updateWorldMatrix(true, false);
+    for (const s of liste) {
+      if (s.zone) {
+        const zi = d ? d.plan.zonen.findIndex((z) => z.name === s.zone) : -1;
+        if (zi < 0 || !gebaut.has(zi)) continue;
+        const zn = d.plan.zonen[zi], P = szenePunkte(zn, s), [ax, az] = zn.at, q = dekoOff(d, zi, gd);
+        const welt = ([x, z], v) => v.set(ax + q.x + (x - ax) / k, d.floorY + q.y + P.boden / k, az + q.z + (z - az) / k).applyMatrix4(d.group.matrixWorld);
+        welt(P.at, szV); welt(P.blick, szB);
+      } else if (s.werk && Z) {
+        szV.set(s.at[0], 0, s.at[1]).applyMatrix4(Z.matrixWorld);
+        szB.set(s.blick[0], 0, s.blick[1]).applyMatrix4(Z.matrixWorld);
+      } else continue;
+      out.push({ name: s.name, x: szV.x, y: szV.y, z: szV.z, yaw: Math.atan2(szB.x - szV.x, szB.z - szV.z), arbeit: s.arbeit });
     }
     return out;
   }
@@ -9188,6 +11819,119 @@ mat3 dienstTbn( vec3 q0, vec3 q1, vec2 st0, vec2 st1, vec3 N ) {
 
   // Halle steht (true) oder ist gescheitert (false); das erste Schiff wartet darauf
   let hallSettled = Promise.resolve(false);
+  // Die Halle ist gebaut und wird nur noch übersetzt und hochgeladen (showShip)
+  let hallClosing = false;
+  // Übersetzen und hochladen, beide Lichter von Tor und Stirn (sonst hakt
+  // der erste Wechsel)
+  async function werkUebersetzen(werk) {
+    await prepare(werk.group);
+    for (const o of werk.vorn) if (o.userData.werkSets) o.material = o.userData.werkSets[1];
+    await prepare(werk.group);
+    for (const o of werk.vorn) if (o.userData.werkSets) o.material = o.userData.werkSets[0];
+  }
+  // Zeile des Viewers zur gebauten Werkhalle (beim Laden der Halle und am
+  // Telefon nach werkLaden)
+  function werkMeldung(werk) {
+    console.info(`[hangar] Werkhalle: Garage ${WERK.garage.id}, ${werk.tris} Dreiecke, ${werk.mats.length} Materialien, ${werk.split} Netze am Tor geteilt (${werk.vorn.length} bleiben stehen), ${werk.leaves.length} Torblätter, Vertexfarben ${werk.vcGrau} als Abdunklung, ${werk.vcWeiss} weiß, Bühne ${werk.padS ? `${WERK.feld.buehne} ×${werk.padS.toFixed(3)}` : 'fehlt'}; ${werk.lamps} Leuchten im Shader (${werk.rowLamps.join('/')} in ${WERK.reihen.length} Bändern, hinten zuerst), Spot, Hallenlicht; Decke ${werk.decke ? `${werk.decke.stuecke} Stücke in ${werk.decke.netze} Netzen, ${Math.round(werk.decke.tris)} Dreiecke${werk.decke.fehlt.length ? `, fehlen: ${werk.decke.fehlt.join(', ')}` : ''}` : 'leer'}; Boden ${werk.boden ? `${werk.boden.stuecke} Stücke in ${werkBodenHuellen.length} Zonen, ${werk.boden.netze} Netzen, ${Math.round(werk.boden.tris)} Dreiecke, ${werk.boden.schatten ?? 0} Schatten${werk.boden.fehlt.length ? `, fehlen: ${werk.boden.fehlt.join(', ')}` : ''}` : 'leer'}`);
+  }
+  // Werkhalle auf Abruf (am Telefon, WERK_ABRUF): Garage holen und bauen
+  // wie beim Laden der Halle, übersetzen, dann einhängen. Die Zufahrt steht
+  // schon (werkNach.vorab) und zieht in die Werkhalle um. Den Schnitt in der
+  // Stirnwand setzt werkBauen; er gilt erst mit der Garage, sonst klaffte das
+  // Tor, solange sie übersetzt. Einmal je Halle (laeuft); true, wenn sie
+  // steht. Wechselt derweil die Halle oder endet die Bühne, bleibt sie weg.
+  function werkLaden() {
+    const R = realHall, N = R?.werkNach;
+    if (!N) return Promise.resolve(!!R?.werk);
+    N.laeuft ??= (async () => {
+      const t0 = performance.now();
+      const garage = await N.holen();
+      // Eine Garage, die nicht eingehängt wird, gibt Netze und Materialien
+      // gleich ab wie ein überholtes Schiff (cubic zu PR #526). Hochgeladen
+      // ist davon noch nichts. Die Karten nicht: Nach einem halben Bau
+      // tragen ihre Materialien schon die geteilten Einheitskarten (unifyMaps).
+      const weg = () => { for (const s of [garage?.scene, garage?.buehne, garage?.decke]) if (s) disposeObject(s); };
+      if (realHall !== R || tot) { weg(); return false; }
+      // nicht geladen (Netz): das nächste Fahrzeug versucht es noch einmal
+      if (!garage) { N.laeuft = null; return false; }
+      let werk;
+      try {
+        werk = werkBauen(N.seen, garage, N.bodenAn, N.zufahrt, N.stahlVor);
+      } catch (e) {
+        // Anders als ein Netzfehler bleibt laeuft hier stehen: Derselbe Bau
+        // mit denselben Dateien scheiterte ebenso, nur nach einem neuen Abruf
+        console.warn('[hangar] Werkhalle nicht gebaut', e);
+        hallDoor.value.set(0, 0, 0, 0);
+        hallWerkG.value.set(0, 0, 0, 0);
+        weg();
+        return false;
+      }
+      const tuer = hallDoor.value.clone(), wg = hallWerkG.value.clone();
+      hallDoor.value.set(0, 0, 0, 0);
+      hallWerkG.value.set(0, 0, 0, 0);
+      freeGeometry(werk.group);
+      // Umgebung der Halle wie am Rechner: Dort liegen die Materialien im
+      // Licht der Halle (hallMats) schon in R.mats, wenn captureHallEnv oder
+      // useHallProbe die Kugel verteilt. Hier kommen sie später, behielten
+      // sonst die Ersatzkugel (envRT) mit voller Stärke und stünden heller
+      // und farbstichig im Tor (Review Runde 1). Vor dem Übersetzen und noch
+      // einmal beim Einhängen: Eine Aufnahme dazwischen sähe sie nicht.
+      const umgebung = () => {
+        for (const m of werk.hallMats) {
+          if (hallEnv && m.isMeshStandardMaterial) m.envMap = hallEnv.texture;
+          if (R.envOn) m.envMapIntensity = HALL_ENV * (m.userData.envGain ?? 1);
+        }
+      };
+      umgebung();
+      try {
+        await werkUebersetzen(werk);
+      } catch (e) {
+        // Übersetzen oder Hochladen gescheitert: Die Garage geht ganz, mit
+        // ihren eigenen Karten (nicht denen, die sie von der Halle leiht),
+        // die Stirnwand bleibt zu. Ein neuer Versuch scheiterte ebenso.
+        console.warn('[hangar] Werkhalle nicht gebaut', e);
+        const leihe = new Set();
+        for (const m of N.seen) for (const k of TEX_SLOTS) if (m[k]) leihe.add(m[k]);
+        const eigene = new Set();
+        for (const m of werk.mats) for (const k of TEX_SLOTS) if (m[k] && !leihe.has(m[k]) && !isNeutral(m[k])) eigene.add(m[k]);
+        disposeObject(werk.group);
+        // auch die Fassung, die gerade nicht hängt (werkSets; Review Runde 2)
+        for (const m of werk.mats) m.dispose();
+        for (const t of eigene) t.dispose();
+        return false;
+      }
+      if (realHall !== R || tot) { disposeObject(werk.group); return false; }
+      hallDoor.value.copy(tuer);
+      hallWerkG.value.copy(wg);
+      umgebung();
+      if (N.zufahrt) werk.group.add(N.zufahrt.group);
+      N.vorab.removeFromParent();
+      R.group.add(werk.group);
+      for (const m of werk.hallMats) R.mats.add(m);
+      R.werk = werk;
+      R.werkNach = null;
+      if (R.grow) { R.grow.door.copy(tuer); R.grow.werkG.copy(wg); growApply(grow.d); }
+      // Die festen Schattenkarten der Halle entstanden mit geschlossener
+      // Stirnwand; am Rechner schneidet der Durchgang sie schon beim Laden
+      // aus (hgDoor im Tiefenmaterial). Neu zeichnen, sonst läge die Stirn
+      // der Garage im Schatten einer Wand, die es nicht mehr gibt (Review
+      // Runde 2).
+      statK = '';
+      renderHallShadows();
+      werkMeldung(werk);
+      // Zustand nach dem Einhängen (check:hangar-telefon): Schnitt in der
+      // Stirnwand, Umgebung der Garage im Licht der Halle, Zahl der Zufahrten
+      let zufahrten = 0;
+      R.group.traverse((o) => { if (o.name === 'werk:zufahrt') zufahrten++; });
+      const env = !hallEnv ? 'Ersatz (noch keine Aufnahme)' : werk.hallMats.every((m) => !m.isMeshStandardMaterial || m.envMap === hallEnv.texture) ? 'Halle' : 'Ersatz';
+      console.info(`[hangar] Werkhalle auf Abruf geladen: Garage ${WERK.garage.id} geholt, gebaut und übersetzt in ${Math.round(performance.now() - t0)} ms; Schnitt ${hallDoor.value.w > 0 ? 'offen' : 'zu'}, Umgebung ${env}, ${zufahrten} Zufahrt${zufahrten === 1 ? '' : 'en'}`);
+      wake(300);
+      return true;
+    })();
+    return N.laeuft;
+  }
+  // Stahl der Halle, aus dem der Rahmen des Durchgangs entsteht (werkBauen)
+  const werkStahl = (seen) => [...seen].find((m) => m.isMeshStandardMaterial && /mtl_metal_grey_04$/.test(m.name)) ?? null;
   // Werkhalle (WERK) hinter der Westnische: die Garage aus dem Spiel
   // (garage: scene, dims aus ihrer json, buehne: Bühnendatei), gedreht und
   // gerückt in die Hallenmeter, ihre Materialien im eigenen Licht
@@ -9197,11 +11941,19 @@ mat3 dienstTbn( vec3 q0, vec3 q1, vec2 st0, vec2 st1, vec3 N ) {
   // Kamera in der Werkhalle ist. Verborgen wird nur das Innere (innen);
   // Rahmen und Torwand der Garage (vorn) und die Torblätter bleiben, sie
   // füllen den Durchgang von der Halle aus.
-  function werkBauen(seen, garage) {
-    const T = WERK.tuer, F = WERK.feld, GC = WERK.garage, D = garage.dims, gs = GC.s ?? 1;
+  // stahlVor (am Telefon, werkLaden): Umgebung des Stahls, wie sie beim
+  // Laden der Halle war. Am Rechner entsteht der Rahmen dann und behält sie;
+  // später geklont, trüge er die Kugel der Aufnahme, ohne in R.mats zu
+  // liegen, und zeigte nach einer neuen Aufnahme auf eine freigegebene.
+  function werkBauen(seen, garage, bodenAn, zufahrtDa = null, stahlVor = null) {
+    const T = wkOrt.tuer, F = WERK.feld, GC = WERK.garage, D = garage.dims, gs = GC.s ?? 1;
+    // Lage in dieser Halle (WERK_ORTE): die ganze Gruppe rückt, Licht und Maße bleiben in WERK
+    wkBase.fromArray(wkOrt.versatz);
+    werkU.off.value.copy(wkBase);
+    werkU.zug.value.set(0, 0, 0);
     // Seitenwand für den Abfall des Lichts: Innenraum der Garage (ihr x ist hier z)
     if (D.interior?.x) werkU.vigB.value.x = Math.min(...D.interior.x.map(Math.abs)) * gs;
-    const steelSrc = [...seen].find((m) => m.isMeshStandardMaterial && /mtl_metal_grey_04$/.test(m.name)) ?? null;
+    const steelSrc = werkStahl(seen);
     const used = [];
     const werkMat = (m, flags) => {
       Object.assign(m.userData, { werk: true }, flags);
@@ -9214,14 +11966,19 @@ mat3 dienstTbn( vec3 q0, vec3 q1, vec2 st0, vec2 st1, vec3 N ) {
     };
     // Garagenmaterial: wie die Halle gedämpft (Lackschichten weiß), Metall
     // begrenzt, Rauheit aus der Karte; Leuchtflächen leuchten mit ihrem Band
-    const garMat = (src, foot, pit) => {
+    // boden: Stück am Boden (WERK_BODEN). Dort heißt „light“ im Namen meist
+    // hell (panels_light_matte, grey_light, light_portable): Rollbrett und
+    // Stativ leuchteten weiß. Nur glow und screen leuchten, und die Farbe
+    // hebt WERK_BODEN_TON (sie stehen im Abfall zu den Wänden, unter dem Vorbau)
+    const garMat = (src, foot, pit, boden = false) => {
       const m = src.clone();
       m.name = `werk:${src.name}`;
       if (!m.transparent && !m.emissiveMap && m.color) m.color.multiplyScalar(/white|plastic/i.test(m.name) ? 0.62 : 0.85);
       if (m.metalness > 0.4) m.metalness = 0.4;
       if (m.roughnessMap) m.roughness = Math.max(m.roughness, 1);
       else m.roughness = Math.max(m.roughness, 0.55);
-      const glow = (/light|glow|screen/i.test(src.name) && !/glass/i.test(src.name) && !!(m.emissiveMap || m.map)) || !!src.emissiveMap;
+      const glow = ((boden ? /glow|screen/i : /light|glow|screen/i).test(src.name) && !/glass/i.test(src.name) && !!(m.emissiveMap || m.map)) || !!src.emissiveMap;
+      if (boden && !glow && !m.transparent && m.color) m.color.multiplyScalar(WERK_BODEN_TON);
       if (glow) { m.emissive.set(0xffffff); m.emissiveMap = m.emissiveMap || m.map; m.emissiveIntensity = 4; }
       for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) t.anisotropy = maxAniso;
       return werkMat(m, { werkFoot: foot, werkPit: pit, werkGlow: glow });
@@ -9251,6 +12008,7 @@ mat3 dienstTbn( vec3 q0, vec3 q1, vec2 st0, vec2 st1, vec3 N ) {
     };
     const group = new THREE.Group();
     group.name = 'werk';
+    group.position.copy(wkBase);
     const raum = new THREE.Group();
     raum.name = 'werk:raum';
     group.add(raum);
@@ -9362,6 +12120,7 @@ mat3 dienstTbn( vec3 q0, vec3 q1, vec2 st0, vec2 st1, vec3 N ) {
     rahmen.name = `werk-rahmen:${steelSrc?.name ?? 'grau'}`;
     rahmen.userData = { ...steelSrc?.userData, cut: false, hgShade: false, lift: false, boxUv: null, noTile: false };
     rahmen.vertexColors = false;
+    if (stahlVor) Object.assign(rahmen, stahlVor);
     rahmen.onBeforeCompile = hallShader(rahmen);
     rahmen.customProgramCacheKey = hallKey;
     unifyMaps(rahmen);
@@ -9467,50 +12226,83 @@ void main() {
       raum.add(b);
       return b;
     })();
-    // Leitungen unter der Decke (WERK_DECKE): je Material eine Geometrie
-    // aus allen Plätzen, im Licht der Werkhalle wie die Garage
-    let decke = null;
+    // Leitungen unter der Decke (WERK_DECKE) und Arbeitsplätze am Boden
+    // (WERK_BODEN): je Material eine Geometrie aus allen Plätzen, im Licht
+    // der Werkhalle wie die Garage. Beide aus einem Satz (werkdecke.glb).
+    let decke = null, boden = null;
     if (garage.decke) {
-      const src = new Map(), M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+      const src = new Map(), M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), eins = new THREE.Vector3(1, 1, 1);
       garage.decke.traverse((o) => { if (o.name.startsWith('prop_') && !src.has(o.name)) src.set(o.name, o); });
-      const parts = new Map(), dm = new Map(), fehlt = new Set();
-      let n = 0;
-      for (const [node, x, top, z, r] of werkDeckePlaetze(WERK_DECKE)) {
-        const o = src.get(node);
-        if (!o) { fehlt.add(node); continue; }
-        o.updateMatrixWorld(true);
-        const bb = new THREE.Box3().setFromObject(o);
-        M.compose(new THREE.Vector3(x, top - bb.max.y, z), q.setFromAxisAngle(up, r * DEG), new THREE.Vector3(1, 1, 1));
-        o.traverse((c) => {
-          if (!c.isMesh) return;
-          let mat = dm.get(c.material);
-          if (!mat) {
-            mat = garMat(c.material, null, false);
-            const ton = WERK_DECKE_TON.find(([re]) => re.test(mat.name));
-            if (ton && mat.color) mat.color.multiplyScalar(ton[1]);
-            dm.set(c.material, mat);
-          }
-          const g = c.geometry.index ? c.geometry.toNonIndexed() : c.geometry.clone();
-          for (const k of Object.keys(g.attributes)) if (!/^(position|normal|uv)$/.test(k)) g.deleteAttribute(k);
-          g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(M, c.matrixWorld));
-          (parts.get(mat) ?? parts.set(mat, []).get(mat)).push(g);
-        });
-        n++;
-      }
-      decke = { stuecke: n, fehlt: [...fehlt], netze: 0, tris: 0 };
-      for (const [mat, gs] of parts) {
-        const keys = ['position', 'normal', 'uv'].filter((k) => gs.every((g) => g.attributes[k]));
-        const out = new THREE.BufferGeometry();
-        for (const k of keys) {
-          const size = gs[0].attributes[k].itemSize, arr = new Float32Array(gs.reduce((a, g) => a + g.attributes[k].count * size, 0));
-          let off = 0;
-          for (const g of gs) { arr.set(g.attributes[k].array, off); off += g.attributes[k].array.length; g.dispose(); }
-          out.setAttribute(k, new THREE.BufferAttribute(arr, size));
+      const dm = new Map(), dmB = new Map();
+      // plaetze: [node, x, y, z, r]; lage(bb, y) setzt den Knoten auf die Höhe (Ober- oder Unterkante)
+      const packe = (plaetze, lage, name, je) => {
+        const boden = name === 'boden', mm = boden ? dmB : dm;
+        const parts = new Map(), fehlt = new Set();
+        let n = 0;
+        for (const p of plaetze) {
+          const [node, x, y, z, r] = p, o = src.get(node);
+          if (!o) { fehlt.add(node); continue; }
+          o.updateMatrixWorld(true);
+          const bb = new THREE.Box3().setFromObject(o);
+          M.compose(new THREE.Vector3(x, lage(bb, y), z), q.setFromAxisAngle(up, r * DEG), eins);
+          o.traverse((c) => {
+            if (!c.isMesh) return;
+            let mat = mm.get(c.material);
+            if (!mat) {
+              mat = garMat(c.material, null, false, boden);
+              const ton = boden ? null : WERK_DECKE_TON.find(([re]) => re.test(mat.name));
+              if (ton && mat.color) mat.color.multiplyScalar(ton[1]);
+              mm.set(c.material, mat);
+            }
+            const g = c.geometry.index ? c.geometry.toNonIndexed() : c.geometry.clone();
+            for (const k of Object.keys(g.attributes)) if (!/^(position|normal|uv)$/.test(k)) g.deleteAttribute(k);
+            g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(M, c.matrixWorld));
+            (parts.get(mat) ?? parts.set(mat, []).get(mat)).push(g);
+          });
+          je?.(p, bb);
+          n++;
         }
-        out.computeBoundingBox(); out.computeBoundingSphere();
-        const m = mesh(out, mat, raum);
-        m.name = `werk:decke:${mat.name}`;
-        decke.netze++; decke.tris += out.attributes.position.count / 3;
+        const st = { stuecke: n, fehlt: [...fehlt], netze: 0, tris: 0 };
+        for (const [mat, gs] of parts) {
+          const out = werkVerbinde(gs);
+          const m = mesh(out, mat, raum);
+          m.name = `werk:${name}:${mat.name}`;
+          st.netze++; st.tris += out.attributes.position.count / 3;
+        }
+        return st;
+      };
+      decke = packe(werkDeckePlaetze(WERK_DECKE), (bb, top) => top - bb.max.y, 'decke');
+      if (bodenAn) {
+        // Kontaktschatten unter jedem Stück am Boden: Die Werkhalle wirft
+        // keine Schatten, ohne sie schwebten Schrank und Fässer über dem
+        // Boden. Ein weiches Rechteck je Grundfläche, 12 cm darüber hinaus.
+        const sch = { pos: [], uv: [] };
+        werkBodenHuellen.length = 0;
+        let zone = null;
+        const plaetze = WERK_BODEN.zonen.flatMap((zn) => zn.glieder.map((g) => [...g, zn.name]));
+        boden = packe(plaetze, (bb, unten) => unten - bb.min.y, 'boden', ([, x, unten, z, r, zn], bb) => {
+          const hx = (bb.max.x - bb.min.x) / 2, hz = (bb.max.z - bb.min.z) / 2, c = Math.cos(r * DEG), s = Math.sin(r * DEG);
+          // achsparallele Hülle der Zone (für keepWerk und panAllowed)
+          const ex = Math.abs(c) * hx + Math.abs(s) * hz, ez = Math.abs(s) * hx + Math.abs(c) * hz, top = unten + bb.max.y - bb.min.y;
+          if (zone?.name !== zn) werkBodenHuellen.push(zone = { name: zn, h: [Infinity, -Infinity, -Infinity, Infinity, -Infinity] });
+          const H = zone.h;
+          H[0] = Math.min(H[0], x - ex); H[1] = Math.max(H[1], x + ex); H[2] = Math.max(H[2], top); H[3] = Math.min(H[3], z - ez); H[4] = Math.max(H[4], z + ez);
+          if (unten > 0.05) return;
+          const a = hx + 0.12, b = hz + 0.12, y = unten + 0.004;
+          // Ecken im Rahmen des Stücks, gedreht wie makeRotationY(r): (u, v) -> (u c + v s, -u s + v c)
+          const P = [[-a, -b], [a, -b], [a, b], [-a, b]].map(([u, v]) => [x + u * c + v * s, y, z - u * s + v * c]);
+          for (const i of [0, 2, 1, 0, 3, 2]) { sch.pos.push(...P[i]); sch.uv.push(i === 1 || i === 2 ? 1 : 0, i >= 2 ? 1 : 0); }
+        });
+        if (sch.pos.length) {
+          const g = new THREE.BufferGeometry();
+          g.setAttribute('position', new THREE.Float32BufferAttribute(sch.pos, 3));
+          g.setAttribute('uv', new THREE.Float32BufferAttribute(sch.uv, 2));
+          g.computeBoundingBox(); g.computeBoundingSphere();
+          const m = mesh(g, new THREE.MeshBasicMaterial({ color: 0x000000, alphaMap: werkSchattenKarte(), transparent: true, opacity: WERK_BODEN_SCHATTEN, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), raum);
+          m.name = 'werk:boden:schatten';
+          m.renderOrder = 1;
+          boden.schatten = sch.pos.length / 18;
+        }
       }
     }
     // Leuchten: Leuchtkörper aus der json je Band (hinten zuerst), höchstens WK_JE
@@ -9534,11 +12326,26 @@ void main() {
       ps.slice(0, WK_JE).forEach((p, j) => { werkLamp(i * WK_JE + j, [p[0], p[1] - 0.3, p[2]], 15 * gs); lamps++; });
     });
     const rowLamps = picked.map((ps) => Math.min(WK_JE, ps.length));
+    // Lampen der Arbeitsplätze: nur für Zonen, deren Stücke stehen
+    const bodenLicht = Array.from({ length: WK_ZONE_N }, (_, z) => {
+      const ort = WERK_BODEN_LICHT.orte[WERK_BODEN.zonen[z].name];
+      const an = !!(boden && ort && werkBodenHuellen.some((h) => h.name === WERK_BODEN.zonen[z].name));
+      werkLamp(WK_ROW_N + z, an ? [ort[0], WERK_BODEN_LICHT.hoehe, ort[1]] : [0, 1e4, 0], WERK_BODEN_LICHT.reichweite);
+      return an;
+    });
     werkLamp(WK_SPOT, [F.x, WERK.spot.y - 0.05, F.z], 24, [0, -1, 0], WERK.spot.innen, WERK.spot.aussen);
     werkLamp(WK_SPILL, [T.x + 2.2, 2.6, 0], 30, [-1, -0.1, 0], 30, 72);
-    hallDoor.value.set(T.x, T.b / 2, T.h, 1);
+    // Schnitt in der Halle, in Hallenmetern
+    hallDoor.value.set(T.x + wkBase.x, T.b / 2, T.h + wkBase.y, 1);
+    hallDoorB.value.set(wkBase.z, T.unten + wkBase.y);
+    {
+      const gz = D.interior?.x, top = D.ceiling?.max;
+      if (wkOrt.zufahrt && Array.isArray(gz) && gz.length === 2 && Number.isFinite(top)) hallWerkG.value.set(GC.x + wkBase.x - 0.02, wkBase.z + ((gz[0] + gz[1]) / 2) * gs, ((gz[1] - gz[0]) / 2) * gs + 0.3, wkBase.y + (top - (D.floorY ?? 0)) * gs + 0.5);
+    }
+    // am Telefon steht die Zufahrt schon (werkLaden hängt sie danach um)
+    const zufahrt = zufahrtDa ?? (wkOrt.zufahrt ? werkZufahrt(wkOrt.zufahrt, group, garage.schild) : null);
     return {
-      group, raum, innen, vorn, pad, padS, leaves, spotMat, beam, beamU, mats: used, hallMats, vornLit: 0, vcGrau, vcWeiss, tris: Math.round(tris), split, lamps, rowLamps, decke,
+      group, raum, innen, vorn, pad, padS, leaves, spotMat, beam, beamU, mats: used, hallMats, vornLit: 0, zufahrt, vcGrau, vcWeiss, tris: Math.round(tris), split, lamps, rowLamps, decke, boden, bodenLicht,
       gateSec: D.gate?.motion?.open?.seconds ?? 6.667, gateT: D.gate?.motion?.open?.t ?? [],
       // Tor (v: offen 0..1, dir: +1 auf, -1 zu) und Bühne (v: Höhe in
       // Hallenmetern, 0 oben), beide unten (werkMove); Reihen und Spot
@@ -9549,6 +12356,85 @@ void main() {
       spot: { to: 0, t: -1e9, from: 0 },
       innenShown: true,
     };
+  }
+
+  // Zufahrt zur Werkhalle (WERK_ORTE.zufahrt, Hallenmeter): Schild über der
+  // Mündung, Pfeile am Boden, Torlicht in der Laibung der Tür. In der Gruppe
+  // der Werkhalle (eine Untergruppe rechnet ihren Versatz zurück), also im
+  // Bild, solange die Halle steht; selbstleuchtend wie die Schilder und
+  // Leuchtstreifen des Spiels. Das Schild trägt die Worte der Seite
+  // (h.werk.schild, nach Sprache), ohne sie bleibt das des Spiels.
+  function werkZufahrt(Z, group, worte) {
+    const g = new THREE.Group();
+    g.name = 'werk:zufahrt';
+    g.position.copy(wkBase).negate();
+    group.add(g);
+    const out = { Z, group: g, licht: null, schild: null, pfeile: 0 };
+    const plane = (w, h, mat) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.castShadow = false; m.receiveShadow = false; g.add(m); return m; };
+    const S = Z.schild;
+    if (S && worte?.wort) {
+      const cv = document.createElement('canvas');
+      cv.width = 1700; cv.height = 480;
+      const tex = new THREE.CanvasTexture(cv);
+      tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = maxAniso;
+      const malen = () => {
+        const c = cv.getContext('2d');
+        c.clearRect(0, 0, cv.width, cv.height);
+        // Tafel in Stahlblau mit dunkler Schrift, links das Zeichen (W im Kasten)
+        c.fillStyle = '#9fb3bb'; c.beginPath(); if (c.roundRect) c.roundRect(10, 10, 1680, 460, 46); else c.rect(10, 10, 1680, 460); c.fill();
+        c.strokeStyle = '#6d8189'; c.lineWidth = 10; c.stroke();
+        c.fillStyle = '#1b2124'; c.fillRect(60, 70, 230, 340);
+        c.fillStyle = '#9fb3bb'; c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.font = `700 300px ${LEIT_UI}`; c.fillText(worte.wort.slice(0, 1), 175, 250);
+        c.fillStyle = '#1b2124'; c.textAlign = 'left';
+        const fit = (t, px, wMax) => { let f = px; c.font = `700 ${f}px ${LEIT_UI}`; while (f > 40 && c.measureText(t).width > wMax) { f -= 6; c.font = `700 ${f}px ${LEIT_UI}`; } };
+        fit(worte.wort, 200, 1290); c.fillText(worte.wort, 340, 175);
+        if (worte.unter) { fit(worte.unter, 104, 1290); c.fillText(worte.unter, 345, 345); }
+        tex.needsUpdate = true;
+      };
+      malen();
+      if (document.fonts?.load) lebt(document.fonts.load(`700 200px ${LEIT_UI}`)).then(() => { malen(); wake(300); }, () => {});
+      // alphaTest: Rand und runde Ecken der Tafel bleiben offen (sonst schwarz vor der Wand)
+      const m = plane(S.b, (S.b * cv.height) / cv.width, new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, color: 0xd0d0d0, alphaTest: 0.5 }));
+      m.name = 'werk:schild';
+      m.position.set(S.x, S.y, S.z); m.rotation.y = Math.PI / 2;
+      out.schild = m;
+    }
+    if (Z.pfeile?.length) {
+      // drei Winkel nach −x, auf den Boden gemalt
+      const cv = document.createElement('canvas');
+      cv.width = 1024; cv.height = 512;
+      const c = cv.getContext('2d');
+      c.fillStyle = 'rgba(255, 186, 52, 0.9)';
+      for (let i = 0; i < 3; i++) {
+        const x0 = 120 + i * 300;
+        c.beginPath(); c.moveTo(x0, 60); c.lineTo(x0 + 180, 256); c.lineTo(x0, 452); c.lineTo(x0 + 90, 452); c.lineTo(x0 + 270, 256); c.lineTo(x0 + 90, 60); c.closePath(); c.fill();
+      }
+      const tex = new THREE.CanvasTexture(cv);
+      tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = maxAniso;
+      const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false, color: 0xbdbdbd, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      for (const [x, y, z, l, b] of Z.pfeile) {
+        const m = plane(l, b, mat);
+        m.name = 'werk:pfeile';
+        m.rotation.set(-Math.PI / 2, 0, Math.PI);
+        m.position.set(x, y, z);
+        m.renderOrder = 1;
+        out.pfeile++;
+      }
+    }
+    const TL = Z.torlicht;
+    if (TL) {
+      const mat = new THREE.MeshBasicMaterial({ color: 0xffb347, toneMapped: false });
+      const h = TL.y[1] - TL.y[0];
+      for (const z of TL.z) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(0.12, h, 0.12), mat);
+        m.name = 'werk:torlicht'; m.castShadow = false; m.receiveShadow = false;
+        m.position.set(TL.x, TL.y[0] + h / 2, z);
+        g.add(m);
+      }
+      out.licht = mat;
+    }
+    return out;
   }
 
   function loadRealHall(h) {
@@ -9567,7 +12453,7 @@ void main() {
     const shaftReady = h.lift?.url && h.lift.json && HALL_SHAFT[h.id] && HALL_LIFT[h.id]
       ? Promise.all([
         fetchGltf(h.lift.url, 'lift', h.lift.bytes || 4e5),
-        fetch(h.lift.json).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${h.lift.json}: ${r.status}`)))),
+        lebt(fetch(h.lift.json).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${h.lift.json}: ${r.status}`))))),
       ]).then(([g, info]) => ({ kit: g.scene, info }), (e) => {
         console.warn('[hangar] Schacht nicht geladen', e);
         prog.delete('lift');
@@ -9580,10 +12466,19 @@ void main() {
     const gateReady = G0?.url && G0.json && !reduceMotion
       ? Promise.all([
         fetchGltf(G0.url, 'gate', G0.bytes || 7e5),
-        fetch(G0.json).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${G0.json}: ${r.status}`)))),
+        lebt(fetch(G0.json).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${G0.json}: ${r.status}`))))),
       ]).then(([g, info]) => ({ scene: g.scene, info }), (e) => {
         console.warn('[hangar] Schachttor nicht geladen', e);
         prog.delete('gate');
+        return null;
+      })
+      : Promise.resolve(null);
+    // Eigener Aufzug einer Halle in fester Größe (ownLift): Bahnen und Maße
+    // von Bodentor und Plattform, die Teile ihres Modells sind; ohne die
+    // Datei steht das Schiff auf dem geschlossenen Tor wie bisher
+    const ownReady = h.aufzug && HALL_FEST[h.id]
+      ? lebt(fetch(h.aufzug).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${h.aufzug}: ${r.status}`))))).catch((e) => {
+        console.warn('[hangar] Aufzug der Halle nicht geladen', e);
         return null;
       })
       : Promise.resolve(null);
@@ -9593,7 +12488,7 @@ void main() {
     const randReady = R0?.url && R0.json
       ? Promise.all([
         fetchGltf(R0.url, 'rand', R0.bytes || 7e5),
-        fetch(R0.json).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${R0.json}: ${r.status}`)))),
+        lebt(fetch(R0.json).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${R0.json}: ${r.status}`))))),
       ]).then(([g, info]) => ({ scene: g.scene, info }), (e) => {
         console.warn('[hangar] Rand nicht geladen', e);
         prog.delete('rand');
@@ -9607,7 +12502,7 @@ void main() {
       ? Promise.all([
         WB.props > 0 ? fetchGltf(W.url, 'workshop', W.bytes || 6e6).then((g) => g.scene) : null,
         W.boden?.url && WB.decals > 0 ? fetchGltf(W.boden.url, 'workshop-floor', W.boden.bytes || 2e6).then((g) => g.scene) : null,
-        fetch(W.json).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${W.json}: ${r.status}`)))),
+        lebt(fetch(W.json).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${W.json}: ${r.status}`))))),
       ]).then(([props, boden, info]) => ({ scenes: [props, boden], info }), (e) => {
         console.warn('[hangar] Werkstatt nicht geladen', e);
         prog.delete('workshop'); prog.delete('workshop-floor');
@@ -9615,42 +12510,50 @@ void main() {
       })
       : Promise.resolve(null);
     // Gerätesatz für den Wartungsplatz am Schiff, wo die Stufe Requisiten hat
-    const dienstReady = W?.dienst?.url && WB.props > 0 && HALL_LIFT[h.id]
-      ? fetchGltf(W.dienst.url, 'dienst', W.dienst.bytes || 3.5e6).then(async (g) => ({ scene: g.scene, schichten: await dienstSchichten(g.asset?.extras?.dienst?.schichten, W.dienst.url) }), (e) => {
+    // (in der Halle von Revel & York aus ihrer Werkstatt, in einer Halle
+    // fester Größe aus ihrer eigenen Zeile: dienstSatz)
+    const DS = dienstSatz(h);
+    const dienstReady = DS?.url && WB.props > 0
+      ? fetchGltf(DS.url, 'dienst', DS.bytes || 3.5e6).then(async (g) => ({ scene: g.scene, schichten: await dienstSchichten(g.asset?.extras?.dienst?.schichten, DS.url) }), (e) => {
         console.warn('[hangar] Wartungsplatz nicht geladen', e);
         prog.delete('dienst');
         return null;
       })
       : Promise.resolve(null);
     // Satz der Hallendeko (WORK_DEKO), nur für die Halle, deren Koordinaten er trägt
-    // Werkhalle (WERK): Garage aus dem Spiel, ihre Maße und die Bühnendatei, nur für die Halle des Blocks
-    const werkReady = WERK.halle === h.id && HALL_LIFT[h.id] && h.werk?.url && h.werk.json && h.werk.id === WERK.garage.id
-      ? Promise.all([
-        fetchGltf(h.werk.url, 'werk', h.werk.bytes || 3.2e6),
-        fetch(h.werk.json).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${h.werk.json}: ${r.status}`)))),
-        h.werk.buehne?.url ? fetchGltf(h.werk.buehne.url, 'buehne', h.werk.buehne.bytes || 5e5) : null,
-        // Leitungen unter der Decke (WERK_DECKE); ohne sie bleibt die Decke leer
-        h.werk.decke?.url ? fetchGltf(h.werk.decke.url, 'werkdecke', h.werk.decke.bytes || 1e6).catch((e) => {
-          console.warn('[hangar] Decke der Werkhalle nicht geladen', e);
-          prog.delete('werkdecke');
-          return null;
-        }) : null,
-      ]).then(([g, dims, b, d]) => ({ scene: g.scene, dims, buehne: b?.scene ?? null, decke: d?.scene ?? null }), (e) => {
-        console.warn('[hangar] Werkhalle nicht geladen', e);
-        prog.delete('werk'); prog.delete('buehne'); prog.delete('werkdecke');
+    // Werkhalle (WERK): Garage aus dem Spiel, ihre Maße und die Bühnendatei,
+    // nur für eine Halle mit eigener Lage (WERK_ORTE) und Aufzug
+    // Am Telefon holt erst werkLaden() sie, wenn ein Fahrzeug hineinwill (WERK_ABRUF)
+    wkOrt = (HALL_LIFT[h.id] || HALL_FEST[h.id]) && h.werk?.url && h.werk.json && h.werk.id === WERK.garage.id ? werkOrt(h.id) : null;
+    const werkHolen = () => Promise.all([
+      fetchGltf(h.werk.url, 'werk', h.werk.bytes || 3.2e6),
+      lebt(fetch(h.werk.json).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${h.werk.json}: ${r.status}`))))),
+      h.werk.buehne?.url ? fetchGltf(h.werk.buehne.url, 'buehne', h.werk.buehne.bytes || 5e5) : null,
+      // Leitungen unter der Decke (WERK_DECKE); ohne sie bleibt die Decke leer
+      h.werk.decke?.url ? fetchGltf(h.werk.decke.url, 'werkdecke', h.werk.decke.bytes || 1e6).catch((e) => {
+        console.warn('[hangar] Decke der Werkhalle nicht geladen', e);
+        prog.delete('werkdecke');
         return null;
-      })
-      : Promise.resolve(null);
-    const dekoReady = W?.deko?.url && WB.props > 0 && HALL_LIFT[h.id] && WORK_DEKO.halle === h.id
-      ? fetchGltf(W.deko.url, 'deko', W.deko.bytes || 4e6).then(async (g) => ({ scene: g.scene, schichten: await dienstSchichten(g.asset?.extras?.deko?.schichten, W.deko.url) }), (e) => {
+      }) : null,
+    ]).then(([g, dims, b, d]) => ({ scene: g.scene, dims, buehne: b?.scene ?? null, decke: d?.scene ?? null, schild: h.werk.schild ?? null }), (e) => {
+      console.warn('[hangar] Werkhalle nicht geladen', e);
+      prog.delete('werk'); prog.delete('buehne'); prog.delete('werkdecke');
+      return null;
+    });
+    const werkReady = wkOrt && !WERK_ABRUF ? werkHolen() : Promise.resolve(null);
+    // (WORK_DEKO), in einer Halle fester Größe der ihre (WORK_DEKO_FEST, Satz aus h.deko)
+    const DK = HALL_LIFT[h.id] ? W?.deko : HALL_FEST[h.id] ? h.deko : null, dekoP = dekoPlan(h.id);
+    const dekoReady = DK?.url && WB.props > 0 && dekoP
+      ? fetchGltf(DK.url, 'deko', DK.bytes || 4e6).then(async (g) => ({ scene: g.scene, schichten: await dienstSchichten(g.asset?.extras?.deko?.schichten, DK.url) }), (e) => {
         console.warn('[hangar] Hallendeko nicht geladen', e);
         prog.delete('deko');
         return null;
       })
       : Promise.resolve(null);
+    hallTex.start(h.url);
     hallSettled = fetchGltf(h.url, 'hall', h.bytes || 1.1e7).then(async (gltf) => {
       const model = gltf.scene;
-      const c = h.room.center, o = hallSpot(h);
+      const c = h.room.center, o = hallSpot(h), O = hallOrigin(h);
       model.position.set(-o[0], -c[1], -o[2]);
       // Der begehbare Boden liegt im Modell nicht auf 0 (beim Deluxe-Hangar
       // knapp 1 m darüber) — sonst versinken Schiff, Gerät und Crew darin.
@@ -9658,9 +12561,9 @@ void main() {
       // senkrecht nach unten gelotet (kostet bei 700 000 Dreiecken spürbar).
       model.updateMatrixWorld(true);
       let floorY = c[1];
-      if (Number.isFinite(h.floor)) {
-        model.position.y = -h.floor;
-        floorY = h.floor;
+      if (O) {
+        model.position.y = -O[1];
+        floorY = O[1];
       } else {
         const rc = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), ys = [];
         for (const [x, z] of [[0, 0], [6, 4], [-6, -4], [4, -8], [-8, 6], [10, 10], [-10, -10]]) {
@@ -9684,30 +12587,46 @@ void main() {
       model.traverse((n) => { if (Array.isArray(n.userData?.anchor)) furn.push(n); });
       // In Häppchen (siehe slicer): Die Halle hängt erst nach prepare() in
       // der Szene, zwischendurch zeichnet also nichts eine halb fertige.
-      const pause = slicer(12, nextTask);
-      await nextTask();
+      const pause = slicer(12, rast);
+      await rast();
       const t0 = performance.now();
       for (const r of await dropHallParts(model, HALL_DROP[h.id], pause)) {
         const ms = Math.round(performance.now() - t0);
         if (r.tris) console.info(`[hangar] Halle: ${r.tris} Dreiecke in ${r.parts} Teilen entfernt (${r.why.split(' (')[0]}), ${ms} ms`);
         else console.warn(`[hangar] Halle: Ausnahme trifft nichts mehr: ${r.why}`);
       }
-      // Werkhalle (WERK) hinter der Westnische: das Logo rückt über den Durchgang
+      // Werkhalle (WERK, Lage wkOrt): das Logo rückt über den Durchgang,
+      // wo die Lage eins nennt (hinter der Westnische)
+      // Am Telefon kommt die Garage erst mit dem ersten Fahrzeug (WERK_ABRUF):
+      // Logo und Weg zum Durchgang richten sich trotzdem schon jetzt danach
       const garage = await werkReady;
-      const werkHier = !!garage;
-      if (werkHier) {
-        const lg = werkLogo(model, o, floorY);
-        if (lg) console.info(`[hangar] Werkhalle: Logo der Westnische über den Durchgang (${lg} Ecken, Unterkante ${WERK.logo.unten} m, ×${WERK.logo.s})`);
+      const werkHier = !!garage || (WERK_ABRUF && !!wkOrt);
+      if (werkHier && wkOrt.logo) {
+        const lg = werkLogo(model, o, floorY, wkOrt.logo);
+        if (lg) console.info(`[hangar] Werkhalle: Logo der Westnische über den Durchgang (${lg} Ecken, Unterkante ${wkOrt.logo.unten} m, ×${wkOrt.logo.s})`);
         else console.warn('[hangar] Werkhalle: Logo der Westnische nicht gefunden (WERK.logo)');
       }
       await pause();
       // Schiffsfeld als Aufzug, vor der Einrichtung (die bleibt stehen)
       const L = HALL_LIFT[h.id], t2 = performance.now();
-      const lift = L ? await cutHallLift(model, L, new Set(furn), pause) : null;
+      let lift = L ? await cutHallLift(model, L, new Set(furn), pause) : null;
       if (lift) {
         model.add(lift.group);
         console.info(`[hangar] Aufzug: ${lift.tris} Dreiecke in ${lift.parts} Teilen aus dem Schiffsfeld, ${Math.round(performance.now() - t2)} ms`);
       } else if (L) console.warn('[hangar] Aufzug: Schiffsfeld trifft keine Dreiecke');
+      // Halle mit eigenem Aufzug: Plattform und Bodentor aus ihrem Modell
+      const ownInfo = L ? null : await ownReady;
+      if (ownInfo) {
+        try {
+          lift = ownLift(model, ownInfo, floorY);
+          const G = lift.gate;
+          console.info(`[hangar] Aufzug der Halle: Plattform ${lift.tris} Dreiecke in ${lift.parts} Netzen (mit ${lift.riders} Landeleuchten und anderem darauf), Fahrweg ${lift.travel} m, Oberkante ${(lift.top - floorY).toFixed(3)} m über dem Boden; Bodentor ${G.used} Teile${G.parts.some((u) => u.rot) ? ` (${G.parts.filter((u) => u.rot).length} schwenken um ihren Knochen)` : ''}, ${Math.round(G.tris)} Dreiecke, Unterkante ${G.bottom.toFixed(2)} m, deckt ab ${G.cover.toFixed(2)} von ${G.T} s; Fahrkurve ${G.ease ? 'aus dem Spiel' : 'eigene'}`);
+          if (Math.abs(lift.top - floorY) > 0.1) console.warn(`[hangar] Aufzug der Halle: Plattform ${(lift.top - floorY).toFixed(2)} m neben der Bodenhöhe des Manifests, das Schiff stünde nicht auf ihr`);
+        } catch (e) {
+          console.warn('[hangar] Aufzug der Halle nicht gebaut', e);
+          lift = null;
+        }
+      }
       // Die Möbeldatei teilt den Modellraum der Halle; der Schnitt gilt nur der Halle
       const extra = await furnReady;
       await pause();
@@ -9721,7 +12640,7 @@ void main() {
       // Feld und Bodenstreifen in die Hallenmitte (HALL_SHIFT): nach der
       // Möbeldatei (ihre Füllung liegt im Boden), vor dem Zusammenlegen.
       // F ist das Feld, wie es danach steht.
-      const S = lift ? HALL_SHIFT[h.id] : null, F = S ? liftField(h) : L;
+      const S = lift ? HALL_SHIFT[h.id] : null, F = S ? liftField(h) : L ?? lift?.field ?? null;
       if (S) {
         const t7 = performance.now();
         lift.group.position.x = S.field;
@@ -9733,8 +12652,8 @@ void main() {
       // Streckung (HALL_GROW): Streifen im Modellraum (Vorbereitung) und im Raum der Halle (Shader, Lage)
       const gs = lift ? growSpec(h) : null, gsL = gs ? growSpec(h, [o[0], floorY, o[2]]) : null;
       // Der Weg zum Durchgang bleibt frei (WERK.frei): die Pflanzkübel vor der Rückwand
-      if (werkHier) {
-        const weg = werkFrei(model, furn, o, floorY);
+      if (werkHier && wkOrt.frei) {
+        const weg = werkFrei(model, furn, o, floorY, wkOrt.frei);
         for (const n of weg) { furn.splice(furn.indexOf(n), 1); n.removeFromParent(); }
         console.info(`[hangar] Werkhalle: ${weg.length} Möbel vom Weg zum Durchgang genommen${weg.length ? ` (${weg.map((n) => n.name || '?').join(', ')})` : ''}`);
       }
@@ -9762,10 +12681,11 @@ void main() {
       // die Werkstatt weicht ihr aus. Eingehängt wird die Deko erst nach
       // den Hallenmaterialien unten, wie der Wartungsplatz.
       const work = L ? await workReady : null;
-      const dekoKit = L ? await dekoReady : null;
+      const dekoKit = L || HALL_FEST[h.id] ? await dekoReady : null;
       const rideMeshes = [];
       let grid = null, gridOk = true, deko = null;
-      if ((work || dekoKit) && WB.props > 0) {
+      // (eine Halle fester Größe trägt keine Werkstatt und misst keinen Grundriss)
+      if ((work || dekoKit) && WB.props > 0 && L) {
         try {
           grid = await floorGrid(model, h.room, floorY, new Set([lift?.group].filter(Boolean)), pause, WORK_DEKO.halle === h.id ? WORK_DEKO.nischen ?? [] : []);
         } catch (e) {
@@ -9773,12 +12693,14 @@ void main() {
           gridOk = false;
         }
       }
+      // Die Zeile einer Halle fester Größe heißt anders: An "[hangar] Hallendeko:" erkennt check:hangar-shader
+      // die gestreckte Halle, an "[hangar] Arbeitsszenen der Halle <id>:" zählt es die Stücke einer festen.
       if (dekoKit && gridOk) {
         const t8 = performance.now();
         try {
-          deko = buildDeko(dekoKit.scene, dekoKit.schichten, grid, floorY, SMALL ? 'niedrig' : Q0);
+          deko = buildDeko(dekoKit.scene, dekoKit.schichten, grid, floorY, SMALL ? 'niedrig' : Q0, dekoP);
           const n = deko.uses.filter((u) => u.kind === 'glied').length, nl = deko.uses.filter((u) => u.kind === 'leitung').length;
-          console.info(`[hangar] Hallendeko: ${deko.zones} Zonen, ${n} Requisiten, ${nl} Leitungen, ${deko.uses.length - n - nl} Spuren, ${deko.frei} Gehwege frei, ${Math.round(deko.tris)} Dreiecke in ${deko.batches.size} Meshes, ${dekoKit.schichten ? `${dekoKit.schichten.rows} Schichtzeilen` : 'ohne Schichten'}; weggelassen ${deko.gone.length}${deko.gone.length ? ` (${deko.gone.join(', ')})` : ''}${deko.missing ? `, ${deko.missing} ohne Knoten` : ''}; ${Math.round(performance.now() - t8)} ms`);
+          console.info(`[hangar] ${HALL_FEST[h.id] ? `Arbeitsszenen der Halle ${h.id}` : 'Hallendeko'}: ${deko.zones} Zonen, ${n} Requisiten, ${nl} Leitungen, ${deko.uses.length - n - nl} Spuren, ${deko.frei} Gehwege frei, ${Math.round(deko.tris)} Dreiecke in ${deko.batches.size} Meshes, ${dekoKit.schichten ? `${dekoKit.schichten.rows} Schichtzeilen` : 'ohne Schichten'}; weggelassen ${deko.gone.length}${deko.gone.length ? ` (${deko.gone.join(', ')})` : ''}${deko.missing ? `, ${deko.missing} ohne Knoten` : ''}; ${Math.round(performance.now() - t8)} ms`);
         } catch (e) {
           console.warn('[hangar] Hallendeko nicht gebaut', e);
           deko = null;
@@ -9816,9 +12738,12 @@ void main() {
       // Paneele verschieden ab. Als eigenes Attribut (hgShade, der Hallen-
       // shader nimmt den Rotkanal): Vertexfarben wären je Material ein
       // eigenes Shaderprogramm.
+      // Aufkleber (extras.hallDecal, scripts/lib/hall-decals.mjs) sind die
+      // Ausnahme: Ihr COLOR_0 ist Farbe und Deckkraft des Aufdrucks und bleibt
+      // als Eckfarbe stehen (ein Programm für alle, sie sind wenige).
       let shaded = 0, padded = 0;
       model.traverse((n) => {
-        if (!n.isMesh || !n.geometry.attributes.color) return;
+        if (!n.isMesh || !n.geometry.attributes.color || [].concat(n.material).some((m) => m.userData.hallDecal)) return;
         n.geometry.setAttribute('hgShade', n.geometry.attributes.color);
         n.geometry.deleteAttribute('color');
         for (const m of [].concat(n.material)) { m.vertexColors = false; m.userData.hgShade = true; }
@@ -9846,7 +12771,7 @@ void main() {
       }
       const uvStats = await hallUvStats(model, pause);
       await pause();
-      const boxed = new Set(), seen = new Set();
+      const boxed = new Set(), seen = new Set(), fest = HALL_FEST[h.id] ?? null;
       model.traverse((n) => {
         if (!n.isMesh) return;
         // Editor-Raster (grau-gelbes Platzhaltergitter) liegt als Deckel
@@ -9863,7 +12788,8 @@ void main() {
           // Logo und Wand flimmerten um dieselben Pixel, in der Ferne fehlten
           // Logos ganz. Zwei Tiefenstufen zur Kamera hin; mehr ließe sie durch
           // Leisten davor scheinen. Laufspuren (leakings) kämpfen nicht.
-          if (/decal/i.test(m.name)) { m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -2; }
+          const sticker = !!m.userData.hallDecal;
+          if (sticker || /decal/i.test(m.name)) { m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -2; }
           // Weißer Innenraum: die Reflexe der Ersatzhalle dämpfen. Spiegelndes
           // Metall (Bodenplatten, Verkleidung) spiegelte sie sonst als flache
           // blaue Flächen, glatter Kunststoff als Gleißen.
@@ -9875,7 +12801,9 @@ void main() {
           // Die Lackschichten der Halle liefern reinweiße Grundfarben, die
           // im Spiel erst Tönung und Schmutz abdunkeln: ohne das ist jede
           // Wand ein Leuchtkasten.
-          if (!m.transparent && !m.emissiveMap && m.color) m.color.multiplyScalar(/white|plastic|marble/i.test(m.name) ? 0.58 : 0.78);
+          // Der Industrie-Bausatz (HALL_FEST) trägt beides in seinen Schichten: nur sein eigener Faktor.
+          if (!m.transparent && !m.emissiveMap && m.color) m.color.multiplyScalar(fest ? fest.tint ?? 1 : /white|plastic|marble/i.test(m.name) ? 0.58 : 0.78);
+          else if (sticker && fest && m.color) m.color.multiplyScalar(fest.tint ?? 1);
           if (/metal_grey/i.test(m.name)) {
             // Bodenplatten: gebürstetes Stahlgrau statt der hellen Glanzkarte,
             // die der Export als Farbe liefert; spiegelt ein wenig die Halle.
@@ -9896,12 +12824,18 @@ void main() {
           m.customProgramCacheKey = hallKey;
           // Leuchtleisten und Lampen sollen leuchten, nicht nur hell sein.
           // Nicht alle bringen ihre Leuchtkarte mit: dann leuchtet die Farbkarte.
-          if (/light|glow/i.test(m.name) && !/glass/i.test(m.name) && m.map) {
+          // Im Industrie-Bausatz (HALL_FEST) heißt ein Material <Datei>_mtl_<Teil>, und die Datei einer
+          // Lampe heißt selbst „light“: dort zählt nur der Teilname, und nur „glow“. Sonst leuchteten
+          // Gehäuse, Lack und Gummi jeder Lampe mit („…prop_light_1_a_mtl_metal_paint_grey“, 14.11.2026).
+          if (!sticker && (fest ? /_mtl_.*glow/i : /light|glow/i).test(m.name) && !/glass/i.test(m.name) && m.map) {
             m.emissive.set(0xffffff); m.emissiveMap = m.emissiveMap || m.map; m.emissiveIntensity = 5;
           } else if (m.emissiveMap) m.emissiveIntensity = 4;
           for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) t.anisotropy = maxAniso;
           const us = uvStats.get(m);
-          if (us && us.share > 0.4 && !boxed.has(m) && !/decal|logo|glow|leak/i.test(m.name)) { boxProject(m, us.mPerUv); boxed.add(m); m.userData.boxUv = us.mPerUv; }
+          // Kein Würfel-UV für Material, das nach Alpha schneidet: Seine UV zeigen mit Absicht auf eine
+          // volle Stelle der Karte (ein Pfeil aus Geometrie im Alphabet-Atlas). Die Würfellage legte den
+          // ganzen Atlas darüber, und der Schnitt zerlegte den Pfeil in Bruchstücke (14.11.2026).
+          if (us && us.share > 0.4 && !boxed.has(m) && !sticker && !(m.alphaTest > 0) && !/decal|logo|glow|leak/i.test(m.name)) { boxProject(m, us.mPerUv); boxed.add(m); m.userData.boxUv = us.mPerUv; }
           unifyMaps(m);
           onePass(m);
         }
@@ -10148,6 +13082,11 @@ void main() {
           shaft = null;
         }
       }
+      // Halle mit eigenem Aufzug: Der Schacht ist Teil ihres Modells und
+      // nimmt ihr Licht. Hier steht nur, was Fahrt und Bildschleife führen:
+      // das Tor, eine leere Gruppe an der Stelle des gebauten Schachts und
+      // der Fahrweg der Plattform als Grenze der Tiefe (liftDepth).
+      if (!shaft && lift?.own) shaft = { own: true, pit: new THREE.Group(), gate: reduceMotion ? null : lift.gate, depth: lift.travel, depth0: 0, max: lift.travel - 0.5, fit: () => false, lights: null };
       // Hallendeko: steht fest, Matrizen je Maßstab in scaleWorld (layDeko)
       if (deko) model.add(deko.group);
       // Wartungsplatz (buildDienst): fährt mit dem Feld, gestellt je Schiff in scaleWorld
@@ -10162,43 +13101,67 @@ void main() {
           dienst = null;
         }
       }
-      // Werkhalle, nach den Hallenmaterialien (sie leiht sich deren Karten)
-      let werk = null;
-      if (werkHier) {
+      // Werkhalle, nach den Hallenmaterialien (sie leiht sich deren Karten).
+      // Schnitt und Garage gelten je Halle: Die Uniformen teilen sich alle
+      // Hallen, eine ohne Werkhalle bliebe sonst an der Stelle der vorigen
+      // ausgeschnitten
+      let werk = null, werkNach = null;
+      hallDoor.value.set(0, 0, 0, 0);
+      hallWerkG.value.set(0, 0, 0, 0);
+      if (garage) {
         try {
           // rückt mit der Westwand der Halle, wenn sie wächst (growApply, werkU.off)
-          werk = werkBauen(seen, garage);
-          console.info(`[hangar] Werkhalle: Garage ${WERK.garage.id}, ${werk.tris} Dreiecke, ${werk.mats.length} Materialien, ${werk.split} Netze am Tor geteilt (${werk.vorn.length} bleiben stehen), ${werk.leaves.length} Torblätter, Vertexfarben ${werk.vcGrau} als Abdunklung, ${werk.vcWeiss} weiß, Bühne ${werk.padS ? `${WERK.feld.buehne} ×${werk.padS.toFixed(3)}` : 'fehlt'}; ${werk.lamps} Leuchten im Shader (${werk.rowLamps.join('/')} in ${WERK.reihen.length} Bändern, hinten zuerst), Spot, Hallenlicht; Decke ${werk.decke ? `${werk.decke.stuecke} Stücke in ${werk.decke.netze} Netzen, ${Math.round(werk.decke.tris)} Dreiecke${werk.decke.fehlt.length ? `, fehlen: ${werk.decke.fehlt.join(', ')}` : ''}` : 'leer'}`);
+          // Arbeitsplätze am Boden nur, wo die Stufe Requisiten trägt (nicht am Telefon)
+          werk = werkBauen(seen, garage, WB.props > 0);
+          werkMeldung(werk);
         } catch (e) {
           console.warn('[hangar] Werkhalle nicht gebaut', e);
           werk = null;
           hallDoor.value.set(0, 0, 0, 0);
+          hallWerkG.value.set(0, 0, 0, 0);
         }
+      } else if (werkHier) {
+        // Am Telefon (WERK_ABRUF) steht jetzt nur die Zufahrt: Schild, Pfeile
+        // und Torlicht, wie sie werkBauen stellt, in einer eigenen Gruppe an
+        // derselben Stelle. Die Stirnwand bleibt zu (kein Schnitt), am Ende
+        // des Tunnels steht das Tor der Halle. Die Garage baut werkLaden().
+        wkBase.fromArray(wkOrt.versatz);
+        const vorab = new THREE.Group();
+        vorab.name = 'werk:vorab';
+        vorab.position.copy(wkBase);
+        const zufahrt = wkOrt.zufahrt ? werkZufahrt(wkOrt.zufahrt, vorab, h.werk.schild ?? null) : null;
+        // Torlicht gedämpft wie bei geschlossenem Tor (werkTick)
+        if (zufahrt?.licht) zufahrt.licht.color.setRGB(1, 0.7, 0.28).multiplyScalar(0.45);
+        const stahl = werkStahl(seen);
+        werkNach = { holen: werkHolen, seen, bodenAn: WB.props > 0, vorab, zufahrt, stahlVor: stahl ? { envMap: stahl.envMap, envMapIntensity: stahl.envMapIntensity } : null, laeuft: null };
+        console.info(`[hangar] Werkhalle auf Abruf (Telefon): Zufahrt steht (${zufahrt ? `Schild ${zufahrt.schild ? 'ja' : 'nein'}, ${zufahrt.pfeile} Pfeile, Torlicht ${zufahrt.licht ? 'ja' : 'nein'}` : 'ohne Zufahrt'}), die Garage ${WERK.garage.id} lädt erst mit dem ersten Fahrzeug`);
       }
       // Die Lampen stehen schon (oder kommen nie): erst übersetzen und
       // hochladen, dann einhängen, in denselben Modellraum wie die Lampen.
       await lampsReady;
+      hallClosing = true;
+      // ab hier liest niemand mehr die Ecken der Halle: Kopien nach dem Hochladen
+      // freigeben. Nur die Ecken der Möbel bleiben (scaleFurniture, furnitureBoxes).
+      freeGeometry(model, new Set(furniture.map((f) => f.mesh.geometry.attributes.position)));
+      if (werk) freeGeometry(werk.group);
       await prepare(model);
-      if (werk) {
-        // beide Lichter von Tor und Stirn übersetzen, sonst hakt der erste Wechsel
-        await prepare(werk.group);
-        for (const o of werk.vorn) if (o.userData.werkSets) o.material = o.userData.werkSets[1];
-        await prepare(werk.group);
-        for (const o of werk.vorn) if (o.userData.werkSets) o.material = o.userData.werkSets[0];
-      }
+      if (werk) await werkUebersetzen(werk);
+      if (werkNach) await prepare(werkNach.vorab);
       if (hallLamps) {
         hallLamps.position.copy(model.position);
         hallVol.min.value.fromArray(hallVol.at).add(model.position);
       }
       hallRoot.add(model);
       if (werk) hallRoot.add(werk.group);
+      if (werkNach) hallRoot.add(werkNach.vorab);
       if (!hallRoot.parent) scene.add(hallRoot);
       const mats = new Set();
       model.traverse((n) => { if (n.isMesh) for (const m of [].concat(n.material)) mats.add(m); });
       for (const m of werk?.hallMats ?? []) mats.add(m);
-      realHall = { group: hallRoot, model, room: h.room, spot: o, mats, floorY, furniture, lift: lift?.group ?? null, liftL: lift ? F : null, shaft, dienst, deko, werk,
-        grow: gsL ? { s: gsL, org: new THREE.Vector3(o[0], floorY, o[2]), cut: hallCut.value.clone(), door: hallDoor.value.clone(), list: [] } : null };
+      realHall = { id: h.id, group: hallRoot, model, room: h.room, spot: o, origin: O, mats, floorY, furniture, lift: lift?.group ?? null, liftL: lift ? F : null, shaft, dienst, deko, werk, werkNach, fest,
+        grow: gsL ? { s: gsL, org: new THREE.Vector3(o[0], floorY, o[2]), cut: hallCut.value.clone(), door: hallDoor.value.clone(), werkG: hallWerkG.value.clone(), list: [] } : null };
       if (realHall.grow) { growBoundsInit(); growApply(grow.d); }
+      leitBuild();
       // Dampf gleich mit übersetzen: sein erster Stoß soll nicht ruckeln
       if (steam && lift) prepare(steam.mesh).catch(() => {});
       // Stand vorher die gebaute Halle, weicht sie (in der echten Halle gibt
@@ -10224,18 +13187,40 @@ void main() {
       settleShip(0.02);
       if (lastInfo) scaleWorld(lastInfo);
       camFree = null; freeDirty = true;
+      // Hallenwechsel und Fahrt in die Werkhalle ruckelten am PC (CPU-Profil
+      // vom 23.11.2026, Hangar-Politur Stelle 4): Bühne, Hallenschatten und
+      // die Aufnahme der Kugel liefen in einem Zug (bis 0,5 s ohne Bild), und
+      // die Aufnahme wartete dazu auf die Shader der Hallenmaterialien mit
+      // Kugel (getProgramInfoLog, getUniforms), die vorher niemand übersetzt
+      // hatte. Jetzt kommt dazwischen ein Bild, und die Varianten mit Kugel
+      // übersetzen im Hintergrund (envVorab), bevor aufgenommen wird.
+      await rast();
       const probe = await probeReady;
-      if (probe) useHallProbe(probe); else captureHallEnv(true);
-      // die Kamera stand womöglich für die gebaute (größere) Halle
-      if (fly) fly.b.radius = Math.min(fly.b.radius, homeDist());
+      // Abgebaut, während hier auf die Sonde gewartet wurde: Diese
+      // Fortsetzung nähme sonst am aufgegebenen Renderer eine Umgebungskugel
+      // auf (useHallProbe, captureHallEnv). Das geladene Bild geht mit.
+      if (tot) { probe?.tex.dispose(); await nieMehr(); }
+      if (probe) useHallProbe(probe);
+      else { await envVorab(); await captureHallEnv(true); }
+      // die Kamera stand womöglich für die gebaute (größere) Halle. Im
+      // Leitstand (post) gehört sie der Stellung vor dem Schirm oder der
+      // Fahrt dorthin: Kommt die Sonde erst, wenn die Kamera schon oben sitzt
+      // (die Halle ist gebaut, die Sonde hängt, und nach SITZ_FRIST beginnt
+      // der Aufruf ohne sie), setzte homePos() sie vom Blickpunkt am Monitor
+      // aus ins Leere, und das gemeldete Rechteck des Terminals passte nicht
+      // mehr zum Bild (Review PR #388). Die Korrektur gilt dann dem gemerkten
+      // Platz auf dem Feld, zu dem die Kamera zurückkehrt (leitLeave; saved
+      // steht in Hallenmetern).
+      if (post) { if (!post.saved.touched) post.saved.p.copy(homeDir()).multiplyScalar(homeDist() / hallRoot.scale.x).add(post.saved.t); }
+      else if (fly) fly.b.radius = Math.min(fly.b.radius, homeDist());
       else if (!touched) camera.position.copy(homePos());
       else camera.position.sub(controls.target).clampLength(controls.minDistance, controls.maxDistance).add(controls.target);
-      prog.delete('hall'); prog.delete('furniture'); prog.delete('lift'); prog.delete('workshop'); prog.delete('workshop-floor'); prog.delete('dienst'); prog.delete('deko');
+      prog.delete('hall'); prog.delete('hall-tex'); prog.delete('furniture'); prog.delete('lift'); prog.delete('workshop'); prog.delete('workshop-floor'); prog.delete('dienst'); prog.delete('deko');
       return true;
     }).catch((e) => {
       // ohne echte Halle die gebaute
       console.warn('[hangar] Halle nicht geladen', e);
-      prog.delete('hall'); prog.delete('furniture'); prog.delete('lift'); prog.delete('workshop'); prog.delete('workshop-floor'); prog.delete('dienst'); prog.delete('deko');
+      prog.delete('hall'); prog.delete('hall-tex'); prog.delete('furniture'); prog.delete('lift'); prog.delete('workshop'); prog.delete('workshop-floor'); prog.delete('dienst'); prog.delete('deko');
       hallFailed = true;
       dropHallLamps();
       buildStage();
@@ -10256,12 +13241,12 @@ void main() {
   async function buildComposer() {
     try {
       const [{ EffectComposer }, { RenderPass }, { GTAOPass }, { UnrealBloomPass }, { OutputPass }, { Pass, FullScreenQuad }] = await Promise.all([
-        import('three/addons/postprocessing/EffectComposer.js'),
-        import('three/addons/postprocessing/RenderPass.js'),
-        import('three/addons/postprocessing/GTAOPass.js'),
-        import('three/addons/postprocessing/UnrealBloomPass.js'),
-        import('three/addons/postprocessing/OutputPass.js'),
-        import('three/addons/postprocessing/Pass.js'),
+        lebt(import('three/addons/postprocessing/EffectComposer.js')),
+        lebt(import('three/addons/postprocessing/RenderPass.js')),
+        lebt(import('three/addons/postprocessing/GTAOPass.js')),
+        lebt(import('three/addons/postprocessing/UnrealBloomPass.js')),
+        lebt(import('three/addons/postprocessing/OutputPass.js')),
+        lebt(import('three/addons/postprocessing/Pass.js')),
       ]);
       // Eigenes Ziel mit 4-fach-MSAA: der Composer umgeht sonst die
       // Kantenglättung des Renderers, und jede Kante treppt.
@@ -10374,13 +13359,27 @@ void main() {
       // (die Verdeckung ist darunter der schwerste), dann ein Probebild für
       // die übrigen kleinen. Vollbildpässe zeichnen ohne Lichter.
       const quad = new THREE.Group(), plane = new THREE.PlaneGeometry(2, 2);
-      for (const m of [ao.gtaoMaterial, ao.pdMaterial, aoMix.material, aoMix.medMaterial,
-        bloom.materialHighPassFilter, ...bloom.separableBlurMaterials, bloom.compositeMaterial, bloom.blendMaterial]) {
-        if (m) quad.add(new THREE.Mesh(plane, m));
-      }
+      // Ohne Normalen, wie das Vollbild-Dreieck, mit dem die Pässe zeichnen:
+      // Ob die Geometrie Normalen hat, steht im Schlüssel eines Programms.
+      // Mit ihnen entstanden hier zwölf Zwillinge, die nie jemand benutzte,
+      // und das Probebild übersetzte die echten Programme im Stehen: 1,2 s
+      // Stillstand bei jedem ersten Besuch, davon 1 s allein der Entrauscher
+      // der Verdeckung (13.11.2026 auf Krisz' PC gemessen, jeder Aufruf am
+      // Zeichenkontext gestoppt). Die Ausgabe fehlt in der Liste: ihr Pass
+      // setzt seine Schalter erst beim ersten Bild (20 ms).
+      plane.deleteAttribute('normal');
+      const passMats = [ao.gtaoMaterial, ao.pdMaterial, aoMix.material, aoMix.medMaterial,
+        bloom.materialHighPassFilter, ...bloom.separableBlurMaterials, bloom.compositeMaterial, bloom.blendMaterial].filter(Boolean);
+      for (const m of passMats) quad.add(new THREE.Mesh(plane, m));
       await compileFor(quad, rt, quad);
       plane.dispose();
+      // Wächter: Zeichnet das Probebild einen Pass mit einem Programm, das es
+      // vorher nicht gab, war das Vorab-Übersetzen umsonst (check:hangar-shader)
+      const vorab = new Set(renderer.info.programs ?? []);
       c.render();
+      const spaet = passMats.filter((m) => { const p = renderer.properties.get(m).currentProgram; return p && !vorab.has(p); }).length;
+      if (spaet) console.warn(`[hangar] Vollbildpässe: ${spaet} von ${passMats.length} Shadern erst beim Probebild übersetzt (three.js geändert?)`);
+      else console.info(`[hangar] Vollbildpässe: ${passMats.length} Shader vorab übersetzt`);
       composer = c;
     } catch {
       // ohne Verdeckung weiter, der Dampf dann wieder in der Szene
@@ -10548,7 +13547,8 @@ void main() {
   const fx = {
     field() {
       const L = realHall?.liftL;
-      if (!L || !steam) return null;
+      // Dampf gehört zum gebauten Schacht der Revel & York; der Aufzug einer Spielhalle (own) fährt ohne
+      if (!L || !steam || realHall.shaft?.own) return null;
       // das Feld wächst mit der Halle (HALL_GROW)
       const k = hallRoot.scale.x, hx = (L.to[0] - L.from[0] + grow.d.x) * k / 2, hz = (L.to[1] - L.from[1] + grow.d.z) * k / 2;
       const zl = Math.min(hz, ((current?.info.len ?? 20) / 2 + 7) * Math.max(1, k * 0.6));
@@ -10715,7 +13715,8 @@ void main() {
     const d = LIFT_DEPTH + info.height / hallRoot.scale.x, sh = realHall?.shaft;
     if (!sh) return d;
     sh.fit(Math.max(d, sh.depth));
-    return Math.max(d, sh.depth0);
+    // eigener Aufzug der Halle: nicht tiefer als der Fahrweg der Plattform
+    return Math.min(Math.max(d, sh.depth0), sh.max ?? Infinity);
   };
   // Schachtlicht an einer Stelle der Schachtachse (Höhe y im Schachtraum),
   // als Helligkeit gemittelt über oben und die vier Seiten: hebt dort die
@@ -10761,9 +13762,22 @@ void main() {
   // die Seite erfährt beides über onLost(true/false). Was beim Laden einmal
   // gezeichnet wurde (Umgebungskugeln, Hallenschatten), ist im neuen Kontext
   // leer; neu aufbauen muss es die Seite.
-  let lostFn = null;
-  renderer.domElement.addEventListener('webglcontextlost', () => lostFn?.(true));
-  renderer.domElement.addEventListener('webglcontextrestored', () => lostFn?.(false));
+  // Hört noch niemand zu (während des Aufbaus, vor halter.auf), merkt sich
+  // die Bühne, was sie zu melden hatte: [true] oder, ist der Kontext schon
+  // zurück, [true, false]. onLost reicht es dem Horcher nach; sonst bliebe
+  // die Seite ohne Meldung vor einer leeren Bühne stehen und lüde auch bei
+  // der Rückkehr des Kontexts nicht neu.
+  let lostFn = null, lostOffen = null;
+  const lostSag = (lost) => {
+    if (lostFn) lostFn(lost);
+    else if (tot) return;
+    else if (lost) lostOffen = [true];
+    else lostOffen?.push(false);
+  };
+  renderer.domElement.addEventListener('webglcontextlost', () => { texQuiet = true; lostSag(true); });
+  renderer.domElement.addEventListener('webglcontextrestored', () => lostSag(false));
+  // schon während der Pausen des Aufbaus verloren (kontextWeg oben)
+  if (kontextWeg) { texQuiet = true; lostSag(true); if (!renderer.getContext().isContextLost()) lostSag(false); }
   let token = 0;
   let liveryKey = 'werk';
   let makerCode = '';
@@ -10791,7 +13805,7 @@ void main() {
     if (!reduceMotion) el.style.transition = 'opacity .45s ease-out';
     el.style.opacity = '1';
   }
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const sleep = (ms) => lebt(new Promise((r) => setTimeout(r, ms)));
 
   // ─── Werkhalle: Bühne, Licht, Fahrt der Kamera ──────────────────────────
   // Bodenfahrzeuge (Seitenvertrag ort 'werk') stehen in der Werkhalle auf
@@ -10926,13 +13940,16 @@ void main() {
     return werkTpls.get(tpl);
   }
   // Lage auf der Bühne (Bug zum Durchgang) und Blickziel der Startansicht
+  // baseY: Ruhelage auf der Bühne samt Höhe der Garage in dieser Halle
+  // (wkY, Large: Boden des Tunnels); focus, measureShip und shipFit stellen
+  // das Fahrzeug zum Messen dorthin
   function werkPlace(ship) {
     const k = hallRoot.scale.x, F = WERK.feld;
-    ship.userData.baseY = 0.02; ship.userData.yaw = WERK_YAW;
+    ship.userData.baseY = 0.02 + wkY() * k; ship.userData.yaw = WERK_YAW;
     ship.rotation.y = WERK_YAW;
-    ship.position.set((F.x + wkX()) * k, 0.02 + realHall.werk.buehne.v * k, F.z * k);
+    ship.position.set((F.x + wkX()) * k, ship.userData.baseY + realHall.werk.buehne.v * k, (F.z + wkZ()) * k);
   }
-  const werkTarget = (info) => new THREE.Vector3((WERK.feld.x + wkX()) * hallRoot.scale.x, Math.max(1.2, info.height * 0.45 + 0.3), WERK.feld.z * hallRoot.scale.x);
+  const werkTarget = (info) => new THREE.Vector3((WERK.feld.x + wkX()) * hallRoot.scale.x, wkY() * hallRoot.scale.x + Math.max(1.2, info.height * 0.45 + 0.3), (WERK.feld.z + wkZ()) * hallRoot.scale.x);
 
   // Schatten des Fahrzeugs auf Boden und Bühne (hgWkFoot): einmal je
   // Fahrzeug von oben, weiß auf schwarz, in der Ruhelage auf der Bühne.
@@ -10949,10 +13966,10 @@ void main() {
     }
     footCam.left = -h; footCam.right = h; footCam.top = h; footCam.bottom = -h;
     footCam.near = 1; footCam.far = 200 * k;
-    const fx = (F.x + wkX()) * k;
-    footCam.position.set(fx, 100 * k, F.z * k);
+    const fx = (F.x + wkX()) * k, fz = (F.z + wkZ()) * k;
+    footCam.position.set(fx, 100 * k, fz);
     footCam.up.set(0, 0, -1);
-    footCam.lookAt(fx, 0, F.z * k);
+    footCam.lookAt(fx, 0, fz);
     footCam.updateProjectionMatrix(); footCam.updateMatrixWorld();
     const pose = [g.position.y, g.visible];
     g.position.y = g.userData.baseY; g.visible = true; g.updateMatrixWorld(true);
@@ -11009,6 +14026,9 @@ void main() {
     werkU.c.value[WK_SPILL].setX(WL.spill[0] * WL.spillI).setY(WL.spill[1] * WL.spillI).setZ(WL.spill[2] * WL.spillI);
     werkU.tor.value.set(WERK.tor.x, W.tor.v, WL.torAmb, 0);
     const avg = sum / W.rows.length, a = WL.amb0 + WL.ambK * avg + 0.04 * sv;
+    // Arbeitsplätze: mit den Reihen an (Mittel ihrer Helligkeit)
+    const BL = WERK_BODEN_LICHT, bi = BL.staerke * avg;
+    W.bodenLicht.forEach((an, z) => werkU.c.value[WK_ROW_N + z].setX(an ? BL.farbe[0] * bi : 0).setY(an ? BL.farbe[1] * bi : 0).setZ(an ? BL.farbe[2] * bi : 0));
     werkU.amb.value.setRGB(WL.amb[0] * a, WL.amb[1] * a, WL.amb[2] * a);
     werkU.env.value = WL.env0 + WL.envK * avg;
     // Torblätter: auf mit der Bahn „open“, zu mit „close“ (ab offen), so
@@ -11032,11 +14052,15 @@ void main() {
       W.raum.visible = inside;
       for (const o of W.innen) o.visible = inside;
     }
+    // Torlicht der Zufahrt: gedämpft, bei offenem Tor voll
+    if (W.zufahrt?.licht) W.zufahrt.licht.color.setRGB(1, 0.7, 0.28).multiplyScalar(0.45 + 0.75 * W.tor.v);
     W.beam.visible = sv > 0.01 && inside;
     W.beamU.hgBeam.value = sv;
     if (werkVeh) {
       const g = werkVeh.group;
-      g.position.set((F.x + wkX()) * k, g.userData.baseY + W.buehne.v * k, F.z * k);
+      // k ändert sich mit werkRescale: die Ruhelage zieht mit (werkPlace)
+      g.userData.baseY = 0.02 + wkY() * k;
+      g.position.set((F.x + wkX()) * k, g.userData.baseY + W.buehne.v * k, (F.z + wkZ()) * k);
       g.rotation.y = WERK_YAW;
       g.visible = inside;
     }
@@ -11044,6 +14068,7 @@ void main() {
     if (hallOn !== hallShown) {
       hallShown = hallOn;
       realHall.model.visible = hallOn;
+      if (leitScreen) leitScreen.mesh.visible = hallOn;
       if (steam) steam.mesh.visible = hallOn;
       if (hallOn) life.root.visible = !REAL || (revealed && life.isRigged());
     }
@@ -11060,14 +14085,16 @@ void main() {
   };
 
   // Fahrt der Kamera, in Hallenmetern: durch pts, mit dem Blick von look0
-  // über den Weg voraus zu look1; Dauer aus der Weglänge (WERK_TRIP),
+  // über den Weg voraus zu look1; Dauer aus der Weglänge (WERK_TRIP, am
+  // Telefon WERK_TRIP_TEL),
   // mindestens minMs. at(x): Zeit ab Beginn (ms), zu der die Kamera die
   // Ebene x kreuzt. Unterwegs ruht die Steuerung; ev: [ms, fn] auf der Uhr
   // der Fahrt.
+  const TRIP = SMALL ? WERK_TRIP_TEL : WERK_TRIP;
   function tripPlan(pts, minMs = 0) {
     const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
     const len = curve.getLength();
-    const ms = Math.max(minMs, 1000 * THREE.MathUtils.clamp(WERK_TRIP.a + len / WERK_TRIP.v, WERK_TRIP.min, WERK_TRIP.max));
+    const ms = Math.max(minMs, 1000 * THREE.MathUtils.clamp(TRIP.a + len / TRIP.v, TRIP.min, TRIP.max));
     const at = (x) => {
       let d0 = curve.getPointAt(0).x - x;
       for (let i = 1; i <= 240; i++) {
@@ -11093,6 +14120,9 @@ void main() {
     const done = new Promise((r) => { end = r; });
     const p0 = plan.curve.getPointAt(0), d0 = look0.clone().sub(p0);
     trip = { ...plan, t0, hold, side1: {}, side2: {}, look0: look0.clone(), look1: look1.clone(), d0: d0.clone().normalize(), r0: d0.length(), ev: ev.map(([at, fn]) => ({ at, fn, ran: false })), done, end, look: new THREE.Vector3(), ahead: new THREE.Vector3(), here: new THREE.Vector3(), dir: new THREE.Vector3(), dirA: new THREE.Vector3(), dirB: new THREE.Vector3() };
+    // eine Fahrt nimmt das Schild an der Mündung mit (der Zeiger kann stehen bleiben)
+    zufahrtZeige(false);
+    zfSperre = 0;
     tripStep(t0);
     return done;
   }
@@ -11141,20 +14171,24 @@ void main() {
     for (const e of P.ev) if (!e.ran && now >= P.t0 + e.at) { e.ran = true; e.fn(); }
     if (f < 1) return;
     trip = null;
-    controls.enabled = true;
-    controls.update();
-    // Der Abstand der Ankunft gilt: camWant stammte noch von vor der Fahrt,
-    // die Kamera glitt sonst danach auf ihn zurück (Ursa: 0,8 m hinaus)
-    camWant = camera.position.distanceTo(controls.target);
-    camRef = 0;
+    // Im Leitstand bleibt die Steuerung aus: Die Kamera steht näher am
+    // Schirm, als OrbitControls sie ans Schiff ließe (leitGo, leitLeave)
+    if (!post) {
+      controls.enabled = true;
+      controls.update();
+      // Der Abstand der Ankunft gilt: camWant stammte noch von vor der Fahrt,
+      // die Kamera glitt sonst danach auf ihn zurück (Ursa: 0,8 m hinaus)
+      camWant = camera.position.distanceTo(controls.target);
+      camRef = 0;
+    }
     P.end();
   }
-  // Liegt die Strecke a-b im Quader um c (halbe Maße sx, sz, Höhe sy)?
+  // Liegt die Strecke a-b im Quader um c (halbe Maße sx, sz, Höhe sy über c.y)?
   function segHits(a, b, c, sx, sy, sz) {
     const p = new THREE.Vector3();
     for (let i = 0; i <= 16; i++) {
       p.lerpVectors(a, b, i / 16);
-      if (Math.abs(p.x - c.x) < sx && Math.abs(p.z - c.z) < sz && p.y < sy) return true;
+      if (Math.abs(p.x - c.x) < sx && Math.abs(p.z - c.z) < sz && p.y < c.y + sy) return true;
     }
     return false;
   }
@@ -11184,31 +14218,55 @@ void main() {
   // hat werkRescale sie schon mitgenommen (sonst zählte das Fahrzeug nur so
   // groß, wie es im Maßstab des Schiffs wäre, und die Kamera fuhr hindurch).
   function werkPath(dir, hallP, werkP, box, vehInfo, vehSc = 1) {
-    // alles westlich der Halle rückt mit ihrer Westwand (wx, HALL_GROW)
-    const k = hallRoot.scale.x, T = WERK.tuer, F = WERK.feld, B = WERK.bahn, wx = wkX();
+    // Tür, Weg und Garage stehen im Raum von WERK (wkOrt): in Hallenmetern
+    // um den Versatz gerückt (Lage der Halle, dazu das Rücken mit der
+    // Westwand, HALL_GROW)
+    const k = hallRoot.scale.x, T = wkOrt.tuer, F = WERK.feld, B = wkOrt.bahn, wx = wkX(), wy = wkY(), wz = wkZ();
+    const tx = T.x + wx;
     // hinein tief durch den Durchgang; hinaus auf der Höhe, auf der die
     // Kamera in der Werkhalle steht (höchstens 55 % des Durchgangs), dann
     // erst vor der Nische hinauf zu hallP
-    const yd = dir === 'out' ? THREE.MathUtils.clamp(werkP.y, B.y, T.h * 0.55) : Math.min(B.y, T.h * 0.55);
+    const yTop = wy + T.h * 0.55;
+    const yd = dir === 'out' ? THREE.MathUtils.clamp(werkP.y, Math.min(B.y, yTop), yTop) : Math.min(B.y, yTop);
     const pts = [hallP.clone()];
     if (hallP.x > B.vor + wx) {
-      const a = new THREE.Vector3(B.vor + wx, THREE.MathUtils.lerp(yd, hallP.y, 0.45), hallP.z * 0.3);
-      // box (shipBox): außen um das Schiff herum, wenn die Fahrt es sonst trifft (tripHits)
-      if (box && segHits(hallP, a, new THREE.Vector3(), box.sx, box.sy, box.sz)) pts.push(new THREE.Vector3(0, Math.max(hallP.y, yd + 1), (hallP.z > 0.5 ? 1 : -1) * (box.sz + 1.5)));
+      const a = new THREE.Vector3(B.vor + wx, THREE.MathUtils.lerp(yd, hallP.y, 0.45), wz + (hallP.z - wz) * 0.3);
+      // box (shipBox): außen um das Schiff herum, wenn die Fahrt es sonst
+      // trifft (tripHits). Je Seite (±z) über die Ecken des Quaders, nur die
+      // nötigen; genommen wird der kürzere Weg, der frei bleibt. Die Zufahrt
+      // liegt nicht auf der Achse des Schiffs (Large: z 40), eine Seite nach
+      // dem Stand der Kamera allein schnitt dann die Ecke.
+      const O = new THREE.Vector3(), hit = (p, q) => segHits(p, q, O, box.sx, box.sy, box.sz);
+      if (box && hit(hallP, a)) {
+        const y = Math.max(hallP.y, yd + 1);
+        let best = null;
+        for (const sd of [1, -1]) {
+          const e = new THREE.Vector3(box.sx + 1.5, y, sd * (box.sz + 1.5)), w = new THREE.Vector3(-box.sx - 1.5, y, sd * (box.sz + 1.5));
+          const via = !hit(hallP, w) ? [w] : !hit(e, a) ? [e] : [e, w];
+          const line = [hallP, ...via, a];
+          if (line.some((p, i) => i && hit(line[i - 1], p))) continue;
+          const len = line.reduce((m, p, i) => m + (i ? p.distanceTo(line[i - 1]) : 0), 0);
+          if (!best || len < best.len) best = { via, len };
+        }
+        pts.push(...(best?.via ?? [new THREE.Vector3(0, y, (hallP.z > 0.5 ? 1 : -1) * (box.sz + 1.5))]));
+      }
       pts.push(a);
     }
+    // vor der Mündung knapp über Türhöhe (bahn.mund): Der Sturz des Tunnels
+    // hängt tiefer als der Weg vom Feld herab
+    if (B.mund != null && hallP.x > B.mund + wx) pts.push(new THREE.Vector3(B.mund + wx, yd + 0.6, wz));
     // Hinter dem Tor auf der Achse, wenn der Punkt in der Werkhalle tiefer
     // liegt; nahe am Tor nur, wenn die Gerade zu ihm nicht durch den
     // Durchgang ginge. Die Ansicht von vorn (WERK_HOME_DIR) steht vor diesem
     // Punkt: Die Kamera fuhr sonst an ihr vorbei und wieder zurück.
-    const nP = new THREE.Vector3(T.x + B.nische + wx, yd, 0), ax = WERK.raum.x[1] - B.aus + wx;
-    const f = (T.x - nP.x) / Math.min(-1e-3, werkP.x - nP.x), zc = f * werkP.z, yc = yd + f * (werkP.y - yd);
+    const nP = new THREE.Vector3(tx + B.nische, yd, wz), ax = WERK.raum.x[1] - B.aus + wx;
+    const f = (tx - nP.x) / Math.min(-1e-3, werkP.x - nP.x), zc = f * (werkP.z - wz), yc = yd + f * (werkP.y - yd) - wy;
     pts.push(nP);
-    if (werkP.x < ax - 1) pts.push(new THREE.Vector3(ax, yd + 0.2, 0));
-    else if (Math.abs(zc) > T.b / 2 - 1.5 || yc < 0.6 || yc > T.h - 1) pts.push(new THREE.Vector3(werkP.x, yd + 0.2, 0));
+    if (werkP.x < ax - 1) pts.push(new THREE.Vector3(ax, yd + 0.2, wz));
+    else if (Math.abs(zc) > T.b / 2 - 1.5 || yc < 0.6 || yc > T.h - 1) pts.push(new THREE.Vector3(werkP.x, yd + 0.2, wz));
     if (vehInfo) {
-      const q = vehSc / k, vx = (vehInfo.len / 2) * q + 2, vz = vehInfo.halfW * q + 2, vy = vehInfo.height * q + 1.2;
-      if (segHits(pts.at(-1), werkP, new THREE.Vector3(F.x + wx, 0, F.z), vx, vy, vz)) pts.push(new THREE.Vector3(F.x + wx + vx * 0.3, Math.max(werkP.y, vy + 0.5), F.z + (werkP.z >= F.z ? 1 : -1) * (vz + 2)));
+      const q = vehSc / k, vx = (vehInfo.len / 2) * q + 2, vz = vehInfo.halfW * q + 2, vy = vehInfo.height * q + 1.2, fz = F.z + wz;
+      if (segHits(pts.at(-1), werkP, new THREE.Vector3(F.x + wx, wy, fz), vx, vy, vz)) pts.push(new THREE.Vector3(F.x + wx + vx * 0.3, Math.max(werkP.y, wy + vy + 0.5), fz + (werkP.z >= fz ? 1 : -1) * (vz + 2)));
     }
     pts.push(werkP.clone());
     return dir === 'in' ? pts : pts.reverse();
@@ -11253,6 +14311,7 @@ void main() {
     if (s.textured) fit().catch(() => {});
     walkState();
     if (progressFn) progressFn(100);
+    if (s.textured) scharfNach(current);
   }
 
   // Ein Bodenfahrzeug in der Werkhalle zeigen oder ein Schiff aus ihr
@@ -11400,7 +14459,7 @@ void main() {
     };
     // Das Schiff wartet unten und kommt erst zum Ende herauf (liftUp bei
     // hold + plan.ms - up); ab da zählt es in voller Höhe
-    const t0 = performance.now(), from = new THREE.Vector3(WERK.bahn.zurueck[0] + wkX(), WERK.bahn.zurueck[1], 0), at = camera.position.clone().divideScalar(k);
+    const t0 = performance.now(), from = new THREE.Vector3(wkOrt.bahn.zurueck[0] + wkX(), wkOrt.bahn.zurueck[1], wkZ()), at = camera.position.clone().divideScalar(k);
     const box = shipBox(s.info, ship.scale.x, k), y0 = lift.y;
     const hits = (p) => tripHits(p, t0 + p.hold, box, (t) => (t < t0 + p.hold + p.ms - up ? y0 : 0));
     let plan = planFor(werkPath('out', from, at, null, veh.info, veh.group.scale.x));
@@ -11416,9 +14475,23 @@ void main() {
     return true;
   }
 
+  // o.hangar: die Hangargröße des Schiffs von der Seite ('S' bis 'XL', aus
+  // seiner Größenklasse); die Halle wird nie kleiner, bei Bedarf größer
+  // (growPick). Die Stufe der Halle selbst meldet onHangar.
   async function show(url, o = {}) {
     wake(1500);
     busyStart();
+    // Die Seite nimmt das Schild an der Mündung bei jedem Wechsel mit (render
+    // in hangar-overview.js): hier auch zufahrtAn, sonst stimmte die Bühne
+    // nicht mehr mit der Seite überein. Bis das Laden um ist, bringt es nur
+    // ein Zug des Zeigers zurück (eine Nachprüfung lässt ein stehendes Schild
+    // nur mitrücken oder nimmt es zurück; berichtigen darf das nur ihre eigene
+    // Folgeprüfung).
+    // Die Marke eines Zugs von vor dem Wechsel gilt nicht mehr.
+    zufahrtZeige(false);
+    zfZug = false;
+    // das Ende dieses Ladens misst nach, auch wenn es vor dem nächsten Bild kommt
+    zfBild.b = true;
     // Das Hologramm des alten geht gleich ab, das neue steht erst mit dem Fahrzeug
     holo.text(o.id, o.label);
     holoShows++;
@@ -11456,7 +14529,7 @@ void main() {
         m.userData.albT = Math.max(...mean);
         if (m.userData.albT < 5e-4) { m.map = null; m.userData.albT = 1; }
         if (albedoFloor(m)) m.userData.albLift = true;
-      }
+      } else m.userData.albOhne = true;   // Farbkarte ohne Mittel: steht in der Zeile „Lack“ (check:hangar-shader)
     }
     m.envMapIntensity = 0.9;
     for (const t of [m.map, m.normalMap, m.emissiveMap]) if (t) t.anisotropy = maxAniso;
@@ -11466,7 +14539,15 @@ void main() {
   }
   async function showShip(url, o) {
     const my = ++token;
+    scharfHalt();
     if (walk) leave(true);
+    // Ein neues Schiff nimmt jeden Ortswunsch zurück, auch einen, der noch auf
+    // das Ende einer Fahrt oder auf die Halle wartet: Die Seite führt für das
+    // neue Schiff wieder das Feld, die Kamera führe sonst nach dem Warten
+    // allein hinauf, und „Schiffsfeld“ holte sie nicht zurück (Review PR #355).
+    placeWish++;
+    // aus dem Leitstand ohne Fahrt zurück: der Wechsel führt die Kamera selbst
+    if (post) leitLeave(true);
     makerCode = o.maker || '';
     prog.delete('ship'); prog.delete('ship-tex');
     // Eine Fahrt zwischen Halle und Werkhalle fährt zu Ende, dann der nächste Wechsel
@@ -11474,6 +14555,8 @@ void main() {
     if (my !== token) return;
     // Bodenfahrzeug (ort 'werk'): in die Werkhalle, wenn es sie gibt
     const fromWerk = !!current?.werk, wantWerk = o.ort === 'werk';
+    // am Telefon kommt sie jetzt (WERK_ABRUF), neben dem Fahrzeug
+    if (wantWerk && realHall?.werkNach) werkLaden().catch(() => {});
     // Mit Aufzug fährt das alte Schiff gleich ab, das neue lädt derweil.
     // Das Tor schließt darüber, sobald es unten frei ist (gateClose). In der
     // Werkhalle fährt die Bühne ab, wenn wieder ein Fahrzeug kommt, und der
@@ -11515,13 +14598,17 @@ void main() {
     });
     if (textured) {
       // Selbstauskunft: Schadensnetze aus, Grundfarben angehoben (albedoFloor)
-      const mats = new Set(); let dmg = 0, tris = 0, gemessen = 0;
+      const mats = new Set(); let dmg = 0, tris = 0, gemessen = 0, ohne = 0;
       model.traverse((n) => {
         if (!n.isMesh) return;
         if (n.userData.damage) { dmg++; tris += (n.geometry.index?.count ?? n.geometry.attributes.position.count) / 3; } else mats.add(n.material);
       });
-      for (const m of mats) if (m.userData.albT != null) gemessen++;
-      console.info(`[hangar] Lack: ${[...mats].filter((m) => m.userData.albLift).length} von ${mats.size} Materialien bis zur Untergrenze angehoben (${gemessen} mit gemessener Farbkarte), ${dmg} Schadensnetze aus (${Math.round(tris)} Dreiecke)`);
+      // ohne: Materialien, deren Farbkarte kein Mittel trug, als dressTextured() danach fragte
+      for (const m of mats) {
+        if (m.userData.albT != null) gemessen++;
+        else if (m.userData.albOhne) ohne++;
+      }
+      console.info(`[hangar] Lack: ${[...mats].filter((m) => m.userData.albLift).length} von ${mats.size} Materialien bis zur Untergrenze angehoben (${gemessen} mit gemessener Farbkarte, ${ohne} ohne Farbmittel), ${dmg} Schadensnetze aus (${Math.round(tris)} Dreiecke)`);
     }
     // Die Achsdrehung Z-oben -> Y-oben steckt schon im Knoten der .glb.
     // Bug in -Z: einmal umdrehen, im Schiffsraum zeigt er nach +Z (Grundriss,
@@ -11537,14 +14624,14 @@ void main() {
     wrap.add(lean);
     const stand = standOn(lean, gearOf(textured ? o.tex : url));
     wrap.updateMatrixWorld(true);
-    const box = await robustBox(wrap, slicer(12, nextTask), stand?.tilt ? lean.quaternion.clone().invert() : null);
+    const box = await robustBox(wrap, slicer(12, rast), stand?.tilt ? lean.quaternion.clone().invert() : null);
     if (my !== token) { disposeObject(gltf.scene); mat.dispose(); return; }   // überholt
     const size = box.getSize(new THREE.Vector3());
     const center = box.getCenter(new THREE.Vector3());
     wrap.position.set(-center.x, stand ? -stand.ground : -box.min.y, -center.z);
     if (stand) console.info(`[hangar] Fahrwerk: ${stand.n} Aufstandspunkte, Neigung ${stand.tilt.toFixed(2)}°, Streuung ${(stand.spread * 100).toFixed(1)} cm, Hüllquader ${((box.min.y - stand.ground) * 100).toFixed(1)} cm über dem Boden`);
     // Grundriss von unten für den Wartungsplatz (layDienst)
-    const tu = performance.now(), under = (realHall ? realHall.dienst : DIENST_ON) ? await shipUnder(wrap, size.x / 2, size.z / 2, slicer(12, nextTask)) : null;
+    const tu = performance.now(), under = (realHall ? realHall.dienst : DIENST_ON) ? await shipUnder(wrap, size.x / 2, size.z / 2, slicer(12, rast)) : null;
     if (under) under.ms = Math.round(performance.now() - tu);
     if (my !== token) { disposeObject(gltf.scene); mat.dispose(); return; }   // überholt
     // Lack-Uniforms im Objektraum des Modells (Z oben, Meter)
@@ -11567,12 +14654,37 @@ void main() {
       await hallSettled;
       if (my !== token) { drop(); return; }
     }
+    // und am Telefon auf die Werkhalle selbst (werkLaden; scheitert sie,
+    // bleibt das Fahrzeug auf dem Feld wie ohne Werkhalle)
+    if (wantWerk && realHall?.werkNach) {
+      await werkLaden().catch((e) => console.warn('[hangar] Werkhalle nicht gebaut', e));
+      if (my !== token) { drop(); return; }
+    }
     const toWerk = wantWerk && !!realHall?.werk;
     if (toWerk) werkDress(ship, [mat]);
     await prepare(ship);
     if (my !== token) { drop(); return; }
     if (REAL && !revealed) {
-      await Promise.race([hallSettled, sleep(6000)]);
+      // Beginnt der Aufruf im Leitstand (o.sitz, siehe leitGo), wartet das
+      // erste Bild länger auf die Halle: Der Bildschirm kommt mit ihr, und
+      // stünde das Schiff schon ohne sie im Bild, führe die Kamera danach
+      // von selbst hinauf. Nicht ohne Frist: An einer Leitung, die hängt,
+      // bliebe sonst nur der Ladebalken.
+      await Promise.race([hallSettled, sleep(o.sitz && LEIT ? SITZ_FRIST : 6000)]);
+      // Beim Hallenwechsel (WECHSEL) deckt bis dahin das Standbild der
+      // alten Halle die Bühne: Ging die Frist hier ab, stand das Schiff
+      // allein auf Schwarz, bis die Halle nachkam (20.11.2026, Gladius zu
+      // Carrack auf dem PC gemessen: 8 bis 16 s). Es wartet dann so lange
+      // wie im Leitstand (zusammen höchstens SITZ_FRIST), mit dem Wort des
+      // Wechsels unter dem Ladebalken.
+      if (WECHSEL && !(o.sitz && LEIT) && !realHall && !hallFailed) await Promise.race([hallSettled, sleep(SITZ_FRIST - 6000)]);
+      // Ist die Halle da schon gebaut und wird nur noch übersetzt und
+      // hochgeladen, kommt sie gleich: darauf noch kurz warten. Seit das
+      // Schiff früher bereit ist (13.11.2026: es wartete vorher 1 bis 2 s auf
+      // das Probebild der Nachbearbeitung), lief die Frist auf einem
+      // langsamen Rechner sonst Zehntelsekunden vor der Halle ab, und die
+      // Halle sprang dem Schiff ins Bild hinterher.
+      if (hallClosing && !realHall && !hallFailed) await Promise.race([hallSettled, sleep(3000)]);
       if (my !== token) { drop(); return; }
     }
     // Maße für Halle, Tor, Aufzug und Gerät aus box.hull, um die Mitte des
@@ -11581,7 +14693,7 @@ void main() {
     const hb = box.hull ?? box, wp = wrap.position;
     // Aufstandspunkte im Schiffsraum (wie in standOn gedreht): dort prüft die Crew das Fahrwerk
     const feet = stand?.n ? gearOf(textured ? o.tex : url).contacts.filter((p) => p?.length === 3 && p.every(Number.isFinite)).map(([x, y, z]) => new THREE.Vector3(-x, y, -z).applyQuaternion(lean.quaternion).add(wp)) : null;
-    const info = { len: 2 * Math.max(-(hb.min.z + wp.z), hb.max.z + wp.z), halfW: Math.max(-(hb.min.x + wp.x), hb.max.x + wp.x), height: hb.max.y + wp.y, under, feet };
+    const info = { len: 2 * Math.max(-(hb.min.z + wp.z), hb.max.z + wp.z), halfW: Math.max(-(hb.min.x + wp.x), hb.max.x + wp.x), height: hb.max.y + wp.y, under, feet, id: o.id ?? null, hangar: o.hangar ?? null };
     // in die Werkhalle, in ihr von Fahrzeug zu Fahrzeug oder aus ihr hinaus
     if (toWerk || current?.werk) {
       if (await werkShow(ship, { model, mat, info, textured, hull, inner: textured ? innerOf(o.tex) : null, my, drop, lowered, covered, padDown, toWerk })) return;
@@ -11615,7 +14727,7 @@ void main() {
     // auf der gebauten Plattform schwebt es knapp darüber, in der echten Halle steht es
     ship.userData.baseY = realHall ? 0.02 : 0.3 * S + 0.25;
     ship.position.y = ship.userData.baseY;
-    const tgt = new THREE.Vector3(0, Math.max(1.2, size.y * 0.45 + 0.3), 0);
+    const tgt = new THREE.Vector3(0, homeY(size.y), 0);
     if (!current) {
       onPoint = false; panned = false;
       controls.target.copy(tgt); camera.position.copy(homeDir().clone().multiplyScalar(homeDist()).add(tgt));
@@ -11626,7 +14738,7 @@ void main() {
       // Schiffs. Steckt die Kamera dann im neuen Rumpf, schiebt keepFree()
       // sie hinaus, wie beim Drehen.
       const off = camAim.pos.clone().sub(camAim.tgt);
-      const r = THREE.MathUtils.clamp(camAim.rel * homeDist(), controls.minDistance, controls.maxDistance);
+      const r = Math.min(THREE.MathUtils.clamp(camAim.rel * homeDist(), controls.minDistance, controls.maxDistance), reachAt(tgt, off.normalize()));
       onPoint = false;
       flyTo(tgt, off.setLength(r).add(tgt), camMs);
       if (fly) holdCam();
@@ -11660,11 +14772,111 @@ void main() {
     if (textured) fit().catch(() => {});
     walkState();
     if (progressFn) progressFn(100);
+    if (textured) scharfNach(current);
   }
 
   // Echter Lack <-> Shader-Lack auf dem Rumpf eines texturierten Schiffs.
   function wearPaint(c, on) {
     for (const [n, orig] of c.hull) n.material = on ? c.mat : orig;
+  }
+  // Schärfere Karten für das stehende Schiff c (SCHARF_AN oben). Beginnt
+  // SCHARF_RUHE ms nach dem Stillstand, holt höchstens drei zugleich, lädt
+  // jede erst zur Grafikkarte und tauscht sie dann an allen ihren Plätzen
+  // gegen den Zwilling (kein Aufblitzen); der Zwilling geht sofort frei, ihr
+  // ausgepacktes Bild nach dem Hochladen (freeImages). Je alter Textur eine
+  // Kopie mit deren Sampler und Kachelung: Der Loader legt für jede Kachelung
+  // eine eigene an. Wird ein anderes Schiff gewählt, fällt die Stufe oder
+  // geht die Bühne, hört es auf, ohne Zeile; was schon getauscht ist, gibt
+  // release() mit dem Schiff frei.
+  const SCHARF_RUHE = 1500;
+  // Steht c still: Aufzug oben und in Ruhe, Bühne der Werkhalle in Ruhe,
+  // sonst die Einfahrt vorbei, und kein altes Schiff fährt mehr ab (wie holoStep)
+  function scharfSteht(c) {
+    if (current !== c || !revealed || trip || leaving) return false;
+    const B = realHall?.werk?.buehne;
+    if (c.werk) return !B || (!B.dur && Math.abs(B.v) < 1e-4);
+    if (c.lift) return !lift.dur && Math.abs(lift.y) < 1e-4;
+    return reduceMotion || performance.now() - c.born > 1300;
+  }
+  function scharfNach(c) {
+    if (!SCHARF_AN || level !== 'hoch' || !c?.hull) return;
+    // Der Auftrag gilt dem Schiffsaufruf, der c gebracht hat: Ein neuer
+    // (showShip zählt token hoch) beendet ihn sofort, nicht erst, wenn das
+    // nächste Schiff übernommen ist; sonst holte er Karten, während jenes
+    // lädt. Die Ruhezeit beginnt erst, wenn c still steht, die Auffahrt
+    // allein dauert länger (Review von #510).
+    const my = token, gilt = () => current === c && token === my && level === 'hoch' && !tot;
+    const takt = () => {
+      if (!gilt()) return;
+      if (!scharfSteht(c)) { setTimeout(takt, 250); return; }
+      setTimeout(() => { if (!gilt()) return; if (!scharfSteht(c)) { takt(); return; } scharf(c, my).catch((e) => console.warn(`[hangar] Schärfere Karten abgebrochen: ${e?.message ?? e}`)); }, SCHARF_RUHE);
+    };
+    takt();
+  }
+  async function scharf(c, my) {
+    const weiter = () => current === c && token === my && level === 'hoch' && !tot && !ktxWach.aus;
+    const liste = await scharfIds(weiter);
+    if (!weiter()) return;
+    const mats = new Set();
+    c.group.traverse((n) => { if (n.material) for (const m of [].concat(n.material)) mats.add(m); });
+    for (const orig of c.hull.values()) for (const m of [].concat(orig)) mats.add(m);
+    const plaetze = new Map();   // Kennung -> [{ m, k }]
+    for (const m of mats) for (const k of ['map', 'emissiveMap']) {
+      const id = m[k]?.userData?.ablage;
+      if (id && liste.has(id)) (plaetze.get(id) ?? plaetze.set(id, []).get(id)).push({ m, k });
+    }
+    // auch ohne Karte eine Zeile: check:hangar-shader verlangt eine je stehendem Schiff
+    if (!plaetze.size) { console.info('[hangar] Schärfere Karten: keine für dieses Schiff'); return; }
+    const t0 = performance.now(), tor = limiter(3);
+    let n = 0, bytes = 0, vorher = 0;
+    scharfHalt();
+    const ab = scharfAb = new AbortController();
+    for (const s of [ktxWach.ab.signal, abbau.signal]) if (s.aborted) ab.abort(); else s.addEventListener('abort', () => ab.abort(), { once: true, signal: ab.signal });
+    await Promise.all([...plaetze].map(([id, wo]) => tor(async () => {
+      if (!weiter()) return;
+      const neu = await scharfLaden(id, ab.signal);
+      if (!neu) return;
+      if (!weiter()) { neu.dispose(); return; }
+      const ersatz = new Map();   // alte Textur -> neue
+      for (const { m, k } of wo) {
+        const alt = m[k];
+        if (!alt || ersatz.has(alt)) continue;
+        const t = ersatz.size ? neu.clone() : neu;
+        for (const p of ['wrapS', 'wrapT', 'magFilter', 'minFilter', 'anisotropy', 'colorSpace', 'flipY', 'channel', 'rotation', 'matrixAutoUpdate']) t[p] = alt[p];
+        t.offset.copy(alt.offset); t.repeat.copy(alt.repeat); t.center.copy(alt.center); t.matrix.copy(alt.matrix);
+        t.name = alt.name;
+        Object.assign(t.userData, alt.userData);
+        ersatz.set(alt, t);
+      }
+      if (!ersatz.size) { neu.dispose(); return; }
+      const neue = [...ersatz.values()];
+      for (const t of neue) noteTexture(t);
+      const mb = neue[0].mipmaps.reduce((a, mm) => a + (mm.data?.byteLength ?? 0), 0);
+      for (const t of neue) renderer.initTexture(t);
+      await rast();
+      if (!weiter()) { for (const t of neue) t.dispose(); return; }
+      for (const { m, k } of wo) { const t = ersatz.get(m[k]); if (t) m[k] = t; }
+      // Ruht die Bildschleife schon (Abruf länger als REST_MS, Review von #510),
+      // weckt sie der Tausch, sonst bliebe die alte Karte stehen, bis jemand den
+      // Zeiger bewegt. Vorher nicht: sie zeichnet ohnehin, und wake höbe die
+      // Schärfe des Leerlaufs auf und legte die Zielbilder zweimal neu an.
+      if (performance.now() - Math.max(seen, activeUntil) > REST_MS) wake(300);
+      // Grafikspeicher des Zwillings nur bei komprimierten (BC7 und ASTC 4 × 4:
+      // ein Byte je Bildpunkt, dazu ein Drittel für die Stufen); das Bild
+      // eines WebP ist schon freigegeben und meldete die Frage als Fehler
+      for (const [alt] of ersatz) { if (alt.isCompressedTexture) vorher += Math.round(alt.image.width * alt.image.height * 4 / 3); alt.dispose(); }
+      freeImages(neue);
+      n++; bytes += mb;
+    }))).finally(() => {
+      // fertig oder abgelöst: das Signal löst auch seine Lauscher am Wächter und an der Bühne
+      if (scharfAb === ab) scharfAb = null;
+      ab.abort();
+    });
+    // abgelöst (anderes Schiff gewählt, Stufe gefallen, Bühne weg): keine Zeile,
+    // check:hangar-shader verlangt sie vom Schiff, das stehen bleibt
+    if (!weiter()) return;
+    scharfStat.schiffe++; scharfStat.n += n; scharfStat.bytes += bytes; scharfStat.vorher += vorher;
+    console.info(`[hangar] Schärfere Karten: ${n} von ${plaetze.size} des Schiffs mit bis zu 2048 px (${Math.round(bytes / 1048576)} MB für die Grafikkarte, vorher ${Math.round(vorher / 1048576)} MB) in ${((performance.now() - t0) / 1000).toFixed(1)} s, nicht geladen ${scharfStat.miss}`);
   }
   // Ein Schiff freigeben — samt der Materialien, die gerade nicht hängen.
   function release(c) {
@@ -11802,7 +15014,7 @@ void main() {
   const weaponTpl = new Map();   // url -> Promise<Object3D>, geteilt über Schiffe
   function loadWeapon(url) {
     if (!weaponTpl.has(url)) {
-      const p = new Promise((resolve, reject) => loader.load(url, resolve, undefined, reject)).then(async (g) => {
+      const p = lebt(new Promise((resolve, reject) => loader.load(url, resolve, undefined, reject))).then(async (g) => {
         const tpl = g.scene;
         tpl.traverse((n) => {
           if (!n.isMesh) return;
@@ -11823,7 +15035,7 @@ void main() {
   // einem Teil nicht zeigt (POM-Decals, Schadensnetze: hiddenMaterial),
   // bleibt auch dort weg.
   function loadPartRaw(url) {
-    return new Promise((resolve, reject) => loader.load(url, resolve, undefined, reject)).then((g) => {
+    return lebt(new Promise((resolve, reject) => loader.load(url, resolve, undefined, reject))).then((g) => {
       g.scene.traverse((n) => { if (n.isMesh && hiddenMaterial([].concat(n.material)[0]?.name)) n.visible = false; });
       return g.scene;
     });
@@ -11845,6 +15057,8 @@ void main() {
     return c.parts;
   }
   function unfit(c) {
+    // die Gestalt des Schiffs ändert sich (zfForm: Nachprüfung der Zufahrt)
+    zfForm++;
     for (const p of c.parts?.values() ?? []) {
       for (const n of p.nodes) n.visible = true;
       for (const o of p.added) o.removeFromParent();
@@ -11887,6 +15101,7 @@ void main() {
     const sig = `${c.swapped.size}/${stockN}/${stockAll}`;
     if ((c.swapped.size || stockAll) && c.fitSig !== sig) { c.fitSig = sig; console.info(`[hangar] Tauschteile: ${c.swapped.size} getauscht, Serienkomponenten an leeren Ankern: ${stockN} von ${stockAll}`); }
     c.model.updateMatrixWorld(true);
+    zfForm++;
     shadowSig = '';
     wake(800);
     return n;
@@ -11911,8 +15126,8 @@ void main() {
     return { tgt, pos, rel: onPoint ? pointRel : pos.distanceTo(tgt) / homeDist() };
   }
   function resetView() {
-    // die Fahrt zwischen Halle und Werkhalle führt die Kamera selbst
-    if (trip) return;
+    // die Fahrt zwischen Halle und Werkhalle führt die Kamera selbst, im Leitstand steht sie
+    if (trip || post) return;
     if (walk) leave(true);
     touched = false; onPoint = false;
     // nach focus() steht das Ziel auf einem Hardpoint, nicht auf der Schiffsmitte
@@ -11929,7 +15144,7 @@ void main() {
     out.length = points.length;
     // Im Schacht (Aufzug nicht oben), mit der Bühne der Werkhalle unten und
     // auf der Fahrt dorthin zeigt die Oberfläche keine Marker
-    const m = current && current.group.visible && !trip && !walk && !(current.lift && lift.y < -0.05) && !(current.werk && realHall?.werk?.buehne.v < -0.05) ? current.model.matrixWorld : null;
+    const m = current && current.group.visible && !trip && !walk && !post && !(current.lift && lift.y < -0.05) && !(current.werk && realHall?.werk?.buehne.v < -0.05) ? current.model.matrixWorld : null;
     const w = W(), h = H();
     for (let i = 0; i < points.length; i++) {
       if (!m) { out[i] = null; continue; }
@@ -11942,7 +15157,7 @@ void main() {
     return out;
   }
   function focus(p) {
-    if (!current || trip || walk) return;
+    if (!current || trip || walk || post) return;
     if (!p) { resetView(); return; }
     // Ziel aus der Ruhelage: waehrend der Einfahrt schwebt und dreht die
     // Gruppe noch, das Ziel laege sonst bis zu 18 % der Spannweite daneben.
@@ -11962,7 +15177,8 @@ void main() {
     out.y = Math.max(out.y, 0);
     const dir = out.lengthSq() > 1e-4 ? out.normalize().multiplyScalar(0.7).add(view.multiplyScalar(0.3)) : view;
     dir.y = Math.max(dir.normalize().y, 0.17);
-    const r = THREE.MathUtils.clamp(span * 0.62, controls.minDistance, controls.maxDistance);
+    // in der Kugel wie bisher, nicht im Gang zu den Stirnwänden (camSpace)
+    const r = THREE.MathUtils.clamp(span * 0.62, controls.minDistance, Math.max(controls.minDistance, Math.min(controls.maxDistance, camLimit)));
     if (!onPoint) pointRel = aimNow().rel;
     touched = true; onPoint = true;
     flyTo(tgt, dir.normalize().multiplyScalar(r).add(tgt), 700);
@@ -11989,7 +15205,7 @@ void main() {
   // deckelt beides (niedrige Stufe: 30).
   const FPS_ACTIVE = 60, FPS_IDLE = 24, BG_HOVER = 3000;
   let fpsCap = Q0 === 'niedrig' ? 30 : 0, due = 0, capNow = 0;
-  let focused = document.hasFocus(), hoverUntil = 0;
+  let focused = document.hasFocus(), hoverUntil = 0, focusAt = 0;
   const frameD = [];
   let frameSum = 0, lastNow = 0;
   // Leerlauf und Ruhe (2026-10-18, Wahl des Betreibers für „great
@@ -12002,7 +15218,11 @@ void main() {
   // zeigt (wake). Die volle Schärfe kehrt schon beim Überfahren zurück, also
   // bevor jemand zieht: Das Umstellen legt die Zielbilder neu an (längstes
   // Bild dabei 21 ms, so lang wie die üblichen Ausreißer).
-  const IDLE_MS = 2000, IDLE_SCALE = 0.75, REST_MS = 20000, REST_EASE = 1500;
+  // IDLE_MS bis 03.12.2026 2 s: Das weichere Bild kam schon, während man
+  // noch hinsah (Krisz: „momentan ist ja iwi 1-2 sec und es schaltet um.
+  // ich möchte dass es erst nach so 10 sec umschaltet“). Kosten: bis zu 8 s
+  // mehr volle Schärfe im 24er-Takt je Pause, danach wie bisher.
+  const IDLE_MS = 10000, IDLE_SCALE = 0.75, REST_MS = 20000, REST_EASE = 1500;
   function applyPixels() {
     renderer.setPixelRatio(pixelRatio * pixelScale);
     composer?.setPixelRatio(pixelRatio * pixelScale);
@@ -12043,6 +15263,7 @@ void main() {
     level = QUALITY_LEVELS[i - 1];
     console.info(`[hangar] Leistungsstufe ${from} → ${level} (Bildzeit ${Math.round(ms)} ms)`);
     if (level !== 'hoch') {
+      scharfHalt();
       life.setShadows(false);
       // Ohne Nachbearbeitung zeichnet das Bild auf die Leinwand, mit anderen
       // Programmen: die erst im Hintergrund übersetzen, dann umschalten
@@ -12060,7 +15281,9 @@ void main() {
         });
       }
     }
-    if (level === 'niedrig') { life.setCount(4); fpsCap = 30; }
+    // weniger Figuren (CREW_ZAHL); am Telefon bleiben es die des Telefons
+    if (!SMALL) life.setCount(CREW_ZAHL[level].alle, CREW_ZAHL[level].szenen);
+    if (level === 'niedrig') fpsCap = 30;
     shadowSig = '';
     setPixels(Math.min(pixelRatio, PR_CAP[level]));
     qualityFn?.(quality());
@@ -12068,8 +15291,8 @@ void main() {
   const quality = () => ({ level, start: Q0, why: pick.why, forced: FORCED, pixelRatio, levels: QUALITY_LEVELS.slice() });
   // Schattenkarten in der echten Halle nur neu, wenn sich etwas bewegt, das
   // Schatten wirft: das Schiff (Ein- und Ausfahrt, Aufzug), der
-  // Hallenmaßstab. Die Crew wirft dort keinen. Die gebaute Halle (ohne
-  // Spieldaten) hat laufende Teile mit Schatten: dort jedes Bild.
+  // Hallenmaßstab. Die Crew wirft dort keinen. Die gebaute Halle (prozedural,
+  // ohne Hallenmodelle) hat laufende Teile mit Schatten: dort jedes Bild.
   function shadowsDue() {
     if (!realHall) return true;
     const g = current?.group, l = leaving?.group;
@@ -12085,28 +15308,17 @@ void main() {
   // mit ihm (20.10.2026).
   const T0 = performance.now();
   let raf = 0, visible = true, last = 0;
-  // Takt des Schirms (20.10.2026): Median der Abstände zwischen den
-  // Bildaufrufen des Browsers. Gezeichnet wird in ganzen Vielfachen davon;
-  // 24 Bilder je Sekunde an einem 60-Hz-Schirm hießen abwechselnd jedes
-  // zweite und dritte Bild, und so ruckelten Crew und Warnlichter im
-  // Leerlauf (Krisz: „smoother animation“). paced() nimmt das Vielfache am
-  // nächsten zum Wunschtakt, im Zweifel das schnellere: an 60 Hz im Leerlauf
-  // 30 statt 24, an 144 Hz 24 im Leerlauf und 72 beim Bedienen.
-  let vsMs = 1000 / 60, vsLast = 0;
-  const vsD = [];
-  function vsync(ts) {
-    const d = ts - vsLast;
-    vsLast = ts;
-    if (!(d > 3 && d < 45)) return;
-    vsD.push(d);
-    if (vsD.length < 40) return;
-    vsD.sort((a, b) => a - b);
-    vsMs = vsD[vsD.length >> 1];
-    vsD.length = 0;
-  }
-  const paced = (fps) => vsMs * Math.max(1, Math.floor(1000 / vsMs / fps + 0.25));
+  // Takt des Schirms (schirmTakt oben): Gezeichnet wird in ganzen
+  // Vielfachen davon; 24 Bilder je Sekunde an einem 60-Hz-Schirm hießen
+  // abwechselnd jedes zweite und dritte Bild, und so ruckelten Crew und
+  // Warnlichter im Leerlauf (Krisz: „smoother animation“). paced() nimmt das
+  // Vielfache am nächsten zum Wunschtakt, im Zweifel das schnellere: an 60 Hz
+  // im Leerlauf 30 statt 24, an 144 Hz 24 im Leerlauf und 72 beim Bedienen.
+  const takt = schirmTakt();
+  const paced = (fps) => takt.ms * Math.max(1, Math.floor(1000 / takt.ms / fps + 0.25));
   // Freiraum der Kamera (2026-10-10). Ihre Grenze war eine Kugel um das
-  // Ziel (camRoom), die Halle ist keine: Ganz herausgezoomt fuhr die Kamera
+  // Ziel (ball in camSpace), die Halle ist keine: Ganz herausgezoomt fuhr
+  // die Kamera
   // bei 16 bis 32 Grad Höhe in Balkone und Kabeltrassen der Seitenwände (das
   // Bild war grau), bei hohen Schiffen in die Deckenkästen, und ganz tief
   // stand sie auf 15 bis 17 m in einem Kistenstapel. Darum misst die
@@ -12225,7 +15437,7 @@ void main() {
         camFree = { o, dist, m: 0.6 * k, boxes: [...boxes, ...deko] };
         console.info(`[hangar] Freiraum der Kamera gemessen (6 × ${FREE_N}², ${Math.round(performance.now() - t0)} ms), ${boxes.length} Möbel und ${deko.length} Stücke der Hallendeko als Quader`);
       } else freeDirty = true;
-    }).catch((e) => console.warn('[hangar] Freiraum der Kamera nicht gemessen', e)).finally(() => { freeBusy = false; });
+    }).catch((e) => { if (!tot) console.warn('[hangar] Freiraum der Kamera nicht gemessen', e); }).finally(() => { freeBusy = false; });
   }
   // Hülle des Schiffs (2026-10-11). Die Kamera darf bis auf span · 0,45 an
   // ihr Ziel heran, und ganz hereingezoomt streifte sie Flügelspitzen,
@@ -12270,14 +15482,14 @@ void main() {
       // Läuft die Fahrt noch, endet sie gleich außerhalb statt danach zu springen
       if (fly && sameAim(o, fly.tb)) {
         const d = new THREE.Vector3().setFromSpherical(new THREE.Spherical(1, fly.b.phi, fly.b.theta));
-        fly.b.radius = Math.max(fly.b.radius, Math.min(shipNeed(fly.tb, d), controls.maxDistance));
+        fly.b.radius = Math.max(fly.b.radius, Math.min(shipNeed(fly.tb, d), reachAt(fly.tb, d)));
       }
       console.info(`[hangar] Hülle des Schiffs gemessen (6 × ${FREE_N}²${b > 0 ? `, ${poses.length} Höhen` : ''}, ${Math.round(performance.now() - t0)} ms)`);
     }).catch((e) => {
       // nicht jedes Bild neu versuchen: erst wieder für ein anderes Ziel
       shipFree = { o, dist: null, c, y, b };
       if (home) shipHome = shipFree;
-      console.warn('[hangar] Hülle des Schiffs nicht gemessen', e);
+      if (!tot) console.warn('[hangar] Hülle des Schiffs nicht gemessen', e);
     }).finally(() => { shipBusy = false; });
   }
   // Wo steht das Schiff in der Startansicht im Bild? Je Kamerahöhe (0 bis
@@ -12451,6 +15663,21 @@ void main() {
     }
     return need;
   }
+  // So weit darf die Kamera vom Ziel t in Richtung d (Einheitsvektor): in
+  // der echten Halle ihr Raum (camSpace), sonst der Höchstabstand
+  const reachAt = (t, d) => (camSp ? Math.min(controls.maxDistance, camReach(camSp, t, d)) : controls.maxDistance);
+  // Nach controls.update(): Die Kamera bleibt in ihrem Raum der Halle
+  // (camSpace). OrbitControls kennt nur den größten Abstand, den bis hinter
+  // Bug und Heck; zur Seite und nach oben endet der Raum früher, dort rückt
+  // sie auf der Linie zum Blickziel hinein. Während der Kamerafahrt eines
+  // Schiffswechsels (camHold) bleibt sie, wie die Fahrt sie führt.
+  function keepRoom() {
+    if (!camSp || camHold) return;
+    const c = camera.position, t = controls.target, L = keepD.subVectors(c, t).length();
+    if (L < 1e-6) return;
+    const far = camReach(camSp, t, keepD.divideScalar(L));
+    if (L > far) c.copy(keepAt(t, far));
+  }
   // Nach controls.update(): Steckt die Kamera im Schiff oder streift es, geht
   // sie auf der Linie vom Blickziel nach außen hinter seine fernste Fläche.
   // Steht sie dann nicht frei in der Halle, geht sie auf der Linie zum
@@ -12459,6 +15686,7 @@ void main() {
   // frei ist). Ist die Linie nirgends frei, bleibt sie.
   const keepD = new THREE.Vector3(), keepQ = new THREE.Vector3();
   const keepAt = (t, x) => keepQ.copy(t).addScaledVector(keepD, x);
+  const keepHeld = { t: [0, 0, 0], d: [0, 0, 0], x: -1 };   // voriger Halt des Federarms (camRest)
   function keepFree() {
     const c = camera.position, t = controls.target;
     let L = keepD.subVectors(c, t).length();
@@ -12467,38 +15695,46 @@ void main() {
     // Geschoben steht das Ziel irgendwo in der Halle, das Schiff womöglich
     // hinter der Kamera: Die Linie vom Ziel hinaus führte dann durch den
     // Rumpf auf seine andere Seite. Dort hält keepOut die Kamera draußen.
-    const need = panned ? 0 : shipNeed(t, keepD);
-    if (L < need) { L = Math.min(need, controls.maxDistance); c.copy(keepAt(t, L)); }
+    const need = panned ? 0 : shipNeed(t, keepD), far = camHold ? controls.maxDistance : reachAt(t, keepD);
+    if (L < need) { L = Math.min(need, far); c.copy(keepAt(t, L)); }
     if (!camFree || freeOk(c) || !targetOk(t)) return;
     const b = hallOk(c) && inBox(c);
     if (b) {
       const [s0, s1] = boxSpan(t, keepD, b), out = s1 + 1e-3;
-      if (out - L < L - s0 && out <= controls.maxDistance && freeOk(keepAt(t, out))) { c.copy(keepQ); return; }
+      if (out - L < L - s0 && out <= far && freeOk(keepAt(t, out))) { c.copy(keepQ); return; }
     }
-    let lo = -1, hi = L;
-    for (let i = 1; i <= 48; i++) {
-      const x = L * (1 - i / 48);
-      if (freeOk(keepAt(t, x))) { lo = x; break; }
-      hi = x;
-    }
+    const lo = camPull(L, (x) => freeOk(keepAt(t, x)));
     if (lo < 0) return;
-    for (let i = 0; i < 12; i++) {
-      const x = (lo + hi) / 2;
-      if (freeOk(keepAt(t, x))) lo = x; else hi = x;
-    }
-    c.copy(keepAt(t, lo));
+    // Raste (camRest): am vorigen Halt auf das Bit dieselbe Stelle, sonst
+    // zitterte die Kamera hier Bild für Bild um Bruchteile eines Millimeters
+    const H = keepHeld;
+    if (camRest(H, t, keepD, lo, L)) c.set(H.t[0] + H.d[0] * H.x, H.t[1] + H.d[1] * H.x, H.t[2] + H.d[2] * H.x);
+    else c.copy(keepAt(t, lo));
   }
   // In der Werkhalle bleibt die Kamera im Raum (mit Rand vor Wänden, Boden
   // und Decke): auf der Linie vom Blickziel nach außen bis zur ersten Wand
   function keepWerk() {
-    const c = camera.position, t = controls.target, k = hallRoot.scale.x, R = WERK.raum, m = 0.8, wx = wkX();
+    const c = camera.position, t = controls.target, k = hallRoot.scale.x, R = WERK.raum, m = 0.8, wx = wkX(), wy = wkY(), wz = wkZ();
     let L = keepD.subVectors(c, t).length();
     if (L < 1e-6) return;
     keepD.divideScalar(L);
-    for (const [a, lo, hi] of [['x', R.x[0] + m + wx, R.x[1] - m + wx], ['y', 0.4, R.h - 0.8], ['z', R.z[0] + m, R.z[1] - m]]) {
+    for (const [a, lo, hi] of [['x', R.x[0] + m + wx, R.x[1] - m + wx], ['y', 0.4 + wy, R.h - 0.8 + wy], ['z', R.z[0] + m + wz, R.z[1] - m + wz]]) {
       const d = keepD[a], p = t[a] / k;
       if (d > 1e-9) L = Math.min(L, ((hi - p) * k) / d);
       else if (d < -1e-9) L = Math.min(L, ((lo - p) * k) / d);
+    }
+    // vor den Arbeitsplätzen am Boden (WERK_BODEN): erster Eintritt in die
+    // Hülle einer Zone, von außen; steht das Ziel darin, gilt sie nicht
+    const g = WERK_BODEN_RAND;
+    for (const { h } of werkBodenHuellen) {
+      let a0 = -Infinity, a1 = Infinity;
+      for (const [a, lo, hi] of [['x', h[0] - g + wx, h[1] + g + wx], ['y', -1e3, h[2] + g + wy], ['z', h[3] - g + wz, h[4] + g + wz]]) {
+        const d = keepD[a], p = t[a] / k;
+        if (Math.abs(d) < 1e-9) { if (p <= lo || p >= hi) { a0 = Infinity; break; } continue; }
+        const s0 = ((lo - p) * k) / d, s1 = ((hi - p) * k) / d;
+        a0 = Math.max(a0, Math.min(s0, s1)); a1 = Math.min(a1, Math.max(s0, s1));
+      }
+      if (a0 > 0 && a0 <= a1) L = Math.min(L, a0);
     }
     c.copy(keepAt(t, Math.max(0, L)));
   }
@@ -12516,8 +15752,8 @@ void main() {
   let panPrevS = -Infinity;
   function panAllowed(t) {
     if (ort === 'werk') {
-      const k = hallRoot.scale.x, R = WERK.raum, m = 1.5, wx = wkX(), x = t.x / k, z = t.z / k;
-      return x >= R.x[0] + m + wx && x <= R.x[1] - m + wx && z >= R.z[0] + m && z <= R.z[1] - m;
+      const k = hallRoot.scale.x, R = WERK.raum, m = 1.5, x = t.x / k - wkX(), z = t.z / k - wkZ();
+      return x >= R.x[0] + m && x <= R.x[1] - m && z >= R.z[0] + m && z <= R.z[1] - m && !werkImBoden(x, t.y / k - wkY(), z, WERK_BODEN_RAND);
     }
     if (!camFree) return false;
     freeV.subVectors(t, camFree.o);
@@ -12593,6 +15829,9 @@ void main() {
   const innerOf = (u) => (u && opts.interior?.[u.split('?')[0]]) || null;
   const WALK_EYE = 1.65, WALK_R = 0.26, WALK_STEP = 0.45, WALK_SPEED = 1.6, WALK_RUN = 3.6;
   const WALK_CELL = 0.75, WALK_FOV = 70, WALK_MIN_EDGE = 0.12;
+  // Sitzen statt Gehen (Jäger): Auge so hoch über dem Sitzpunkt des Spiels,
+  // und so wenig Boden (Felder zu WALK_REACH_CELL) reicht nicht zum Gehen
+  const WALK_SIT = 0.75, WALK_SIT_MAX = 12;
   // Spielstärke der Innenlampen -> three.js. Die Datei trägt sie in anderer
   // Einheit als die Halle (Railen im Mittel 750, Halle 5); am Render
   // abgeglichen, gedeckelt, damit einzelne Strahler (Freelancer bis
@@ -12600,7 +15839,7 @@ void main() {
   const WALK_LAMP_K = HALL_LIGHT_SCALE * 5 / 750, WALK_LAMP_MAX = 40;
   let walkFn = null;
   const walkCan = () => !!(current?.inner && !current.werk);
-  const walkState = () => walkFn?.({ can: walkCan(), on: !!walk, busy: !!walk && walk.state !== 'on' });
+  const walkState = () => walkFn?.({ can: walkCan(), on: !!walk, busy: !!walk && walk.state !== 'on', sit: !!walk?.sit });
   // Innenraum laden, herrichten wie den Rumpf und neben dessen Modell
   // hängen (dasselbe Elternteil, also derselbe Modellraum). Einmal je
   // Schiff, danach bleibt er bis zum Wechsel geladen, aber außerhalb aus.
@@ -12610,7 +15849,7 @@ void main() {
     c.innerP = (async () => {
       const [g, meta] = await Promise.all([
         fetchGltf(inf.url, 'interior', inf.bytes || 8e6),
-        fetch(inf.meta).then((r) => (r.ok ? r.json() : null), () => null),
+        lebt(fetch(inf.meta).then((r) => (r.ok ? r.json() : null), () => null)),
       ]);
       if (current !== c) { disposeObject(g.scene); return null; }
       const root = g.scene;
@@ -12818,14 +16057,14 @@ void main() {
   async function enter() {
     const c = current;
     // nicht während eines Wechsels (Aufzug unterwegs oder unten, Einfahrt)
-    if (!walkCan() || walk || trip || leaving || lift.dur || Math.abs(lift.y) > 1e-3 || performance.now() - c.born < 1600 || !revealed) return false;
+    if (!walkCan() || walk || post || trip || leaving || lift.dur || Math.abs(lift.y) > 1e-3 || performance.now() - c.born < 1600 || !revealed) return false;
     const me = walk = { c, state: 'load', saved: { t: controls.target.clone(), p: camera.position.clone() }, keys: new Set(), yaw: 0, pitch: 0, drag: null, mv: new THREE.Vector2(), fov: 0 };
     fly = null; controls.enabled = false; dragging = false;
     walkState(); wake(1000);
     const inner = await loadInner(c);
     if (walk !== me) return false;
     if (!inner) { leave(true); return false; }
-    const t0 = performance.now(), pause = slicer(12, nextTask);
+    const t0 = performance.now(), pause = slicer(12, rast);
     c.group.updateMatrixWorld(true);
     // an, bevor coarseOf misst: Gitter nehmen nur Sichtbares
     inner.root.visible = true;
@@ -12839,7 +16078,11 @@ void main() {
     // (Cockpits stecken bei manchen Schiffen im Rumpf, Freelancer); darüber
     // hinaus geht niemand
     const box = new THREE.Box3().setFromObject(inner.root).expandByScalar(1), sp = new THREE.Vector3();
-    for (const s of inner.spots) box.union(new THREE.Box3().setFromCenterAndSize(sp.set(...s.p).applyMatrix4(c.model.matrixWorld), new THREE.Vector3(3, 3, 3)));
+    // Einstiegspunkte im Ursprung des Modells hat das Spiel nicht gesetzt
+    // (Gladius: Zugang und Tür bei 0, 0, 0); sie lägen mitten im Rumpf und
+    // führten die Kamera unter das Schiff (Hangar-Politur 22.11.2026)
+    const spots = inner.spots.filter((s) => s.p.some((v) => Math.abs(v) > 1e-3));
+    for (const s of spots) box.union(new THREE.Box3().setFromCenterAndSize(sp.set(...s.p).applyMatrix4(c.model.matrixWorld), new THREE.Vector3(3, 3, 3)));
     const t1 = performance.now();
     const grid = await walkGrid([inner.root, c.model], box, pause);
     if (walk !== me) return false;
@@ -12856,7 +16099,7 @@ void main() {
     // keiner so frei (Jäger: nur das Cockpit), am freiesten.
     const WALK_FREE = 40;
     let at = null, best = null;
-    for (const s of [...inner.spots].sort((a, b) => rank(a) - rank(b)).slice(0, 10)) {
+    for (const s of [...spots].sort((a, b) => rank(a) - rank(b)).slice(0, 10)) {
       const p = new THREE.Vector3(...s.p).applyMatrix4(W);
       let here = null;
       for (const k of [0, 0.6, 1.2]) if ((here = walkStand(grid, p.clone().addScaledVector(back, k)))) break;
@@ -12869,7 +16112,16 @@ void main() {
       if (walk !== me) return false;
     }
     at = best;
-    if (at) console.info(`[hangar] Einstieg bei ${at.s.name} (${at.s.kind}), ${at.n >= WALK_FREE ? `mindestens ${WALK_FREE}` : at.n} Felder Boden frei`);
+    // Jäger: Außer dem Cockpit gibt es nirgends Boden zum Gehen. Dann sitzt
+    // man auf dem Pilotensitz und schaut sich um, statt irgendwo im Rumpf zu
+    // stehen; aufrecht stieße der Kopf an die Haube (walkStand findet dort
+    // keinen Platz).
+    const seat = spots.find((s) => s.kind === 'seat' && /pilot/i.test(s.name));
+    if (seat && (!at || at.n < WALK_SIT_MAX)) {
+      const e = new THREE.Vector3(...seat.p).applyMatrix4(W).addScaledVector(new THREE.Vector3(0, 1, 0).transformDirection(W), WALK_SIT);
+      at = { e, floor: e.y - WALK_EYE, s: seat, n: 0, sit: true };
+      console.info(`[hangar] Einstieg sitzend bei ${seat.name}${best ? ` (nur ${best.n} Felder Boden bei ${best.s.name})` : ''}`);
+    } else if (at) console.info(`[hangar] Einstieg bei ${at.s.name} (${at.s.kind}), ${at.n >= WALK_FREE ? `mindestens ${WALK_FREE}` : at.n} Felder Boden frei`);
     if (!at) {
       // ohne passenden Punkt: Mitte des Innenraums, vom Boden aus
       const m = box.getCenter(new THREE.Vector3());
@@ -12878,7 +16130,7 @@ void main() {
     }
     const fwd = back.clone().negate();
     walk.yaw = Math.atan2(-fwd.x, -fwd.z); walk.pitch = 0;
-    walk.p = at.e.clone(); walk.floor = at.floor;
+    walk.p = at.e.clone(); walk.floor = at.floor; walk.sit = !!at.sit;
     walkLamps(inner.lamps, W);
     const q1 = new THREE.Quaternion().setFromEuler(new THREE.Euler(walk.pitch, walk.yaw, 0, 'YXZ'));
     walk.flyIn = { p0: camera.position.clone(), q0: camera.quaternion.clone(), q1, t0: performance.now(), dur: reduceMotion ? 0 : 1400, fov0: camera.fov };
@@ -13012,8 +16264,9 @@ void main() {
     const K = w.keys, run = K.has('ShiftLeft') || K.has('ShiftRight') ? WALK_RUN : WALK_SPEED;
     const f = (K.has('KeyW') || K.has('ArrowUp') ? 1 : 0) - (K.has('KeyS') || K.has('ArrowDown') ? 1 : 0);
     const s = (K.has('KeyD') || K.has('ArrowRight') ? 1 : 0) - (K.has('KeyA') || K.has('ArrowLeft') ? 1 : 0);
-    if (f || s) { const l = Math.hypot(f, s); walkMove((f / l) * run * dt, (s / l) * run * dt); wake(300); }
-    if (w.mv.x || w.mv.y) { walkMove(w.mv.y, w.mv.x); w.mv.set(0, 0); wake(300); }
+    // sitzend (Jäger): nur umsehen, gehen geht nicht
+    if ((f || s) && !w.sit) { const l = Math.hypot(f, s); walkMove((f / l) * run * dt, (s / l) * run * dt); wake(300); }
+    if (w.mv.x || w.mv.y) { if (!w.sit) walkMove(w.mv.y, w.mv.x); w.mv.set(0, 0); wake(300); }
     // Augenhöhe gleitet über Stufen
     const want = w.floor + WALK_EYE;
     w.p.y += (want - w.p.y) * (reduceMotion ? 1 : Math.min(1, dt * 12));
@@ -13060,6 +16313,268 @@ void main() {
     wake(300);
   }, { passive: false });
   cvs.addEventListener('contextmenu', (e) => { if (walk) e.preventDefault(); });
+  // Zufahrt zur Werkhalle (werkZufahrt): Überfahren ihrer Mündung meldet
+  // onZufahrt({ an, x, y }) (x, y: px der Bühne; an false beim Verlassen),
+  // ein Klick ohne Ziehen onZufahrt({ klick: true }). Die Seite nennt den
+  // Ort und fährt hinein. Nur auf dem Feld, wenn keine Fahrt läuft, und
+  // nicht durch das Schiff hindurch (sein Quader steht davor).
+  // zfSperre: nach dem Klick bis zur Fahrt (die erst nach dem Laden des
+  // Fahrzeugs beginnt) kein Schild und kein zweiter Klick, höchstens 8 s
+  let zufahrtFn = null, zufahrtAn = false, zufahrtDown = null, zfSperre = 0;
+  const zfRay = new THREE.Ray(), zfV = new THREE.Vector3(), zfW = new THREE.Vector3(), zfBox = new THREE.Box3();
+  function zufahrtTrifft(cx, cy) {
+    const Z = zufahrtJetzt()?.Z;
+    if (!Z || !zufahrtFn || ort !== 'halle' || trip || walk || post || !revealed || performance.now() < zfSperre) return false;
+    const r = cvs.getBoundingClientRect();
+    if (!r.width || !r.height) return false;
+    // Nur auf der Bühne: Die Nachprüfung am letzten Ort des Zeigers
+    // (zfNachpruefen), nachdem die Bühne sich verschoben oder verkleinert hat,
+    // fragt sonst Punkte neben ihr
+    if (cx < r.left || cx >= r.right || cy < r.top || cy >= r.bottom) return false;
+    // Tafeln einer Station auf derselben Bühne (hangar-holo3d.js, Rechtecke in
+    // px der Bühne) liegen vor der Mündung: Ihr Klick gehört ihnen, nicht der Fahrt
+    const sx = ((cx - r.left) * W()) / r.width, sy = ((cy - r.top) * H()) / r.height;
+    for (const q of stLayer?.rects?.() ?? []) if (sx >= q.l && sx <= q.r && sy >= q.t && sy <= q.b) return false;
+    zfRay.origin.copy(camera.position);
+    zfRay.direction.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1, 0.5).unproject(camera).sub(camera.position).normalize();
+    const k = hallRoot.scale.x, d = zfRay.direction.x;
+    // die Mündung öffnet nach Osten (+x): nur von der Halle aus und nach Westen
+    // gesehen, nicht von hinten durch die Seitenwand des Tunnels
+    if (d > -1e-6 || zfRay.origin.x <= Z.x * k) return false;
+    const t = (Z.x * k - zfRay.origin.x) / d;
+    if (!(t > 0)) return false;
+    zfRay.at(t, zfV);
+    const y = zfV.y / k, z = zfV.z / k;
+    if (y < Z.y[0] || y > Z.y[1] || z < Z.z[0] || z > Z.z[1]) return false;
+    const c = current;
+    if (c && !c.werk && c.group.visible) {
+      const p = c.group.position, sc = c.group.scale.x, hw = c.info.halfW * sc, hl = (c.info.len / 2) * sc;
+      zfBox.min.set(p.x - hw, p.y, p.z - hl);
+      zfBox.max.set(p.x + hw, p.y + c.info.height * sc, p.z + hl);
+      // Der Quader ist grob (Flügel und Beine spannen ihn auf, die Carrack
+      // deckte so die halbe Halle): Liegt er im Weg, sagt ein Bild unter dem
+      // Zeiger, ob das Schiff selbst davor steht
+      if (zfRay.intersectBox(zfBox, zfW) && zfW.distanceTo(zfRay.origin) < t && schiffDavor(c, cx - r.left, cy - r.top, r.width, r.height, t)) return false;
+    }
+    return true;
+  }
+  // Ein Bild von 1 × 1 Pixel unter dem Zeiger (Kamera mit setViewOffset),
+  // nur das Schiff in einer Farbe, die Ferne bis zur Mündung: Ist das Pixel
+  // gedeckt, steht das Schiff davor. Das Schiff zieht dafür kurz in eine
+  // eigene Szene (zfScene, ohne Licht, Hintergrund und Nebel): Blieben
+  // Halle und Lampen nur verborgen, wechselte der Lichtzustand der Halle
+  // zweimal, und jedes beleuchtete Material suchte im nächsten Bild sein
+  // Programm neu. Beim Überfahren höchstens alle ZF_TAKT ms: Dazwischen gilt
+  // das letzte Ergebnis, solange Pixel, Kamera und Schiff dieselben sind.
+  // Haben sie sich geändert, gilt bis zum Ende des Takts das letzte Bild, und
+  // eine Nachprüfung misst dann am letzten Ort des Zeigers, auch wenn er
+  // stillsteht (sofort ausblenden ließe das Schild bei jeder Bewegung über
+  // die Mündung flackern).
+  const ZF_TAKT = 90, zfCam = new THREE.PerspectiveCamera(), zfPx = new Uint8Array(4), zfMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+  const zfScene = new THREE.Scene();
+  zfScene.overrideMaterial = zfMat;
+  // zfImZug: zufahrtTrifft läuft gerade für einen Zug des Zeigers, für seine
+  // Folgeprüfung oder für die Nachprüfung eines stehenden Schilds; zfZug: die
+  // wartende Nachprüfung trägt diese Marke. zfForm zählt jede neue Gestalt
+  // des Schiffs (Teile von fit und unfit), die weder Kamera noch Lage ändert.
+  let zfRT = null, zfLetzt = { t: -1e9, an: false, k: '' }, zfNach = 0, zfZeiger = null, zfImZug = false, zfZug = false, zfForm = 0;
+  const zfSchluessel = (c, px, py, w, h) => `${Math.floor(px)},${Math.floor(py)},${w},${h},${c.group.id},${zfForm},${camera.matrixWorld.elements.join()},${camera.projectionMatrix.elements.join()},${c.group.matrixWorld.elements.join()}`;
+  function zfNachpruefen(ms, zug = false) {
+    if (zug) zfZug = true;
+    if (zfNach) return;
+    zfNach = setTimeout(() => {
+      zfNach = 0;
+      const p = zfZeiger, ausZug = zfZug;
+      zfZug = false;
+      if (tot || !p) return;
+      // Während eines Ladens (busy, etwa des nächsten Schiffs) nur zurücknehmen,
+      // außer die Nachprüfung schließt einen Zug des Zeigers ab (schiffDavor
+      // gab ihm das letzte Bild): Der darf es zurückbringen wie pointermove.
+      // Ist das Schild sonst schon aus, gibt es nichts zu messen (der Weg über
+      // schiffDavor hielte die Grafik an, während sie das Schiff hochlädt).
+      // Wie show() setzt eine hier übersprungene Prüfung zfBild.b, damit das
+      // Ende des Ladens nachmisst, auch wenn es zwischen zwei Bildern begann
+      // und endete.
+      // Sonst gilt die Messung: ohne Laden, für einen Zug, und für ein Schild,
+      // das schon steht (es rückt mit oder geht).
+      if (busy && !zufahrtAn && !ausZug) { zfBild.b = true; return; }
+      // Die Marke geht an eine Nachprüfung weiter, die schiffDavor von hier aus
+      // noch einmal anstößt (das letzte Bild war jünger als ein Takt). Stand
+      // das Schild, gilt das auch: Nimmt es das alte Bild zurück, darf das
+      // neue es berichtigen.
+      let an = false;
+      zfImZug = ausZug || zufahrtAn;
+      try { an = zufahrtTrifft(p.clientX, p.clientY); } finally { zfImZug = false; }
+      zufahrtZeige(an, p);
+    }, Math.max(0, ms) + 1);
+  }
+  // Bewegt sich das Bild unter dem stehenden Zeiger ohne ein Ereignis des
+  // Zeigers (Fahrt der Kamera zum nächsten Schiff, Einfahrt des Schiffs,
+  // neue Teile am Schiff, neue Form der Bühne oder Größe der Halle, Ende
+  // eines Ladens), misst frame() über zfNachpruefen am letzten Ort des
+  // Zeigers nach: höchstens einmal je Takt, und eine Messung fällt immer
+  // hinter die letzte Änderung (die wartende Nachprüfung läuft erst danach).
+  // Ebenso, solange die Tafeln einer Station noch Bilder brauchen, und in
+  // jedem Bild, in dem sie kommen, gehen oder umziehen (tafeln: stLayer.tick
+  // meldet das alles): Keins davon sieht der Vergleich in zfBildGeaendert
+  // (umziehen tun sie meist erst nach der Ruhe der Kamera), und
+  // zufahrtTrifft lässt ihnen den Klick. Eine neue Größe der Bühne bei
+  // gleicher Form ändert kein Bild: die meldet der ResizeObserver unten.
+  // Drücken und Rad löschen zfZeiger (controls 'start'). Das Bild wird jedes
+  // Mal festgehalten, auch ohne Zeiger: Sonst mäße das erste Bild nach dem
+  // Wiederkommen des Zeigers gegen einen alten Stand ein zweites Mal.
+  const zfBild = { cam: new THREE.Matrix4(), proj: new THREE.Matrix4(), schiff: new THREE.Matrix4(), id: -1, k: 0, b: false, f: 0 };
+  // gleich bis auf rund ein Tausendstel Pixel: OrbitControls lässt die
+  // Drehung der Kamera in manchen Ruhelagen jedes Bild um 2e-16 hin und her
+  // springen, und der Nachlauf der Dämpfung bewegt sie noch Sekunden, wenn
+  // sich im Bild längst nichts mehr rührt. Mit equals hieße das alle 90 ms
+  // eine Nachprüfung. Der Stand wird nur bei einer Änderung neu gefasst,
+  // langsames Wandern fällt also auf.
+  const zfGleich = (a, b) => {
+    const x = a.elements, y = b.elements;
+    for (let i = 0; i < 16; i++) if (Math.abs(x[i] - y[i]) > 1e-6 * (1 + Math.abs(y[i]))) return false;
+    return true;
+  };
+  function zfBildGeaendert(tafeln) {
+    const g = current?.group ?? null, id = g ? g.id : -1, k = hallRoot.scale.x, b = busy > 0;
+    const gleich = zfGleich(camera.matrixWorld, zfBild.cam) && zfGleich(camera.projectionMatrix, zfBild.proj) && zfBild.id === id && zfBild.k === k && zfBild.b === b && zfBild.f === zfForm && (!g || zfGleich(g.matrixWorld, zfBild.schiff));
+    if (!gleich) {
+      zfBild.cam.copy(camera.matrixWorld);
+      zfBild.proj.copy(camera.projectionMatrix);
+      zfBild.id = id;
+      zfBild.k = k;
+      zfBild.b = b;
+      zfBild.f = zfForm;
+      if (g) zfBild.schiff.copy(g.matrixWorld);
+    }
+    // nur in der Halle mit Mündung: anderswo gibt zufahrtTrifft ohnehin
+    // false, und ohne echte Halle wiegt das Schiff fortwährend (shipBob)
+    if ((!gleich || tafeln) && zfZeiger && zufahrtFn && zufahrtJetzt() && ort === 'halle') zfNachpruefen(ZF_TAKT);
+  }
+  function schiffDavor(c, px, py, w, h, dist) {
+    const jetzt = performance.now(), k = zfSchluessel(c, px, py, w, h);
+    if (jetzt - zfLetzt.t < ZF_TAKT) {
+      if (k !== zfLetzt.k) zfNachpruefen(ZF_TAKT - (jetzt - zfLetzt.t), zfImZug);
+      return zfLetzt.an;
+    }
+    zfRT ??= new THREE.WebGLRenderTarget(1, 1);
+    zfCam.copy(camera, false);
+    zfCam.far = dist;
+    // Trägt die Kamera schon einen Ausschnitt (Shift-Optik in fitFov, wenn
+    // der Titel über der Bühne liegt), wird das Pixel darin gewählt: Er
+    // ersetzt sonst den Ausschnitt, und die Zeile py läge woanders im Bild.
+    const v = camera.view;
+    if (v?.enabled) zfCam.setViewOffset(v.fullWidth, v.fullHeight, v.offsetX + (Math.floor(px) * v.width) / w, v.offsetY + (Math.floor(py) * v.height) / h, v.width / w, v.height / h);
+    else zfCam.setViewOffset(w, h, Math.floor(px), Math.floor(py), 1, 1);
+    zfCam.updateProjectionMatrix();
+    const g = c.group, par = g.parent, at = par ? par.children.indexOf(g) : -1;
+    const keep = { rt: renderer.getRenderTarget(), cc: renderer.getClearColor(new THREE.Color()), ca: renderer.getClearAlpha(), su: renderer.shadowMap.needsUpdate };
+    try {
+      renderer.shadowMap.needsUpdate = false;
+      zfScene.add(g);
+      renderer.setClearColor(0x000000, 0);
+      renderer.setRenderTarget(zfRT);
+      renderer.clear();
+      renderer.render(zfScene, zfCam);
+      renderer.readRenderTargetPixels(zfRT, 0, 0, 1, 1, zfPx);
+    } finally {
+      renderer.setRenderTarget(keep.rt);
+      renderer.setClearColor(keep.cc, keep.ca);
+      renderer.shadowMap.needsUpdate = keep.su;
+      // zurück an dieselbe Stelle unter dem alten Elternteil
+      if (par && g.parent !== par) {
+        par.add(g);
+        par.children.pop();
+        par.children.splice(at, 0, g);
+      }
+    }
+    zfLetzt = { t: jetzt, an: zfPx[3] > 0, k };
+    return zfLetzt.an;
+  }
+  function zufahrtZeige(an, e) {
+    if (!an && !zufahrtAn) return;
+    zufahrtAn = an;
+    cvs.style.cursor = an ? 'pointer' : '';
+    if (!an) { zufahrtFn?.({ an: false }); return; }
+    const r = cvs.getBoundingClientRect();
+    zufahrtFn?.({ an: true, x: e.clientX - r.left, y: e.clientY - r.top });
+  }
+  // Ein Klick auf die Zufahrt ist ein einzelner kurzer Druck der linken Taste,
+  // eines Fingers oder Stifts ohne Ziehen, losgelassen, wo die Bühne zuoberst
+  // liegt. Kein Klick: eine zweite Taste, ein zweiter Zeiger gleich welcher Art
+  // und wo auf der Seite (schon gedrückt oder währenddessen dazu), das
+  // Kontextmenü (Strg-Klick am Mac, langes Drücken). Nicht geprüft: Umschalt,
+  // Strg oder Alt bei einem sonst gewöhnlichen Klick (er fährt hinein); ein
+  // Zeiger anderer Art (Maus, Finger, Stift), der still gedrückt liegt, seit
+  // mehr als 5 s oder seit vor dem Aufbau der Bühne (er zählt wieder, sobald er
+  // sich gedrückt bewegt; ein gleichartiger macht den Klickenden ohnehin nicht
+  // isPrimary); einer, den der Browser zum Blättern oder Zoomen übernommen hat
+  // (pointercancel).
+  // Spielraum in Pixeln: Finger und Stift wackeln beim Tippen mehr als die Maus
+  const zfSpiel = (e) => (e.pointerType === 'mouse' ? 6 : 12);
+  // Gedrückte Zeiger der ganzen Seite mit dem Zeitpunkt ihres letzten Drucks
+  // oder gedrückten Bewegens: Wer gedrückt zieht, kommt (wieder) hinein, wer
+  // ohne Taste zieht, ist losgelassen. Nach 5 s Stille zählt ein Eintrag nicht
+  // mehr, so sperrt ein verlorenes Loslassen (etwa mit dem Knoten entfernt)
+  // höchstens 5 s
+  const zfGedrueckt = new Map();
+  const zfRunter = (e) => {
+    zfGedrueckt.set(e.pointerId, e.timeStamp);
+    if (zufahrtDown && e.pointerId !== zufahrtDown.id) zufahrtDown = null;
+  };
+  const zfZieht = (e) => {
+    if (!e.buttons) { zfGedrueckt.delete(e.pointerId); return; }
+    zfGedrueckt.set(e.pointerId, e.timeStamp);
+    if (zufahrtDown && e.pointerId !== zufahrtDown.id) zufahrtDown = null;
+  };
+  const zfHoch = (e) => { zfGedrueckt.delete(e.pointerId); };
+  // Fokus verloren (anderes Fenster, Adressleiste): kein Klick; die Liste bleibt,
+  // ein dabei verlorenes Loslassen heilt wie jedes andere
+  const zfLeer = () => { zufahrtDown = null; };
+  window.addEventListener('pointerdown', zfRunter, { capture: true, passive: true });
+  window.addEventListener('pointermove', zfZieht, { capture: true, passive: true });
+  window.addEventListener('pointerup', zfHoch, { capture: true, passive: true });
+  window.addEventListener('pointercancel', zfHoch, { capture: true, passive: true });
+  window.addEventListener('blur', zfLeer);
+  cvs.addEventListener('pointerdown', (e) => {
+    let allein = true;
+    for (const [id, t] of zfGedrueckt) {
+      if (id === e.pointerId) continue;
+      if (e.timeStamp - t < 5000) allein = false; else zfGedrueckt.delete(id);
+    }
+    zufahrtDown = e.button === 0 && e.isPrimary && allein ? { x: e.clientX, y: e.clientY, t: e.timeStamp, id: e.pointerId } : null;
+  });
+  cvs.addEventListener('contextmenu', () => { zufahrtDown = null; });
+  cvs.addEventListener('pointermove', (e) => {
+    // Gezogen statt geklickt: Wer drehend wegzieht und an den Druckpunkt zurückkehrt, fährt beim Loslassen nicht los.
+    // Eine zweite Taste dazu (die Maus meldet sie als Bewegung, nicht als Druck) macht ebenfalls keinen Klick daraus
+    if (zufahrtDown && e.pointerId === zufahrtDown.id && ((e.buttons & ~1) !== 0 || Math.hypot(e.clientX - zufahrtDown.x, e.clientY - zufahrtDown.y) > zfSpiel(e))) zufahrtDown = null;
+    if (!zufahrtFn || e.buttons) { zfZeiger = null; if (zufahrtAn && e.buttons) zufahrtZeige(false, e); return; }
+    zfZeiger = { clientX: e.clientX, clientY: e.clientY };
+    zfImZug = true;
+    let an = false;
+    try { an = zufahrtTrifft(e.clientX, e.clientY); } finally { zfImZug = false; }
+    zufahrtZeige(an, e);
+  });
+  cvs.addEventListener('pointerleave', (e) => { zfZeiger = null; zufahrtZeige(false, e); });
+  // Drücken (Beginn von Drehen oder Schieben, OrbitControls meldet 'start'
+  // schon beim Druck) und Rad: Die Ansicht kann sich unter dem stehenden
+  // Zeiger bewegen, das Schild gilt dann nicht mehr, bis er sich wieder bewegt
+  controls.addEventListener('start', () => { zfZeiger = null; zufahrtZeige(false); });
+  cvs.addEventListener('pointerup', (e) => {
+    const d = zufahrtDown;
+    zufahrtDown = null;
+    if (!d || e.button !== 0 || e.pointerId !== d.id || Math.hypot(e.clientX - d.x, e.clientY - d.y) > zfSpiel(e) || e.timeStamp - d.t > 600) return;
+    // Losgelassen, wo nicht die Bühne zuoberst liegt (ein Knopf oder eine Marke
+    // über ihr, neben ihr): Der Zeigerfang bringt das Loslassen trotzdem her, es
+    // gilt wie bei einem Knopf nicht. Wo das Zeigen das Schild zeigt, liegt sie oben
+    if (document.elementFromPoint(e.clientX, e.clientY) !== cvs) return;
+    zfLetzt.t = -1e9;
+    if (!zufahrtTrifft(e.clientX, e.clientY)) return;
+    zufahrtZeige(false, e);
+    zfSperre = performance.now() + 8000;
+    zufahrtFn?.({ klick: true });
+  });
   // Tasten vor der Seite (Pfeiltasten wechseln sonst das Schiff)
   const WALK_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight']);
   const typing = (t) => t?.closest?.('input, textarea, select, [contenteditable="true"]');
@@ -13085,8 +16600,41 @@ void main() {
   // das Schiff Teile hat. Erst mit dem Composer: Ohne ihn zeichnet das Bild
   // direkt auf den Schirm, mit anderen Programmen. Am Telefon nicht, dort
   // zählt jeder Zeichenaufruf, und unter der hohen Stufe auch nicht.
-  const MIRROR = !SMALL, MIRROR_SCALE = 0.5;
-  let mirrorRT = null;
+  // Kleinteile (28.11.2026, Paket P2 der zweiten Leistungsrunde): Ein Teil
+  // des Schiffs, das im Spiegelbild schmaler als MIRROR_MIN_PX ausfiele
+  // (Durchmesser seiner Hüllkugel über den Abstand zur Kamera, in Pixeln des
+  // halb so großen Bildes), zeichnet dort nicht. Die Polaris hat 716
+  // undurchsichtige Teile, die Hälfte unter 1 m; das Spiegelbild zeichnete
+  // sie alle (rund 700 der 1.959 Aufrufe je Bild in XL), auch wo sie nur
+  // ein, zwei Pixel decken. Gemessen wird je Bild: Kommt die Kamera näher,
+  // kehren die Teile zurück, sobald man sie sehen könnte.
+  const MIRROR = !SMALL, MIRROR_SCALE = 0.5, MIRROR_MIN_PX = 6;
+  let mirrorRT = null, mirrorShip = null;
+  const mirrorSmall = [], mS = new THREE.Vector3();
+  // Kleinteile des Schiffs für ein Spiegelbild der Höhe h (Pixel); nur, was
+  // gerade sichtbar ist (die durchsichtigen Teile sind schon aus)
+  function mirrorSmallParts(h) {
+    mirrorSmall.length = 0;
+    // Brennweite in Pixeln des Spiegelbilds (samt Zoom und Shift-Optik)
+    const lim = MIRROR_MIN_PX / (camera.projectionMatrix.elements[5] * h / 2);
+    let n = 0;
+    current.group.traverseVisible((o) => {
+      if (!o.isMesh || o.isInstancedMesh || o.isBatchedMesh) return;
+      const g = o.geometry;
+      if (!g?.attributes?.position) return;
+      n++;
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      const s = g.boundingSphere;
+      // Abstand zum Spiegelbild der Kamera = Abstand zur Kamera
+      mS.copy(s.center).applyMatrix4(o.matrixWorld);
+      if (2 * s.radius * o.matrixWorld.getMaxScaleOnAxis() < lim * mS.distanceTo(mC)) mirrorSmall.push(o);
+    });
+    if (mirrorShip !== current) {
+      mirrorShip = current;
+      console.info(`[hangar] Spiegelbild: ${mirrorSmall.length} von ${n} Teilen des Schiffs als Kleinteile ausgelassen (unter ${MIRROR_MIN_PX} px im Spiegelbild)`);
+    }
+    return mirrorSmall;
+  }
   const mirrorCam = new THREE.PerspectiveCamera();
   const mN = new THREE.Vector3(0, 1, 0), mO = new THREE.Vector3(), mC = new THREE.Vector3(), mT = new THREE.Vector3();
   const mR = new THREE.Matrix4(), mK = new THREE.Matrix4(), mPlane = new THREE.Plane(), mClip = new THREE.Vector4(), mQ = new THREE.Vector4();
@@ -13131,6 +16679,8 @@ void main() {
     renderer.getClearColor(mClear);
     model.visible = false; crew.visible = false; scene.background = null;
     for (const n of clear) n.visible = false;
+    const small = mirrorSmallParts(h);
+    for (const n of small) n.visible = false;
     // Schattenkarten bleiben die des letzten Bilds (gleich darauf neu)
     renderer.shadowMap.needsUpdate = false;
     renderer.setClearColor(0x000000, 0);
@@ -13143,6 +16693,7 @@ void main() {
     renderer.setClearColor(mClear, alpha);
     model.visible = true; crew.visible = crewOn; scene.background = bg;
     for (const n of clear) n.visible = true;
+    for (const n of small) n.visible = true;
     hallRefl.tex.value = mirrorRT.texture;
     hallRefl.on.value = 1;
   }
@@ -13152,7 +16703,7 @@ void main() {
   // (opts.holo.module), geladen erst, wenn die Seite eine Station in 3D
   // zeigt. Nur in der echten Halle und nicht am Telefon (dort bleibt die
   // Tafel der Seite). Sie stehen, wenn das Schiff ruht: kein Wechsel, keine
-  // Fahrt, der Aufzug oben, nicht drinnen und nicht in der Werkhalle.
+  // Fahrt, der Aufzug oben (in der Werkhalle ihre Hebebühne), nicht drinnen.
   const ST_OK = REAL && !SMALL && !!opts.holo?.module;
   let stWant = null, stLayer = null, stLoad = null, stAct = null, stSafe = null;
   // Ruhe heißt auch: die Lage des Modells hat sich 400 ms nicht geändert.
@@ -13162,7 +16713,9 @@ void main() {
   let stStill = 0;
   function stRest() {
     const c = current;
-    if (!c || !revealed || trip || walk || leaving || c.werk || ort === 'werk') return null;
+    if (!c || !revealed || trip || walk || post || leaving) return null;
+    const B = realHall?.werk?.buehne;
+    if (c.werk && B && (B.dur || Math.abs(B.v) > 1e-4)) return null;
     const now = performance.now();
     if (c.lift ? lift.dur || Math.abs(lift.y) > 1e-4 : !reduceMotion && now - c.born < 1300) return null;
     const e = c.model.matrixWorld.elements, at = [e[0], e[12], e[13], e[14]];
@@ -13175,14 +16728,362 @@ void main() {
     stWant = w ?? null;
     if (stLayer) stLayer.set(stWant);
     else if (stWant && !stLoad) {
-      stLoad = import(opts.holo.module).then((m) => {
-        stLayer = m.holoLayer({ scene, camera, renderer, reduceMotion, wake, W, H, rest: stRest, act: (a) => stAct?.(a), part: loadPartRaw });
+      stLoad = lebt(import(opts.holo.module)).then((m) => {
+        stLayer = m.holoLayer({ scene, camera, renderer, reduceMotion, wake, W, H, rest: stRest, act: (a) => stAct?.(a), part: loadPartRaw, name: () => holo.rect() });
         if (stSafe) stLayer.safe(stSafe);
         stLayer.set(stWant);
       }).catch((e) => { stLoad = null; console.warn('[hangar] Stationen nicht geladen', e); });
     }
     wake(400);
     return true;
+  }
+
+  // Leitstand (HALL_LEIT): Das Terminal steht immer auf dem Glas des
+  // mittleren Monitors, in Ruhe gedimmt; place('leit') fährt die Kamera
+  // hinauf vor ihn.
+  // post { state }: 'hin' unterwegs dorthin, 'an' sie steht davor, 'weg'
+  // unterwegs zurück; solange ruhen OrbitControls, Grenzen und Shift-Optik
+  // wie beim Einsteigen (walk). Nicht am Telefon und nur in einer Halle,
+  // deren Leitstand vermessen ist.
+  const LEIT = REAL && !SMALL ? HALL_LEIT[opts.hall.id] ?? null : null;
+  // Achsen des Monitors (leitAchsen) und dieselbe Drehung für Fläche und
+  // Kamera: Sie sieht ihm gerade ins Gesicht.
+  const LEIT_A = LEIT ? leitAchsen(LEIT.schirm) : null;
+  const leitQ = new THREE.Quaternion();
+  if (LEIT) leitQ.setFromEuler(new THREE.Euler(THREE.MathUtils.degToRad(LEIT.schirm.neig ?? 0), THREE.MathUtils.degToRad(LEIT.schirm.dreh ?? 0), 0, 'YXZ'));
+  // Auflösung der Fläche (px je m). Vor dem Monitor steht das Fenster der
+  // Seite darüber; scharf sein muss nur, was neben ihm und aus der Ferne zu
+  // sehen ist, und das Sperrbild, über das die Seite ihr Fenster blendet.
+  // Über die Breite des Glases mindestens 1280 px: Auf dem kleinen Monitor
+  // an der Fensterbank (0,53 m, seit 03.12.2026) wären es bei 480 px je m
+  // 255 px, und das Sperrbild füllte unscharf das ganze Bild, bis die Seite
+  // darüber aufblendet.
+  const LEIT_PX = LEIT ? Math.max(480, 1280 / LEIT.schirm.b) : 480;
+  // so weit steht die Fläche vor dem Glas des Spiels (m), damit beide nicht flimmern
+  const LEIT_VOR = 0.004;
+  // ein Punkt des Leitstands dort, wo er mit dem Zuwachs der Halle steht (Hallenmeter)
+  const leitAt = (x, y, z, out = new THREE.Vector3()) => growMap(out.set(x, y, z), out);
+  // Das Glas des Monitors als Fläche: Rechteck b × h (m) mit runden Ecken wie
+  // das Glas im Modell (n Stücke je Ecke; eines ist eine Fase),
+  // Texturkoordinaten über das ganze Rechteck. ecke: eine Rundung für alle
+  // Ecken oder je Ecke [oben rechts, oben links, unten links, unten rechts]
+  // (der Monitor an der Fensterbank ist nur an zwei Ecken gefast).
+  function leitGlass(b, h, ecke, n = 6) {
+    const pts = [[0, 0]], R = [0, 1, 2, 3].map((i) => (Array.isArray(ecke) ? ecke[i] : ecke) || 0);
+    for (const [sx, sy, a0, r] of [[1, 1, 0, R[0]], [-1, 1, 0.5, R[1]], [-1, -1, 1, R[2]], [1, -1, 1.5, R[3]]]) {
+      const cx = sx * (b / 2 - r), cy = sy * (h / 2 - r);
+      // eine eckige Ecke ist ein Punkt
+      for (let i = 0; i <= (r ? n : 0); i++) { const a = (a0 + (0.5 * i) / n) * Math.PI; pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); }
+    }
+    const pos = new Float32Array(pts.length * 3), uv = new Float32Array(pts.length * 2), idx = [];
+    pts.forEach(([x, y], i) => { pos.set([x, y, 0], i * 3); uv.set([x / b + 0.5, y / h + 0.5], i * 2); });
+    for (let i = 1; i < pts.length; i++) idx.push(0, i, i === pts.length - 1 ? 1 : i + 1);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    return g;
+  }
+  // Was der Monitor zeigt, solange die Seite nicht darüber liegt: dunkles
+  // Glas mit feinem Raster, in der Mitte das Fenster der Seite mit dem
+  // Sperrbild des Terminals (leitFenster: Marke, Wortmarke, Uhr, die letzte
+  // Sitzung). Dasselbe Bild nimmt die Anmeldung der Seite als ihren Grund
+  // (assets/hangar-terminal.js), und ihre Marke steht darauf an derselben
+  // Stelle (.hgx-term__mark, LEIT_MARKE): Kommt die Kamera an, blendet die
+  // Seite ihr Fenster über genau dieses Bild. Neben dem Fenster steht nur,
+  // was die Halle selbst weiß: links die Hangargröße mit dem Feld in Metern
+  // (hangarTell), rechts das Zeichen der Seite. Auf einem Glas ohne Platz
+  // daneben (Fenster so breit wie das Glas) entfällt beides.
+  let leitWer = null;
+  const leitUhr = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  function leitDraw() {
+    const { cv, tex, b, h } = leitScreen, g = cv.getContext('2d'), w = cv.width, H = cv.height, P = LEIT_PX;
+    const blau = (a) => `rgba(${LEIT_FARBE.blau}, ${a})`;
+    leitScreen.min = Math.floor(Date.now() / 60000);
+    g.fillStyle = LEIT_FARBE.glas;
+    g.fillRect(0, 0, w, H);
+    g.strokeStyle = blau(0.1); g.lineWidth = 1;
+    g.beginPath();
+    for (let x = w / 2 % 48; x < w; x += 48) { g.moveTo(Math.round(x) + 0.5, 0); g.lineTo(Math.round(x) + 0.5, H); }
+    for (let y = H / 2 % 48; y < H; y += 48) { g.moveTo(0, Math.round(y) + 0.5); g.lineTo(w, Math.round(y) + 0.5); }
+    g.stroke();
+    const fw = Math.round(b * P), fh = Math.round(h * P), fx = Math.round((w - fw) / 2), fy = Math.round((H - fh) / 2);
+    const hex = (cx, cy, r) => { g.beginPath(); for (let i = 0; i < 6; i++) { const a = (i * Math.PI) / 3 - Math.PI / 2; g[i ? 'lineTo' : 'moveTo'](cx + r * Math.cos(a), cy + r * Math.sin(a)); } g.closePath(); };
+    // gesperrte Schrift um x zentriert, die Sperrung (em) steht zwischen den Zeichen
+    const gesperrt = (str, x, y, size, gewicht, familie, color, ls) => {
+      g.font = `${gewicht} ${size}px ${familie}`; g.fillStyle = color; g.textBaseline = 'middle'; g.textAlign = 'left';
+      const ch = [...str], ws = ch.map((c) => g.measureText(c).width), sum = ws.reduce((a, c) => a + c, 0) + ls * size * (ch.length - 1);
+      let at = x - sum / 2;
+      ch.forEach((c, i) => { g.fillText(c, at, y); at += ws[i] + ls * size; });
+    };
+    const G = hangarNow;
+    for (const [x0, x1, links] of [[0, fx, true], [fx + fw, w, false]]) {
+      const l = x0 + 30, r = x1 - 30, t = 30, u = H - 30, e = 20;
+      if (r - l < 140) continue;
+      g.strokeStyle = blau(0.34); g.lineWidth = 2;
+      g.beginPath();
+      for (const [cx, cy, sx, sy] of [[l, t, 1, 1], [r, t, -1, 1], [l, u, 1, -1], [r, u, -1, -1]]) { g.moveTo(cx + sx * e, cy); g.lineTo(cx, cy); g.lineTo(cx, cy + sy * e); }
+      g.stroke();
+      const cx = (l + r) / 2, cy = (t + u) / 2, R = Math.min(r - l, u - t) / 2 - 22;
+      if (links && G) {
+        // Hangargröße wie im Titel der Seite: der Buchstabe der Stufe, darunter das Feld in Metern
+        const gross = Math.min(R * 1.05, (r - l) / Math.max(1.6, G.size.length * 1.05));
+        gesperrt('HANGAR', cx, t + 46, 25, 700, LEIT_UI, blau(0.78), 0.26);
+        if (G.size) gesperrt(G.size, cx, cy - 4, gross, 900, LEIT_ORB, LEIT_FARBE.schrift, 0.04);
+        g.fillStyle = LEIT_FARBE.marke;
+        g.fillRect(cx - 34, cy + (G.size ? gross * 0.5 + 8 : -44), 68, 4);
+        gesperrt(`${Math.round(G.w)} × ${Math.round(G.l)} m`, cx, G.size ? cy + gross * 0.5 + 46 : cy + 4, G.size ? 30 : 40, 600, LEIT_UI, blau(0.9), 0.06);
+      } else {
+        g.strokeStyle = blau(0.16); g.lineWidth = 2;
+        for (const k of [1, 0.68]) { hex(cx, cy, R * k); g.stroke(); }
+        g.beginPath(); g.moveTo(l + 34, cy); g.lineTo(cx - R - 12, cy); g.moveTo(cx + R + 12, cy); g.lineTo(r - 34, cy); g.stroke();
+        g.strokeStyle = 'rgba(245, 166, 35, 0.6)'; hex(cx, cy, R * 0.36); g.stroke();
+        g.fillStyle = LEIT_FARBE.marke; g.beginPath(); g.arc(cx, cy, 5, 0, Math.PI * 2); g.fill();
+      }
+    }
+    // Fenster der Seite
+    leitFenster(g, fx, fy, fw, fh, { uhr: leitUhr(), wer: leitWer });
+    g.strokeStyle = 'rgba(150, 215, 255, 0.4)'; g.lineWidth = 2;
+    g.strokeRect(fx - 1, fy - 1, fw + 2, fh + 2);
+    tex.needsUpdate = true;
+  }
+  // Die Schriften der Seite kommen erst, wenn etwas sie braucht: Steht das
+  // Bild schon, wird es mit ihnen noch einmal gezeichnet.
+  if (LEIT && document.fonts?.load) lebt(Promise.all(LEIT_FONTS.map((f) => document.fonts.load(f)))).then(() => { if (leitScreen) { leitDraw(); wake(300); } }, () => {});
+  function leitLay() {
+    if (!leitScreen) return;
+    const S = LEIT.schirm, k = hallRoot.scale.x, Z = LEIT_A.Z;
+    leitAt(S.x + LEIT_VOR * Z[0], S.y + LEIT_VOR * Z[1], S.z + LEIT_VOR * Z[2], leitScreen.mesh.position);
+    leitScreen.mesh.quaternion.copy(leitQ);
+    leitScreen.mesh.scale.setScalar(1 / k);
+  }
+  function leitBuild() {
+    if (!LEIT || leitScreen) return;
+    const S = LEIT.schirm, cv = document.createElement('canvas'), tex = new THREE.CanvasTexture(cv);
+    cv.width = Math.round(S.b * LEIT_PX); cv.height = Math.round(S.h * LEIT_PX);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter;
+    // Stehen die Monitore des Pults (Einrichtung der Halle), liegt die Fläche
+    // auf dem Glas des mittleren und zeigt wie dieses nur nach Süden: Von der
+    // Halle aus bleibt die Rückseite, wie das Spiel sie zeigt. Ohne
+    // Einrichtung (Stufe niedrig) ist der Leitstand leer; dann steht die
+    // Fläche dort frei und ist auch von der Halle aus zu sehen. Steht der
+    // Monitor im Modell der Halle selbst (kein bank), ist er immer da.
+    const bank = realHall?.furniture?.find((f) => /monitors/i.test(f.mesh.name));
+    const mat = new THREE.MeshBasicMaterial({ map: tex, side: bank || !LEIT.bank ? THREE.FrontSide : THREE.DoubleSide, toneMapped: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    mat.color.setScalar(LEIT_DIM);
+    const mesh = new THREE.Mesh(leitGlass(S.b, S.h, S.ecke, S.fase ? 1 : 6), mat);
+    mesh.name = 'leit:schirm';
+    // In Ruhe das breiteste Fenster, das leitFit kennt (form[0]): so hoch wie
+    // das Glas ohne Saum, auf einem schmaleren Glas so breit wie dieses.
+    const b = Math.min(S.b - 2 * S.saum, (S.h - 2 * S.saum) / LEIT.form[0]), h = b * LEIT.form[0];
+    leitScreen = { mesh, cv, tex, mat, b, h, power: LEIT_DIM, at: 0 };
+    leitDraw();
+    leitLay();
+    hallRoot.add(mesh);
+    // Wo die Monitore laut HALL_LEIT stehen, stehen sie auch im Modell? Sonst
+    // läge die Fläche nach einem neuen Hallenexport neben dem Glas
+    // (verify:hangar-orte [8] misst dasselbe am ausgelieferten Modell).
+    // Ruhe gegen Ruhe: die Ecken der Monitore, wie das Modell sie trägt (vor
+    // Zuwachs und Maßstab), gegen HALL_LEIT.bank. Die Hülle der Geometrie taugt
+    // dafür nicht: mergeFurniture erweitert sie um die Bezugspunkte der Stücke
+    // (am Boden des Leitstands, die Mitte läge 0,43 m zu tief), und growBounds
+    // rückt sie mit der Halle. Bis 14.11.2026 warnte die Prüfung deshalb bei
+    // jedem Laden.
+    if (bank && LEIT.bank) {
+      const P = bank.base || bank.mesh.geometry.attributes.position.array, o = realHall.model.position, B = LEIT.bank;
+      const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+      for (let i = 0; i < P.length; i += 3) for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], P[i + a]); hi[a] = Math.max(hi[a], P[i + a]); }
+      const c = new THREE.Vector3((lo[0] + hi[0]) / 2 + o.x, (lo[1] + hi[1]) / 2 + o.y, (lo[2] + hi[2]) / 2 + o.z);
+      const want = new THREE.Vector3((B.x[0] + B.x[1]) / 2, (B.y[0] + B.y[1]) / 2, (B.z[0] + B.z[1]) / 2);
+      if (c.distanceTo(want) > 0.05) console.warn(`[hangar] Leitstand: Monitore des Pults bei ${c.toArray().map((v) => v.toFixed(2))} statt ${want.toArray().map((v) => v.toFixed(2))} (HALL_LEIT)`);
+    }
+  }
+  // Stellung vor dem Terminal fürs jetzige Bild: leitFit, dazu Kamera und
+  // Blickpunkt in der Welt. Frei ist die Bühne ohne das, was die Seite an
+  // den Rändern verdeckt (setSafe: Kopfzeile, Schiffsauswahl) und ohne den
+  // Fuß mit Leiste und Knöpfen.
+  function leitPose() {
+    const w = W(), h = H(), s = stSafe ?? {}, m = LEIT.rand + 6, S = LEIT.schirm, k = hallRoot.scale.x;
+    const frei = { l: (s.l || 0) + m, t: (s.t || 0) + m, r: w - (s.r || 0) - m, b: h - m };
+    for (const q of s.rects ?? []) if (q.t > h * 0.55) frei.b = Math.min(frei.b, q.t - m);
+    // Mittig im Bild, solange links und rechts nur schmale Ränder stehen
+    // (die eingeklappte Schiffsauswahl); neben der offenen Liste füllt er den Rest
+    const side = Math.max(frei.l, w - frei.r);
+    if (side <= w * 0.14) { frei.l = side; frei.r = w - side; }
+    const f = leitFit(w, h, frei, LEIT), c = leitAt(S.x, S.y, S.z).multiplyScalar(k), { X, Y, Z } = LEIT_A;
+    // der Punkt auf dem Glas, dem sie gegenübersteht, und sie selbst um d davor, entlang der Achsen des Monitors
+    const look = new THREE.Vector3(c.x + f.dx * X[0] + f.dy * Y[0], c.y + f.dx * X[1] + f.dy * Y[1], c.z + f.dx * X[2] + f.dy * Y[2]);
+    return { ...f, pos: new THREE.Vector3(look.x + f.d * Z[0], look.y + f.d * Z[1], look.z + f.d * Z[2]), look };
+  }
+  const leitTell = () => {
+    const on = post?.state === 'an', r = on ? post.fit.rect : null;
+    const told = `${post?.state ?? ''}|${r ? [r.l, r.t, r.r, r.b].map((v) => v.toFixed(1)) : ''}`;
+    if (told === placeTold) return;
+    placeTold = told;
+    placeFn?.({ ort: post ? 'leit' : ort, state: post?.state ?? 'an', rect: r && { ...r } });
+  };
+  // Breite und Höhe des Fensters auf dem Glas für die Stellung f (neu
+  // gezeichnet nur, wenn sie sich ändern)
+  function leitShape(f) {
+    if (Math.abs(f.h - leitScreen.h) < 1e-3 && Math.abs(f.b - leitScreen.b) < 1e-3) return;
+    leitScreen.b = f.b; leitScreen.h = f.h;
+    leitDraw();
+  }
+  // Die Kamera genau vor den Monitor (Ankunft, neue Fenstergröße, andere Ränder)
+  function leitSet() {
+    const f = post.fit = leitPose();
+    leitShape(f);
+    camera.position.copy(f.pos);
+    camera.quaternion.copy(leitQ);
+    controls.target.copy(f.look);
+    fitFov();
+    leitTell();
+    wake(400);
+  }
+  // Weg der Kamera von from in den Leitstand nach to (Hallenmeter, wie die
+  // Halle gerade steht): vor die Glasfront, über dem Querholm hindurch, über
+  // Pult und Pflanzkasten hinweg unter die abgehängte Decke und im Bogen
+  // über die Stühle an den Platz vor dem Monitor. Auf der Seite, auf der die
+  // Kamera steht. Steht das Schiff im geraden Weg, außen an ihm entlang zum
+  // Ende, das dem Leitstand zugewandt ist. Der Leitstand liegt auf der Seite
+  // seiner Glasfront (sz): in Revel & York und der Large-Halle hinter dem
+  // Heck (+z), in der Small- und der Medium-Halle vor dem Bug (-z); alles
+  // längs z zählt hier von der Feldmitte zum Leitstand hin.
+  function leitPath(from, to) {
+    const G = LEIT.glas, k = hallRoot.scale.x, c = current, sx = from.x < 0 ? -1 : 1, sz = G.z < 0 ? -1 : 1, O = new THREE.Vector3();
+    const pts = [from.clone()], glas = leitAt(sx * G.x, G.y, G.z), vor = leitAt(sx * (G.x + 1.4), G.y - 0.2, G.z - sz * 9);
+    const box = c && !c.werk && c.group.visible ? shipBox(c.info, c.group.scale.x, k) : null;
+    if (box) {
+      // der Punkt vor dem Glas liegt hinter dem Ende des Schiffs, nicht über ihm
+      vor.z = sz * Math.min(sz * glas.z - 2.5, Math.max(sz * vor.z, box.sz + 0.5));
+      if (segHits(from, vor, O, box.sx, box.sy, box.sz)) {
+        const X = sx * (box.sx + 2.5), y = Math.min(G.y - 0.4, Math.max(from.y, 6));
+        // vor dem anderen Ende oder über dem Rumpf: erst zur Seite hinaus
+        if (Math.abs(from.x) < box.sx + 1 && sz * from.z < box.sz) pts.push(new THREE.Vector3(X, THREE.MathUtils.lerp(from.y, y, 0.3), sz * Math.max(sz * from.z, -box.sz - 2.5)));
+        if (sz * pts.at(-1).z < box.sz * 0.4 - 4) pts.push(new THREE.Vector3(X, THREE.MathUtils.lerp(from.y, y, 0.7), sz * box.sz * 0.4));
+        vor.x = sx * Math.max(G.x + 1.4, Math.min(Math.abs(X) * 0.5, 14));
+      }
+    }
+    // Der letzte Punkt vor dem Ziel liegt hinter ihm auf der Blickachse des
+    // Monitors. Zeigt dieser der Halle den Rücken (vom Feld weg), kommt der
+    // Bogen zur Seite dazu, in dem die Kamera wendet; sieht er zur Halle,
+    // fährt sie gerade auf ihn zu.
+    const Z = LEIT_A.Z, seit = 2.3 * Math.max(0, sz * Z[2]);
+    pts.push(vor, glas, leitAt(sx * (G.x - 0.4), LEIT.innen, G.z + sz * 4.2), new THREE.Vector3(to.x + sx * seit + 1.1 * Z[0], Math.min(to.y + 0.3, LEIT.innen), to.z + 1.1 * Z[2]), to.clone());
+    return pts;
+  }
+  const fovPlain = () => 2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(baseFov / 2)) * (1 + lensS)));
+  // sitz: Die Kamera sitzt gleich vor dem Schirm, ohne Fahrt. So beginnt ein
+  // Aufruf, der im Leitstand anfängt (erster Besuch einer Sitzung oder
+  // ?ort=leit in der Adresse, hangar-overview.js): Die Seite ruft im selben
+  // Zug, in dem das erste Bild aufblendet, das Feld war also nie zu sehen.
+  // Musste der Wunsch erst auf die Halle oder auf das Ende einer Fahrt
+  // warten, steht das Feld längst im Bild; dann fährt die Kamera wie nach
+  // jedem Klick, statt zu springen.
+  async function leitGo(sitz = false) {
+    if (!LEIT || walk) return false;
+    const wish = placeWish;
+    // Der Schirm kommt mit der Halle. An einer langsamen Leitung steht das
+    // Schiff vor ihr (showShip wartet höchstens 9 s auf sie): Der Wunsch aus
+    // der Adresse (?ort=leit) wartet dann auf die Halle, statt still aufs Feld
+    // zurückzufallen (Review PR #355). hallSettled endet auch, wenn die Halle
+    // scheitert: ohne sie gibt es keinen Schirm, und es bleibt beim Feld.
+    if (!leitScreen) {
+      sitz = false;
+      await hallSettled;
+      if (!leitScreen || wish !== placeWish) return false;
+    }
+    if (post) {
+      // schon dort oder unterwegs dorthin; auf dem Rückweg erst ankommen lassen
+      if (post.state !== 'weg') return post.state === 'an' ? true : post.arrived;
+      sitz = false;
+      await post.gone;
+    }
+    // eine Fahrt von oder zur Werkhalle fährt erst zu Ende
+    while (trip) { sitz = false; await trip.done; }
+    // inzwischen wollte die Seite wieder aufs Feld: dort bleibt die Kamera
+    if (wish !== placeWish) return false;
+    if (post || walk || ort !== 'halle' || !current) return false;
+    const k = hallRoot.scale.x, fit = leitPose();
+    let arrive;
+    const me = post = { state: 'hin', fit, saved: { t: controls.target.clone().divideScalar(k), p: camera.position.clone().divideScalar(k), touched, onPoint, panned }, fovA: camera.fov, fovB: fit.fov, t0: performance.now(), ms: 0, arrived: null, gone: null };
+    me.arrived = new Promise((r) => { arrive = r; });
+    leitShape(fit);
+    leitTell();
+    wake(1000);
+    if (reduceMotion || sitz) {
+      fly = null; onPoint = false; touched = false; panned = false; panLive = 0;
+      controls.enabled = false;
+    } else {
+      const plan = tripPlan(leitPath(me.saved.p, fit.pos.clone().divideScalar(k)));
+      me.ms = plan.ms;
+      console.info(`[hangar] Fahrt in den Leitstand: ${plan.len.toFixed(0)} m in ${(plan.ms / 1000).toFixed(1)} s`);
+      await tripStart(plan, me.saved.t, fit.look.clone().divideScalar(k), [], me.t0);
+      if (post !== me) { arrive(false); return false; }
+    }
+    me.state = 'an';
+    leitSet();
+    arrive(true);
+    return true;
+  }
+  // now: ohne Fahrt zurück (Schiffswechsel)
+  async function leitLeave(now = false) {
+    const me = post, wish = placeWish;
+    if (!me) return false;
+    const k = hallRoot.scale.x;
+    const back = () => {
+      post = null;
+      controls.enabled = true;
+      controls.target.copy(me.saved.t).multiplyScalar(k);
+      camera.position.copy(me.saved.p).multiplyScalar(k);
+      camera.lookAt(controls.target);
+      touched = me.saved.touched; onPoint = me.saved.onPoint; panned = me.saved.panned;
+      fitFov();
+      controls.update();
+      camWant = camera.position.distanceTo(controls.target);
+      camRef = 0;
+      leitTell();
+      wake(1500);
+    };
+    if (now || reduceMotion) {
+      // eine laufende Fahrt hinauf oder herab endet hier
+      if (me.state !== 'an' && trip) { const P = trip; trip = null; P.end(); }
+      back();
+      return true;
+    }
+    if (me.state === 'weg') return me.gone;
+    if (me.state === 'hin' && !(await me.arrived)) return false;
+    // Auf der Hinfahrt erst „Schiffsfeld“, dann doch wieder „Leitstand“: Der
+    // zweite Wunsch wartete nur auf dieselbe Ankunft, und diese Rückfahrt
+    // nähme ihn zurück (Review PR #355). Der letzte Wunsch gilt.
+    if (wish !== placeWish) return false;
+    if (post !== me || me.state !== 'an') return false;
+    let gone;
+    me.gone = new Promise((r) => { gone = r; });
+    me.state = 'weg';
+    me.fovA = camera.fov; me.fovB = fovPlain();
+    leitTell();
+    const here = camera.position.clone().divideScalar(k);
+    const plan = tripPlan(leitPath(me.saved.p, here).reverse());
+    me.t0 = performance.now(); me.ms = plan.ms;
+    await tripStart(plan, controls.target.clone().divideScalar(k), me.saved.t, [], me.t0);
+    if (post === me) back();
+    gone(true);
+    return true;
+  }
+  // Bildwinkel unterwegs und Helligkeit des Monitors (voll, sobald die Kamera zu ihm fährt)
+  function leitStep(now, dt) {
+    if (post && post.state !== 'an') fitFov(now);
+    if (!leitScreen) return;
+    const want = post && post.state !== 'weg' ? 1 : LEIT_DIM, S = leitScreen;
+    // die Uhr auf dem Glas geht mit, solange die Bühne ohnehin zeichnet
+    if (Math.floor(Date.now() / 60000) !== S.min) leitDraw();
+    if (S.power === want) return;
+    const step = reduceMotion ? 1 : (dt * 1000) / LEIT_FADE_MS * (1 - LEIT_DIM);
+    S.power = want > S.power ? Math.min(want, S.power + step) : Math.max(want, S.power - step);
+    S.mat.color.setScalar(S.power);
+    wake(200);
   }
 
   // Name als Hologramm (buildHolo): steht, wenn das Fahrzeug steht, kein
@@ -13197,21 +17098,25 @@ void main() {
   const holoIn = (p) => holoRoom.containsPoint(p), holoHall = (p) => holoRoom.containsPoint(p) && hallOk(p);
   // je Crew ein Quader um die Figur, so hoch wie CREW_HEAD mit Luft
   const holoCrew = [], holoV = new THREE.Vector3(), holoS = new THREE.Vector3();
+  // (nur die sichtbaren: eine Stufe mit weniger Figuren verbirgt die
+  // übrigen, und die stehen nirgends; holoPool hält die Quader vor)
+  const holoPool = [];
   function crewBoxes() {
-    const list = life.root.children;
-    while (holoCrew.length < list.length) holoCrew.push(new THREE.Box3());
-    holoCrew.length = list.length;
-    list.forEach((w, i) => {
+    holoCrew.length = 0;
+    for (const w of life.root.children) {
+      if (!w.visible) continue;
+      const b = holoPool[holoCrew.length] ??= new THREE.Box3();
       w.getWorldPosition(holoV);
       const s = w.getWorldScale(holoS).y, r = 0.45 * s;
-      holoCrew[i].min.set(holoV.x - r, holoV.y, holoV.z - r);
-      holoCrew[i].max.set(holoV.x + r, holoV.y + (CREW_HEAD + 0.1) * s, holoV.z + r);
-    });
+      b.min.set(holoV.x - r, holoV.y, holoV.z - r);
+      b.max.set(holoV.x + r, holoV.y + (CREW_HEAD + 0.1) * s, holoV.z + r);
+      holoCrew.push(b);
+    }
     return holoCrew;
   }
   function holoStep(now) {
     const c = current, k = hallRoot.scale.x, B = realHall?.werk?.buehne;
-    let rest = !!c && revealed && !holoShows && !trip && !leaving;
+    let rest = !!c && revealed && !holoShows && !trip && !post && !leaving;
     if (rest && c.werk) rest = !B || (!B.dur && Math.abs(B.v) < 1e-4);
     else if (rest && c.lift) rest = !lift.dur && Math.abs(lift.y) < 1e-4;
     else if (rest) rest = reduceMotion || now - c.born > 1300;
@@ -13219,12 +17124,12 @@ void main() {
     if (c?.werk) {
       // unter den Leitungen der Decke: WERK_DECKE reicht laut [18] bis
       // raum.h - 0,5 herab (Kamera bis raum.h - 0,8)
-      const F = WERK.feld, Rm = WERK.raum, m = 0.2, wx = wkX();
-      ceil = (Rm.h - 0.7) * k;
-      holoRoom.min.set((Rm.x[0] + 0.5 + wx) * k, 0, (Rm.z[0] + 0.5) * k);
-      holoRoom.max.set((Rm.x[1] - 0.5 + wx) * k, ceil, (Rm.z[1] - 0.5) * k);
-      holoSpot.min.set((F.x - 0.45 - m + wx) * k, (WERK.spot.y - 0.05 - m) * k, (F.z - 0.45 - m) * k);
-      holoSpot.max.set((F.x + 0.45 + m + wx) * k, Rm.h * k, (F.z + 0.45 + m) * k);
+      const F = WERK.feld, Rm = WERK.raum, m = 0.2, wx = wkX(), wy = wkY(), wz = wkZ();
+      ceil = (Rm.h - 0.7 + wy) * k;
+      holoRoom.min.set((Rm.x[0] + 0.5 + wx) * k, wy * k, (Rm.z[0] + 0.5 + wz) * k);
+      holoRoom.max.set((Rm.x[1] - 0.5 + wx) * k, ceil, (Rm.z[1] - 0.5 + wz) * k);
+      holoSpot.min.set((F.x - 0.45 - m + wx) * k, (WERK.spot.y - 0.05 - m + wy) * k, (F.z - 0.45 - m + wz) * k);
+      holoSpot.max.set((F.x + 0.45 + m + wx) * k, (Rm.h + wy) * k, (F.z + 0.45 + m + wz) * k);
       boxes = [holoSpot]; free = holoIn;
     } else if (realHall) {
       // Raum im Modell, das Modell liegt mit dem Aufzug im Ursprung
@@ -13253,14 +17158,18 @@ void main() {
   function frame(ts) {
     raf = requestAnimationFrame(frame);
     const now = typeof ts === 'number' ? ts : performance.now();
-    vsync(now);
+    takt.aufruf(now);
     // ohne Bild auch kein Ton: Die Bewegung läuft nach der Uhr weiter, ohne
     // Bilder blieben aber Halt und Umkehr aus, die Fahrschleife liefe fort.
     // Beim Wiederkommen setzt fx.frame Fahrt und Tor an der Stelle neu an.
     if (!visible) { sound.hush(); return; }
     // vor dem ersten Bild ist die Leinwand unsichtbar: nichts zu zeichnen
     if (REAL && !revealed) return;
-    if (!focused && now > hoverUntil) { sound.hush(); return; }
+    // Fokus zweimal je Sekunde nachfragen: Steht er im Fenster einer
+    // eingebetteten Seite (Terminal im Leitstand), meldet dieses Fenster weder
+    // den Wechsel zu einem anderen Programm noch die Rückkehr (onBlur unten).
+    if (now - focusAt > 500) { focusAt = now; focused = document.hasFocus(); }
+    if (!focused && now > hoverUntil && now > settleUntil) { sound.hush(); return; }
     // Bewegung, die jemand auslöst oder verfolgt: volle Rate. Auch solange
     // ein Wechsel läuft (busy) und das Feld unten auf das neue Schiff wartet:
     // Sonst fiel die Bühne dort nach IDLE_MS auf IDLE_SCALE der Schärfe und
@@ -13278,10 +17187,13 @@ void main() {
     // im Raster des Schirms (paced); die halbe Bildzeit Spielraum fängt das
     // Zittern der Zeitstempel
     const iv = paced(cap);
-    if (now < due - vsMs / 2) return;
+    if (now < due - takt.ms / 2) return;
     due = Math.max(due + iv, now + iv / 2);
+    takt.gezeichnet();
     const t = (now - T0) / 1000;
-    const dt = Math.min(0.1, t - last); last = t;
+    // dtUhr: die ganze Zeit seit dem letzten Bild (Dämpfung der Kamera unten);
+    // dt auf 0,1 s gekürzt für alles, was je Schritt rechnet
+    const dtUhr = Math.max(0, t - last), dt = Math.min(0.1, dtUhr); last = t;
     const scale = quiet > IDLE_MS ? IDLE_SCALE : 1;
     if (scale !== pixelScale) { pixelScale = scale; applyPixels(); }
     for (const f of anim) f(t);
@@ -13330,7 +17242,8 @@ void main() {
         if (realHall.dienst) realHall.dienst.group.visible = !sealed;
         if (!active) pitState.t0 = 0;
         else if (!pitState.t0) pitState.t0 = now;
-        const on = active ? Math.min(1, (now - pitState.t0) / PIT_FADE_MS) : 0;
+        // der Schacht einer Halle mit eigenem Aufzug (own) hat ihr Licht, keine Schachtlampen
+        const on = active && !sh.own ? Math.min(1, (now - pitState.t0) / PIT_FADE_MS) : 0;
         const bx = 0.5 + 0.5 * Math.cos(t * Math.PI * 2), by = Math.pow(0.5 + 0.5 * Math.cos(t * Math.PI), 4);
         hallPit.k.value.set(on, lift.y, 0);
         hallPit.blink.value.set(bx, by);
@@ -13352,6 +17265,8 @@ void main() {
       for (const w of life.root.children) {
         const u = w.userData;
         if (pick) u.ride = Math.abs(w.position.x) < hx && Math.abs(w.position.z) < hz;
+        // verborgen (eine Stufe mit weniger Figuren): steht nirgends, fährt nicht mit
+        if (!w.visible) continue;
         if (!u.ride) {
           // stand vorher auf dem Feld und jetzt daneben: zurück auf den Boden
           if (u.dim && (u.dim.f !== 1 || u.dim.cool)) { dimIn(u.dim, 1); w.position.y = 0; }
@@ -13395,10 +17310,10 @@ void main() {
       leaving.group.rotation.y = leaving.r0 + e * 0.35;
       if (k >= 1) { scene.remove(leaving.group); release(leaving.c); leaving = null; }
     }
-    if (freeDirty && !trip && !walk) measureFree();
+    if (freeDirty && !trip && !walk && !post) measureFree();
     // Geschoben gilt die Hülle von der Schiffsmitte aus (keepOut); die vom
     // Ziel aus wird erst nach dem Zurücksetzen wieder gebraucht
-    if (walk) { /* das Schiff steht, gemessen wird danach */ } else if (!trip && !panned && shipStale()) measureShip();
+    if (walk || post) { /* das Schiff steht, gemessen wird danach */ } else if (!trip && !panned && shipStale()) measureShip();
     else if (!trip && homeStale()) measureShip(homeTgt);
     // camWant: der Abstand, den der Nutzer will. OrbitControls dreht und
     // zoomt schon im Zeiger- oder Mausradereignis, also zwischen zwei
@@ -13407,7 +17322,7 @@ void main() {
     // zurück, sobald der Weg frei ist; die Grenze greift danach erneut.
     const flying = !!fly;
     if (trip) tripStep(now);
-    else if (!flying && !walk) {
+    else if (!flying && !walk && !post) {
       const r = camera.position.distanceTo(controls.target);
       if (!camRef) camWant = r;
       else if (!camera.position.equals(camLast)) {
@@ -13419,15 +17334,26 @@ void main() {
     if (fly) flyStep(now);
     if (camHold && !fly) { controls.minDistance = camHold.min; controls.maxDistance = camHold.max; camHold = null; }
     if (fovGlide) fitFov(now);
+    leitStep(now, dt);
     if (propGlide) propStep(now);
     if (grow.glide) growStep(now);
     if (now - texAt > 2000) { texAt = now; texBudget(); }
-    // die Fahrt zur Werkhalle führt die Kamera allein (tripStep), drinnen walkStep
+    // die Fahrt zur Werkhalle führt die Kamera allein (tripStep), drinnen
+    // walkStep; im Leitstand steht sie (leitSet)
     if (walk) walkStep(dt, now);
-    else if (!trip) {
+    else if (!trip && !post) {
+      // Dämpfung nach der Uhr statt je Bild: OrbitControls nimmt sie je
+      // Aufruf. Im Leerlauf (24 Bilder) oder auf langsamer Grafik lief die
+      // Kamera sonst entsprechend länger nach (bei 2 Bildern je Sekunde
+      // über eine Minute), und die Tafeln warteten so lange auf ihren Platz.
+      // Bei 60 Bildern bleibt es DAMPING; der Weg der Drehung ist derselbe.
+      // Mit der ungekürzten Zeit (dtUhr): Mit dt (höchstens 0,1 s) liefe sie
+      // unter 10 Bildern je Sekunde wieder langsamer aus als die Uhr.
+      controls.dampingFactor = 1 - Math.pow(1 - DAMPING, dtUhr * 60);
       controls.update(dt);
       // eine Kamerafahrt legt den Abstand fest, mit dem sie ankommt
       camWant = THREE.MathUtils.clamp(flying ? camera.position.distanceTo(controls.target) : camWant, controls.minDistance, controls.maxDistance);
+      keepRoom();
       keepFree();
       if (ort === 'werk') keepWerk();
       if (panned) keepOut();
@@ -13443,12 +17369,17 @@ void main() {
     camRef = camera.position.distanceTo(controls.target);
     adapt(now, cap);
     // Stationen vor dem Spiegelbild stellen: es zeigt sie schon an ihrem Platz
-    if (stLayer?.tick(now)) wake(300);
+    const tafeln = !!stLayer?.tick(now);
+    if (tafeln) {
+      wake(300);
+      if (now - settleFrom < SETTLE_MAX) settleUntil = Math.max(settleUntil, now + 300);
+    }
     // drinnen sieht niemand den Hallenboden glänzen
     if (!walk) renderMirror();
     renderer.shadowMap.needsUpdate = shadowsDue();
     if (holoStep(now)) wake(300);
     if (composer) composer.render(); else renderer.render(scene, camera);
+    zfBildGeaendert(tafeln);
     if (frameFn) frameFn();
   }
 
@@ -13469,12 +17400,13 @@ void main() {
   if (opts.crew?.module && REAL) {
     // mit Skelett und Spielanimationen: Modul und Figur zugleich laden,
     // Programme übersetzen, bevor die Figuren an root hängen
-    Promise.all([import(opts.crew.module), fetchGltf(opts.crew.url, 'crew', opts.crew.bytes ?? 2e6)]).then(async ([mod, g]) => {
+    Promise.all([lebt(import(opts.crew.module)), fetchGltf(opts.crew.url, 'crew', opts.crew.bytes ?? 2e6)]).then(async ([mod, g]) => {
       const r = await mod.crewRig(g, { reduceMotion });
       await prepare({ traverse: (f) => r.roots.forEach((o) => o.traverse(f)), traverseVisible: (f) => r.roots.forEach((o) => o.traverseVisible(f)) });
       life.useRig(r);
       life.root.visible = revealed;
-      console.info(`[hangar] Crew: ${r.roots.length} Figuren mit Skelett, ${r.info().clips} Spielanimationen, ${r.info().variants} Farbstellungen`);
+      const ri = r.info();
+      console.info(`[hangar] Crew: ${r.roots.length} Figuren mit Skelett, ${ri.clips} Spielanimationen, ${ri.variants} Farbstellungen`);
     }).catch((e) => console.warn('[hangar] Crew mit Skelett nicht geladen', e)).finally(() => prog.delete('crew'));
   } else if (opts.crew?.url) {
     fetchGltf(opts.crew.url, 'crew', 2e5).then(async (g) => {
@@ -13494,7 +17426,10 @@ void main() {
     renderer.setSize(W(), H());
     composer?.setSize(W(), H());
     fitFov();
-    if (!touched && !trip && !walk) camera.position.sub(controls.target).setLength(homeDist()).add(controls.target);
+    if (post?.state === 'an') leitSet();
+    else if (!touched && !trip && !walk && !post) camera.position.sub(controls.target).setLength(homeDist()).add(controls.target);
+    // der Zeiger steht nun woanders im Bild (zfBildGeaendert sieht das nicht)
+    if (zfZeiger) zfNachpruefen(ZF_TAKT);
   });
   ro.observe(container);
   const io = new IntersectionObserver((es) => { visible = es[0]?.isIntersecting ?? true; });
@@ -13502,7 +17437,10 @@ void main() {
   const onVis = () => { visible = !document.hidden; sound.pause(document.hidden); };
   document.addEventListener('visibilitychange', onVis);
   const onFocus = () => { focused = document.hasFocus(); if (focused) wake(500); };
-  const onBlur = () => { focused = false; hoverUntil = 0; };
+  // Ein Klick in die eingebettete Seite (Terminal im Leitstand) meldet blur,
+  // obwohl das Fenster vorn bleibt: document.hasFocus() gilt dann weiter.
+  // Deshalb fragt onBlur gleich nach, statt die Bühne anzuhalten.
+  const onBlur = () => { focused = false; hoverUntil = 0; setTimeout(onFocus, 0); };
   const onHover = (e) => {
     const now = performance.now();
     if (!focused) hoverUntil = now + BG_HOVER;
@@ -13522,8 +17460,9 @@ void main() {
     project,
     focus,
     // Einsteigen (Innenraum zum Begehen, opts.interior): enter() ->
-    // Promise<bool>, leave(); onWalk(fn): fn({ can, on, busy }) bei jedem
-    // Wechsel, can: das gezeigte Schiff hat einen Innenraum
+    // Promise<bool>, leave(); onWalk(fn): fn({ can, on, busy, sit }) bei jedem
+    // Wechsel, can: das gezeigte Schiff hat einen Innenraum, sit: drinnen
+    // sitzend (Jäger), gehen geht nicht
     enter,
     leave() { leave(); },
     onWalk(fn) { walkFn = fn; walkState(); },
@@ -13538,7 +17477,11 @@ void main() {
     // setSafe({ l, t, r }): px am Rand der Bühne, die die Oberfläche verdeckt
     label(id, t) { holo.text(id, t); wake(300); },
     onHolo(fn) { holo.onShow = fn; },
-    setSafe(s) { holo.safe(s); stSafe = s; stLayer?.safe(s); wake(300); },
+    setSafe(s) { holo.safe(s); stSafe = s; stLayer?.safe(s); if (post?.state === 'an') leitSet(); wake(300); },
+    // bildTeile(): was die Bühne gerade über ihr Bild legt, in px der Bühne
+    // ({ l, t, r, b }): der Name als Hologramm und die Tafeln der Station.
+    // Die Hinweise der Ersten Schritte suchen sich daneben Platz (tipps).
+    bildTeile() { const n = holo.rect(); return [...(n ? [{ ...n }] : []), ...(stLayer?.rects?.() ?? [])]; },
     // Stationen in 3D: station({ name, data }) zeigt sie (data von der Seite,
     // assets/hangar-overview.js holoData), station(null) blendet sie aus;
     // false heißt, diese Bühne kann es nicht (Telefon, ohne echte Halle),
@@ -13548,19 +17491,89 @@ void main() {
     station,
     canStation: () => ST_OK,
     onStation(fn) { stAct = fn; },
+    // Orte der Halle: place('leit') fährt die Kamera in den Leitstand vor
+    // das Terminal, place('halle') zurück; beide lösen auf, wenn sie steht
+    // (false: nicht möglich, etwa in der Werkhalle oder drinnen). Ein
+    // Schiffswechsel holt sie ohne Fahrt zurück. place('leit', true): ohne
+    // Fahrt, die Kamera sitzt gleich dort (nur für einen Aufruf, der im
+    // Leitstand beginnt, siehe leitGo). canPlace('leit'): diese Bühne hat
+    // einen Leitstand (echte Halle, nicht am Telefon).
+    // onPlace(fn): fn({ ort, state, rect }) bei jedem Wechsel, ort 'halle',
+    // 'werk' oder 'leit', state 'hin' | 'an' | 'weg'; rect { l, t, r, b } ist
+    // das Fenster des Terminals auf dem Monitor im Bild (px der Bühne), solange
+    // die Kamera davor steht: dorthin legt die Seite ihr Fenster.
+    place: (name, sitz = false) => { placeWish++; return name === 'leit' ? leitGo(sitz === true) : leitLeave(); },
+    canPlace: (name) => (name === 'leit' ? !!LEIT : name === 'halle'),
+    onPlace(fn) { placeFn = fn; placeTold = ''; leitTell(); },
+    // Zufahrt zur Werkhalle in dieser Halle (WERK_ORTE.zufahrt): onZufahrt(fn)
+    // ruft fn({ an, x, y }) beim Überfahren ihrer Mündung (px der Bühne) und
+    // fn({ klick: true }) beim Klick darauf; die Seite fährt dann hinein.
+    onZufahrt(fn) { zufahrtFn = fn; },
+    // setTerminal(wer): wer zuletzt am Terminal angemeldet war ({ name,
+    // zeichen, farbe }, null: niemand oder ein Gast). Der Monitor nennt die
+    // Sitzung in seinem Sperrbild, sobald die Seite nicht mehr darüber liegt.
+    setTerminal(wer) { leitWer = leitWerVon(wer); if (leitScreen) { leitDraw(); wake(300); } },
+    // Hangargröße: onHangar(fn) ruft fn({ id, size, w, l, h }) für jedes
+    // Schiff, das auf das Feld kommt, und gleich, wenn sie schon feststeht:
+    // id des Schiffs, size 'S', 'M', 'L', 'XL' oder '' für eine Halle nach
+    // Maß (kein Hangar fasst das Schiff), w x l das Feld und h die freie
+    // Höhe in m. Ohne echte Halle und in der Werkhalle kommt nichts.
+    onHangar(fn) { hangarFn = fn; if (hangarNow) fn({ ...hangarNow }); },
     // Leistungsstufe: { level, start, why, pixelRatio, levels }; onQuality
     // meldet jede Änderung (Nachregeln)
     quality,
+    // Woher die Bilder kamen: 'komprimiert', 'gemischt' oder 'webp'
+    bilder,
     onQuality(fn) { qualityFn = fn; },
     onFrame(fn) { frameFn = fn; },
     onProgress(fn) { progressFn = fn; },
-    // fn(true): Zeichenkontext verloren, fn(false): wieder da
-    onLost(fn) { lostFn = fn; },
+    // Standbild: das Bild, das gerade steht, als eigene Leinwand in der Größe
+    // der Bühne; null, solange nichts zu sehen ist. Die Seite legt es beim
+    // Hallenwechsel über die Lücke, bis die nächste Bühne ihr Schiff zeigt.
+    // Gezeichnet und festgehalten wird im selben Zug: Danach gehört der
+    // Puffer dem Browser. Festgehalten, nicht ausgelesen: createImageBitmap
+    // behält das Bild im Grafikspeicher, und eine Leinwand mit
+    // bitmaprenderer zeigt es von dort. drawImage in eine 2D-Leinwand holte
+    // es heraus und wartete dabei auf alles, was die Grafikkarte noch zu
+    // zeichnen hat: ohne Grafikkarte (Software-GL, die Prüfläufe) stand die
+    // Seite dafür minutenlang.
+    async still() {
+      if (tot || !revealed || renderer.getContext().isContextLost() || typeof createImageBitmap !== 'function') return null;
+      if (composer) composer.render(); else renderer.render(scene, camera);
+      let bild = null;
+      try { bild = await createImageBitmap(renderer.domElement); } catch { return null; }
+      // inzwischen abgebaut (die Seite wartet nur kurz darauf): Das Bild braucht niemand mehr
+      if (tot) { bild.close(); return null; }
+      const c = document.createElement('canvas'), k = c.getContext('bitmaprenderer');
+      if (!k) { bild.close(); return null; }
+      c.width = bild.width; c.height = bild.height;
+      k.transferFromImageBitmap(bild);
+      return c;
+    },
+    // fn(true): Zeichenkontext verloren, fn(false): wieder da. Was geschah,
+    // bevor jemand zuhörte (lostOffen), erfährt der Horcher gleich nach dem
+    // Setzen, als Mikroaufgabe: nicht mitten in dem Aufruf, der ihn setzt.
+    onLost(fn) {
+      lostFn = fn;
+      if (!fn || !lostOffen) return;
+      const was = lostOffen;
+      lostOffen = null;
+      queueMicrotask(() => { for (const lost of was) if (lostFn === fn) fn(lost); });
+    },
     // Geräusche an/aus (Schalter auf der Bühne); sound(): { on, can }. Ohne
     // Bewegung (reduceMotion) fährt nichts, dann gibt es auch nichts zu hören.
     setSound(on) { sound.set(on); },
     sound: () => ({ on: sound.on, can: !reduceMotion && !!(window.AudioContext || window.webkitAudioContext) }),
     dispose() {
+      if (tot) return;
+      tot = true;
+      abbau.abort();
+      // der Seite meldet diese Bühne nichts mehr, auch nicht den Kontext, den sie unten selbst aufgibt
+      lostFn = frameFn = progressFn = qualityFn = walkFn = placeFn = hangarFn = stAct = holo.onShow = null;
+      // auch nicht mehr auf der Konsole: Die Zeilen zu freigegebenen Bildern,
+      // Puffern und Zwillingen kommen zwei Sekunden verzögert, nach einem
+      // Hallenwechsel zählte check:hangar-shader sie sonst zur neuen Bühne
+      clearTimeout(ktxStat.timer); clearTimeout(texStat.timer); clearTimeout(geoStat.timer); clearTimeout(zfNach);
       cancelAnimationFrame(raf);
       document.removeEventListener('pointerdown', unlockSound, { capture: true });
       document.removeEventListener('keydown', unlockSound, { capture: true });
@@ -13576,6 +17589,11 @@ void main() {
       window.removeEventListener('keyup', onWalkKey, { capture: true });
       window.removeEventListener('blur', onWalkBlur);
       document.removeEventListener('pointermove', onHover);
+      window.removeEventListener('pointerdown', zfRunter, { capture: true });
+      window.removeEventListener('pointermove', zfZieht, { capture: true });
+      window.removeEventListener('pointerup', zfHoch, { capture: true });
+      window.removeEventListener('pointercancel', zfHoch, { capture: true });
+      window.removeEventListener('blur', zfLeer);
       controls.dispose();
       disposeObject(scene);
       envRT.dispose();
@@ -13587,7 +17605,20 @@ void main() {
       for (const ps of composer?.passes ?? []) ps.dispose?.();
       composer?.dispose();
       for (const k of Object.values(cubeKit)) { k.rt.dispose(); k.mat.dispose(); }
+      // Loader der Zwillinge samt Workern; still, ein Abbau ist kein Ausfall
+      ktxTot('der Hangar ist abgebaut', false);
       draco.dispose();
+      // der gemeinsame Generator der Umgebungskugeln (pmremFor): sein
+      // Zwischenbild, seine Geometrien und sein Shader gehören keinem der
+      // Ziele oben
+      pmremOf.get(renderer)?.dispose(); pmremOf.delete(renderer);
+      // Den Zeichenkontext gleich aufgeben: Der Grafikspeicher ist sofort frei
+      // (auch was oben keiner abgebaut hat), bevor die nächste Bühne ihre
+      // Halle lädt, und was hier noch nachläuft, zeichnet ins Leere. Eine
+      // Übersetzung, die gerade läuft, fragt ihre Programme nicht weiter ab
+      // (fertigUebersetzt hört mit tot auf): Der Renderer gibt seine Tabellen
+      // deshalb immer her.
+      renderer.forceContextLoss();
       renderer.dispose();
       renderer.domElement.remove();
     },

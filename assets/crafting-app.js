@@ -4,13 +4,27 @@
    i18n-Strings + DB-URL kommen aus window.__CRAFT (pro Seite gesetzt). */
 (function () {
   'use strict';
+  // Eine Stilvariable in px. Maße stehen als calc(Nrem / 18) da: N px bei
+  // 18-px-Wurzel, auf großen Schirmen wachsen sie mit (verify:skala).
+  // parseFloat las daraus NaN.
+  function cssPx(v) {
+    var m = /^\s*calc\(\s*(-?[\d.]+)rem\s*\/\s*18\s*\)\s*$/.exec(v);
+    return m ? m[1] * parseFloat(getComputedStyle(document.documentElement).fontSize) / 18 : parseFloat(v);
+  }
   var CFG = window.__CRAFT || {};
   var T = CFG.t || {};
   var ICONS = CFG.icons || {}; // inline-SVG-Strings aus src/lib/icons.ts
   var LOC = CFG.lang === 'en' ? 'en-US' : 'de-DE';
   function tr(k, d) { return T[k] != null ? T[k] : d; }
+  // Wertnamen („Recoil Smoothness“) und Pfadglieder („Vehiclegear“) in der
+  // Sprache der Seite (src/i18n/craftingWerte.ts). Auf EN fehlen die
+  // Tabellen, dann bleibt der Name aus dem Rezept stehen.
+  var WERTE = CFG.werte || {};
+  var GLIEDER = CFG.glieder || {};
+  function wertName(s) { return WERTE[s] || s; }
+  function pfadName(p) { return String(p || '').split(' / ').map(function (g) { return GLIEDER[g] || g; }).join(' / '); }
 
-  // ---- Werkbank (Prototyp, Skizze 016-3, nur /topics/crafting-werkbank.html) ----
+  // ---- Werkbank (Skizze 016-3; seit der Abnahme am 13.11.2026 die Crafting-Seite) ----
   // Dasselbe Werkzeug, anders gestellt: das Rezept steht als feste Mitte
   // statt im Modal, der Planer ab 1180 px als rechte Spalte statt Schublade.
   // Unter 821 px bleibt es das Fenster der bisherigen Seite. Alles andere
@@ -21,6 +35,18 @@
   var mqPlaner = mm('(min-width: 1180px)');
   function wbMitte() { return WB && mqMitte.matches; }
   function wbPlaner() { return WB && mqPlaner.matches; }
+  // Werkbank, vierte Runde (Gestaltung: src/lib/werkbankDesign.ts). Texte nur
+  // dieses Zweigs, Zeichen als Maske (.wi Bedienzeichen, .wg Bauteilart) und
+  // eine Klasse neu ansetzen, damit ihre Bewegung noch einmal laeuft. Was der
+  // Stil bewegt, schaltet er bei prefers-reduced-motion selbst ab; mqRuhig
+  // gilt dem, was das Skript bewegt (der Punkt, der in den Planer fliegt).
+  var WBT = CFG.wbT || {};
+  var mqRuhig = mm('(prefers-reduced-motion: reduce)');
+  function wbNeu(el, cls) { if (!el) return; el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
+  function wi(n) { return '<i class="wi wi--' + n + '" aria-hidden="true"></i>'; }
+  function wg(g) { return '<i class="wg" data-g="' + (g || 'bp') + '" aria-hidden="true"></i>'; }
+  var WB_RING = '<svg class="wb-ring" viewBox="0 0 120 120" fill="none" aria-hidden="true"><circle class="wb-ring__a" cx="60" cy="60" r="56"/>' +
+    '<circle class="wb-ring__b" cx="60" cy="60" r="44"/><path class="wb-ring__c" d="M60 0v10M60 110v10M0 60h10M110 60h10"/></svg>';
 
   // ---- DOM ----
   var $ = function (s, r) { return (r || document).querySelector(s); };
@@ -35,8 +61,25 @@
   // Werkbank: Hoehe der Bedienleiste und der Zaehlzeile als CSS-Werte, damit
   // die drei Spalten genau unter die Leiste passen (src/lib/werkbankCss.ts,
   // --wb-bar/--wb-count). Die Leiste bricht je nach Breite in zwei Zeilen um.
+  // --wb-y ist die Oberkante der Spalten auf der Seite: von dort reichen sie
+  // auf hohen Fenstern bis an den unteren Rand (die Werkbank fuellt die
+  // Seite, Krisz 11.11.2026). Die Liste klebt nie, ihre Lage auf der Seite
+  // haengt also nicht am Rollen. Gemessen wird auch, wenn sich die Seite
+  // ueber der Werkbank aendert (Kopfleiste, Reiterzeile bricht um).
+  // Tempo der Werkbank (werkbankDesign.ts, R8): --zt streckt die Auftritte,
+  // --zo alles, was sich oft wiederholt. Der Stil rechnet selbst damit; hier
+  // gelten die Werte dem, was das Skript bewegt (Flug in den Planer, Gleiten
+  // der Zeilen, Abbild, Ende des Auftakts). Ohne Werkbank bleibt es bei 1.
+  var WB_ZT = 1, WB_ZO = 1;
   if (WB) {
     var wbRoot = $('#cdb'), wbBar = $('.cdb-bar'), wbCount = $('.cdb-count-row');
+    if (wbRoot) {
+      var wbStil = getComputedStyle(wbRoot);
+      WB_ZT = parseFloat(wbStil.getPropertyValue('--zt')) || 1;
+      WB_ZO = parseFloat(wbStil.getPropertyValue('--zo')) || 1;
+    }
+    var wbLay = $('#cdb-tab-db-content > .cdb-layout');
+    var wbZLay = $('#cdb-tab-dismantle-content .calc-layout'), wbZErg = $('#calc-results');
     var wbMiss = function () {
       if (!wbRoot) return;
       if (wbBar && wbBar.offsetHeight) wbRoot.style.setProperty('--wb-bar', wbBar.offsetHeight + 'px');
@@ -44,20 +87,98 @@
         var mb = parseFloat(getComputedStyle(wbCount).marginBottom) || 0;
         wbRoot.style.setProperty('--wb-count', Math.ceil(wbCount.offsetHeight + mb) + 'px');
       }
+      if (wbLay && wbLay.offsetHeight) {
+        var y = Math.round(wbLay.getBoundingClientRect().top + window.scrollY);
+        if (y > 0) wbRoot.style.setProperty('--wb-y', y + 'px');
+      }
+      // Zerlege-Rechner: Oberkante der beiden Spalten und des Ergebnisfelds,
+      // damit Materialliste und Ergebnisse auf hohen Fenstern genau bis an
+      // den unteren Rand reichen (werkbankDesign.ts, --wb-ly/--wb-zy).
+      if (wbZLay && wbZLay.offsetHeight) {
+        var ly = Math.round(wbZLay.getBoundingClientRect().top + window.scrollY);
+        if (ly > 0) wbRoot.style.setProperty('--wb-ly', ly + 'px');
+        if (wbZErg) {
+          var zy = Math.round(wbZErg.getBoundingClientRect().top + window.scrollY);
+          if (zy > 0) wbRoot.style.setProperty('--wb-zy', zy + 'px');
+        }
+      }
     };
     wbMiss();
-    if (window.ResizeObserver && wbBar) new ResizeObserver(wbMiss).observe(wbBar);
-    else window.addEventListener('resize', wbMiss);
+    // Der Auftakt (Klasse wb-auftakt steht im Markup, damit nichts erst
+    // erscheint und dann noch einmal einfliegt) laeuft genau einmal. Danach
+    // weg damit: umgehaengte Kacheln (Sortieren) und wieder eingeblendete
+    // (Filter) setzten ihre Animation sonst jedes Mal neu an.
+    if (wbRoot) setTimeout(function () { wbRoot.classList.remove('wb-auftakt'); }, Math.round(1300 * WB_ZT));
+    // Rollt die Liste (am Schreibtisch ihr eigenes Feld), laeuft ihre
+    // Oberkante weich aus statt die oberste Kachel hart abzuschneiden.
+    var wbObenWartet = false;
+    grid.addEventListener('scroll', function () {
+      if (wbObenWartet) return;
+      wbObenWartet = true;
+      requestAnimationFrame(function () { wbObenWartet = false; grid.classList.toggle('is-oben', grid.scrollTop > 6); });
+    }, { passive: true });
+    if (window.ResizeObserver && wbBar) {
+      // Im naechsten Bild messen: --wb-y aendert die Hoehe der Spalten und
+      // damit die von <body>; im selben Durchlauf meldete der Beobachter
+      // sonst eine Schleife (ResizeObserver loop) als Fehler.
+      var wbRo = new ResizeObserver(function () { requestAnimationFrame(wbMiss); });
+      wbRo.observe(wbBar);
+      var wbTabs = $('.cdb-tabs');
+      if (wbTabs) wbRo.observe(wbTabs);
+      wbRo.observe(document.body, { box: 'border-box' });
+    }
+    window.addEventListener('resize', wbMiss);
+    window.addEventListener('load', wbMiss);
+    // Ab 821 px ist die Hilfe eine Tafel ueber den Spalten (werkbankCss.ts).
+    // Klick daneben und Esc schliessen sie. „Elemente erklaeren“ schliesst
+    // sie ebenfalls, sonst laege sie ueber den Elementen, die sie erklaert
+    // (aus geht der Modus mit Esc oder ueber denselben Knopf).
+    var wbHilfe = $('#cdb-tab-db-content > .tool-help');
+    if (wbHilfe) {
+      var wbTafel = function () { return wbHilfe.open && window.matchMedia('(min-width:821px)').matches; };
+      document.addEventListener('click', function (e) {
+        if (!wbTafel()) return;
+        var el = e.target && e.target.closest ? e.target : null;
+        var knopf = el && el.closest('.js-tool-help');
+        if (knopf) {
+          // tool-help.js schaltet im selben Klick um; danach nachsehen.
+          // Hatte der Knopf den Fokus (Tastatur), geht der vorher auf die
+          // Zeile der Hilfe: mit der Tafel verschwindet der Knopf, und der
+          // Fokus fiele auf <body> (Hinweis von CodeRabbit an #349).
+          setTimeout(function () {
+            if (knopf.getAttribute('aria-pressed') !== 'true') return;
+            var zeile = wbHilfe.querySelector('summary');
+            if (zeile && document.activeElement === knopf) zeile.focus();
+            wbHilfe.open = false;
+          }, 0);
+        } else if (!el || !wbHilfe.contains(el)) {
+          wbHilfe.open = false;
+        }
+      });
+      document.addEventListener('keydown', function (e) {
+        if (e.key !== 'Escape' || !wbTafel()) return;
+        // Stand der Fokus in der Tafel, geht er auf ihre Zeile zurueck
+        // (sonst faellt er mit dem Schliessen auf <body>).
+        var drin = wbHilfe.contains(document.activeElement);
+        wbHilfe.open = false;
+        var zeile = wbHilfe.querySelector('summary');
+        if (drin && zeile) zeile.focus();
+      });
+    }
   }
   // Werkbank: ein tiefer Link (Suche „Herstellen“, Item-Kopf) bringt die
   // Werkbank ins Bild, Leiste direkt unter die Kopfleiste. Das Fenster der
-  // bisherigen Seite lag ueber allem; die Mitte steht im Fluss und laege
-  // sonst unter Kopfbild und Hilfe. Nur, solange noch niemand gerollt hat.
+  // bisherigen Seite lag ueber allem; die Mitte steht im Fluss und lag unter
+  // Kopfbild und Hilfe. Seit die Werkbank die Seite fuellt (kein Kopfband),
+  // steht die Mitte schon oben im Bild, dann bleibt die Seite, wo sie ist.
+  // Nur, solange noch niemand gerollt hat.
   function wbInsBild() {
     if (!wbMitte() || window.scrollY > 40) return;
+    var box = $('#cdb-modal .cdb-modal__box');
+    if (box && box.getBoundingClientRect().top < window.innerHeight * 0.5) return;
     var bar = $('.cdb-bar');
     if (!bar) return;
-    var nav = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--nav-h')) || 68;
+    var nav = cssPx(getComputedStyle(document.documentElement).getPropertyValue('--nav-h')) || 68;
     var ziel = Math.max(0, Math.round(bar.getBoundingClientRect().top + window.scrollY - nav));
     try { window.scrollTo({ top: ziel, behavior: 'instant' }); } catch (e) { window.scrollTo(0, ziel); }
   }
@@ -73,11 +194,12 @@
   // hier (Klicks fängt die bestehende Delegation auf #cdb-grid).
   // Index -> Slug und zurück. Der SLUG ist der Schlüssel für „im Besitz" und
   // Planer (localStorage wie Konto): der DB-Index verschiebt sich bei jedem
-  // Datamine-Lauf, der Slug ist derselbe wie in /crafting/<slug>.html und
+  // Datenlauf, der Slug ist derselbe wie in /crafting/<slug>.html und
   // überlebt Patches. Er kostet kein zusätzliches Markup — der Kartenname ist
   // ohnehin ein Link auf genau diese Seite.
   var SLUG_BY_I = {};
   var I_BY_SLUG = {};
+  var KARTE_BY_I = {}; // Werkbank: Karte je Rezept (Zeichen der Bauteilart, Gruppe, Kennwerte)
 
   // =========================================================
   //  MATERIAL -> FUNDORT (Mining-DB)
@@ -108,6 +230,7 @@
   cards.forEach(function (card, pos) {
     var d = card.dataset;
     if (d.i == null || d.i === '') d.i = String(pos);
+    KARTE_BY_I[d.i] = card;
     var nameEl = $('.cbp__name', card);
     var linkEl = nameEl && nameEl.querySelector('a');
     var m = linkEl && /([^/]+)\.html(?:[?#]|$)/.exec(linkEl.getAttribute('href') || '');
@@ -115,13 +238,22 @@
     d.name = nameEl ? nameEl.textContent.trim().toLowerCase() : '';
     var catEl = $('.cbp__cat', card);
     var subEl = catEl && catEl.querySelector('em');
-    d.sub = subEl ? subEl.textContent.trim() : '';
-    d.cat = catEl && catEl.firstChild ? String(catEl.firstChild.nodeValue || '').trim() : '';
+    // Schluessel fuer Filter (data-top/data-sub, englisch wie die Haken), die
+    // sichtbare Fassung in der Sprache der Seite zusaetzlich fuer die Suche.
+    d.sub = catEl && catEl.dataset.sub != null ? catEl.dataset.sub : subEl ? subEl.textContent.trim() : '';
+    d.cat = catEl && catEl.dataset.top ? catEl.dataset.top : catEl && catEl.firstChild ? String(catEl.firstChild.nodeValue || '').trim() : '';
+    d.catText = catEl ? catEl.textContent.trim().toLowerCase() : '';
     d.mis = $('.cbp__mis', card) ? '1' : '0';
     var ings = 0;
-    $$('.cbp__meta span', card).forEach(function (s) {
-      if (s.textContent.indexOf('◆') >= 0) ings = parseInt(s.textContent.replace(/\D+/g, ''), 10) || 0;
-    });
+    if (WB) {
+      // Werkbank: die Zahl steht ohne Schriftzeichen in .cbp__n.
+      var nEl = $('.cbp__n', card);
+      ings = nEl ? parseInt(nEl.textContent, 10) || 0 : 0;
+    } else {
+      $$('.cbp__meta span', card).forEach(function (s) {
+        if (s.textContent.indexOf('◆') >= 0) ings = parseInt(s.textContent.replace(/\D+/g, ''), 10) || 0;
+      });
+    }
     d.ings = String(ings);
     var res = [];
     $$('.cbp__res li', card).forEach(function (li) {
@@ -149,7 +281,7 @@
     // ein einzelner Chip, bleibt das Feld leer statt eines Ersatzwerts (D-06).
     $$('.cbp__spec li', card).forEach(function (li) {
       var txt = li.textContent.trim();
-      if (li.classList.contains('tone')) { d.tone = txt.toLowerCase(); return; }
+      if (li.classList.contains('tone')) { d.tone = (txt + (li.dataset.roh ? ' ' + li.dataset.roh : '')).toLowerCase(); return; }
       // Der Groessen-Chip traegt EINE oder MEHRERE Groessen ("S4" bzw.
       // "S3 / S4 / S6") — hinter manchen Anzeigenamen stecken mehrere
       // Spiel-Items verschiedener Groesse. Alle ins dataset, damit die Karte
@@ -168,6 +300,9 @@
         btns.innerHTML =
           '<button class="cbp__own" aria-pressed="false" title="' + tr('owned', 'Im Besitz') + '">★</button>' +
           '<button class="cbp__add" title="' + tr('addPlan', 'Zum Planer') + '">＋</button>';
+        // Werkbank: Stern und Plus kommen als Maske aus dem Stil; der Name
+        // des Knopfs steht dann im aria-label statt im Schriftzeichen.
+        if (WB) $$('button', btns).forEach(function (bt) { bt.type = 'button'; bt.setAttribute('aria-label', bt.title); bt.textContent = ''; });
         top.appendChild(btns);
       }
     }
@@ -189,18 +324,19 @@
     buildMissionIndex();
     renderPlanner();
     // Deep-Link (Suche „Herstellen“, Item-Kopf, Item Finder): ?bp=<Blueprint-
-    // Name> öffnet direkt das Modal. &bpi=<Stelle> macht ihn eindeutig, wo
-    // mehrere Rezepte denselben Namen tragen (plannerPath in
-    // src/lib/crafting.ts); gilt nur, solange dort noch dasselbe Rezept steht.
+    // Name> öffnet direkt das Modal (rezeptAusAdresse).
+    // Von einer anderen Seite hereingesprungen (Items-Werkbank „Im Crafting
+    // oeffnen“, Missionen, Suche): dieses erste Rezept bekommt am Telefon
+    // keinen eigenen Verlaufseintrag. Sonst fuehrte das Zurueck des Geraets
+    // (und der Pfeil zur Herkunft) nur in die Rezeptliste statt dorthin,
+    // woher man kam (Krisz 03.12.2026: „komme ich zwar auf die items seite
+    // aber nicht zum item“). Ohne Herkunft (geteilter Link) bleibt es beim
+    // Eintrag, dann schliesst Zurueck das Rezept wie bisher.
     try {
-      var qs = new URLSearchParams(location.search);
-      var wantBp = qs.get('bp');
-      var wantI = qs.get('bpi');
-      var atI = wantI != null && /^\d+$/.test(wantI) ? DB.blueprints[+wantI] : null;
-      if (wantBp && atI && (atI.name || '').toLowerCase() === wantBp.trim().toLowerCase()) openModal(+wantI);
-      else if (wantBp) openModalByName(wantBp);
-      if (wantBp && WB) wbInsBild();
+      wbOhneEintrag = vonAndererSeite();
+      if (rezeptAusAdresse() && WB) wbInsBild();
     } catch (e) {}
+    wbOhneEintrag = false;
     if (pendingBpName) { openModalByName(pendingBpName); pendingBpName = null; }
   }).catch(function () {
     // DB unerreichbar: der Zerlege-Rechner kann Seltenheit nicht garantieren —
@@ -308,7 +444,7 @@
 
   // Einmalige Übernahme der alten, INDEX-basierten Ablage (craft.owned.v1 /
   // craft.plan.v1). Die Indizes stammen aus derselben Seite, die sie geschrieben
-  // hat — nach einem Datamine-Lauf können sie verschoben sein. Genau deshalb
+  // hat — nach einem Datenlauf können sie verschoben sein. Genau deshalb
   // wechseln wir auf Slugs; die Übernahme ist der bestmögliche Stand, nicht mehr.
   (function migrateV1() {
     if (localStorage.getItem(LS_GUEST) != null) return;
@@ -786,6 +922,117 @@
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
 
   // =========================================================
+  //  SUCHE: Tippfehler und deutsche Gattungswoerter
+  // =========================================================
+  // Dieselbe Nachsicht wie die Kopfsuche (assets/search-overlay.js, UX-Audit
+  // 24.11.2026, HE P02). Jedes Suchwort muss treffen, egal in welcher
+  // Reihenfolge; Gross/Klein, Akzente und ß zaehlen nicht. Steht ein
+  // Suchwort auf KEINER Karte woertlich, trifft es ab 4 Zeichen mit einem
+  // Tippfehler, ab 8 mit zweien, gemessen am Wortanfang: „Karna Rifel" findet
+  // die Karna Rifle, „Arclight Pistl" die Pistole. Dazu kennt jede Karte die
+  // deutschen Gattungswoerter ihres Namens und ihrer Kategorie (CFG.gattung,
+  // aus src/lib/searchAliases.ts): „karna gewehr" findet die Karna Rifle auch
+  // auf der englischen Seite. Angezeigt wird davon nichts.
+  //
+  // norm, abstand und erlaubt sind woertliche Kopien aus search-overlay.js;
+  // tests/e2e/werkbank-suche.test.js haelt beide Stellen gleich.
+  var GATTUNG = (CFG.gattung || []).map(function (z) { return [new RegExp(z[0], 'i'), z[1]]; });
+  var norm = function (s) {
+    return (s || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .replace(/ß/g, 'ss');
+  };
+  function abstand(q, w, k) {
+    var m = q.length;
+    var n = Math.min(w.length, m + k);
+    if (w.length < m - k) return null;
+    var vor2 = null;
+    var vor = [];
+    var j;
+    for (j = 0; j <= n; j++) vor[j] = j;
+    for (var i = 1; i <= m; i++) {
+      var cur = [i];
+      var min = i;
+      for (j = 1; j <= n; j++) {
+        var v = Math.min(vor[j] + 1, cur[j - 1] + 1, vor[j - 1] + (q.charCodeAt(i - 1) === w.charCodeAt(j - 1) ? 0 : 1));
+        if (vor2 && j > 1 && q.charCodeAt(i - 1) === w.charCodeAt(j - 2) && q.charCodeAt(i - 2) === w.charCodeAt(j - 1)) v = Math.min(v, vor2[j - 2] + 1);
+        cur[j] = v;
+        if (v < min) min = v;
+      }
+      if (min > k) return null;
+      vor2 = vor;
+      vor = cur;
+    }
+    var anfang = k + 1;
+    for (j = 0; j <= n; j++) if (vor[j] < anfang) anfang = vor[j];
+    if (anfang > k) return null;
+    return { voll: w.length <= m + k ? vor[w.length] : k + 1, anfang: anfang };
+  }
+  var erlaubt = function (q) { return q.length >= 8 ? 2 : q.length >= 4 ? 1 : 0; };
+
+  // Suchtext je Karte: Name, alle Zutaten, Kategorie (Schluessel und
+  // Anzeige), Ton und Gattungswoerter, normalisiert; dazu seine Woerter und
+  // Bindestrich-Namen am Stueck („p4-ar"). Neu gerechnet, sobald die DB die
+  // volle Zutatenliste und den ganzen Kategoriepfad nachliefert.
+  var SUCHTEXT = {};
+  var vokabel = null; // alle Woerter aller Karten, fuer die Tippfehler
+  function suchtext(card) {
+    var d = card.dataset;
+    var b = DB && DB.blueprints ? DB.blueprints[+d.i] : null;
+    var c = SUCHTEXT[d.i];
+    if (c && c.res === d.res && c.db === !!b) return c;
+    var pfad = (d.cat || '') + ' / ' + (d.sub || '') + (b && b.category ? ' / ' + b.category : '');
+    var roh = d.name + ' ' + pfad;
+    var gattung = [];
+    GATTUNG.forEach(function (z) { if (z[0].test(roh)) gattung.push(z[1]); });
+    var h = norm([d.name, (d.res || '').split('|').join(' '), d.leaf || '', d.sub || '', d.cat || '',
+      d.catText || '', d.tone || '', gattung.join(' ')].join(' '));
+    c = SUCHTEXT[d.i] = {
+      res: d.res, db: !!b, h: h,
+      w: (h.match(/[a-z0-9]+/g) || []).concat(h.match(/[a-z0-9]+(?:-[a-z0-9]+)+/g) || []),
+    };
+    vokabel = null;
+    return c;
+  }
+  // Einmal je Eingabe: die Suchwoerter, und zu jedem, das nirgends woertlich
+  // steht, die Woerter in Tippfehler-Naehe (null = woertlich suchen).
+  function suchPlan(q) {
+    var terms = norm(q).split(/\s+/).filter(Boolean);
+    if (!terms.length) return null;
+    var alle = cards.map(suchtext);
+    var fz = terms.map(function (t) {
+      var k = erlaubt(t);
+      if (!k || /[^a-z0-9-]/.test(t) || /^-|-$|--/.test(t)) return null;
+      for (var i = 0; i < alle.length; i++) if (alle[i].h.indexOf(t) >= 0) return null;
+      if (!vokabel) {
+        var seen = Object.create(null);
+        vokabel = { liste: [], cache: Object.create(null) };
+        alle.forEach(function (s) {
+          s.w.forEach(function (w) { if (!seen[w]) { seen[w] = true; vokabel.liste.push(w); } });
+        });
+      }
+      if (vokabel.cache[t]) return vokabel.cache[t];
+      var nah = Object.create(null);
+      vokabel.liste.forEach(function (w) { if (abstand(t, w, k)) nah[w] = true; });
+      return (vokabel.cache[t] = nah);
+    });
+    return { terms: terms, fz: fz };
+  }
+  function trifftSuche(card, suche) {
+    var s = suchtext(card);
+    for (var i = 0; i < suche.terms.length; i++) {
+      var nah = suche.fz[i];
+      if (!nah) { if (s.h.indexOf(suche.terms[i]) < 0) return false; continue; }
+      var ok = false;
+      for (var j = 0; j < s.w.length && !ok; j++) ok = !!nah[s.w[j]];
+      if (!ok) return false;
+    }
+    return true;
+  }
+
+  // =========================================================
   //  FILTER + SORT
   // =========================================================
   var state = {
@@ -793,17 +1040,12 @@
     sort: 'name', view: load('craft.view.v1', 'grid')
   };
 
-  function matches(card) {
+  function matches(card, suche) {
     var d = card.dataset;
-    if (state.q) {
-      var q = state.q;
-      // d.tone deckt den Ton mit ab (SC2) — der Ton bekommt bewusst keine
-      // eigene Filtergruppe (Scope Fence nennt nur Groesse und Grade),
-      // bleibt aber ueber die Freitextsuche auffindbar.
-      if (d.name.indexOf(q) < 0 && d.res.indexOf(q) < 0 && (d.leaf || '').indexOf(q) < 0 &&
-        (d.sub || '').toLowerCase().indexOf(q) < 0 && (d.cat || '').toLowerCase().indexOf(q) < 0 &&
-        (d.tone || '').indexOf(q) < 0) return false;
-    }
+    // Der Suchtext deckt den Ton mit ab (SC2) — der Ton bekommt bewusst keine
+    // eigene Filtergruppe (Scope Fence nennt nur Groesse und Grade),
+    // bleibt aber ueber die Freitextsuche auffindbar.
+    if (suche && !trifftSuche(card, suche)) return false;
     var catKeys = Object.keys(state.cats).filter(function (k) { return state.cats[k]; });
     if (catKeys.length && !state.cats[d.cat]) return false;
     var subKeys = Object.keys(state.subs).filter(function (k) { return state.subs[k]; });
@@ -834,15 +1076,63 @@
     return true;
   }
 
+  // Werkbank R7: aendert sich, was die Liste zeigt (Suche, Filter,
+  // Sortierung, Ansicht), setzt sie einmal kurz neu an (.is-frisch,
+  // werkbankDesign.ts) statt hart umzuspringen. Beim Tippen laeuft eine
+  // begonnene Bewegung weiter, statt mit jedem Buchstaben neu zu starten;
+  // waehrend des Auftakts bewegt sich die Liste ohnehin.
+  var wbFrischBis = 0, wbListeSig = null;
+  function wbFrisch() {
+    if (!WB || !wbRoot || wbRoot.classList.contains('wb-auftakt')) return;
+    var jetzt = performance.now();
+    if (jetzt < wbFrischBis) return;
+    wbFrischBis = jetzt + 200;
+    wbNeu(grid, 'is-frisch');
+  }
+
   function apply() {
-    var shown = 0;
+    var shown = 0, erste = -1, letzte = -1;
+    var suche = state.q ? suchPlan(state.q) : null;
     for (var i = 0; i < cards.length; i++) {
-      var vis = matches(cards[i]);
+      var vis = matches(cards[i], suche);
       cards[i].hidden = !vis;
-      if (vis) shown++;
+      if (vis) { shown++; if (erste < 0) erste = i; letzte = i; }
     }
-    if (countEl) countEl.textContent = shown.toLocaleString(LOC);
+    // Dieselbe Auswahl noch einmal (ein Filter, der nichts aendert) bewegt
+    // nichts: Zahl, erste und letzte sichtbare Karte sind der Fingerabdruck.
+    var sig = shown + ':' + erste + ':' + letzte;
+    if (wbListeSig != null && sig !== wbListeSig) wbFrisch();
+    wbListeSig = sig;
+    var zahl = shown.toLocaleString(LOC);
+    if (countEl) {
+      // Werkbank: die Zahl ruckt kurz, wenn sie sich aendert.
+      if (WB && countEl.textContent !== zahl) wbNeu(countEl, 'is-tick');
+      countEl.textContent = zahl;
+    }
     if (emptyEl) emptyEl.hidden = shown !== 0;
+    if (WB) {
+      wbFilterZahl();
+      // Fuss der Filter-Schublade: der Knopf nennt, was sie uebrig laesst.
+      var zeige = $('#cdb-filter-show');
+      if (zeige) {
+        zeige.textContent = shown ? (WBT.show || '{n}').replace('{n}', zahl) : (WBT.showNone || '0');
+        zeige.classList.toggle('is-leer', !shown);
+      }
+    }
+  }
+  // Werkbank: der Filterknopf zeigt, wie viele Filter gesetzt sind. Die
+  // Schublade ist zu, sobald man die Liste ansieht; ohne die Zahl saehe man
+  // einer kurzen Liste nicht an, warum sie kurz ist.
+  function wbFilterZahl() {
+    var knopf = $('#cdb-filter-toggle');
+    if (!knopf) return;
+    var n = 0;
+    ['cats', 'subs', 'res', 'sizes', 'grades'].forEach(function (k) {
+      Object.keys(state[k]).forEach(function (x) { if (state[k][x]) n++; });
+    });
+    if (state.missionOnly) n++;
+    if (state.ownedOnly) n++;
+    if (n) knopf.setAttribute('data-n', String(n)); else knopf.removeAttribute('data-n');
   }
 
   function sortCards() {
@@ -861,6 +1151,7 @@
     var frag = document.createDocumentFragment();
     arr.forEach(function (c) { frag.appendChild(c); });
     grid.appendChild(frag);
+    wbFrisch();
   }
 
   function sortResourcesList() {
@@ -939,6 +1230,31 @@
     sortResourcesList();
     apply();
   })();
+  // Weg von einem Bauplan-Blatt (Brotkrume und Knopf der Kategorie) und aus
+  // der Suche: ?kat=<Kategorie des Bauplans>, etwa „Armour / Combat / Heavy“,
+  // setzt den Kategorie-Filter. Die Werkbank filtert zwei Stufen (oben und
+  // darunter); eine tiefere Stufe landet auf ihrer zweiten.
+  (function applyKatQuery() {
+    var want;
+    try { want = new URLSearchParams(location.search).get('kat'); } catch (e) { return; }
+    if (!want) return;
+    var teile = want.split(' / ').map(function (s) { return s.trim(); }).filter(Boolean);
+    if (!teile.length) return;
+    var top = null, sub = null;
+    $$('.cdb-cat').forEach(function (cb) { if (cb.value === teile[0]) top = cb; });
+    if (!top) return;
+    if (teile[1]) $$('.cdb-sub').forEach(function (cb) { if (cb.value === teile[0] + '||' + teile[1]) sub = cb; });
+    if (sub) {
+      sub.checked = true;
+      state.subs[sub.value] = true;
+      var det = top.closest('details');
+      if (det) det.open = true;
+    } else {
+      top.checked = true;
+      state.cats[top.value] = true;
+    }
+    apply();
+  })();
   if (resSearch) {
     resSearch.addEventListener('input', function () {
       var q = this.value.trim().toLowerCase();
@@ -964,6 +1280,7 @@
 
   function setView(v) {
     state.view = v; save('craft.view.v1', v);
+    if (grid.classList.contains('is-list') !== (v === 'list')) wbFrisch();
     grid.classList.toggle('is-list', v === 'list');
     $$('.cdb-view').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.view === v ? 'true' : 'false'); });
   }
@@ -989,6 +1306,13 @@
     apply();
   });
 
+  // Werkbank: der Knopf in der leeren Liste setzt Suche und Filter zurueck.
+  var leerReset = $('#cdb-empty-reset');
+  if (leerReset && resetBtn) leerReset.addEventListener('click', function () {
+    resetBtn.click();
+    if (search) search.focus({ preventScroll: true });
+  });
+
   // Mobile off-canvas filter panel
   var sidebar = $('#cdb-sidebar');
   var filtToggle = $('#cdb-filter-toggle');
@@ -999,6 +1323,11 @@
     });
     var closeF = $('#cdb-filter-close');
     if (closeF) closeF.addEventListener('click', function () { sidebar.classList.remove('is-open'); filtToggle.setAttribute('aria-expanded', 'false'); });
+    // Werkbank: „N anzeigen“ im Fuss der Schublade schliesst sie wie das ✕
+    // (derselbe Klick, damit offcanvas.js Verdunkler, Sperre und Fokus
+    // genauso zuruecknimmt).
+    var zeigeF = $('#cdb-filter-show');
+    if (zeigeF && closeF) zeigeF.addEventListener('click', function () { closeF.click(); });
     // Werkbank: die Filter fahren auch am Schreibtisch von links aus;
     // Verdunkler, Esc und inert bringt offcanvas.js (data-offcanvas-immer).
   }
@@ -1031,8 +1360,13 @@
     // Ohne Slug (Karte ohne Namenslink) gäbe es keinen stabilen Schlüssel —
     // dann lieber nur das Detail öffnen als Müll speichern.
     if (!s && (ownBtn || addBtn)) { e.stopPropagation(); return; }
-    if (ownBtn) { e.stopPropagation(); if (owned[s]) delete owned[s]; else owned[s] = true; markDirty(s); refreshCardState(card); if (state.ownedOnly) apply(); return; }
-    if (addBtn) { e.stopPropagation(); plan[s] = (plan[s] || 0) + 1; markDirty(s); refreshCardState(card); renderPlanner(); flashPlan(); if (e.isTrusted && window.vbEreignis) window.vbEreignis('merken', { was: 'planer' }); return; }
+    if (ownBtn) {
+      e.stopPropagation(); if (owned[s]) delete owned[s]; else owned[s] = true; markDirty(s); refreshCardState(card); if (WB) wbNeu(ownBtn, 'is-knall'); if (state.ownedOnly) apply();
+      // Messereignis nur, wenn der Bauplan „Im Besitz“ wird, nicht beim Abwaehlen.
+      if (owned[s] && e.isTrusted && window.vbEreignis) window.vbEreignis('merken', { was: 'besitz' });
+      return;
+    }
+    if (addBtn) { e.stopPropagation(); plan[s] = (plan[s] || 0) + 1; markDirty(s); refreshCardState(card); if (WB) { wbNeu(addBtn, 'is-knall'); wbFlug(addBtn); } renderPlanner(); flashPlan(); if (e.isTrusted && window.vbEreignis) window.vbEreignis('merken', { was: 'planer' }); return; }
     openModal(+i);
   });
   cards.forEach(refreshCardState);
@@ -1048,29 +1382,60 @@
   // sie kommt zurueck, wenn die Auswahl geschlossen wird.
   var WB_LEER = WB && modalBody ? modalBody.innerHTML : '';
   var wbBox = modal ? $('.cdb-modal__box', modal) : null;
-  function closeModal() {
+  // Das Rezept als Dialog: auf der bisherigen Seite immer, in der Werkbank
+  // nur unter 821 px (am Schreibtisch ist die Mitte eine Region im Fluss).
+  // Der Fokus geht beim Oeffnen in das Fenster, die Tabulatortaste bleibt
+  // darin, und beim Schliessen kehrt er zum Ausloeser zurueck. Ohne das
+  // blieb er auf der Karte hinter dem Fenster, und Tab lief dort weiter
+  // (Hinweis von CodeRabbit an #349; die Box sagt aria-modal="true").
+  var dlgVon = null;
+  function dlgAn() { return !!modal && !!wbBox && (WB ? !wbMitte() && !modal.classList.contains('is-leer') : !modal.hidden); }
+  function dlgHalte() {
+    return $$('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex="-1"])', wbBox)
+      .filter(function (el) { return !el.closest('[inert],[hidden]') && el.getClientRects().length > 0; });
+  }
+  // neu: das Fenster war zu (dann den Ausloeser merken), sonst wurde nur
+  // sein Inhalt gewechselt (Rezept → Missions-Pool); der gedrueckte Knopf
+  // ist dabei mit dem alten Inhalt verschwunden.
+  function dlgFokus(neu) {
+    if (!dlgAn()) return;
+    if (neu) dlgVon = document.activeElement;
+    if (!wbBox.contains(document.activeElement)) wbBox.focus({ preventScroll: true });
+  }
+  // ausHistorie: das Zurueck des Geraets hat geschlossen (popstate), die
+  // Adresse ist schon die der Liste. Als Klick-Handler kommt hier ein Ereignis.
+  function closeModal(ausHistorie) {
     if (!modal) return;
+    wbGehtAbbrechen();
+    var von = dlgAn() ? dlgVon : null;
+    dlgVon = null;
     modalStack = []; currentEntry = null;
     if (WB) {
       modal.classList.add('is-leer');
+      if (wbBox) wbBox.classList.remove('is-rollt');
       if (modalBody) modalBody.innerHTML = WB_LEER;
       document.body.style.overflow = '';
       markSel(null);
-      wbAdresse(null);
-      return;
+      if (ausHistorie === true) wbGeschoben = false;
+      else if (wbGeschoben) wbEintragZu();
+      else wbAdresse(null);
+    } else {
+      modal.hidden = true; document.body.style.overflow = '';
     }
-    modal.hidden = true; document.body.style.overflow = '';
+    if (von && von !== document.body && von.isConnected && von.focus) von.focus({ preventScroll: true });
   }
   function showModal() {
+    var neu = !dlgAn();
     if (WB) {
       modal.classList.remove('is-leer');
       // Am Schreibtisch steht das Rezept im Fluss: nichts sperren.
       document.body.style.overflow = wbMitte() ? '' : 'hidden';
-      if (wbBox) wbBox.scrollTop = 0;
+      if (wbBox) { wbBox.scrollTop = 0; wbBox.classList.remove('is-rollt'); }
       modal.scrollTop = 0;
-      return;
+    } else {
+      modal.hidden = false; document.body.style.overflow = 'hidden'; if (modalBody) modalBody.scrollTop = 0;
     }
-    modal.hidden = false; document.body.style.overflow = 'hidden'; if (modalBody) modalBody.scrollTop = 0;
+    dlgFokus(neu);
   }
   // Werkbank: gewaehlte Karte in der Liste markieren und ins Bild holen.
   var selCard = null;
@@ -1099,6 +1464,144 @@
       history.replaceState(history.state, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
     } catch (e) {}
   }
+  // Telefon (Heuristik P04): unter 821 px liegt das Rezept als Vollbild ueber
+  // der Liste. Oeffnen legt dann einen Verlaufseintrag an, und das Zurueck
+  // des Geraets schliesst das Rezept, statt das Werkzeug zu verlassen. Der
+  // Eintrag darunter ist die Liste, ohne Rezept in der Adresse; der neue
+  // traegt es (wbAdresse direkt danach). Am Schreibtisch steht das Rezept als
+  // Mitte im Fluss, dort bleibt es beim Ersetzen der Adresse.
+  // wbZurueck: das eigene Zurueck aus wbEintragZu() laeuft noch; bis sein
+  // popstate kommt, legt Oeffnen keinen Eintrag an (er laege sonst auf dem
+  // alten Rezept-Eintrag, und das Zurueck landete wieder darin).
+  var wbGeschoben = false, wbZurueck = false, wbZurueckTimer = 0;
+  // wbOhneEintrag: das Rezept aus der Adresse beim Laden, mit Herkunft von
+  // einer anderen Seite dieser Site (siehe Laden der Rezeptdatei).
+  var wbOhneEintrag = false;
+  function vonAndererSeite() {
+    try {
+      var ref = new URL(document.referrer);
+      return ref.origin === location.origin && ref.pathname !== location.pathname;
+    } catch (e) { return false; }
+  }
+  function wbEintrag() {
+    if (!WB || wbGeschoben || wbZurueck || !window.history || !history.pushState) return;
+    try {
+      var st = history.state;
+      // Vorwaerts oder Neuladen auf einem Rezept-Eintrag: der dient weiter,
+      // auch am Schreibtisch (am Telefon geoeffnet, breit neu geladen), damit
+      // Schliessen auf die Liste darunter zurueckgeht. Neu angelegt wird nur
+      // am Telefon.
+      if (st && st.wbRezept) { wbGeschoben = true; return; }
+      if (wbMitte() || wbOhneEintrag) return;
+      var q = new URLSearchParams(location.search);
+      if (q.has('bp') || q.has('bpi')) {
+        q['delete']('bp'); q['delete']('bpi');
+        var qs = q.toString();
+        history.replaceState(st, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
+      }
+      history.pushState({ wbRezept: 1 }, '', location.pathname + location.search + location.hash);
+      wbGeschoben = true;
+    } catch (e) {}
+  }
+  // Das Rezept, das gerade offen ist (auch unter einem Missions-Pool, den es
+  // geoeffnet hat), sonst null.
+  function offenesRezept() {
+    if (currentEntry && currentEntry.t === 'bp') return currentEntry.i;
+    for (var k = modalStack.length - 1; k >= 0; k--) if (modalStack[k].t === 'bp') return modalStack[k].i;
+    return null;
+  }
+  function wbEintragZu() {
+    wbGeschoben = false;
+    wbZurueck = true;
+    try { history.back(); } catch (e) { wbZurueck = false; return; }
+    // Kommt kein popstate (etwa ein Eintrag, der nicht mehr besteht), gibt
+    // der Timer das Warten auf.
+    clearTimeout(wbZurueckTimer);
+    wbZurueckTimer = setTimeout(function () { wbZurueck = false; }, 1000);
+  }
+  // Das Rezept aus der Adresse: ?bp=<Name>, &bpi=<Stelle> macht ihn eindeutig,
+  // wo mehrere Rezepte denselben Namen tragen (plannerPath in
+  // src/lib/crafting.ts); gilt nur, solange dort noch dasselbe Rezept steht.
+  function rezeptAusAdresse() {
+    var qs = new URLSearchParams(location.search);
+    var wantBp = qs.get('bp');
+    var wantI = qs.get('bpi');
+    var atI = wantI != null && /^\d+$/.test(wantI) ? DB.blueprints[+wantI] : null;
+    if (wantBp && atI && (atI.name || '').toLowerCase() === wantBp.trim().toLowerCase()) openModal(+wantI);
+    else if (wantBp) openModalByName(wantBp);
+    return !!wantBp;
+  }
+  // Zurueck oder Vorwaerts auf ein Rezept: es steht im ersten Reiter. Ist der
+  // Zerlege-Rechner davor, verbirgt er es am Schreibtisch (werkbankCss.ts),
+  // die Adresse naennte also ein Rezept, das nicht zu sehen ist. Das gilt
+  // auch, wenn es schon offen ist (der Reiterwechsel schliesst es nicht);
+  // dann bleibt nur das Oeffnen aus. Ohne Rezept in der Adresse bleibt der
+  // Reiter, wie er ist.
+  function rezeptAusVerlauf() {
+    if (!DB || !DB.blueprints || !new URLSearchParams(location.search).get('bp')) return;
+    var z = $('#cdb-tab-dismantle-content');
+    if (z && !z.hasAttribute('hidden')) switchTab('db');
+    var offen = !!modal && !modal.classList.contains('is-leer');
+    if (!offen || !adresseZeigt(offenesRezept())) rezeptAusAdresse();
+  }
+  // Steht Rezept i in der Adresse? (Name wie in rezeptAusAdresse, bpi wenn da.)
+  function adresseZeigt(i) {
+    if (i == null || !DB.blueprints[i]) return false;
+    var qs = new URLSearchParams(location.search);
+    var bp = qs.get('bp'), bpi = qs.get('bpi');
+    if (!bp || (DB.blueprints[i].name || '').toLowerCase() !== bp.trim().toLowerCase()) return false;
+    return bpi == null || bpi === String(i);
+  }
+  if (WB && window.history && history.pushState) {
+    window.addEventListener('popstate', function (e) {
+      var eigenes = wbZurueck;
+      wbZurueck = false;
+      clearTimeout(wbZurueckTimer);
+      var offen = !!modal && !modal.classList.contains('is-leer');
+      // Eigenes Zurueck (Schliessen-Knopf, Esc, Sprung zum Zerlege-Rechner):
+      // geschlossen ist schon. Wer in der Zwischenzeit ein Rezept geoeffnet
+      // hat, bekommt seinen Eintrag jetzt, und der traegt das Rezept in der
+      // Adresse (sonst oeffnete Vorwaerts es spaeter nicht wieder).
+      // Ist keines offen, gilt das Schliessen: nennt der Eintrag darunter noch
+      // ein Rezept (am Schreibtisch dort per Adresse ersetzt), wird die Adresse
+      // geleert, statt es wieder zu oeffnen. Sonst stuende nach dem Sprung zum
+      // Zerlege-Rechner das alte Rezept wieder da.
+      if (eigenes) {
+        if (offen) { wbEintrag(); var r = offenesRezept(); if (r != null) wbAdresse(r); }
+        else {
+          var qe = new URLSearchParams(location.search);
+          if (qe.has('bp') || qe.has('bpi')) wbAdresse(null);
+        }
+        return;
+      }
+      if (e.state && e.state.wbRezept) {
+        // Vorwaerts auf einen Rezept-Eintrag: das Rezept der Adresse zeigen.
+        // Ist schon eines offen (etwa nach dem Drehen eines Tablets ueber
+        // 821 px, wo Oeffnen nur die Adresse ersetzt), zaehlt die Adresse.
+        wbGeschoben = true;
+        try { rezeptAusVerlauf(); } catch (x) {}
+        return;
+      }
+      // Ein Eintrag ohne Rezept-Marker. Am Telefon ist das die Liste: das
+      // Rezept schliesst, und nennt die Adresse vom Schreibtisch her noch
+      // eines, wird sie der Liste angeglichen. Am Schreibtisch entscheidet die
+      // Adresse: nennt sie ein Rezept, das nicht offen ist, wird es gezeigt;
+      // nennt sie keines, schliesst nur ein eigener Eintrag das Rezept.
+      var geschoben = wbGeschoben;
+      wbGeschoben = false;
+      var q = new URLSearchParams(location.search);
+      if (!wbMitte()) {
+        if (offen) closeModal(true);
+        if (q.has('bp') || q.has('bpi')) wbAdresse(null);
+        return;
+      }
+      if (q.get('bp')) {
+        try { rezeptAusVerlauf(); } catch (x) {}
+        return;
+      }
+      if (offen && geschoben) closeModal(true);
+    });
+  }
   if (modal) {
     $$('[data-close]', modal).forEach(function (b) { b.addEventListener('click', closeModal); });
     modal.addEventListener('click', function (e) { if (e.target === modal && !wbMitte()) closeModal(); });
@@ -1107,23 +1610,115 @@
       if (WB) { if (!wbMitte() && !modal.classList.contains('is-leer')) closeModal(); return; }
       if (!modal.hidden) closeModal();
     });
+    // Tabulator im offenen Dialog: am Ende wieder vorn anfangen, und von
+    // draussen (Fokus auf <body> nach einem Wechsel des Inhalts) hinein.
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Tab' || !dlgAn()) return;
+      var halte = dlgHalte(), jetzt = document.activeElement;
+      if (!halte.length) { e.preventDefault(); wbBox.focus({ preventScroll: true }); return; }
+      var erster = halte[0], letzter = halte[halte.length - 1];
+      if (!wbBox.contains(jetzt)) { e.preventDefault(); (e.shiftKey ? letzter : erster).focus(); }
+      else if (e.shiftKey && (jetzt === erster || jetzt === wbBox)) { e.preventDefault(); letzter.focus(); }
+      else if (!e.shiftKey && jetzt === letzter) { e.preventDefault(); erster.focus(); }
+    });
+    // Die Box nimmt den Fokus selbst an (kein Tabulator-Halt), solange sie
+    // ein Dialog ist.
+    if (wbBox && !WB) wbBox.setAttribute('tabindex', '-1');
     if (WB && wbBox) {
       // Schreibtisch: die Mitte ist kein Dialog, nur ueber der Liste (Telefon) einer.
       var wbRolle = function () {
-        if (wbMitte()) { wbBox.removeAttribute('aria-modal'); wbBox.setAttribute('role', 'region'); document.body.style.overflow = ''; }
-        else { wbBox.setAttribute('aria-modal', 'true'); wbBox.setAttribute('role', 'dialog'); }
+        if (wbMitte()) { wbBox.removeAttribute('aria-modal'); wbBox.removeAttribute('tabindex'); wbBox.setAttribute('role', 'region'); document.body.style.overflow = ''; }
+        else {
+          wbBox.setAttribute('aria-modal', 'true'); wbBox.setAttribute('role', 'dialog'); wbBox.setAttribute('tabindex', '-1');
+          // Wird das Fenster mit offenem Rezept schmal (Tablet gedreht,
+          // Fenster verkleinert), liegt das Rezept ab jetzt ueber der Liste:
+          // sperren und den Fokus hineinholen wie beim Oeffnen. Stand er im
+          // Rezept oder nirgends, geht er beim Schliessen auf den Namen der
+          // gewaehlten Karte (Hinweis von CodeRabbit an #349).
+          if (!modal.classList.contains('is-leer')) {
+            var vorher = document.activeElement;
+            document.body.style.overflow = 'hidden';
+            dlgFokus(true);
+            if (!vorher || vorher === document.body || wbBox.contains(vorher)) dlgVon = selCard ? $('.cbp__name a', selCard) : null;
+          }
+        }
       };
       wbRolle();
       if (mqMitte.addEventListener) mqMitte.addEventListener('change', wbRolle);
+      // Ist der Rezeptkopf aus dem Bild gerollt, bleibt oben eine kleine
+      // Leiste stehen: Name und „Zum Planer“ (.wbr-fest, werkbankDesign.ts).
+      // Am Schreibtisch rollt die Mitte selbst, am Telefon das Fenster darum.
+      // Solange die Leiste weg ist, ist sie inert: sonst liefe die
+      // Tabulatortaste ueber einen Knopf, den niemand sieht.
+      if (modalBody) modalBody.classList.add('is-neu');
+      var wbRolltAn = false, wbRolltWartet = false;
+      var wbRollt = function () {
+        wbRolltWartet = false;
+        var kopf = $('.wbr-kopf', modalBody), leiste = $('.wbr-fest__in', modalBody);
+        var oben = wbMitte() ? wbBox.getBoundingClientRect().top : 0;
+        var an = !!kopf && !!leiste && !modal.classList.contains('is-leer') && kopf.getBoundingClientRect().bottom < oben + 4;
+        if (leiste) leiste.inert = !an;
+        if (an === wbRolltAn) return;
+        wbRolltAn = an;
+        wbBox.classList.toggle('is-rollt', an);
+      };
+      var wbRolltBald = function () { if (wbRolltWartet) return; wbRolltWartet = true; requestAnimationFrame(wbRollt); };
+      wbBox.addEventListener('scroll', wbRolltBald, { passive: true });
+      modal.addEventListener('scroll', wbRolltBald, { passive: true });
     }
   }
 
   // Navigation
+  // Werkbank: Wechsel von Rezept zu Rezept (Krisz 27.11.2026: „wenn man das
+  // erste mal ein blueprint asuwählt und wie das alles da rechts erscheint
+  // ist sehr smooth aber danach wenn man andere blueprints auswählt iwi gar
+  // nicht so“). Steht schon etwas in der Mitte, blendet es erst kurz aus
+  // (.is-geht, werkbankDesign.ts), dann baut sich das neue so auf wie das
+  // erste. Die Karte ist sofort markiert; wer schnell weiterklickt, bekommt
+  // das zuletzt Gewaehlte. Ohne Bewegung (prefers-reduced-motion) sofort.
+  var WB_GEHT_MS = 130, wbGehtTimer = 0, wbGehtZiel = null;
+  function wbGehtAbbrechen() {
+    if (wbGehtTimer) { clearTimeout(wbGehtTimer); wbGehtTimer = 0; }
+    wbGehtZiel = null;
+    if (modalBody) modalBody.classList.remove('is-geht');
+  }
+  // Wer waehrend des Ausblendens den Reiter wechselt, bekommt das gewaehlte
+  // Rezept sofort hingestellt; switchTab raeumt danach dessen is-neu ab.
+  function wbGehtSofort() {
+    var ziel = wbGehtZiel;
+    if (!wbGehtTimer) return;
+    wbGehtAbbrechen();
+    if (ziel) zeichneEintrag(ziel);
+  }
   function renderEntry(entry) {
+    var wechsel = WB && modal && modalBody && !modal.classList.contains('is-leer') && !mqRuhig.matches;
+    if (!wechsel) { wbGehtAbbrechen(); zeichneEintrag(entry); return; }
+    wbGehtZiel = entry;
+    if (entry.t === 'bp') markSel(entry.i);
+    if (wbGehtTimer) return;
+    modalBody.classList.remove('is-neu', 'is-wechsel');
+    modalBody.classList.add('is-geht');
+    wbGehtTimer = setTimeout(function () {
+      var ziel = wbGehtZiel;
+      wbGehtTimer = 0; wbGehtZiel = null;
+      modalBody.classList.remove('is-geht');
+      if (ziel) zeichneEintrag(ziel);
+    }, Math.round(WB_GEHT_MS * WB_ZO));
+  }
+  function zeichneEintrag(entry) {
+    // Werkbank: steht schon ein Rezept da, ist das ein Wechsel (.is-wechsel:
+    // derselbe Aufbau wie beim ersten Rezept, im Tempo der Wiederholung).
+    // .is-neu setzt jede Wahl neu: der Reiterwechsel raeumt es ab
+    // (switchTab), damit sich dort nichts wiederholt.
+    if (WB && modalBody) {
+      modalBody.classList.add('is-neu');
+      modalBody.classList.toggle('is-wechsel', !modal.classList.contains('is-leer'));
+    }
     if (entry.t === 'bp') renderBlueprint(entry.i);
     else renderPool(entry.key);
     showModal();
     injectBack();
+    if (WB) wbEintrag();
     if (WB && entry.t === 'bp') { markSel(entry.i); wbAdresse(entry.i); }
   }
   function go(entry) { if (currentEntry) modalStack.push(currentEntry); currentEntry = entry; renderEntry(entry); }
@@ -1134,21 +1729,16 @@
       btn.className = 'cbm__back'; btn.type = 'button';
       btn.innerHTML = '← ' + tr('back', 'Zurück');
       btn.addEventListener('click', back);
+      // Werkbank: der Kopf des Rezepts bleibt oben, „Zurueck“ steht darunter.
+      var inh = WB ? $('.wbr-inh', modalBody) : null;
+      if (inh) { btn.innerHTML = wi('back') + '<span>' + tr('back', 'Zurück') + '</span>'; inh.insertBefore(btn, inh.firstChild); return; }
       modalBody.insertBefore(btn, modalBody.firstChild);
     }
   }
   // Entry point from the grid — fresh navigation.
   function openModal(i) { if (!DB || !DB.blueprints || !DB.blueprints[i]) return; modalStack = []; currentEntry = null; go({ t: 'bp', i: i }); }
 
-  // -- Basiswert-Auflösung: manche Stats haben einen echten Basiswert in
-  //    item_stats, die meisten nicht (dann Index-Basis 100 = Standard-Item). --
-  function resolveBase(stat, st) {
-    if (!st) return null;
-    if (stat === 'Min Temp') return st.temperature_resistance ? st.temperature_resistance.min : null;
-    if (stat === 'Max Temp') return st.temperature_resistance ? st.temperature_resistance.max : null;
-    if (stat === 'Fire Rate') return st.fire_modes && st.fire_modes[0] ? st.fire_modes[0].fire_rate : null;
-    return null;
-  }
+  // Grundwerte und Rechenweg der Simulation: assets/crafting-qualitaet.js.
   function roundSmart(v) {
     var a = Math.abs(v);
     if (a >= 100) return Math.round(v);
@@ -1161,10 +1751,18 @@
   // -0 (kleiner negativer Wert, auf 0 gerundet) zeigt toLocaleString als "-0".
   function fmtSmart(v) { var r = roundSmart(v); return (r === 0 ? 0 : r).toLocaleString(LOC, { maximumFractionDigits: 2 }); }
 
-  // Adresse des Item-Datenblatts zu Rezept i, oder null. CFG.items (aus
-  // CraftingApp.astro) traegt nur Abweichungen: sonst ist die Item-Adresse
-  // der Slug, den die Karte des Rezepts verlinkt (/crafting/<slug>.html).
+  // Das Item zu Rezept i in der Items-Werkbank (Krisz 27.11.2026: „statt
+  // item-datenblatt soll es zum neuen item seite leiten“; Datenblaetter sind
+  // nur noch fuer Suchmaschinen), oder null. CFG.items (aus CraftingApp.astro)
+  // traegt die Adresse der Items-Werkbank und nur Abweichungen der Id: sonst
+  // ist die Item-Id der Slug, den die Karte des Rezepts verlinkt
+  // (/crafting/<slug>.html).
   function itemSheetUrl(i) {
+    var id = itemSheetId(i);
+    return id ? CFG.items.base + '?item=' + encodeURIComponent(id) : null;
+  }
+  // Item-Id zu Rezept i (Schluessel ?item= der Items-Werkbank), oder null.
+  function itemSheetId(i) {
     var L = CFG.items;
     var n = +i;
     if (!L || !L.base || isNaN(n) || (L.none || []).indexOf(n) >= 0) return null;
@@ -1174,27 +1772,127 @@
       var m = card && /\/crafting\/([^\/?#]+)\.html$/.exec(card.getAttribute('href') || '');
       id = m && m[1];
     }
-    return id ? L.base + id + '.html' : null;
+    return id || null;
+  }
+
+  // Werkbank: Kopf des Rezepts. Eine kleine Leiste fuer das Rollen, das
+  // Emblem der Bauteilart, Pfad und Name, darunter die Kennwerte als Felder.
+  // Zeichen, Gruppe und Marken (Groesse, Grade, Ton) kommen von der Karte:
+  // dort stehen sie im Markup, das Rezept in der DB kennt sie nicht.
+  // Endet mit dem offenen .wbr-inh, das der Aufrufer schliesst.
+  // Der Pfad („VEHICLEGEAR / WEAPONS / BALLISTIC / CANNON“) als einzelne
+  // Glieder: der Strich haengt am Glied davor (werkbankDesign.ts), eine
+  // umbrochene Zeile beginnt dann nie mit „/“.
+  function wbPfad(cat) {
+    return String(cat || '').split(' / ').filter(Boolean).map(function (x) { return '<span>' + esc(x) + '</span>'; }).join('');
+  }
+  function wbRezeptKopf(b, i) {
+    var karte = KARTE_BY_I[i];
+    var g = karte ? karte.getAttribute('data-g') : null;
+    var gruppe = esc(karte ? karte.dataset.cat : String(b.category || '').split(' / ')[0]);
+    var marken = karte ? $$('.cbp__spec li', karte).map(function (li) {
+      return '<li' + (li.classList.contains('tone') ? ' class="tone"' : '') + '>' + esc(li.textContent.trim()) + '</li>';
+    }).join('') : '';
+    var feld = function (zeichen, name, wert) { return '<div><span>' + wi(zeichen) + esc(name) + '</span><b>' + esc(wert) + '</b></div>'; };
+    return '<div class="wbr-fest"><div class="wbr-fest__in" data-cat="' + gruppe + '" inert>' + wg(g) +
+        '<span class="wbr-fest__n">' + esc(b.name) + '</span>' +
+        '<button type="button" class="wbr-fest__p" data-plan="' + i + '">' + wi('plus') + '<span>' + tr('addPlan', 'Zum Planer') + '</span></button></div></div>' +
+      '<div class="wbr-kopf" data-cat="' + gruppe + '"><div class="wbr-emb" aria-hidden="true">' + WB_RING + wg(g) + '</div>' +
+        '<div class="wbr-kopf__t"><div class="cbm__cat wbr-pfad">' + wbPfad(pfadName(b.category)) + '</div><h2 class="cbm__name">' + esc(b.name) + '</h2>' +
+        (marken ? '<ul class="wbr-chips">' + marken + '</ul>' : '') + '</div></div>' +
+      '<div class="wbr-kenn">' + feld('clock', tr('craftTime', 'Craft-Zeit'), fmtTime(b.craft_time_seconds)) +
+        (b.tiers != null ? feld('tier', tr('tier', 'Tier'), b.tiers) : '') +
+        feld('parts', tr('ingredients', 'Zutaten'), (b.ingredients || []).length) +
+        feld('mission', WBT.missions || 'Missions', (b.missions || []).length) + '</div>' +
+      '<div class="wbr-inh">';
+  }
+  // Werkbank: „Zum Planer“ bestaetigt kurz und steht dann wieder bereit
+  // (bisher blieb „hinzugefuegt“ stehen, bis man ein anderes Rezept waehlte).
+  // Die Uhr haengt am Knopf: das Rezept hat ihn zweimal (unten im Kopf und
+  // in der kleinen Leiste), und jeder bestaetigt fuer sich.
+  function wbPlanOk(btn) {
+    if (!btn) return;
+    wbNeu(btn, 'is-ok');
+    btn.innerHTML = wi('check') + '<span>' + tr('added', 'hinzugefügt') + '</span>';
+    clearTimeout(btn.wbOkUhr);
+    btn.wbOkUhr = setTimeout(function () {
+      if (!btn.isConnected) return;
+      btn.classList.remove('is-ok');
+      btn.innerHTML = wi('plus') + '<span>' + tr('addPlan', 'Zum Planer') + '</span>';
+    }, 1600);
+  }
+
+  // Werkbank: woher der Bauplan kommt, wie auf dem Bauplan-Blatt (Krisz
+  // 27.11.2026 im Bericht „Datenblätter und Werkbänke“: „hier soll
+  // craftingwerkbank wie datenblatt funktionieren“). Wege je Material stehen
+  // bewusst nicht im Rezept: der Materialname ist der Sprung zu den Fundorten
+  // (Krisz 27.11.2026: „einfach auf den Namen der Material [klicken] und man
+  // kommt bei der Mining Seite raus“). Daten und Texte aus CraftingApp.astro
+  // (window.__CRAFT.wege / .wegeT, gebaut in src/lib/bezugswege.ts).
+  var WEGE = CFG.wege || null;
+  var WEGT = CFG.wegeT || {};
+  var WEGE_OHNE = {};
+  if (WEGE && WEGE.ohne) WEGE.ohne.split(';').forEach(function (e) {
+    var m = /^(\d+):(\d*)([fsw]*)$/.exec(e);
+    if (m) WEGE_OHNE[m[1]] = { ab: +m[2] || 0, f: m[3].indexOf('f') >= 0, s: m[3].indexOf('s') >= 0, w: m[3].indexOf('w') >= 0 };
+  });
+  function fuell(s, werte) { return String(s || '').replace(/\{(\w+)\}/g, function (a, k) { return werte[k] != null ? werte[k] : a; }); }
+  // Woher kommt der Bauplan: mit Mission nur der Wikelo-Tausch, falls es ihn
+  // gibt; ohne Mission ehrlich „Quelle unbekannt“ (oder Wikelo), dazu was man
+  // stattdessen tun kann: das fertige Item auf anderem Weg (Items-Werkbank)
+  // und ein Hinweis zum Bauplan.
+  function wbQuelle(b, i, mitMission) {
+    var wik = !!(WEGE && WEGE.wik && WEGE.wik.indexOf(+i) >= 0);
+    var wikBtn = wik
+      ? '<div class="cbm__meta wbq-wikelo"><a class="cbm__xlink" data-quelle-weg="wikelo" href="' + esc(WEGE.wikelo + '?item=' + encodeURIComponent(b.name + ' Blueprint')) + '"><span>' + esc(WEGT.bpSourceWikelo) + '</span>' + wi('arrow') + '</a></div>'
+      : '';
+    if (mitMission) return wikBtn;
+    var h = '<h3 class="cbm__h">' + esc(WEGT.bpSourceTitle) + '</h3>';
+    h += wik
+      ? '<p class="cbm__note wbq" data-quelle="wikelo">' + esc(fuell(WEGT.bpSourceWikeloText, { patch: WEGE.patch })) + '</p>' + wikBtn
+      : '<p class="cbm__note wbq" data-quelle="unbekannt"><b>' + esc(WEGT.bpSourceUnknown) + '</b> ' + esc(fuell(WEGT.bpSourceUnknownText, { patch: WEGE.patch })) + '</p>';
+    h += '<h3 class="cbm__h">' + esc(WEGT.bpNextTitle) + '</h3><ul class="wbq-next">';
+    var o = WEGE_OHNE[String(+i)];
+    if (o) {
+      var wege = [];
+      if (o.ab > 0) wege.push(fuell(WEGT.bpNextItemBuy, { p: fmtNum(o.ab) + ' aUEC' }));
+      if (o.f) wege.push(WEGT.bpNextItemFind);
+      if (o.s) wege.push(WEGT.bpNextItemStock);
+      if (o.w) wege.push(WEGT.bpNextItemWikelo);
+      var id = itemSheetId(i);
+      h += '<li>' + esc(fuell(WEGT.bpNextItem, { wege: wege.join(', ') })) + ' <a data-quelle-weg="item" href="' + esc(WEGE.items + '?item=' + encodeURIComponent(id || b.name)) + '">' + esc(WEGT.bpNextItemOpen) + wi('arrow') + '</a></li>';
+    }
+    var slug = SLUG_BY_I[i];
+    var melden = WEGE.melden + (slug ? '?wert=' + (CFG.lang === 'de' ? '/de' : '') + '/crafting/' + encodeURIComponent(slug) + '.html' : '');
+    h += '<li>' + esc(WEGT.bpNextReport) + ' <a data-hinweis rel="nofollow" href="' + esc(melden) + '">' + esc(WEGT.report) + wi('arrow') + '</a></li></ul>';
+    return h;
   }
 
   function renderBlueprint(i) {
     var b = DB.blueprints[i];
     var html = '';
-    html += '<div class="cbm__cat">' + esc(b.category || '') + '</div>';
-    html += '<h2 class="cbm__name">' + esc(b.name) + '</h2>';
-    html += '<div class="cbm__meta">';
-    html += '<span>' + tr('craftTime', 'Craft-Zeit') + ': <b>' + fmtTime(b.craft_time_seconds) + '</b></span>';
-    if (b.tiers != null) html += '<span>' + tr('tier', 'Tier') + ': <b>' + b.tiers + '</b></span>';
-    html += '<button class="cbm__plan" data-plan="' + i + '">＋ ' + tr('addPlan', 'Zum Planer') + '</button>';
-    // Zum Item-Datenblatt, wo es eines gibt (09.11.2026, Skizze 016: Preise,
-    // Fundorte und Werte stehen dort); sonst wie bisher in den Item Finder.
-    // DE liegt unter /de/, EN im Root (ein /en/-Prefix existiert nicht).
-    var itemUrl = itemSheetUrl(i);
-    if (itemUrl) html += '<a class="cbm__xlink" href="' + esc(itemUrl) + '">' + tr('openItem', 'Item-Datenblatt öffnen') + ' →</a>';
-    else html += '<a class="cbm__xlink" href="' + (CFG.lang === 'de' ? '/de' : '') + '/item-finder.html?item=' + encodeURIComponent(b.name) + '">' + tr('openInFinder', 'Im Item Finder öffnen') + ' →</a>';
+    // Werkbank: Pfeile als Zeichen (Maske) statt als Schriftzeichen.
+    var pfeil = WB ? wi('arrow') : ' →';
+    if (WB) {
+      html += wbRezeptKopf(b, i);
+      html += '<div class="cbm__meta">';
+      html += '<button type="button" class="cbm__plan" data-plan="' + i + '">' + wi('plus') + '<span>' + tr('addPlan', 'Zum Planer') + '</span></button>';
+    } else {
+      html += '<div class="cbm__cat">' + esc(pfadName(b.category)) + '</div>';
+      html += '<h2 class="cbm__name">' + esc(b.name) + '</h2>';
+      html += '<div class="cbm__meta">';
+      html += '<span>' + tr('craftTime', 'Craft-Zeit') + ': <b>' + fmtTime(b.craft_time_seconds) + '</b></span>';
+      if (b.tiers != null) html += '<span>' + tr('tier', 'Tier') + ': <b>' + b.tiers + '</b></span>';
+      html += '<button class="cbm__plan" data-plan="' + i + '">＋ ' + tr('addPlan', 'Zum Planer') + '</button>';
+    }
+    // Zum Item in der Items-Werkbank (Preise, Fundorte und Werte stehen dort;
+    // Krisz 27.11.2026: nicht mehr zum Datenblatt). Ohne bekannte Item-Id
+    // sucht sie das Item beim Namen. DE liegt unter /de/, EN im Root.
+    var itemUrl = itemSheetUrl(i) || ((CFG.items && CFG.items.base) || ((CFG.lang === 'de' ? '/de' : '') + '/items.html')) + '?item=' + encodeURIComponent(b.name);
+    html += '<a class="cbm__xlink" data-item-link href="' + esc(itemUrl) + '">' + (WB && WBT.itemPage ? '<span>' + esc(WBT.itemPage) + '</span>' : tr('openInFinder', 'Item ansehen')) + pfeil + '</a>';
     // Sprung zum Zerlegungs-Rechner — nur wenn ein gleichnamiges Item existiert.
     if (DISMANTLE_NAMES && DISMANTLE_NAMES[(b.name || '').toLowerCase()] != null) {
-      html += '<button type="button" class="cbm__xlink" data-goto-dismantle="' + esc(b.name) + '">' + (ICONS.dis || '') + tr('openInDismantle', 'Im Zerlegungs-Rechner öffnen') + ' →</button>';
+      html += '<button type="button" class="cbm__xlink" data-goto-dismantle="' + esc(b.name) + '">' + (ICONS.dis || '') + (WB && WBT.dismantle ? '<span>' + esc(WBT.dismantle) + '</span>' : tr('openInDismantle', 'Im Zerlegungs-Rechner öffnen')) + pfeil + '</button>';
     }
     html += '</div>';
 
@@ -1203,19 +1901,33 @@
       html += '<div class="cbm__ings">';
       b.ingredients.forEach(function (ing, gi) {
         html += '<div class="cbm__ing">';
-        html += '<div class="cbm__slot">' + esc(ing.slot || '') + '</div>';
+        if (WB) {
+          // Neben dem Bauteil steht, welche Werte seine Qualitaet bewegt:
+          // man sieht vor dem Ziehen, welcher Regler wofuer ist.
+          var wirk = [];
+          (ing.quality_effects || []).forEach(function (qe) { if (qe.stat && wirk.indexOf(qe.stat) < 0) wirk.push(qe.stat); });
+          html += '<div class="wbi-kopf"><div class="cbm__slot">' + esc(ing.slot || '') + '</div>' +
+            (wirk.length ? '<span class="wbi-wirk">' + wirk.map(function (x) { return '<span>' + esc(wertName(x)) + '</span>'; }).join('') + '</span>' : '') + '</div>';
+        } else html += '<div class="cbm__slot">' + esc(ing.slot || '') + '</div>';
         (ing.options || []).forEach(function (o) {
           // Zutatenname ist der Sprung zum Fundort — genau hier steht man, wenn
           // man wissen will, wo das Zeug herkommt.
           html += '<div class="cbm__opt">' + mineNameHtml(o.name, 'on') +
-            '<span class="oq">' + fmtNum((o.quantity_scu || 0) * 100) + ' cSCU</span>' +
-            (o.min_quality != null ? '<span class="omq">' + tr('minQ', 'min. Q') + ' ' + o.min_quality + '</span>' : '') +
+            '<span class="oq">' + fmtNum(o.quantity_scu || 0) + ' SCU</span>' +
+            // Werkbank: 4.334 von 4.357 Zutaten nennen 0 oder 1 als
+            // Mindestqualitaet (jede Qualitaet reicht). Die Marke steht dort
+            // nur noch an den 23, die wirklich etwas verlangen (ab 500).
+            (o.min_quality != null && (!WB || o.min_quality > 1) ? '<span class="omq' + (WB ? ' omq--hart' : '') + '">' + (WB && WBT.minQ ? esc(WBT.minQ) : tr('minQ', 'min. Q')) + ' ' + o.min_quality + '</span>' : '') +
             '</div>';
         });
         if (ing.quality_effects && ing.quality_effects.length) {
           // Editierbares Zahlenfeld statt reiner Anzeige + Slider in 1er-Schritten
           // (vorher step=10): feinere Kontrolle per Ziehen UND direkte Eingabe.
-          html += '<div class="cbm__sim">' +
+          if (WB) html += '<div class="cbm__sim"><span class="wbq-l">' + tr('quality', 'Qualität') + '</span>' +
+            '<input type="range" class="cbm__slider" data-ing="' + gi + '" min="0" max="1000" step="1" value="500" aria-label="' + esc(tr('quality', 'Qualität') + ': ' + (ing.slot || '')) + '">' +
+            '<input type="number" class="cbm__qnum" data-num="' + gi + '" min="0" max="1000" step="1" value="500" inputmode="numeric" aria-label="' + esc(tr('quality', 'Qualität') + ' 0–1000: ' + (ing.slot || '')) + '">' +
+            '</div>';
+          else html += '<div class="cbm__sim">' +
             '<label>' + tr('quality', 'Qualität') + ' <input type="number" class="cbm__qnum" data-num="' + gi + '" min="0" max="1000" step="1" value="500" inputmode="numeric" aria-label="' + tr('quality', 'Qualität') + ' 0–1000"></label>' +
             '<input type="range" class="cbm__slider" data-ing="' + gi + '" min="0" max="1000" step="1" value="500">' +
             '</div>';
@@ -1239,63 +1951,119 @@
       html += '<ul class="cbm__mis">';
       b.missions.forEach(function (m) {
         var dc = m.drop_chance != null ? Math.round(m.drop_chance * 100) + '%' : '';
-        html += '<li><button type="button" class="cbm__mlink" data-mkey="' + esc(missionKey(m)) + '"><span>' + esc(missionName(m.name)) + '</span></button>' + (dc ? '<b>' + dc + '</b>' : '') + '</li>';
+        html += '<li><button type="button" class="cbm__mlink" data-mkey="' + esc(missionKey(m)) + '"><span>' + esc(missionName(m.name)) + '</span></button>' + (dc ? '<b' + (dc === '100%' ? ' class="is-voll"' : '') + '>' + dc + '</b>' : '') + '</li>';
       });
       html += '</ul>';
+      if (WB) html += wbQuelle(b, i, true);
+    } else if (WB && WEGE) {
+      html += wbQuelle(b, i, false);
     } else {
       html += '<p class="cbm__note">' + tr('noMission', 'Keine Missions-Quelle in den Daten — evtl. über andere Wege (Shop/Reputation) erhältlich.') + '</p>';
     }
+    if (WB) html += '</div>';
 
     modalBody.innerHTML = html;
 
-    // Quality simulator — absolute values.
+    // Qualitaets-Simulation. Gerechnet wird in assets/crafting-qualitaet.js
+    // (VBCraftQualitaet), derselben Datei, mit der das Bauplan-Blatt beim Bauen
+    // und das Tor verify:crafting-richtung rechnen: Anzeige wie im Spiel (bei
+    // Rueckstossglaettung und -kontrolle negiert), Urteil besser/schlechter
+    // je Wert. Bis 28.11.2026 rechnete diese Stelle selbst und zeigte
+    // Glaettung und Kontrolle verkehrt herum (bei weniger Qualitaet stiegen sie).
     var sliders = $$('.cbm__slider', modalBody);
     function recompute() {
-      var perStat = {};
+      var qVon = {};
       sliders.forEach(function (sl) {
         var gi = +sl.dataset.ing, q = +sl.value;
+        qVon[gi] = q;
         // Zahlenfeld mit dem Slider spiegeln — aber NICHT überschreiben, während
         // der User gerade dort tippt (sonst springt der Cursor / die Eingabe).
         var num = $('[data-num="' + gi + '"]', modalBody);
         if (num && document.activeElement !== num) num.value = q;
-        var ing = b.ingredients[gi];
-        (ing.quality_effects || []).forEach(function (qe) {
-          var span = (qe.quality_max - qe.quality_min) || 1;
-          var t = clamp((q - qe.quality_min) / span, 0, 1);
-          var mod = qe.modifier_at_min + (qe.modifier_at_max - qe.modifier_at_min) * t;
-          var e = perStat[qe.stat];
-          if (!e) { e = perStat[qe.stat] = { mul: 1, add: 0, hasMul: false, hasAdd: false, base: resolveBase(qe.stat, b.item_stats) }; }
-          // Gleichartige %-Boni additiv stapeln (Bonus-Anteile summieren), nicht
-          // kompoundieren: zwei 5% -> +10%, nicht +10,25%. e.mul bleibt der
-          // kombinierte Faktor (1 + Summe der Anteile).
-          if (qe.multiplicative) { e.mul += (mod - 1); e.hasMul = true; } else { e.add += mod; e.hasAdd = true; }
-        });
+        // Werkbank: gefuellte Spur bis zum Griff (werkbankDesign.ts, --v).
+        if (WB) sl.style.setProperty('--v', (q / 1000).toFixed(3));
       });
-      var keys = Object.keys(perStat);
       var oc = $('#cbm-out', modalBody);
       var noteEl = $('#cbm-out-note', modalBody);
       if (!oc) return;
-      if (!keys.length) { oc.innerHTML = '<span class="cbm__muted">—</span>'; return; }
-      var anyIndexed = false;
-      oc.innerHTML = keys.map(function (k) {
-        var e = perStat[k];
-        if (e.hasMul) {
-          var indexed = e.base == null;
-          var base = indexed ? 100 : e.base;
-          if (indexed) anyIndexed = true;
-          var result = base * e.mul;
-          var pct = Math.round((e.mul - 1) * 1000) / 10;
-          return '<div class="cbm__ostat"><span>' + esc(k) + (indexed ? '<i class="cbm__idx">†</i>' : '') + '</span>' +
-            '<b><span class="cbm__b0">' + fmtSmart(base) + '</span> → <span class="cbm__b1">' + fmtSmart(result) + '</span> ' +
-            '<em>(' + (pct >= 0 ? '+' : '') + pct.toLocaleString(LOC) + '%)</em></b></div>';
+      var CQ = window.VBCraftQualitaet;
+      var zeilen = CQ ? CQ.simuliere(b, function (gi) { return qVon[gi] != null ? qVon[gi] : 500; }) : [];
+      if (!zeilen.length) { oc.innerHTML = '<span class="cbm__muted">—</span>'; return; }
+      var anyIndexed = false, anyGegen = false;
+      // Unter dem Namen: bei Werten, wo weniger besser ist, steht das dabei;
+      // wird ein Wert mit mehr Qualitaet schlechter, steht das dabei (‡).
+      function zusatz(z) {
+        if (z.gegen) return '<small class="cbm__dir cbm__dir--gegen">' + esc(tr('simGegen', 'wird mit mehr Qualität schlechter')) + ' ‡</small>';
+        if (z.besser === 'niedrig') return '<small class="cbm__dir">' + esc(tr('simNiedrig', 'weniger ist besser')) + '</small>';
+        return '';
+      }
+      function urteilKlasse(z) { return z.urteil === 'besser' ? ' is-besser' : z.urteil === 'schlechter' ? ' is-schlechter' : ''; }
+      // Dasselbe Urteil als Text fuer Screenreader: die Farbe allein sagt es
+      // nur, wer Rot und Blau unterscheidet.
+      function urteilText(z) {
+        return z.urteil === 'besser' ? tr('simBesser', 'besser als das Standard-Item')
+          : z.urteil === 'schlechter' ? tr('simSchlechter', 'schlechter als das Standard-Item') : '';
+      }
+      function urteilSr(z) { var t = urteilText(z); return t ? '<span class="cbm__sr">, ' + esc(t) + '</span>' : ''; }
+      function prozentText(z) { return (z.prozent > 0 ? '+' : z.prozent < 0 ? '−' : '±') + Math.abs(z.prozent).toLocaleString(LOC) + '%'; }
+      function zuschlagText(z) { return (roundSmart(z.wert) >= 0 ? '+' : '') + fmtSmart(z.wert); }
+      var keys = zeilen.map(function (z) { return z.stat; }).join('|');
+      if (WB) {
+        // Zeilen einmal bauen, danach nur Werte und Balken nachfuehren: beim
+        // Ziehen bleibt so jedes Element stehen (der Balken gleitet, statt
+        // bei jedem Schritt neu zu entstehen). Der Balken reicht ueber die
+        // ganze Spanne aller Regler dieses Werts, die Marke steht beim
+        // Standard-Item. Die Farbe sagt, ob die Einstellung den Wert besser
+        // oder schlechter macht als dort (mehr ist nicht bei jedem Wert
+        // besser: Rueckstossstaerke, Verbrauch).
+        if (oc.getAttribute('data-z') !== keys) {
+          oc.innerHTML = zeilen.map(function (z) {
+            return '<div class="wbo" data-stat="' + esc(z.stat) + '"><span class="wbo__k">' + esc(wertName(z.stat)) + (z.mult && z.index ? '<i class="cbm__idx">†</i>' : '') + zusatz(z) + '</span>' +
+              '<span class="wbo__v">' + (z.mult ? '<span class="cbm__b0"></span>' + wi('arrow') : '') + '<span class="cbm__b1"></span>' + (z.mult ? '<em></em>' : '') + '<span class="cbm__sr"></span></span>' +
+              '<div class="wbo__bar" aria-hidden="true"><i class="wbo__fill"></i><i class="wbo__null"></i></div></div>';
+          }).join('');
+          oc.setAttribute('data-z', keys);
         }
-        // additive (base unbekannt) → Delta
-        var d = roundSmart(e.add);
-        return '<div class="cbm__ostat"><span>' + esc(k) + '</span><b><span class="cbm__b1">' + (d >= 0 ? '+' : '') + fmtSmart(e.add) + '</span></b></div>';
+        zeilen.forEach(function (z, n) {
+          var el = oc.children[n];
+          if (z.mult && z.index) anyIndexed = true;
+          if (z.gegen) anyGegen = true;
+          el.classList.toggle('is-besser', z.urteil === 'besser');
+          el.classList.toggle('is-schlechter', z.urteil === 'schlechter');
+          var sr = $('.cbm__sr', el), srT = urteilText(z);
+          sr.textContent = srT ? ', ' + srT : '';
+          if (z.mult) {
+            $('.cbm__b0', el).textContent = fmtSmart(z.vorher);
+            $('.cbm__b1', el).textContent = fmtSmart(z.wert);
+            var em = $('em', el);
+            em.textContent = prozentText(z);
+            em.classList.toggle('is-null', z.prozent === 0);
+          } else {
+            $('.cbm__b1', el).textContent = zuschlagText(z);
+          }
+          var lo = Math.min(z.lo, 0), hi = Math.max(z.hi, 0);
+          var bar = $('.wbo__bar', el), spanne = hi - lo;
+          if (!(spanne > 0)) { bar.hidden = true; return; }
+          var g0 = (0 - lo) / spanne, c = clamp((z.anteil - lo) / spanne, 0, 1);
+          bar.style.setProperty('--n', (g0 * 100).toFixed(2) + '%');
+          bar.style.setProperty('--a', (Math.min(g0, c) * 100).toFixed(2) + '%');
+          bar.style.setProperty('--w', (Math.abs(c - g0) * 100).toFixed(2) + '%');
+        });
+      } else oc.innerHTML = zeilen.map(function (z) {
+        if (z.gegen) anyGegen = true;
+        if (z.mult) {
+          if (z.index) anyIndexed = true;
+          return '<div class="cbm__ostat' + urteilKlasse(z) + '" data-stat="' + esc(z.stat) + '"><span>' + esc(wertName(z.stat)) + (z.index ? '<i class="cbm__idx">†</i>' : '') + zusatz(z) + '</span>' +
+            '<b><span class="cbm__b0">' + fmtSmart(z.vorher) + '</span> → <span class="cbm__b1">' + fmtSmart(z.wert) + '</span> ' +
+            '<em>(' + prozentText(z) + ')</em></b>' + urteilSr(z) + '</div>';
+        }
+        // additiv → Zuschlag
+        return '<div class="cbm__ostat' + urteilKlasse(z) + '" data-stat="' + esc(z.stat) + '"><span>' + esc(wertName(z.stat)) + zusatz(z) + '</span><b><span class="cbm__b1">' + zuschlagText(z) + '</span></b>' + urteilSr(z) + '</div>';
       }).join('');
       if (noteEl) {
-        noteEl.innerHTML = tr('simNote', 'Absolute Werte live aus den quality_effects (Qualität 0–1000): multiplikativ = Basis × Faktor, additiv = Basis + Wert.') +
-          (anyIndexed ? ' <b>†</b> ' + tr('simIdxNote', 'kein absoluter Basiswert in den Daten — 100 = Standard-Item (Faktor 1,0).') : '');
+        noteEl.innerHTML = tr('simNote', 'Die Werte folgen der Qualität der Zutaten (0–1000), je nach Wert als Faktor auf den Grundwert oder als Zuschlag.') +
+          (anyIndexed ? ' <b>†</b> ' + tr('simIdxNote', 'ohne festen Grundwert, 100 steht für das Standard-Item.') : '') +
+          (anyGegen ? ' <b>‡</b> ' + tr('simGegenNote', 'So ist es im Spiel hinterlegt: bei diesem Wert verschlechtert mehr Qualität des Materials das Ergebnis.') : '');
       }
     }
     sliders.forEach(function (sl) { sl.addEventListener('input', recompute); });
@@ -1321,13 +2089,21 @@
     });
     recompute();
 
-    var pb = $('[data-plan]', modalBody);
-    if (pb) pb.addEventListener('click', function (ev) {
-      var s = slugOfIndex(i);
-      if (!s) return;
-      plan[s] = (plan[s] || 0) + 1; markDirty(s);
-      if (ev.isTrusted && window.vbEreignis) window.vbEreignis('merken', { was: 'planer' });
-      syncCards(); renderPlanner(); flashPlan(); pb.textContent = '✓ ' + tr('added', 'hinzugefügt');
+    // Die Werkbank hat den Knopf zweimal: im Rezept und in der kleinen
+    // Leiste, die beim Rollen oben stehen bleibt.
+    $$('[data-plan]', modalBody).forEach(function (pb) {
+      pb.addEventListener('click', function (ev) {
+        var s = slugOfIndex(i);
+        if (!s) return;
+        plan[s] = (plan[s] || 0) + 1; markDirty(s);
+        if (ev.isTrusted && window.vbEreignis) window.vbEreignis('merken', { was: 'planer' });
+        if (WB) wbFlug(pb);
+        syncCards(); renderPlanner(); flashPlan();
+        // Die Bestaetigung steht am gedrueckten Knopf: ist das Rezept
+        // weggerollt, ist das der in der kleinen Leiste (Hinweis von
+        // CodeRabbit an #349; der im Rezept ist dann nicht zu sehen).
+        if (WB) wbPlanOk(pb); else pb.textContent = '✓ ' + tr('added', 'hinzugefügt');
+      });
     });
 
     var gd = $('[data-goto-dismantle]', modalBody);
@@ -1342,19 +2118,34 @@
     var e = MISSIONS && MISSIONS[key];
     if (!e) { modalBody.innerHTML = '<p class="cbm__note">—</p>'; return; }
     var html = '';
-    html += '<div class="cbm__cat">' + tr('missionPoolLabel', 'Missions-Pool') + '</div>';
-    html += '<h2 class="cbm__name">' + esc(missionName(e.name)) + '</h2>';
-    html += '<p class="cbm__note cbm__hint">' + tr('poolIntro', 'Alle Blueprints, die diese Mission droppen kann — Blueprint anklicken für Details.') + ' <span class="cbm__c">' + e.pool.length + '</span></p>';
+    if (WB) {
+      // Werkbank: derselbe Kopf wie beim Rezept, mit dem Missionszeichen.
+      html += '<div class="wbr-kopf wbr-kopf--pool"><div class="wbr-emb" aria-hidden="true">' + WB_RING + wi('mission') + '</div>' +
+        '<div class="wbr-kopf__t"><div class="cbm__cat">' + tr('missionPoolLabel', 'Missions-Pool') + '</div>' +
+        '<h2 class="cbm__name">' + esc(missionName(e.name)) + '</h2></div></div><div class="wbr-inh">';
+    } else {
+      html += '<div class="cbm__cat">' + tr('missionPoolLabel', 'Missions-Pool') + '</div>';
+      html += '<h2 class="cbm__name">' + esc(missionName(e.name)) + '</h2>';
+    }
+    if (WB && WBT.poolTitle) html += '<h3 class="cbm__h">' + esc(WBT.poolTitle) + ' <span class="cbm__c">' + e.pool.length + '</span></h3>' +
+      '<p class="cbm__note cbm__hint">' + esc(WBT.poolHint || '') + '</p>';
+    else html += '<p class="cbm__note cbm__hint">' + tr('poolIntro', 'Alle Blueprints, die diese Mission droppen kann — Blueprint anklicken für Details.') + ' <span class="cbm__c">' + e.pool.length + '</span></p>';
     html += '<ul class="cbm__pool">';
     e.pool.forEach(function (p) {
       var b = DB.blueprints[p.i];
       var dc = p.dc != null ? Math.round(p.dc * 100) + '%' : '';
-      var cat = (b.category || '').split(' / ').slice(0, 2).join(' / ');
-      html += '<li><button type="button" class="cbm__blink" data-bp="' + p.i + '">' +
+      var cat = pfadName((b.category || '').split(' / ').slice(0, 2).join(' / '));
+      var karte = WB ? KARTE_BY_I[p.i] : null;
+      if (WB) html += '<li data-cat="' + esc(karte ? karte.dataset.cat : '') + '"><button type="button" class="cbm__blink" data-bp="' + p.i + '">' +
+        wg(karte ? karte.getAttribute('data-g') : null) +
+        '<span class="pt"><span class="pn">' + esc(b.name) + '</span><span class="pc">' + esc(cat) + '</span></span></button>' +
+        (dc ? '<b' + (dc === '100%' ? ' class="is-voll"' : '') + '>' + dc + '</b>' : '') + '</li>';
+      else html += '<li><button type="button" class="cbm__blink" data-bp="' + p.i + '">' +
         '<span class="pn">' + esc(b.name) + '</span><span class="pc">' + esc(cat) + '</span></button>' +
         (dc ? '<b>' + dc + '</b>' : '') + '</li>';
     });
     html += '</ul>';
+    if (WB) html += '</div>';
     modalBody.innerHTML = html;
     $$('.cbm__blink', modalBody).forEach(function (btn) {
       btn.addEventListener('click', function () { go({ t: 'bp', i: +btn.dataset.bp }); });
@@ -1420,6 +2211,128 @@
     document.documentElement.classList.add('cdb-ready');
   }); });
 
+  // Werkbank: ein Punkt fliegt vom Knopf in den Planer (oder, wo der Planer
+  // eine Schublade ist, zu seinem Knopf) und zeigt, wohin das Stueck gegangen
+  // ist. Reine Zierde: der Planer ist schon gefuellt, bevor der Punkt
+  // ankommt; seine neue Zeile wartet nur so lange mit dem Einblenden
+  // (is-spaet). Entfaellt bei prefers-reduced-motion.
+  var wbFlugBis = 0;
+  function wbFlug(von) {
+    if (!WB || mqRuhig.matches || !von || !von.animate) return;
+    // Telefon mit offenem Rezept: der Planer-Knopf liegt unter dem Fenster.
+    if (!wbMitte() && modal && !modal.classList.contains('is-leer')) return;
+    var ziel = wbPlaner() ? $('.wbp-t', drawer) : plannerBtn;
+    if (!ziel) return;
+    var a = von.getBoundingClientRect(), z = ziel.getBoundingClientRect();
+    if (!a.width || !z.width) return;
+    var x0 = a.left + a.width / 2, y0 = a.top + a.height / 2;
+    var x1 = wbPlaner() ? z.left + 11 : z.left + z.width / 2, y1 = z.top + z.height / 2;
+    // Bogen (quadratische Kurve) in Stuetzpunkten; eine gerade Linie saehe
+    // nach einem Strich aus, nicht nach einem Wurf.
+    var cx = x0 + (x1 - x0) * 0.4, cy = Math.min(y0, y1) - 70;
+    var bild = [], n = 16;
+    for (var k = 0; k <= n; k++) {
+      var t = k / n, u = 1 - t;
+      var x = u * u * x0 + 2 * u * t * cx + t * t * x1, y = u * u * y0 + 2 * u * t * cy + t * t * y1;
+      var gr = t < 0.15 ? 0.5 + t / 0.15 * 0.5 : 1 - Math.max(0, t - 0.6) / 0.4 * 0.55;
+      bild.push({ transform: 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) scale(' + gr.toFixed(2) + ')', opacity: t < 0.1 ? t * 10 : t > 0.92 ? (1 - t) / 0.08 : 1 });
+    }
+    var p = document.createElement('i');
+    p.className = 'wb-flug';
+    p.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(p);
+    wbFlugBis = performance.now() + 400 * WB_ZO;
+    var lauf = p.animate(bild, { duration: 620 * WB_ZO, easing: 'cubic-bezier(.4,0,.25,1)' });
+    var weg = function () { if (p.parentNode) p.parentNode.removeChild(p); };
+    lauf.onfinish = weg; lauf.oncancel = weg;
+  }
+  // Werkbank: Stand des Planers beim letzten Zeichnen ({slug: Stueck} und
+  // {Material: 1}). Daraus ergibt sich, welche Zeile neu ist und wo sich die
+  // Stueckzahl geaendert hat. null bis zum ersten Zeichnen mit Daten: ein
+  // gespeicherter Plan soll beim Laden nicht einfliegen.
+  var wbPlanStand = null, wbShopStand = null, wbBlattLauf = null;
+
+  // Werkbank R7: die Liste wird bei jeder Aenderung neu geschrieben. Damit
+  // dabei nichts springt, merkt sich wbPlanLage() vorher, wo jede Zeile und
+  // die Summe standen; wbPlanFluss() laesst sie danach von dort an ihren
+  // neuen Platz gleiten, und eine entfernte Zeile blendet als Abbild aus
+  // (.wbp-geist: ausserhalb der Liste, inert, fuer Hilfstechnik unsichtbar,
+  // damit weder der Fokus noch eine Zaehlung der Zeilen es trifft). Nur wo
+  // man den Planer sieht, und nicht bei prefers-reduced-motion.
+  function wbPlanLage(listEl) {
+    if (!WB || !wbPlanStand || mqRuhig.matches || !drawer || !drawer.animate) return null;
+    if (!wbPlaner() && !drawer.classList.contains('is-open')) return null;
+    var lage = { z: {}, sum: null, d: drawer.getBoundingClientRect() };
+    $$('.cdb-plan-item[data-k]', listEl).forEach(function (li) {
+      lage.z[li.getAttribute('data-k')] = { r: li.getBoundingClientRect(), el: li };
+    });
+    var sum = $('.cdb-plan-sum', drawer);
+    if (sum && sum.offsetHeight) lage.sum = sum.getBoundingClientRect().top;
+    return lage;
+  }
+  function wbPlanFluss(listEl, lage) {
+    if (!lage) return;
+    var da = {}, fehlt = 0;
+    $$('.cdb-plan-item[data-k]', listEl).forEach(function (li) { da[li.getAttribute('data-k')] = 1; });
+    Object.keys(lage.z).forEach(function (k) { if (!da[k]) fehlt++; });
+    // Geht eine Zeile, blendet erst sie aus, dann ruecken die anderen nach:
+    // gleichzeitig laegen fuer einen Augenblick zwei Namen uebereinander.
+    var gleit = { duration: 320 * WB_ZO, delay: fehlt ? 90 * WB_ZO : 0, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' };
+    // Am Handy ist der Planer ein Blatt am unteren Rand, so hoch wie sein
+    // Inhalt: geht eine Zeile, sprang seine Oberkante um deren Hoehe nach
+    // unten. Das Blatt gleitet deshalb mit (einzige Stelle, an der eine Hoehe
+    // laeuft: fest verankert, nichts ausserhalb ordnet sich neu). Es setzt
+    // als Erstes an: die Zeilen messen ihre neue Lage dann schon im Blatt
+    // von vorher (fill backwards haelt dessen Hoehe) und gleiten mit ihm.
+    // Laeuft das Blatt noch von der Aenderung davor, zaehlt als Ziel seine
+    // Hoehe ohne diese Bewegung; der Anfang (lage.d) ist, wo es gerade steht.
+    if (wbBlattLauf) { wbBlattLauf.cancel(); wbBlattLauf = null; }
+    var dAlt = lage.d, dNeu = drawer.getBoundingClientRect();
+    var blatt = Math.abs(dAlt.height - dNeu.height) >= 1 && Math.abs(dAlt.bottom - dNeu.bottom) < 1;
+    if (blatt) {
+      var rand = dNeu.height - (parseFloat(getComputedStyle(drawer).height) || dNeu.height);
+      wbBlattLauf = drawer.animate([{ height: (dAlt.height - rand).toFixed(1) + 'px', overflowY: 'hidden' },
+        { height: (dNeu.height - rand).toFixed(1) + 'px', overflowY: 'hidden' }], gleit);
+    }
+    $$('.cdb-plan-item[data-k]', listEl).forEach(function (li) {
+      var alt = lage.z[li.getAttribute('data-k')];
+      if (!alt) return;
+      var dy = alt.r.top - li.getBoundingClientRect().top;
+      if (Math.abs(dy) >= 1) li.animate([{ transform: 'translateY(' + dy.toFixed(1) + 'px)' }, { transform: 'none' }], gleit);
+    });
+    var sum = $('.cdb-plan-sum', drawer);
+    if (sum && lage.sum != null && sum.offsetHeight) {
+      var ds = lage.sum - sum.getBoundingClientRect().top;
+      if (Math.abs(ds) >= 1) sum.animate([{ transform: 'translateY(' + ds.toFixed(1) + 'px)' }, { transform: 'none' }], gleit);
+    }
+    // Das Abbild steht, wo die Zeile vorher stand: gegen das Blatt von vorher
+    // gerechnet, das waehrend der Verzoegerung noch seine alte Hoehe haelt.
+    var dr = blatt ? dAlt : dNeu, n = 0;
+    Object.keys(lage.z).forEach(function (k) {
+      if (da[k]) return;
+      var alt = lage.z[k];
+      // Nur was im Bild stand, und hoechstens acht: „Planer leeren“ soll
+      // bei einem langen Plan keine fuenfzig Abbilder anlegen.
+      if (n >= 8 || alt.r.bottom < dr.top || alt.r.top > dr.bottom) return;
+      var g = document.createElement('ul');
+      g.className = 'wbp-geist';
+      g.setAttribute('aria-hidden', 'true');
+      g.inert = true;
+      var kopie = alt.el.cloneNode(true);
+      kopie.classList.remove('is-neu', 'is-puls', 'is-spaet');
+      g.appendChild(kopie);
+      g.style.left = (alt.r.left - dr.left - drawer.clientLeft + drawer.scrollLeft) + 'px';
+      g.style.top = (alt.r.top - dr.top - drawer.clientTop + drawer.scrollTop) + 'px';
+      g.style.width = alt.r.width + 'px';
+      drawer.appendChild(g);
+      var lauf = g.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateX(26px) scale(.97)' }],
+        { duration: 170 * WB_ZO, delay: n * 35 * WB_ZO, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
+      var weg = function () { if (g.parentNode) g.parentNode.removeChild(g); };
+      lauf.onfinish = weg; lauf.oncancel = weg;
+      n++;
+    });
+  }
+
   function flashPlan() { if (plannerBtn) { plannerBtn.classList.remove('flash'); void plannerBtn.offsetWidth; plannerBtn.classList.add('flash'); } }
 
   function renderPlanner() {
@@ -1427,18 +2340,71 @@
     var slugs = Object.keys(plan).filter(function (k) { return plan[k] > 0; });
     var totalItems = slugs.reduce(function (a, k) { return a + plan[k]; }, 0);
     if (plannerBadge) { plannerBadge.textContent = totalItems; plannerBadge.hidden = totalItems === 0; }
+    var wbZahl = WB ? $('#wbp-n') : null;
+    if (wbZahl) {
+      if (wbPlanStand && totalItems && wbZahl.textContent !== String(totalItems)) wbNeu(wbZahl, 'is-tick');
+      wbZahl.textContent = totalItems; wbZahl.hidden = totalItems === 0;
+    }
     var listEl = $('#cdb-plan-list');
     var shopEl = $('#cdb-plan-shop');
     var timeEl = $('#cdb-plan-time');
     if (!listEl) return;
+    // Werkbank: die Liste wird neu geschrieben; stand der Fokus auf einem
+    // ihrer Knoepfe, bekommt ihn derselbe Knopf der neuen Liste zurueck.
+    // Ist dessen Zeile weg (entfernt, oder von eins auf null gezaehlt), geht
+    // er auf die Zeile, die an ihre Stelle gerueckt ist, und im leeren Planer
+    // auf den Hinweis: sonst fiele er auf <body>, und die Tastatur verloere
+    // ihren Platz im Planer (Hinweis von CodeRabbit an #349). Die Zeile, kein
+    // Knopf darin: ein zweites Enter soll nicht das naechste Stueck loeschen.
+    var fokus = WB && document.activeElement && listEl.contains(document.activeElement) ? document.activeElement : null;
+    var fokusWo = fokus ? ['inc', 'dec', 'rm'].filter(function (a) { return fokus.dataset[a] != null; })[0] : null;
+    var fokusSlug = fokusWo ? fokus.dataset[fokusWo] : null;
+    var fokusPos = fokusSlug ? $$('.cdb-plan-item', listEl).indexOf(fokus.closest('.cdb-plan-item')) : -1;
+    var fokusZurueck = function () {
+      if (!fokusSlug) return;
+      var wieder = $$('[data-' + fokusWo + ']', listEl).filter(function (bt) { return bt.dataset[fokusWo] === fokusSlug; })[0];
+      if (!wieder) {
+        var zeilen = $$('.cdb-plan-item', listEl);
+        wieder = zeilen[Math.min(Math.max(fokusPos, 0), zeilen.length - 1)] || $('.cdb-plan-empty', listEl);
+        if (wieder) wieder.setAttribute('tabindex', '-1');
+      }
+      if (wieder) wieder.focus({ preventScroll: true });
+    };
+    var lage = WB ? wbPlanLage(listEl) : null;
+    // Werkbank R7: der Summenblock haengt an der Liste. War der Planer eben
+    // noch leer, blendet er ein; kam das Stueck geflogen, wartet er wie die
+    // Zeile, bis der Punkt da ist.
+    var sumEl = WB ? $('.cdb-plan-sum', drawer) : null;
+    var warLeer = WB && !!wbPlanStand && !Object.keys(wbPlanStand).length;
     if (!DB || !slugs.length) {
-      listEl.innerHTML = '<li class="cdb-plan-empty">' + tr('planEmpty', 'Noch keine Blueprints im Planer. „＋" auf einer Karte fügt hinzu.') + '</li>';
+      if (WB && !DB && slugs.length) {
+        // R7: ein gespeicherter Plan, die Daten laden noch. Platzhalter fuer
+        // seine Zeilen statt des Hinweises „noch nichts im Planer“, der
+        // gleich darauf wieder verschwaende.
+        var platz = '';
+        for (var pz = 0; pz < Math.min(slugs.length, 4); pz++) platz += '<li class="wbp-skel" aria-hidden="true"></li>';
+        listEl.innerHTML = platz;
+        return;
+      }
+      // Werkbank: drei leere Plaetze ueber dem Hinweis (werkbankDesign.ts).
+      // R7: wurde der Planer eben geleert, blendet der Hinweis ein.
+      listEl.innerHTML = '<li class="cdb-plan-empty' + (WB && wbPlanStand && !warLeer ? ' is-neu' : '') + '">' + (WB ? '<span class="wbp-leer" aria-hidden="true"><i></i><i></i><i></i></span>' : '') +
+        tr('planEmpty', 'Noch keine Blueprints im Planer. „＋" auf einer Karte fügt hinzu.') + '</li>';
       if (shopEl) shopEl.innerHTML = '';
       if (timeEl) timeEl.textContent = '—';
+      if (WB && DB) { wbPlanStand = {}; wbShopStand = {}; }
+      if (sumEl) sumEl.classList.remove('is-neu', 'is-spaet');
+      // Vom Summenblock bleibt im leeren Planer nur die Zeile zum Speicherort
+      // ganz unten: die gleitet nicht quer durch die Spalte dorthin.
+      if (lage) lage.sum = null;
+      wbPlanFluss(listEl, lage);
+      fokusZurueck();
       return;
     }
     var totalTime = 0;
-    var shop = {}; // resource -> total cSCU
+    var shop = {}; // resource -> Gesamtmenge in SCU (eine Einheit wie die Bauplan-Seiten, P52)
+    var vorher = WB ? wbPlanStand : null;
+    var spaet = WB && performance.now() < wbFlugBis ? ' is-spaet' : '';
     listEl.innerHTML = slugs.map(function (k) {
       var idx = indexOfSlug(k);
       var b = idx != null ? DB.blueprints[idx] : null; if (!b) return '';
@@ -1448,6 +2414,16 @@
         var o = (ing.options || [])[0];
         if (o) shop[o.name] = (shop[o.name] || 0) + (o.quantity_scu || 0) * qty;
       });
+      if (WB) {
+        var karte = KARTE_BY_I[idx];
+        var art = !vorher ? '' : vorher[k] == null ? ' is-neu' + spaet : vorher[k] !== qty ? ' is-puls' + spaet : '';
+        return '<li class="cdb-plan-item' + art + '" data-k="' + esc(k) + '" data-cat="' + esc(karte ? karte.dataset.cat : '') + '">' + wg(karte ? karte.getAttribute('data-g') : null) +
+          '<div class="pi__n">' + esc(b.name) + '</div>' +
+          '<div class="pi__z" title="' + esc(tr('craftTime', 'Craft-Zeit')) + '">' + fmtTime((b.craft_time_seconds || 0) * qty) + '</div>' +
+          '<button type="button" data-rm="' + k + '" class="pi__rm" aria-label="' + esc((WBT.remove || 'Remove') + ': ' + b.name) + '"></button>' +
+          '<div class="pi__ctrl"><button type="button" data-dec="' + k + '" aria-label="' + esc((WBT.less || 'Less') + ': ' + b.name) + '"></button><span>' + qty + '</span>' +
+          '<button type="button" data-inc="' + k + '" aria-label="' + esc((WBT.more || 'More') + ': ' + b.name) + '"></button></div></li>';
+      }
       return '<li class="cdb-plan-item"><div class="pi__n">' + esc(b.name) + '</div>' +
         '<div class="pi__ctrl"><button data-dec="' + k + '">–</button><span>' + qty + '</span><button data-inc="' + k + '">+</button>' +
         '<button data-rm="' + k + '" class="pi__rm" aria-label="remove">✕</button></div></li>';
@@ -1456,26 +2432,73 @@
       // Einkaufsliste = die Abbauliste: jeder Posten führt direkt zu seinen
       // Fundorten, statt dass man die Namen in die Mining-Suche tippt.
       var names = Object.keys(shop).sort();
+      // Werkbank: ein neuer Posten kommt herein (is-neu), und R7: eine
+      // Menge, die sich geaendert hat, ruckt kurz (is-tick). wbShopStand
+      // traegt dafuer die zuletzt gezeigte Menge je Material.
+      var mengen = {};
       shopEl.innerHTML = names.length ? names.map(function (n) {
-        return '<div class="ps__row">' + mineNameHtml(n, 'ps__n') + '<b>' + fmtNum(shop[n] * 100) + ' cSCU</b></div>';
+        var menge = mengen[n] = fmtNum(shop[n]) + ' SCU';
+        var alt = WB && wbShopStand ? wbShopStand[n] : null;
+        return '<div class="ps__row' + (WB && wbShopStand && alt == null ? ' is-neu' : '') + '">' + mineNameHtml(n, 'ps__n') +
+          '<b' + (alt != null && alt !== menge ? ' class="is-tick"' : '') + '>' + menge + '</b></div>';
       }).join('') : '';
+      if (WB) wbShopStand = mengen;
     }
-    if (timeEl) timeEl.textContent = fmtTime(totalTime);
+    if (timeEl) {
+      var zeit = fmtTime(totalTime);
+      if (WB && vorher && timeEl.textContent !== zeit) wbNeu(timeEl, 'is-tick');
+      timeEl.textContent = zeit;
+    }
+    if (WB) {
+      wbPlanStand = {};
+      slugs.forEach(function (k) { wbPlanStand[k] = plan[k]; });
+      if (sumEl) {
+        sumEl.classList.toggle('is-spaet', warLeer && !!spaet);
+        if (warLeer) wbNeu(sumEl, 'is-neu'); else sumEl.classList.remove('is-neu');
+      }
+      wbPlanFluss(listEl, lage);
+      fokusZurueck();
+    }
     // wire qty buttons
-    $$('[data-inc]', listEl).forEach(function (btn) { btn.addEventListener('click', function () { var k = btn.dataset.inc; plan[k]++; markDirty(k); renderPlanner(); syncCards(); }); });
-    $$('[data-dec]', listEl).forEach(function (btn) { btn.addEventListener('click', function () { var k = btn.dataset.dec; plan[k]--; if (plan[k] <= 0) delete plan[k]; markDirty(k); renderPlanner(); syncCards(); }); });
-    $$('[data-rm]', listEl).forEach(function (btn) { btn.addEventListener('click', function () { var k = btn.dataset.rm; delete plan[k]; markDirty(k); renderPlanner(); syncCards(); }); });
+    $$('[data-inc]', listEl).forEach(function (btn) { btn.addEventListener('click', function (e) { var k = btn.dataset.inc; plan[k]++; markDirty(k); planerMenge(e); renderPlanner(); syncCards(); }); });
+    $$('[data-dec]', listEl).forEach(function (btn) { btn.addEventListener('click', function (e) { var k = btn.dataset.dec; plan[k]--; if (plan[k] <= 0) delete plan[k]; markDirty(k); planerMenge(e); renderPlanner(); syncCards(); }); });
+    $$('[data-rm]', listEl).forEach(function (btn) { btn.addEventListener('click', function (e) { var k = btn.dataset.rm; delete plan[k]; markDirty(k); planerMenge(e); renderPlanner(); syncCards(); }); });
+  }
+  // Messereignis planer (assets/ereignisse.js): eine Mengenaenderung im
+  // Planer (+, −, ✕) zaehlt je Seitenaufruf einmal, sonst waere jedes
+  // Hochzaehlen ein Ereignis. Nur echte Bedienung.
+  var planerMengeGezaehlt = false;
+  function planerMenge(e) {
+    if (planerMengeGezaehlt || !e || !e.isTrusted || !window.vbEreignis) return;
+    planerMengeGezaehlt = true;
+    window.vbEreignis('planer', { aktion: 'menge' });
+  }
+  // Einkaufsliste -> Fundorte: die Posten sind Links auf die Mining-Seite
+  // des Materials (mineNameHtml). Die mittlere Taste oeffnet sie auch.
+  var planShop = $('#cdb-plan-shop');
+  if (planShop) {
+    var zuDenFundorten = function (e) {
+      if (!e.isTrusted || (e.type === 'auxclick' && e.button !== 1)) return;
+      if (e.target.closest && e.target.closest('a.cdb-mine') && window.vbEreignis) window.vbEreignis('planer', { aktion: 'abbau' });
+    };
+    planShop.addEventListener('click', zuDenFundorten);
+    planShop.addEventListener('auxclick', zuDenFundorten);
   }
   function syncCards() { cards.forEach(refreshCardState); }
   var clearBtn = $('#cdb-plan-clear');
-  if (clearBtn) clearBtn.addEventListener('click', function () {
+  if (clearBtn) clearBtn.addEventListener('click', function (e) {
     // Jeder geleerte Blueprint muss einzeln zum Server (die Zeile wird gelöscht) —
     // die Slugs also VOR dem Leeren einsammeln.
     var wiped = Object.keys(plan);
     plan = {};
     wiped.forEach(markDirty);
     renderPlanner(); syncCards();
+    if (wiped.length && e.isTrusted && window.vbEreignis) window.vbEreignis('planer', { aktion: 'leeren' });
   });
+  // Werkbank R7: der Planer zeigt seinen Stand, sobald das Skript laeuft,
+  // nicht erst mit den Daten: leer den Hinweis, bei einem gespeicherten
+  // Plan Platzhalter fuer dessen Zeilen (renderPlanner).
+  if (WB) renderPlanner();
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
@@ -1483,7 +2506,7 @@
   //  STAR CITIZEN DISMANTLING CALCULATOR
   // =========================================================
   // „Selten“ = Material steht auf der globalen Dismantle-Blacklist des Spiels
-  // (CraftingGlobalParams.dismantleBlacklistResources, Game2.dcb): diese Erze
+  // (`dismantle_blacklist` in crafting-db.json): diese Erze
   // stecken in der Zusammensetzung vieler Items, kommen beim Zerlegen aber NIE
   // zurück (Anti-Farming). Alles andere kommt mit der Basis-Effizienz des
   // generischen Dismantle-Blueprints zurück (GlobalGenericDismantle).
@@ -1494,8 +2517,8 @@
   // (`recipe[].name`, proper-case wie im Spiel — deckt auch Edelstein-/Item-
   // Materialien ab), die Slider-Default-Effizienz aus
   // `window.__CRAFT.dismantleEfficiency` (= DB.dismantle_efficiency, zur Build-
-  // Zeit ins Markup gerendert). datamine-crafting.mjs extrahiert alles direkt
-  // aus dem DataCore; ein neuer Lauf zieht Patch-Änderungen automatisch nach.
+  // Zeit ins Markup gerendert). Der Crafting-Datenlauf schreibt alles davon
+  // neu; ein neuer Lauf zieht Patch-Änderungen automatisch nach.
   var DISMANTLE_BLACKLIST = null; // { mid: true } sobald DB geladen; null = noch unbekannt
   var MAT_NAMES = {};             // mid -> Spiel-Anzeigename (aus recipe[].name)
   var dbFailed = false;           // DB-Fetch endgültig fehlgeschlagen?
@@ -1577,6 +2600,9 @@
     list.appendChild(frag);
   }
 
+  // Werkbank R7: Fingerabdruck der zuletzt gezeigten Ergebnisse (welche
+  // Items, nicht ihre Zahlen), siehe das Ende von calcApply().
+  var wbCalcSig = null;
   function calcApply() {
     var resultsEl = $('#calc-results');
     var countEl = $('#calc-results-count');
@@ -1584,9 +2610,13 @@
 
     var q = calcState.q;
     var selectedMats = Object.keys(calcState.res).filter(function (k) { return calcState.res[k]; });
+    // Werkbank: solange nichts gewaehlt ist, steht dort keine Trefferzahl
+    // („0 kompatible Items gefunden“ las sich wie ein Ergebnis).
+    if (WB && countEl) countEl.hidden = selectedMats.length === 0 && !q;
     if (selectedMats.length === 0 && !q) {
       resultsEl.innerHTML = '<div style="background:var(--bg,#16161a);border:1px dashed var(--line,rgba(255,94,26,.3));padding:2rem;text-align:center;color:var(--muted,#9ba2ae);border-radius:8px;">' + tr('calcSelectPrompt', 'Bitte wähle mindestens ein Material aus oder suche oben nach einem Item-Namen.') + '</div>';
       if (countEl) countEl.textContent = tr('calcFound', '{count} kompatible Items gefunden').replace('{count}', '0');
+      wbCalcSig = '';
       return;
     }
 
@@ -1649,6 +2679,7 @@
     if (!list.length) {
       resultsEl.innerHTML = '<div style="background:var(--bg,#16161a);border:1px dashed var(--line,rgba(255,94,26,.3));padding:2rem;text-align:center;color:var(--muted,#9ba2ae);border-radius:8px;">' + tr('calcNoResults', 'Keine Items für diese Auswahl gefunden.') + '</div>';
       if (countEl) countEl.textContent = tr('calcFound', '{count} kompatible Items gefunden').replace('{count}', '0');
+      wbCalcSig = '';
       return;
     }
 
@@ -1685,6 +2716,15 @@
         '</div>' +
       '</div>';
     }).join('');
+    // Werkbank R7: aendert sich, WELCHE Items passen (Material, Suche),
+    // kommen die ersten Ergebnisse gestaffelt herein (.is-neu am Feld,
+    // werkbankDesign.ts). Aendern sich nur die Zahlen (Regler, Zielmenge),
+    // bleibt alles stehen: sonst flackerte die Liste beim Ziehen des Reglers.
+    if (WB) {
+      var calcSig = list.map(function (r) { return r.item.name; }).sort().join('|');
+      resultsEl.classList.toggle('is-neu', wbCalcSig != null && calcSig !== wbCalcSig);
+      wbCalcSig = calcSig;
+    }
 
     if (countEl) {
       countEl.textContent = tr('calcFound', '{count} kompatible Items gefunden').replace('{count}', list.length);
@@ -1794,10 +2834,18 @@
 
     var yieldSlider = $('#calc-yield-rate');
     var yieldVal = $('#calc-yield-val');
+    // Werkbank: gefuellte Spur bis zum Griff wie bei den Qualitaetsreglern.
+    var wbSpur = function () {
+      if (!WB || !yieldSlider) return;
+      var lo = +yieldSlider.min || 0, hi = +yieldSlider.max || 100;
+      yieldSlider.style.setProperty('--v', ((+yieldSlider.value - lo) / ((hi - lo) || 1)).toFixed(3));
+    };
+    wbSpur();
     if (yieldSlider && yieldVal) {
       yieldSlider.addEventListener('input', function () {
         calcState.yieldRate = parseInt(this.value) || DEFAULT_YIELD;
         yieldVal.textContent = calcState.yieldRate + '%';
+        wbSpur();
         calcApply();
       });
     }
@@ -1814,6 +2862,7 @@
         if (targetInput) targetInput.value = '1.0';
         if (yieldSlider) yieldSlider.value = String(DEFAULT_YIELD);
         if (yieldVal) yieldVal.textContent = DEFAULT_YIELD + '%';
+        wbSpur();
         $$('.calc-mat-cb').forEach(function (cb) {
           cb.checked = false;
           var label = cb.closest('.calc-check');
@@ -1833,12 +2882,42 @@
     $$('.cdb-tab-btn').forEach(function (b) { b.classList.toggle('active', b.dataset.tab === tab); });
     var dbContent = $('#cdb-tab-db-content');
     var dismantleContent = $('#cdb-tab-dismantle-content');
+    // R7: Was eben erst hereinkam, traegt seine Klasse noch (is-neu, is-tick
+    // ...). Ein Kasten, der aus display:none zurueckkehrt, spielt jede davon
+    // neu ab: das Rezept baute sich nach jedem Reiterwechsel noch einmal auf,
+    // der leere Planer blendete ein zweites Mal ein. Vor dem Wechsel also
+    // abraeumen, dann kommt nur der Reiter selbst herein. Dasselbe gilt fuer
+    // is-frisch: das Raster traegt es nach jeder Suche, Sortierung und jedem
+    // Ansichtswechsel weiter und setzte bei der Rueckkehr ein zweites Mal an,
+    // mitten in der Bewegung des Reiters. Was hereinkommen soll, bekommt die
+    // Klasse unten neu.
+    if (WB && wbRoot) {
+      wbGehtSofort();
+      $$('.is-neu, .is-tick, .is-puls, .is-spaet, .is-wechsel, .is-frisch', wbRoot).forEach(function (el) {
+        el.classList.remove('is-neu', 'is-tick', 'is-puls', 'is-spaet', 'is-wechsel', 'is-frisch');
+      });
+    }
     if (tab === 'db') {
       if (dbContent) dbContent.removeAttribute('hidden');
       if (dismantleContent) dismantleContent.setAttribute('hidden', '');
     } else {
       if (dbContent) dbContent.setAttribute('hidden', '');
       if (dismantleContent) dismantleContent.removeAttribute('hidden');
+    }
+    // Werkbank: der eben eingeblendete Reiter hat erst jetzt eine Lage.
+    if (WB && typeof wbMiss === 'function') requestAnimationFrame(wbMiss);
+    // R7: er kommt kurz herein statt hart umzuspringen (.is-frisch). Der
+    // erste Reiter ist am Schreibtisch kein Kasten (display:contents), dort
+    // setzen seine Teile einzeln an. Leiste und Planer nur, wo sie im Fluss
+    // stehen: als feste Leiste bzw. Schublade haben sie eine eigene Lage, die
+    // eine Bewegung von aussen verschoebe.
+    if (WB && wbRoot && !wbRoot.classList.contains('wb-auftakt')) {
+      if (tab !== 'db') wbNeu(dismantleContent, 'is-frisch');
+      else {
+        wbNeu($('.cdb-layout', dbContent), 'is-frisch');
+        if (wbMitte()) { wbNeu($('.cdb-bar', dbContent), 'is-frisch'); wbNeu(wbBox, 'is-frisch'); }
+        if (wbPlaner()) wbNeu(drawer, 'is-frisch');
+      }
     }
   }
   $$('.cdb-tab-btn').forEach(function (btn) {

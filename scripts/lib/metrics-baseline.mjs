@@ -31,11 +31,12 @@ export const BASELINE = [
   // ---------------- Item-Katalog ----------------
   {
     id: 'items',
-    wert: 9201,
+    wert: 8595,
     regel: 'min',
     toleranzProzent: 1,
     anlass:
-      'Messlauf 09.08.2026. Die Kennzahl existiert wegen des Vorfalls im Juli 2026: sync:item-prices lief gegen eine veraltete externe global.ini und verkleinerte den Katalog um 834 Eintraege — Wochen unbemerkt. 4.10-Datenlauf 27.08.2026: 9168 -> 9201.',
+      'Messlauf 09.08.2026. Die Kennzahl existiert wegen des Vorfalls im Juli 2026: sync:item-prices lief gegen eine veraltete externe global.ini und verkleinerte den Katalog um 834 Eintraege — Wochen unbemerkt. 4.10-Datenlauf 27.08.2026: 9168 -> 9201. ' +
+      '04.12.2026: 9201 -> 8595 (Bestand 9.282 -> 8.595) — Krisz hat am 03.12.2026 die Namen ohne Gegenstand im Spiel einzeln durchgesehen; 692 davon kommen nicht mehr in den Katalog (5 davon hatte der Etiketten-Schritt schon ausgelassen; scripts/lib/katalog-namensreste-auswahl.json, Regel in scripts/lib/katalog-namensreste.mjs, Tor verify:katalog-namensreste). Kein Datenverlust: keiner der Eintraege trug Spieldaten, Bezugsweg oder Fundort; itemsMitBezugsquelle und itemsMitSpieldaten bleiben unberuehrt.',
   },
   {
     id: 'itemsMitBezugsquelle',
@@ -63,10 +64,11 @@ export const BASELINE = [
   },
   {
     id: 'ruestungsSets',
-    wert: 139,
+    wert: 135,
     regel: 'min',
     anlass:
-      'Messlauf 09.08.2026. Die Sets entstehen aus der Dreier-Kette in scripts/lib/armor-sets.mjs; reisst die Kette, faellt die Zahl auf 0 und /armor-sets.html ist leer, ohne dass etwas bricht. 4.10-Datenlauf 27.08.2026: 136 -> 139, drei neue Sets.',
+      'Messlauf 09.08.2026. Die Sets entstehen aus der Dreier-Kette in scripts/lib/armor-sets.mjs; reisst die Kette, faellt die Zahl auf 0 und /armor-sets.html ist leer, ohne dass etwas bricht. 4.10-Datenlauf 27.08.2026: 136 -> 139, drei neue Sets. ' +
+      '03.12.2026: 143 -> 135 (Klinke 139 -> 135) — Helme mit eigenem Namen gehoeren jetzt zum Set ihres Dateistamms (Schritt 2a, helmeZuordnen): die acht Helm-„Sets“ Balor HCH, CBH-3, G-2, Fortifier, Oracle, Morningstar, Horizon und Argus stehen als Helme in ADP, PAB-1, ORC-mkV, Citadel/Citadel-SE, Lynx, Inquisitor, MacFlex und TrueDef-Pro.',
   },
 
   // ---------------- Fahrzeuge ----------------
@@ -295,11 +297,11 @@ export const BASELINE = [
   },
   {
     id: 'sucheWerkzeuge',
-    wert: 22,
+    wert: 28,
     regel: 'min',
     toleranzProzent: 0,
     anlass:
-      'Messlauf 06.11.2026: elf Werkzeuge je Sprache im ersten Suchindex-Teil, die schwaechere Sprache doppelt (toolEntries in src/lib/searchIndex.ts: Item Finder, Missionen, Crafting, Fracturing, Refinery, Mining, Precision Jump, Wikelo, Schiffe, Patch-Archiv, Evolution; der Hangar fehlt mit Absicht). Ohne Toleranz: jedes fehlende Werkzeug ist eine Entscheidung und braucht einen Commit mit Anlass.',
+      'Messlauf 06.11.2026: elf Werkzeuge je Sprache im ersten Suchindex-Teil, die schwaechere Sprache doppelt (toolEntries in src/lib/searchIndex.ts: Item Finder, Missionen, Crafting, Fracturing, Refinery, Mining, Precision Jump, Wikelo, Schiffe, Patch-Archiv, Evolution; der Hangar fehlt mit Absicht). Ohne Toleranz: jedes fehlende Werkzeug ist eine Entscheidung und braucht einen Commit mit Anlass. Gehoben 24.11.2026 auf 2 x 15 (UX-Audit A1): die Werkzeuge kommen jetzt aus der Bereichsliste src/lib/bereiche.ts (suchZiele), dazu Item- und Blueprint-Verzeichnis, Ruestungs-Sets und Downloads; Hangar und Advanced Loadout nur im Vorschau-Bau, gezaehlt wird der Live-Stand. Gehoben 24.11.2026 auf 2 x 16 (UX-Audit Paket G12): der Einstieg „Mining in fuenf Schritten" steht als Seite des Bereichs Mining in der Suche. Gesenkt 26.11.2026 auf 2 x 15 (Krisz: Items-Verzeichnis und Item Finder werden eine Seite, „lass es machen“): Item Finder und Item-Verzeichnis sind ein Eintrag „Items“ auf /items.html, /item-finder.html leitet per 301 dorthin. Gesenkt 26.11.2026 auf 2 x 14 (Krisz: „braucht ja kein mensch sehen, soll auch nicht verlinkt werden. werkbank ist das einzige für menschen“): das Blueprint-Verzeichnis ist nur noch fuer Google da und kein Werkzeug der Suche mehr; die Suche fuehrt ueber Crafting in die Werkbank (verify:nur-werkbank).',
   },
   {
     id: 'datenSeitenMitSuche',

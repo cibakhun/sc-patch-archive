@@ -4,22 +4,32 @@
 // erst "was kostet das und wo", dann "was kann das", dann Fundort-Guide,
 // Rezept und Nachbarn.
 import DataShell from './DataShell.astro';
+import SetPreisZeile from './SetPreisZeile.astro';
 import { standItems, datumLang } from '../lib/datenstand';
 import { href, type Locale } from '../i18n/ui';
 import { itemT, itemLabel, obtainLabel, categoryLabel, fill } from '../i18n/itemText';
+import { lootHinweis } from '../i18n/lootText';
 import {
   ITEM_KENNUNG, altName, auec, avgPrice, categoryPath, categorySlug, db, description,
-  displayName, itemPath, itemsHubPath, leafCategory, maxPrice, minPrice, num,
+  displayName, itemPath, itemsHubPath, maxPrice, minPrice, num,
   pageItemIds, relatedItems, rootCategory, sortedObtain, type Item,
   armorSetById, setItemsBySlot, woText,
 } from '../lib/items';
-import { specChips, statEntries, statRows, primaryStat, variantHead } from '../lib/itemStats';
-import { itemSeo } from '../lib/itemSeo';
+import { kategorieTitel } from '../lib/itemKategorien';
+import { specChips, statEntries, statRows, primaryStat, variantHead, variantTabelle } from '../lib/itemStats';
+import { itemSeo, itemZusatz, itemZwillinge } from '../lib/itemSeo';
+import { bwT } from '../i18n/bezugswegeText';
+import { tabellenGruppen, type GruppenSchluessel } from '../lib/bezugswege';
+import { SYSTEME } from '../lib/itemLinks';
 import { blueprintPath, craftEntryPath, craftTime, recipeForItem, resourceNames } from '../lib/crafting';
 import { shipIdForVehicleItem } from '../lib/vehicleItems';
 import { patchLinkFromKennung } from '../lib/patchPages';
 import { patchesMentioning } from '../lib/patchMentions';
-import { stockShips, inFracturingCalc, wikeloTrades } from '../lib/itemLinks';
+import { stockShips, werkAlsItem, inFracturingCalc, wikeloTrades } from '../lib/itemLinks';
+import Item3d from './Item3d.astro';
+import Bezugswege from './Bezugswege.astro';
+import { marktFuer } from '../lib/uexMarkt';
+import { item3dFor } from '../lib/item3d';
 
 interface Props { item: Item; lang: Locale }
 const { item, lang } = Astro.props;
@@ -29,6 +39,10 @@ const patchLink = patchLinkFromKennung(ITEM_KENNUNG, lang);
 const patchHref = patchLink.href;
 const mentions = patchesMentioning(itemPath(item));
 const seo = itemSeo(item, lang);
+// D7: gleichnamige Datenblaetter unterscheiden und gegenseitig verlinken.
+const zusatz = itemZusatz(item, lang);
+const zwillinge = itemZwillinge(item, lang);
+const bwt = bwT(lang);
 const name = displayName(item, lang);
 const alt = altName(item, lang);
 const desc = description(item, lang);
@@ -38,11 +52,24 @@ const descLang = lang === 'de' && !item.game?.descDe ? 'en' : undefined;
 const chips = specChips(item, lang);
 const stats = statEntries(item, lang);
 const variants = item.game?.variants ?? [];
+// Gleichnamige Teile: fuehren die Laeden nur einige Ausfuehrungen, sagt die
+// Tabelle der Bezugsquellen welche (RN-7s: die Duese, nicht der Tankarm).
+const ladenKoepfe = variants.filter((v) => v.laden).map((v) => variantHead(item, v, lang));
 const key = primaryStat(item, lang);
 const rows = sortedObtain(item);
 const lo = minPrice(item);
 const hi = maxPrice(item);
 const avg = avgPrice(item);
+const gruppen = tabellenGruppen(rows);
+const mitGruppen = gruppen.length > 1;
+// Filterknoepfe: die Systeme, die eine Zeile nennt, dann „Ohne Systemangabe".
+const filterSysteme = [...SYSTEME.filter((s) => gruppen.some((g) => g.rows.some((z) => z.systeme.includes(s)))), ...(gruppen.some((g) => g.system === null) ? [null] : [])];
+// Der Filter richtet sich nach seinen Knoepfen, nicht nach den Gruppen: nennen
+// alle Zeilen mehrere Systeme, gibt es nur die Gruppe „mehrere“, aber sehr
+// wohl etwas zu waehlen (Review #434).
+const mitFilter = filterSysteme.length > 1;
+const gruppenName = (k: GruppenSchluessel) => (k === 'mehrere' ? bwt('sysMulti') : k ?? bwt('buyNoSystem'));
+const mitPreis = rows.some((o) => o.price != null);
 const vendors = item.obtain.filter((o) => o.kind === 'shop' || o.kind === 'vehicle').length;
 // Datenstand: Verkaufsstellen von UEX und aus dem eigenen Shop-Schnappschuss
 // (src, nur wo UEX das Item nicht fuehrt) getrennt nennen.
@@ -74,6 +101,20 @@ const schwankend = rows.some((o) => o.kind !== 'exclusive');
 const bp = recipeForItem(item);
 // Fahrzeug-Item -> Schiffsdatenblatt (Skizze 016, 09.11.2026).
 const shipId = await shipIdForVehicleItem(item);
+// Spieldaten ohne einen einzigen Wert: Identitaet aus dem Spiel (ohneWerte)
+// oder eine Art, die zwar ausgewertet wird, hier aber keine Werte traegt
+// (der generische „Container": nur Groessen, nirgends ein Wert).
+const variantenWerte = variants.some((v) => v.stats && statRows(v.stats, lang).length > 0);
+// Viele Varianten als eine Tabelle statt Block je Variante (src/lib/itemStats.ts).
+const varTab = variantTabelle(item, lang);
+const ohneWerte = !shipId && !!item.game && stats.length === 0 && !variantenWerte
+  && (item.game.ohneWerte === true || (chips.length === 0 && !desc));
+// Werte nur je Variante und oben sonst nichts (der generische „Container":
+// Stauraum bei einer seiner Varianten, seit dem Datenlauf vom 03.12.2026).
+// Der Abschnitt sagt dann, wo die Werte stehen, statt zu fehlen.
+const jeVariante = !shipId && !ohneWerte && variantenWerte && chips.length === 0 && stats.length === 0 && !desc;
+// Drehbares Modell (nur Vorschau-Bau, src/lib/item3d.ts).
+const model3d = item3dFor(item.id);
 const related = relatedItems(item, 12);
 const set = item.game?.setId ? armorSetById.get(item.game.setId) ?? null : null;
 const setSlots = set ? setItemsBySlot(set.id) : [];
@@ -82,6 +123,10 @@ const setSlots = set ? setItemsBySlot(set.id) : [];
 // Links im HTML, ohne Skript (die Huelle traegt bewusst keins).
 const STOCK_SHOWN = 12;
 const stock = stockShips(item);
+// Alter Name (scripts/lib/ab-werk.mjs): das Teil heisst im Spiel heute anders.
+const werkAls = item.werkAls ?? null;
+const werkAlsSeite = werkAlsItem(item);
+const [werkAlsVor, werkAlsNach] = t('stockAls').split('{name}');
 const stockLead = stock.length === 1
   ? (stock[0].spaceship ? t('stockOneShip') : t('stockOneVehicle'))
   : fill(
@@ -109,7 +154,7 @@ const locLabel = (o: { kind: string; loc: string; reason?: string }) => obtainLa
 
 const crumbs = [
   { label: t('breadcrumbItems'), href: itemsHubPath },
-  { label: leafCategory(item.category), href: categoryPath(catSlug) },
+  { label: kategorieTitel(item.category, lang), href: categoryPath(catSlug) },
   { label: name },
 ];
 ---
@@ -121,16 +166,34 @@ const crumbs = [
   eyebrow={`${categoryLabel(root, lang)} · ${t('pageEyebrow')}`}
   modified={db.generatedAt}
   ldName={name}
-  stand={standItems(lang, { preise: uexVendors > 0, schnappschuss: snapVendors > 0, fundorte: lootRecherche > 0, fundorteSpiel: lootBestaetigt > 0 })}
+  stand={standItems(lang, { preise: uexVendors > 0, schnappschuss: snapVendors > 0, fundorte: lootRecherche > 0, fundorteSpiel: lootBestaetigt > 0, markt: !!marktFuer(item) })}
   melden
 >
-  <h1 slot="hero">{name}</h1>
-  {alt && <p class="dp-alt" slot="hero" lang={lang === 'de' ? 'en' : 'de'}>{alt}</p>}
+  {/* data-fahrzeug-item: Fahrzeug-Itemblatt — verify:bezugswege [6] prueft,
+      dass es sichtbar auf sein Schiffsblatt zeigt (Krisz 24.11.2026: beide
+      Blaetter gleichrangig, kein Canonical, gegenseitige Links). */}
+  {/* lang="en" auf DE: der Name ist der englische aus dem Client
+      (Sprachregel C4). Die Ueberschrift trennt mit hyphens:auto nach der
+      Sprache ihres lang; mit deutschen Mustern brach „Greatsword" am
+      iPhone als „Gre- / atsword". */}
+  <h1 slot="hero" lang={lang === 'de' ? 'en' : undefined} data-fahrzeug-item={item.category === 'Vehicle' || undefined}>{name}</h1>
+  {alt && <p class="dp-alt" slot="hero" lang={lang === 'de' ? undefined : 'de'}>{alt}</p>}
   <p class="dp-lead" slot="hero">{seo.lead}</p>
+  {zwillinge.length > 0 && (
+    <p class="dp-note dp-zwilling" slot="hero" data-zwilling={zusatz}>
+      {zusatz && <>{bwt('twinThis')}{' '}<b>{zusatz}</b>.{' '}</>}
+      {bwt(zwillinge.length === 1 ? 'twinItem' : 'twinItems')}{' '}
+      {zwillinge.map((z, i) => (
+        <>{i > 0 && ', '}<a href={href(itemPath(z.item), lang)}>{z.label}</a></>
+      ))}
+    </p>
+  )}
   {/* Direkte Wege (Skizze 016, 09.11.2026): vom Item ins Crafting-Werkzeug
-      mit diesem Rezept, und vom Fahrzeug-Item auf sein Schiffsdatenblatt. */}
-  {(bp || shipId) && (
+      mit diesem Rezept, und vom Fahrzeug-Item auf sein Schiffsdatenblatt.
+      Davor das Modell in 3D, wo es eines gibt (nur Vorschau-Bau). */}
+  {(bp || shipId || model3d) && (
     <div class="dp-cta" slot="hero">
+      <Item3d model={model3d} name={name} lang={lang} />
       {bp && <a class="dp-btn" href={href(craftEntryPath(bp), lang)} data-weg="herstellen">{t('headCraft')} →</a>}
       {shipId && <a class="dp-btn" href={href(`/schiffe/${shipId}.html`, lang)} data-weg="schiff">{t('headShip')} →</a>}
     </div>
@@ -152,40 +215,70 @@ const crumbs = [
     {key && <li class="dp-key"><b>{key[0]}</b><span>{key[1]}</span></li>}
   </ul>
 
+  {/* -- So bekommst du es: alle Wege an einer Stelle, je mit naechstem
+         Schritt (UX-Audit Paket D1, src/components/Bezugswege.astro). -- */}
+  <Bezugswege item={item} lang={lang} />
+
   {/* -- Bezugsquellen: die eigentliche Antwort auf "where to buy" -- */}
-  <section class="dp-sec">
+  <section class="dp-sec" id="bezugsquellen">
     <h2>{t('sectionObtain')}</h2>
     {rows.length > 0 ? (
       <>
+        {/* D5: Ø-Preis einmal ueber der Tabelle statt in jeder Zeile; Preis-
+            spalte nur, wo eine Zeile einen Preis hat; Zeilen nach System
+            gebuendelt, mit Filter, der sich das gewaehlte System merkt. */}
+        {ladenKoepfe.length > 0 && <p class="dp-avg" data-laden-ausf>{bwt('ladenAusf')} {ladenKoepfe.map((k, i) => <>{i > 0 && ' / '}<b data-laden-kopf>{k}</b></>)}</p>}
+        {avg != null && <p class="dp-avg">{bwt('avgLine')} <b>{auec(avg, lang)}</b></p>}
+        {mitFilter && (
+          <div class="dp-sysfilter" role="group" aria-label={bwt('sysFilter')} data-sysfilter hidden>
+            <button type="button" class="dp-sysbtn" aria-pressed="true" data-sys="">{bwt('sysAll')}</button>
+            {filterSysteme.map((sys) => (
+              <button type="button" class="dp-sysbtn" aria-pressed="false" data-sys={sys ? sys.toLowerCase() : 'ohne'}>{sys ?? bwt('buyNoSystem')}</button>
+            ))}
+          </div>
+        )}
         <div class="dp-tablewrap">
-          <table class="dp-table">
-            <thead>
-              <tr>
-                <th>{t('thLocation')}</th>
-                <th>{t('thKind')}</th>
-                <th class="dp-num">{t('thPrice')}</th>
-                <th class="dp-num">{t('thAvg')}</th>
+          {/* Rollen ausdruecklich: am Handy werden die Zeilen zum Raster
+              (Style unten), und manche Browser vergessen dann, dass es eine
+              Tabelle ist. */}
+          <table class="dp-table dp-bezug" role="table">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader">{t('thLocation')}</th>
+                <th role="columnheader">{t('thKind')}</th>
+                {mitPreis && <th class="dp-num" role="columnheader">{t('thPrice')}</th>}
               </tr>
             </thead>
-            <tbody>
-              {rows.map((o, idx) => (
-                <tr class={idx === 0 && o.price != null ? 'dp-best' : undefined} data-stand-q={standQ(o)}>
-                  <td>{locLabel(o)}{o.wo && <span class="dp-wo">{woText(o.wo, t('inSpace'))}</span>}</td>
-                  <td>
-                    {kindLabel(o.kind)}
-                    {o.kind === 'loot' && (o.ort
-                      ? <span class="dp-fund dp-fund--ok" title={t('lootConfirmedTitle')}>{t('lootConfirmed')}</span>
-                      : <span class="dp-fund" title={t('lootUnconfirmedTitle')}>{t('lootUnconfirmed')}</span>)}
-                  </td>
-                  <td class="dp-num">
-                    {o.price != null ? <span class="dp-price" data-stand-q={standQ(o)}>{auec(o.price, lang)}</span> : <span class="dp-muted">—</span>}
-                  </td>
-                  <td class="dp-num">
-                    <span class="dp-muted">{avg != null ? auec(avg, lang) : '—'}</span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
+            {gruppen.map((g) => (
+              <tbody role="rowgroup" data-system={g.system ? g.system.toLowerCase() : 'ohne'}>
+                {mitGruppen && (
+                  <tr class="dp-gruppe" role="row">
+                    <th scope="rowgroup" role="rowheader" colspan={mitPreis ? 3 : 2}>
+                      {g.rows.length === 1
+                        ? fill(bwt('sysGroupOne'), { sys: gruppenName(g.system) })
+                        : fill(bwt('sysGroup'), { sys: gruppenName(g.system), n: num(g.rows.length, lang) })}
+                    </th>
+                  </tr>
+                )}
+                {g.rows.map(({ o, systeme }) => (
+                  <tr class={o === rows[0] && o.price != null ? 'dp-best' : undefined} role="row" data-stand-q={standQ(o)} data-sys={systeme.length ? systeme.join(' ').toLowerCase() : 'ohne'}>
+                    <td role="cell">{locLabel(o)}{o.wo && <span class="dp-wo">{woText(o.wo, t('inSpace'))}</span>}</td>
+                    <td role="cell">
+                      {kindLabel(o.kind)}
+                      {o.kind === 'loot' && (o.ort
+                        ? <span class="dp-fund dp-fund--ok" title={t('lootConfirmedTitle')}>{t('lootConfirmed')}</span>
+                        : <span class="dp-fund" title={t('lootUnconfirmedTitle')}>{t('lootUnconfirmed')}</span>)}
+                    </td>
+                    {mitPreis && (
+                      <td class="dp-num" role="cell">
+                        {/* Leerwert bleibt leer statt „—" (D5): eine Loot-Zeile hat keinen Preis. */}
+                        {o.price != null && <span class="dp-price" data-stand-q={standQ(o)}>{auec(o.price, lang)}</span>}
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            ))}
           </table>
         </div>
         {/* Preisdatum nur, wo ein Preis steht: ein Item nur mit Exklusiv-Zeilen
@@ -193,7 +286,7 @@ const crumbs = [
             keine Kaufpreise. Der Hinweis auf schwankende Preise und Orte nur,
             wo es Shop- oder Loot-Zeilen gibt. */}
         {schwankend && (
-          <p class="dp-note">{t('volatileNote')}{mitUexPreis && <> · {t('pricesAsOf')}{' '}{datumLang(db.pricesAsOf, lang)}</>}{avg != null && <> · {t('avgNote')}</>}{lootBestaetigt > 0 && <> · {t('lootStatusNote')}</>}</p>
+          <p class="dp-note">{t('volatileNote')}{mitUexPreis && <> · {t('pricesAsOf')}{' '}{datumLang(db.pricesAsOf, lang)}</>}{lootBestaetigt > 0 && <> · {t('lootStatusNote')}</>}</p>
         )}
       </>
     ) : (
@@ -201,10 +294,22 @@ const crumbs = [
     )}
   </section>
 
-  {/* -- Spielwerte -- */}
-  {(chips.length > 0 || stats.length > 0 || desc) && (
-    <section class="dp-sec">
+  {/* -- Spielwerte. Fahrzeug-Items tragen keine eigenen Werte, die stehen
+         auf dem Schiffsblatt (IA C8, 24.11.2026): der Abschnitt sagt das und
+         verlinkt es, statt zu fehlen. verify:bezugswege [6] prueft den Link.
+         Ebenso fehlt er nicht bei Items, fuer die es keine Werte gibt, und
+         bei Namen, die das Spiel nicht mehr fuehrt (IA C8, 26.11.2026): er
+         sagt es. verify:bezugswege [16] verlangt den Abschnitt auf JEDEM
+         Item-Blatt. -- */}
+  {(chips.length > 0 || stats.length > 0 || desc || shipId || ohneWerte || jeVariante || item.nichtImSpiel) && (
+    <section class="dp-sec" id="technische-daten">
       <h2>{t('sectionSpecs')}</h2>
+      {shipId && (
+        <p class="dp-note">{t('specsOnShip')} <a href={href(`/schiffe/${shipId}.html`, lang)} data-specs-schiff>{t('headShip')} →</a></p>
+      )}
+      {item.nichtImSpiel && <p class="dp-note" data-specs-nicht-im-spiel>{t('specsNichtImSpiel')}</p>}
+      {ohneWerte && <p class="dp-note" data-specs-ohne-werte>{t('specsOhneWerte')}</p>}
+      {jeVariante && <p class="dp-note" data-specs-je-variante>{t('specsJeVariante')}</p>}
       {chips.length > 0 && (
         <ul class="dp-chips">
           {chips.map(([l, v]) => <li class="dp-chip"><b>{l}</b>{v}</li>)}
@@ -225,7 +330,42 @@ const crumbs = [
     <section class="dp-sec">
       <h2>{t('sectionVariants')}</h2>
       <p class="dp-note">{t('variantsNote')}</p>
-      {variants.map((v) => (
+      {/* Ab VARIANT_TABELLE_AB Varianten eine Tabelle (Interner Tank: 136,
+             je Schiff eine Fuellmenge): gleiche Werte einmal darueber, je
+             Zeile Variante, Schiffe ab Werk und die Werte, die sich
+             unterscheiden. verify:geschwister [5] liest die Zeilen. */}
+      {varTab ? (
+        <>
+          {varTab.gemeinsam.length > 0 && (
+            <>
+              <p class="dp-variant-gleich">{t('variantsGleich')}</p>
+              <ul class="dp-stats">
+                {varTab.gemeinsam.map(([l, val]) => <li class="dp-stat"><b>{l}</b><span>{val}</span></li>)}
+              </ul>
+            </>
+          )}
+          <div class="dp-tablewrap dp-vartab-wrap">
+            <table class="dp-table dp-vartab">
+              <thead>
+                <tr>
+                  <th scope="col">{t('thVariant')}</th>
+                  {varTab.mitSchiffen && <th scope="col">{t('thVariantShips')}</th>}
+                  {varTab.spalten.map((l) => <th scope="col" class="dp-num">{l}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {varTab.zeilen.map((z) => (
+                  <tr data-variante>
+                    <th scope="row" set:text={z.kopf} />
+                    {varTab.mitSchiffen && <td class="dp-vartab-schiffe" data-th={t('thVariantShips')} title={z.alleSchiffe !== z.schiffe ? z.alleSchiffe ?? undefined : undefined}>{z.schiffe ?? '—'}</td>}
+                    {z.werte.map((w, wi) => <td class="dp-num" data-th={varTab.spalten[wi]}>{w ?? '—'}</td>)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      ) : variants.map((v) => (
         <>
           <h3 class="dp-variant-h" set:text={variantHead(item, v, lang)} />
           {statRows(v.stats, lang).length > 0 && (
@@ -241,11 +381,16 @@ const crumbs = [
   )}
 
   {/* -- Serienbelegung: von der Item-Seite zu den Schiffen, die das Teil
-         ab Werk tragen (src/lib/itemLinks.ts, Zuordnung ueber Name + Groesse). -- */}
+         ab Werk tragen (`werk` im Katalog, scripts/lib/ab-werk.mjs). -- */}
   {stock.length > 0 && (
     <section class="dp-sec" id="serie">
       <h2>{t('sectionStock')}</h2>
       <p class="dp-lead-s">{stockLead}</p>
+      {werkAls && (
+        <p class="dp-lead-s" data-werk-als>
+          {werkAlsVor}{werkAlsSeite ? <a href={href(itemPath(werkAlsSeite), lang)}>{werkAls}</a> : werkAls}{werkAlsNach}
+        </p>
+      )}
       <ul class="dp-chips dp-chips--links">
         {stock.slice(0, STOCK_SHOWN).map((s) => (
           <li><a class="dp-chip" href={href(`/schiffe/${s.id}.html`, lang)}>{s.name}</a></li>
@@ -278,6 +423,7 @@ const crumbs = [
           {set.coreSlots === 4 ? t('setsComplete') : `${set.coreSlots}/4`}
         </li>
       </ul>
+      <SetPreisZeile id={set.id} lang={lang} />
       {setSlots.map(([slot, list]) => (
         <p class="dp-desc">
           <b>{itemLabel(lang, 'slot' + slot, slot)}:</b>{' '}
@@ -303,7 +449,7 @@ const crumbs = [
   {item.guide && (
     <section class="dp-sec">
       <h2>{t('sectionGuide')}</h2>
-      <p class="dp-callout">{item.guide}</p>
+      <p class="dp-callout">{lootHinweis(item.guide, lang)}</p>
     </section>
   )}
 
@@ -342,21 +488,21 @@ const crumbs = [
   {related.length > 0 && (
     <section class="dp-sec">
       <h2>{t('sectionRelated')}</h2>
-      <ul class="dp-cards">
+      <ul class="dp-cards" data-aehnlich>
         {related.map((r) => {
           const p = minPrice(r);
           const linked = pageItemIds.has(r.id);
           return (
-            <li>
+            <li data-item={r.id}>
               {linked ? (
                 <a class="dp-card" href={href(itemPath(r), lang)}>
                   <strong>{displayName(r, lang)}</strong>
-                  <em>{p != null ? <span class="dp-card-price">{t('thFrom')} {auec(p, lang)}</span> : leafCategory(r.category)}</em>
+                  <em>{p != null ? <span class="dp-card-price">{t('thFrom')} {auec(p, lang)}</span> : kategorieTitel(r.category, lang)}</em>
                 </a>
               ) : (
                 <span class="dp-card">
                   <strong>{displayName(r, lang)}</strong>
-                  <em>{leafCategory(r.category)}</em>
+                  <em>{kategorieTitel(r.category, lang)}</em>
                 </span>
               )}
             </li>
@@ -367,8 +513,8 @@ const crumbs = [
   )}
 
   <div class="dp-actions">
-    <a class="dp-btn dp-btn--ghost" href={href(categoryPath(catSlug), lang)}>{t('allInCategory')}: {leafCategory(item.category)}</a>
-    <a class="dp-btn dp-btn--ghost" href={href('/item-finder.html', lang)}>{t('backToFinder')}</a>
+    <a class="dp-btn dp-btn--ghost" href={href(categoryPath(catSlug), lang)}>{t('allInCategory')}: {kategorieTitel(item.category, lang)}</a>
+    <a class="dp-btn dp-btn--ghost" href={href(itemsHubPath, lang)}>{t('hubTitle')}</a>
     {/* Nur verlinken, wenn die Patch-Seite existiert — sie ist handgeschrieben
         und folgt einem Datenlauf NICHT automatisch (src/lib/patchPages.ts).
         Fehlt sie, entfaellt der Knopf ganz: ein <span> mit Knopf-Klassen saehe
@@ -380,3 +526,77 @@ const crumbs = [
     {mentions.map((p) => (p.page ? <a class="dp-btn dp-btn--ghost" href={href(p.page, lang)}>Alpha {p.version} · {p.codename}</a> : <span class="dp-btn dp-btn--ghost">Alpha {p.version} · {p.codename}</span>))}
   </div>
 </DataShell>
+
+<script>
+  // D5: System-Filter der Bezugsquellen. Ohne Skript stehen alle Gruppen da
+  // (der Filter bleibt verborgen); mit Skript merkt er sich die Wahl
+  // seitenuebergreifend — wer in Pyro spielt, sieht beim naechsten Item zuerst Pyro.
+  const SCHLUESSEL = 'vb-system';
+  for (const leiste of document.querySelectorAll<HTMLElement>('[data-sysfilter]')) {
+    const tabelle = leiste.parentElement?.querySelector('table.dp-bezug');
+    if (!tabelle) continue;
+    const knoepfe = [...leiste.querySelectorAll<HTMLButtonElement>('button[data-sys]')];
+    // Zeilen tragen ihre Systeme (data-sys, Fundorte oft mehrere); eine
+    // Gruppe ohne sichtbare Zeile verschwindet samt Kopf.
+    const zeige = (sys: string) => {
+      for (const k of knoepfe) k.setAttribute('aria-pressed', String(k.dataset.sys === sys));
+      for (const tb of tabelle.querySelectorAll<HTMLElement>('tbody[data-system]')) {
+        let sichtbar = 0;
+        for (const tr of tb.querySelectorAll<HTMLElement>('tr[data-sys]')) {
+          tr.hidden = sys !== '' && !(tr.dataset.sys ?? '').split(' ').includes(sys);
+          if (!tr.hidden) sichtbar++;
+        }
+        tb.hidden = sichtbar === 0;
+      }
+    };
+    leiste.addEventListener('click', (e) => {
+      const k = (e.target as Element | null)?.closest<HTMLButtonElement>('button[data-sys]');
+      if (!k) return;
+      const sys = k.dataset.sys ?? '';
+      zeige(sys);
+      try { if (sys) localStorage.setItem(SCHLUESSEL, sys); else localStorage.removeItem(SCHLUESSEL); } catch { /* privat: nur ohne Merken */ }
+    });
+    let gemerkt = '';
+    try { gemerkt = localStorage.getItem(SCHLUESSEL) ?? ''; } catch { /* privat */ }
+    if (gemerkt && knoepfe.some((k) => k.dataset.sys === gemerkt)) zeige(gemerkt);
+    leiste.hidden = false;
+  }
+</script>
+
+<style>
+  .dp-zwilling { margin: 0.2rem 0 0.9rem; }
+  .dp-avg { margin: 0 0 0.6rem; color: var(--muted); }
+  .dp-avg b { color: var(--text); font-variant-numeric: tabular-nums; }
+  .dp-sysfilter { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0 0 0.7rem; }
+  .dp-sysbtn {
+    font: inherit; font-size: var(--fs-7); padding: 0.3rem 0.75rem; cursor: pointer;
+    color: var(--muted); background: transparent; border: 1px solid var(--line-soft); border-radius: 999px;
+  }
+  .dp-sysbtn[aria-pressed='true'] { color: var(--text); border-color: var(--tone-1); background: var(--dp-fill); }
+  .dp-sysbtn:focus-visible { outline: 2px solid var(--tone-1); outline-offset: 2px; }
+  .dp-bezug .dp-gruppe th {
+    text-align: left; font-weight: 600; font-size: var(--fs-7); letter-spacing: var(--ls-7);
+    color: var(--tone-1); background: var(--dp-fill);
+  }
+  /* Am Handy nicht abschneiden: der Preis bricht nie um, der Ort darf. */
+  .dp-bezug .dp-num { white-space: nowrap; }
+  /* Schmal reicht die Breite nicht fuer drei Spalten (390 px: Tabelle 411,
+     Kasten 356, der Preis lag hinter der Kante). Dann wird jede Zeile ein
+     Raster: oben der Ort ueber die volle Breite, darunter Art und Preis. */
+  @media (max-width: 600px) {
+    .dp-bezug, .dp-bezug tbody { display: block; }
+    /* Nichts mehr zum Seitwaertsschieben: dann auch keine Scroll-Kante. */
+    .dp-tablewrap:has(> .dp-bezug) { background-image: none; }
+    .dp-bezug thead {
+      position: absolute; width: 1px; height: 1px; overflow: hidden;
+      clip-path: inset(50%); white-space: nowrap;
+    }
+    .dp-bezug tr { display: grid; grid-template-columns: 1fr auto; }
+    .dp-bezug tbody tr:not(.dp-gruppe) { border-bottom: 1px solid var(--line-soft); }
+    .dp-bezug tbody tr:last-child { border-bottom: none; }
+    .dp-bezug .dp-gruppe th { grid-column: 1 / -1; }
+    .dp-bezug td { border-bottom: none; }
+    .dp-bezug tbody td:first-child { grid-column: 1 / -1; border-left: none; padding-bottom: 0.15rem; }
+    .dp-bezug tbody td + td { padding-top: 0.15rem; }
+  }
+</style>

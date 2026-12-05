@@ -121,12 +121,13 @@ export function decodeLayout(code) {
 /**
  * Die Slots eines Schiffs aus /hangar-layouts.json als Objekte. racks: die
  * Halterungen, die das Spiel an diesem Raketenport erlaubt, Serie zuerst;
- * null, wenn es keine Wahl gibt.
- * @param {ReadonlyArray<readonly [string, string, number, string|0, string, number, string[]?]>} rows
+ * null, wenn es keine Wahl gibt. empty: die Halterung kommt ab Werk ohne
+ * Munition (Eclipse, Gladiator); ohne Serienteil heisst der Slot dann "Leer".
+ * @param {ReadonlyArray<readonly [string, string, number, string|0, string, number, (string[]|0)?, 1?]>} rows
  */
 export function shipSlots(rows) {
-  return (rows ?? []).map(([key, type, size, stock, group, count, racks]) =>
-    ({ key, type, size, stock: stock || null, group, count, racks: Array.isArray(racks) && racks.length > 1 ? racks : null }));
+  return (rows ?? []).map(([key, type, size, stock, group, count, racks, empty]) =>
+    ({ key, type, size, stock: stock || null, group, count, racks: Array.isArray(racks) && racks.length > 1 ? racks : null, empty: empty === 1 && !stock }));
 }
 
 /** Passt das Bauteil in den Slot? Dieselbe Art, dieselbe Groesse (bei Raketen: derselbe Untertyp). */
@@ -256,28 +257,116 @@ export function classStrip(values, lower = false) {
 
 /** Gruppen, deren Summe etwas sagt: Feuerkraft, Raketenschaden, Leistung, Kuehlung, Schild. */
 export const SUMMED = new Set(['pilot', 'manned', 'remote', 'missile', 'bomb', 'power', 'cooler', 'shield']);
-/** Arten im Reiter Waffen: Bordwaffen und alles, was eine Halterung abfeuert. */
-export const WEAPON_TYPES = new Set(['gun', 'missile', 'torpedo', 'gmissile', 'bomb']);
+/** Arten im Reiter Waffen: Bordwaffen, Raketenwerfer und alles, was eine Halterung abfeuert. */
+export const WEAPON_TYPES = new Set(['gun', 'rocket', 'missile', 'torpedo', 'gmissile', 'bomb']);
+/** Arten, die wie Bordwaffen feuern und rechnen (DPS, Salve); Raketenwerfer tauschen nur untereinander. */
+export const GUN_TYPES = new Set(['gun', 'rocket']);
+/**
+ * Kennwert eines Teils zum Summieren: bei Bordwaffen die genaue DPS (der
+ * Kennwert ist auf ganze Zahlen gerundet; 24 x 818 statt 24 x 817,88 waeren
+ * 3 DPS zu viel), sonst der Kennwert.
+ */
+export const figure = (it) => (it ? (GUN_TYPES.has(it[2]) ? it[8]?.dps ?? it[7] : it[7]) : 0);
+/**
+ * Bordwaffe mit Schaden, aber ohne eindeutige DPS (Ladewaffe, offene
+ * Feuerfolge, Treffer plus Explosion): sie zaehlt in der Feuerkraft 0, die
+ * Summe ist dann nur eine Untergrenze und steht mit „≥“ (29.11.2026).
+ */
+export const feuerOffen = (it) => !!it && GUN_TYPES.has(it[2]) && it[8]?.offen === 1;
+// Ihr Kennwert 0 heisst „nicht bestimmt", nicht „kein Schaden": die Zeile
+// zeigt „–", und kein Prozentvergleich rechnet mit ihm (sonst stuende „▼ 100 %")
+export const figOffen = (it) => !!it && !it[7] && feuerOffen(it);
 // Komponenten, die der Hangar als Teil ans Schiff setzt (wie die Bordwaffen)
 const COMPONENT_TYPES = new Set(['power', 'cooler', 'shield', 'quantum', 'radar']);
 
 /**
  * Summe des Kennwerts je Gruppe, jetzt und in Serie (Kennwert mal Stueckzahl;
  * jetzt mit der Anzahl der gewaehlten Halterung). Slots ohne bekanntes Teil
- * zaehlen 0.
- * @returns {Map<string, { now: number, stock: number }>}
+ * zaehlen 0. offen (nur wenn > 0): Waffen ohne eindeutige DPS in der Summe
+ * (jetzt), offenSerie dasselbe in Serie; die Summe ist dann eine Untergrenze.
+ * offenTausch: ein getauschter Slot traegt auf einer Seite eine solche Waffe,
+ * der Abstand jetzt − Serie ist dann unbekannt (sonst hebt sich die
+ * Unbekannte auf, weil sie auf beiden Seiten dieselbe ist).
+ * @returns {Map<string, { now: number, stock: number, offen?: number, offenSerie?: number, offenTausch?: true }>}
  */
-export function groupTotals(slots, layout, items, rackSel = null, racks = null) {
+export function groupTotals(slots, layout, items, rackSel = null, racks = null, shieldAct = 0) {
   const out = new Map();
+  const gens = { now: [], stock: [] };
   for (const s of slots) {
     if (!SUMMED.has(s.group)) continue;
-    const t = out.get(s.group) ?? { now: 0, stock: 0 };
     const now = layout[s.key] ?? s.stock;
-    t.now += (items[now]?.[7] ?? 0) * rackSlot(s, rackSel?.[s.key], racks).count;
-    t.stock += (items[s.stock]?.[7] ?? 0) * s.count;
+    const n = rackSlot(s, rackSel?.[s.key], racks).count;
+    if (s.group === 'shield') {
+      for (let i = 0; i < n; i++) gens.now.push([figure(items[now]), 0]);
+      for (let i = 0; i < s.count; i++) gens.stock.push([figure(items[s.stock]), 0]);
+      if (!out.has('shield')) out.set('shield', { now: 0, stock: 0 });
+      continue;
+    }
+    const t = out.get(s.group) ?? { now: 0, stock: 0 };
+    t.now += figure(items[now]) * n;
+    t.stock += figure(items[s.stock]) * s.count;
+    const oJetzt = feuerOffen(items[now]), oSerie = feuerOffen(items[s.stock]);
+    if (oJetzt) t.offen = (t.offen ?? 0) + n;
+    if (oSerie) t.offenSerie = (t.offenSerie ?? 0) + s.count;
+    if ((oJetzt || oSerie) && (now !== s.stock || n !== s.count)) t.offenTausch = true;
     out.set(s.group, t);
   }
+  if (out.has('shield')) out.set('shield', { now: activeShields(gens.now, shieldAct)[0], stock: activeShields(gens.stock, shieldAct)[0] });
   return out;
+}
+
+/**
+ * Die Kacheln Feuerkraft der Halle, gezaehlt wie die Kennwerte des Schiffs,
+ * an denen sie stehen: dps (pilotDps) nur die festen Bordwaffen des
+ * Piloten, tdps (turretDps) alle Tuerme, auch die Fernsteuer-Tuerme, die
+ * der Pilot feuert (turm: ihre Schluessel aus pilotTurm); beide ohne
+ * Raketenwerfer, die der Kennwert nicht kennt. sum(slots) liefert
+ * { now, stock } oder null.
+ *   holoTiles([{ key: 'a', type: 'gun', group: 'pilot' }, { key: 't', type: 'gun', group: 'pilot' }], new Set(['t']), f)
+ *   ruft f mit [a] fuer dps und mit [t] fuer tdps
+ */
+export function holoTiles(slots, turm, sum) {
+  const t = turm ?? new Set();
+  const gun = (slots ?? []).filter((s) => s.type === 'gun');
+  const fest = gun.filter((s) => s.group === 'pilot' && !t.has(s.key));
+  const tuerme = gun.filter((s) => s.group === 'manned' || s.group === 'remote' || (s.group === 'pilot' && t.has(s.key)));
+  return { dps: fest.length ? sum(fest) : null, tdps: tuerme.length ? sum(tuerme) : null };
+}
+
+/**
+ * Die Kacheln der Halle aus dem Stand der Werkstatt: Feuerkraft wie
+ * holoTiles, je Kachel die Summe ueber alle Waffengruppen der Auswahl,
+ * jetzt und in Serie, dazu der Schild wie in groupTotals. layout, items,
+ * rackSel, racks und shieldAct wie dort; turm: die Schluessel aus pilotTurm.
+ * board() reicht das Ergebnis unveraendert als tiles an die Tafel. Waffen
+ * ohne eindeutige DPS stehen wie in groupTotals dabei (offen, offenSerie,
+ * offenTausch): die Summe ist dann nur eine Untergrenze.
+ * @returns {{ dps: {now:number,stock:number,offen?:number,offenSerie?:number,offenTausch?:true}|null, tdps: dasselbe|null, shield: {now:number,stock:number}|null }}
+ */
+export function holoKacheln(slots, layout, items, turm, rackSel = null, racks = null, shieldAct = 0) {
+  const sum = (list) => {
+    const m = groupTotals(list, layout, items, rackSel, racks);
+    const ts = MAIN_WEAPON_GROUPS.map((g) => m.get(g)).filter(Boolean);
+    if (!ts.length) return null;
+    const r = { now: ts.reduce((a, t) => a + t.now, 0), stock: ts.reduce((a, t) => a + t.stock, 0) };
+    const offen = ts.reduce((a, t) => a + (t.offen ?? 0), 0), offenSerie = ts.reduce((a, t) => a + (t.offenSerie ?? 0), 0);
+    if (offen) r.offen = offen;
+    if (offenSerie) r.offenSerie = offenSerie;
+    if (ts.some((t) => t.offenTausch)) r.offenTausch = true;
+    return r;
+  };
+  return { ...holoTiles(slots, turm, sum), shield: groupTotals(slots, layout, items, rackSel, racks, shieldAct).get('shield') ?? null };
+}
+
+/**
+ * Schild eines Schiffs aus seinen Generatoren, gens = [HP, Aufladung] je
+ * Stueck. act: wie viele zugleich arbeiten (layouts shieldAct; ein Raumschiff
+ * nutzt hoechstens zwei, der Rest ist Reserve, Zaehlregel D-20 wie im
+ * Schiffsblatt). Es zaehlen die staerksten; ohne act alle. Gibt [HP, Aufladung].
+ */
+export function activeShields(gens, act = 0) {
+  const on = act > 0 ? [...gens].sort((a, b) => b[0] - a[0]).slice(0, act) : gens;
+  return on.reduce((t, g) => [t[0] + g[0], t[1] + g[1]], [0, 0]);
 }
 
 /** Gleicher Inhalt: Schiff, Name, Abweichungen, Halterungen und Lackierung. */
@@ -286,6 +375,87 @@ export function sameLayout(a, b) {
     && JSON.stringify(cleanSlotMap(a.slots)) === JSON.stringify(cleanSlotMap(b.slots))
     && JSON.stringify(cleanSlotMap(a.racks)) === JSON.stringify(cleanSlotMap(b.racks))
     && cleanPaint(a.paint) === cleanPaint(b.paint);
+}
+
+/** Waffengruppen in der Reihenfolge, in der sie die Hauptwaffe stellen. */
+export const MAIN_WEAPON_GROUPS = ['pilot', 'manned', 'remote'];
+
+/**
+ * Die Gruppe eines Slots als Platz: fuer die Hauptwaffe und die „gleichen
+ * Plaetze“ des Advanced Loadout. Ein Fernsteuer-Turm, den der Pilot feuert
+ * (turm: die Schluessel aus pilotTurm), steht bei den Pilotenwaffen, zaehlt
+ * hier aber wie ein Fernsteuer-Turm: mit seinen Schwestertuermen (Reclaimer:
+ * sechs), nicht mit den festen Waffen daneben (Starlite, Hermes).
+ *   platzGruppe({ key: 't', group: 'pilot' }, new Set(['t'])) === 'remote'
+ * @returns {string}
+ */
+export function platzGruppe(s, turm) {
+  return s.group === 'pilot' && turm?.has(s.key) ? 'remote' : s.group;
+}
+
+/**
+ * Die Hauptwaffe eines Loadouts: die groesste der Pilotenwaffen, ohne sie
+ * die groesste der bemannten, dann der ferngesteuerten Tuerme; bei
+ * Gleichstand die erste. current(slot) liefert das Bauteil im Slot. turm:
+ * die Schluessel aus pilotTurm; ein Fernsteuer-Turm, den der Pilot feuert,
+ * steht bei den Pilotenwaffen, stellt die Hauptwaffe aber wie ein
+ * Fernsteuer-Turm (die Reclaimer heisst nach ihrer CF-557, nicht nach dem
+ * kleinen Turm des Piloten).
+ *   mainWeapon([{ group: 'pilot', size: 2, stock: 'a' }, { group: 'pilot', size: 3, stock: 'b' }], (s) => s.stock) === 'b'
+ * @returns {string | null}
+ */
+export function mainWeapon(slots, current, turm = null) {
+  for (const g of MAIN_WEAPON_GROUPS) {
+    let best = null;
+    // Eine Bordwaffe vor einem Raketenwerfer, auch wenn der Werfer groesser ist (Mustang Delta).
+    const rank = (s) => (s.type === 'rocket' ? 0 : 100) + (Number(s.size) || 0);
+    for (const s of slots ?? []) {
+      if (!s || platzGruppe(s, turm) !== g || !current(s)) continue;
+      if (!best || rank(s) > rank(best)) best = s;
+    }
+    if (best) return current(best);
+  }
+  return null;
+}
+
+const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/**
+ * Standardname eines Loadouts ohne eigenen Namen: Schiff · Hauptwaffe · Tag,
+ * etwa „Gladius · CF-337 Panther Repeater · 13.11.“ (EN „… · Nov 13“). Er
+ * steht vorher als Platzhalter im Feld und wird genau einmal beim Speichern
+ * vergeben, nie beim Zeichnen: sameLayout vergleicht den Namen, und am
+ * naechsten Tag hiesse ein gespeichertes Loadout sonst „ungespeichert“.
+ * Waere er laenger als MAX_NAME, faellt die Waffe weg, nie der Tag (ein
+ * ueberlanger Schiffsname wird vor dem Tag gekuerzt).
+ *   loadoutName('Gladius', 'Panther', new Date(2026, 10, 13), true) === 'Gladius · Panther · 13.11.'
+ *   loadoutName('Gladius', null, new Date(2026, 10, 3), false) === 'Gladius · Nov 3'
+ */
+export function loadoutName(ship, weapon, when, de) {
+  const d = when instanceof Date && !Number.isNaN(when.getTime()) ? when : new Date();
+  const tag = de
+    ? `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.`
+    : `${MONTHS_EN[d.getMonth()]} ${d.getDate()}`;
+  const voll = [ship, weapon, tag].filter(Boolean).join(' · ');
+  if (voll.length <= MAX_NAME) return cleanName(voll);
+  // Ohne Waffe; reicht auch das nicht, wird das Schiff gekuerzt, der Tag bleibt.
+  const ende = ' · ' + tag;
+  const schiff = cleanName(ship).slice(0, MAX_NAME - ende.length).trim();
+  return cleanName(schiff ? schiff + ende : tag);
+}
+
+/**
+ * Schiffsname fuer den Standardnamen: ohne Herstellerkuerzel vorn, wenn es
+ * dem Kuerzel der Schiffs-ID entspricht („MISC Prospector“, misc-prospector
+ * → „Prospector“). Der Hersteller steht in der Schiffswahl daneben, und das
+ * Namensfeld ist schmal. Andere Namen bleiben, wie sie sind („ATLS GEO“ hat
+ * die ID argo-atls-geo).
+ */
+export function shipShort(name, id) {
+  const n = String(name || '');
+  const code = String(id || '').split('-')[0];
+  const t = n.split(' ');
+  return code && t.length > 1 && t[0].toLowerCase() === code ? t.slice(1).join(' ') : n;
 }
 
 /** Wie viele Slots vom Serienstand abweichen; eine Halterung samt Rakete zaehlt einmal, die Lackierung als eigener Slot. */
@@ -649,6 +819,7 @@ export const newId = (rnd = Math.random) => Array.from({ length: 10 }, () => '01
  *   holo()         steht die Uebersicht als Hologramm in der Halle? Dann
  *                  arbeitet die Werkstatt weiter, gezeichnet wird sie dort
  *   changed()      der Stand der Tafel hat sich geaendert (neu zeichnen)
+ *   ready()        die Daten sind geladen, die Slots gebaut (optional)
  * Liefert render(state); der Controller ruft es nach jeder Aenderung von
  * ship, hp, lo oder station. lo null ist Serie ohne Namen (EMPTY_CODE).
  * Dazu board() und act(a) fuer die Tafel in der Halle (siehe unten): EINE
@@ -701,16 +872,18 @@ export function initWorkshop(doc, bridge) {
     const it = data.items[k];
     return it ? (de && it[1]) || it[0] : m('slot.unknown');
   };
+  // Name eines Slots mit Anzahl; eine ab Werk leere Halterung heisst "Leer".
+  const slotName = (slot, k, n) => (!data.items[k] && slot.empty ? m('slot.empty') : `${times(n)}${itemName(k)}`);
   const portOf = (key) => `hardpoint_${key.split('.')[0]}`;
   const tabOf = (slot) => (WEAPON_TYPES.has(slot.type) ? 'weapons' : 'systems');
   const dmg = () => m('unit.damage');
-  const UNIT = { gun: () => 'DPS', missile: dmg, torpedo: dmg, gmissile: dmg, bomb: dmg, power: () => m('unit.power'), cooler: () => m('unit.cooling'), shield: () => 'HP', quantum: () => 'Mm/s', radar: () => m('unit.sensitivity') };
+  const UNIT = { gun: () => 'DPS', rocket: () => 'DPS', missile: dmg, torpedo: dmg, gmissile: dmg, bomb: dmg, power: () => m('unit.power'), cooler: () => m('unit.cooling'), shield: () => 'HP', quantum: () => 'Mm/s', radar: () => m('unit.sensitivity') };
   const CLS = { Military: 'cls.military', Civilian: 'cls.civilian', Industrial: 'cls.industrial', Stealth: 'cls.stealth', Competition: 'cls.competition' };
   function subLine(k, withPrice) {
     const it = data.items[k];
     if (!it) return '';
     // Waffen: Hersteller und Schadensart; Raketen: Hersteller und Verfolgungssignal.
-    const parts = it[2] === 'gun'
+    const parts = GUN_TYPES.has(it[2])
       ? [it[4] || null, it[8]?.dt ? m(`dt.${it[8].dt}`) : null]
       : WEAPON_TYPES.has(it[2])
         ? [it[4] || null, it[8]?.trk ? m(`trk.${it[8].trk}`) : null]
@@ -728,7 +901,12 @@ export function initWorkshop(doc, bridge) {
     const r = data.racks?.[k];
     return r ? (de && r[1]) || r[0] : m('slot.unknown');
   };
-  const placeholder = () => fill(m('name.placeholder'), { ship: bridge.shipName(draft.ship) });
+  // Ohne eigenen Namen: Schiff · Hauptwaffe · Tag (loadoutName), als
+  // Platzhalter gezeigt und beim Speichern einmal vergeben.
+  const placeholder = () => {
+    const w = mainWeapon(slots, current, new Set(data?.pilotTurm?.[draft.ship] ?? []));
+    return loadoutName(shipShort(bridge.shipName(draft.ship), draft.ship), w && data?.items[w] ? itemName(w) : null, new Date(), de);
+  };
 
   /** Element mit Attributen; Kinder als Knoten oder Text, nie als Markup. */
   function el(tag, attrs, ...kids) {
@@ -763,7 +941,7 @@ export function initWorkshop(doc, bridge) {
     }
     return loading;
   }
-  $('hgl-retry').addEventListener('click', () => ensureData().then(() => render(bridge.state())).catch(() => {}));
+  $('hgl-retry').addEventListener('click', () => ensureData().then(() => { render(bridge.state()); bridge.ready?.(); }).catch(() => {}));
 
   // Ein Layout setzen, wie es aus der Adresse kommt (Neuladen, Zurueck,
   // geteilter Link, Schiffswechsel, ein geoeffnetes gespeichertes Layout).
@@ -856,7 +1034,7 @@ export function initWorkshop(doc, bridge) {
   const MISSILE = 'M14.5 4.5l5-1-1 5-8.8 8.8-4-4zM9.7 17.3l-2.2 3.2-1-3-3-1 3.2-2.2M14 10h.01';
   const ICON = {
     gun: 'M12 4.5a7.5 7.5 0 110 15 7.5 7.5 0 010-15zM12 2v5M12 17v5M2 12h5M17 12h5',
-    missile: MISSILE, torpedo: MISSILE, gmissile: MISSILE, bomb: 'M10.5 8.5a6 6 0 110 12 6 6 0 010-12zM14.5 9.5l2.5-2.5M17 4v2M19.5 6.5h-2',
+    rocket: MISSILE, missile: MISSILE, torpedo: MISSILE, gmissile: MISSILE, bomb: 'M10.5 8.5a6 6 0 110 12 6 6 0 010-12zM14.5 9.5l2.5-2.5M17 4v2M19.5 6.5h-2',
     shield: 'M12 3l7.5 3v5.5c0 4.6-3.1 8-7.5 9.5-4.4-1.5-7.5-4.9-7.5-9.5V6z',
     power: 'M13 2.5L5 13.5h6l-1 8 8-11h-6z',
     cooler: 'M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5',
@@ -879,6 +1057,9 @@ export function initWorkshop(doc, bridge) {
   const infoIco = () => pathIco('M12 3.5a8.5 8.5 0 100 17 8.5 8.5 0 000-17zM12 11v5.5M12 7.5v.2', 'hgl-info__i');
   function buildSlots() {
     slotEls.clear();
+    // Fuer welches Schiff die Zeilen stehen: der Controller laesst ein hp,
+    // das nur die Werkstatt kennt, bis dahin stehen (applyHp).
+    aside.dataset.slots = draft.ship;
     // Ohne tauschbare Bauteile (Bodenfahrzeuge, Frachtmodule) bleibt die
     // Lackierung, wenn das Schiff welche hat.
     if (!slots.length) {
@@ -929,7 +1110,7 @@ export function initWorkshop(doc, bridge) {
     const changed = isChanged(slot);
     li.toggleAttribute('data-changed', changed);
     li.dataset.type = e.type;
-    const name = `${times(e.count)}${itemName(now)}`;
+    const name = slotName(slot, now, e.count);
     li.querySelector('.hgl-sz').textContent = `S${e.size}`;
     if (li.dataset.ico !== e.type) {
       li.querySelector('.hgl-ico').replaceWith(ico(e.type));
@@ -941,9 +1122,9 @@ export function initWorkshop(doc, bridge) {
     li.querySelector('.hgl-sub').textContent = [rk ? rackShort(rk) || rackName(rk) : null, subLine(now, false)].filter(Boolean).join(' · ');
     const was = li.querySelector('.hgl-was');
     was.hidden = !changed;
-    was.textContent = changed ? fill(m('slot.was'), { name: slot.stock ? `${times(slot.count)}${itemName(slot.stock)}` : m('slot.unknown') }) : '';
+    was.textContent = changed ? fill(m('slot.was'), { name: slot.stock ? `${times(slot.count)}${itemName(slot.stock)}` : m(slot.empty ? 'slot.empty' : 'slot.unknown') }) : '';
     const fig = li.querySelector('.hgl-fig');
-    fig.replaceChildren(it ? nf.format(it[7]) : '–', el('small', {}, UNIT[e.type]()));
+    fig.replaceChildren(it && !figOffen(it) ? nf.format(it[7]) : '–', el('small', {}, UNIT[e.type]()));
     li.querySelector('.hgl-slot__btn').setAttribute('aria-label', `${fill(m('slot.swap'), { slot: `S${e.size} ${name}` })}`);
     if (flash) {
       li.classList.remove('is-flash');
@@ -1072,9 +1253,9 @@ export function initWorkshop(doc, bridge) {
 
   // Marker am Schiff im Werkstatt-Modus: nur die Hardpoints mit Slot im
   // gewaehlten Reiter (keine Gegenmassnahmen, keine Fracht). Getauschte
-  // Bordwaffen gross und mit dem Namen des neuen Teils; Raketen, Torpedos,
-  // Bomben und Komponenten bleiben schlichte Punkte ohne Namen, auch
-  // getauscht (Krisz: Name und Hervorhebung nur bei Bordwaffen). Der
+  // Bordwaffen gross und mit dem Namen des neuen Teils; Raketenwerfer,
+  // Raketen, Torpedos, Bomben und Komponenten bleiben schlichte Punkte ohne
+  // Namen, auch getauscht (Krisz: Name und Hervorhebung nur bei Bordwaffen). Der
   // Namenszettel der Seite (b) traegt das Serienteil und faellt deshalb
   // bei diesen ganz weg. Als Stilregeln statt als
   // Klassen, weil der Controller die Marker bei jedem Schiffswechsel neu
@@ -1096,7 +1277,7 @@ export function initWorkshop(doc, bridge) {
       if (k) p.names.push(itemName(k));
     }
     modStyle.textContent = [...byPort].map(([sel, { gun, names }]) => (!names.length ? `${sel}{display:block}${gun ? '' : `${sel} b{display:none}`}`
-      : `${sel}{display:block;width:22px;height:22px;margin:-11px 0 0 -11px;opacity:1;background:var(--hg-amber);box-shadow:0 0 0 3px color-mix(in srgb,var(--hg-amber) 35%,transparent),0 0 18px var(--hg-amber)}`
+      : `${sel}{display:block;width:calc(22rem / 18);height:calc(22rem / 18);margin:calc(-11rem / 18) 0 0 calc(-11rem / 18);opacity:1;background:var(--hg-amber);box-shadow:0 0 0 3px color-mix(in srgb,var(--hg-amber) 35%,transparent),0 0 18px var(--hg-amber)}`
       + `${sel} b{display:none}${sel}::after{content:${cssStr([...new Set(names)].join(' + '))}}`)).join('\n');
     // Am Modell: getauschte Bordwaffen und Komponenten, deren 3D-Modell es
     // gibt (der Viewer laesst Ports ohne Tauschteile von selbst in Serie und
@@ -1115,13 +1296,18 @@ export function initWorkshop(doc, bridge) {
     paintMods();
     paintModel();
     paintCatCounts();
-    const totals = groupTotals(slots, draft.slots, data.items, draft.racks, data.racks);
+    const totals = groupTotals(slots, draft.slots, data.items, draft.racks, data.racks, data.shieldAct?.[draft.ship]);
     for (const [g, t] of totals) {
       const b = slotsHost.querySelector(`[data-total="${g}"]`);
-      if (b) b.textContent = `${nf.format(Math.round(t.now))} ${groupUnit(g)}`;
+      if (b) {
+        b.textContent = `${t.offen ? '≥ ' : ''}${nf.format(Math.round(t.now))} ${groupUnit(g)}`;
+        if (t.offen) b.title = m('tot.offen');
+        else b.removeAttribute('title');
+      }
       const gd = slotsHost.querySelector(`[data-gd="${g}"]`);
       if (!gd) continue;
-      const d = Math.round(t.now - t.stock);
+      // Abstand zur Serie nur, wo kein Tausch eine Waffe ohne eindeutige DPS beruehrt
+      const d = t.offenTausch ? 0 : Math.round(t.now - t.stock);
       gd.textContent = d ? new Intl.NumberFormat(loc, { signDisplay: 'exceptZero' }).format(d) : '';
       gd.className = `hgl-gd ${d > 0 ? 'is-up' : d < 0 ? 'is-down' : ''}`;
     }
@@ -1176,6 +1362,15 @@ export function initWorkshop(doc, bridge) {
     const cats = $('hgl-cats'), top = h.top + (cats.hidden ? 0 : cats.offsetHeight);
     if (r.top < top || r.bottom > h.bottom) host.scrollTop += r.top - top - 8;
   }
+  // Der Slot bleibt im Blick: in der Spalte rollt die Liste, am Telefon die Seite.
+  function keepSlot(li) {
+    const host = $('hgl-scroll');
+    if (host.scrollHeight > host.clientHeight) revealSlot(li);
+    else {
+      const cats = $('hgl-cats'), top = cats.hidden ? 0 : cats.getBoundingClientRect().bottom, r = li.getBoundingClientRect();
+      if (r.top < top) window.scrollBy(0, r.top - top - 8);
+    }
+  }
 
   // Halterungen eines Raketenports: je eine Taste mit Anzahl und Groesse der
   // Raketen, darunter Name und Preis der gewaehlten; die Serie traegt ihr Etikett.
@@ -1214,12 +1409,12 @@ export function initWorkshop(doc, bridge) {
     const empty = el('p', { class: 'hgl-msgline', hidden: true }, m('pick.empty'));
     const opts = keys.map((k) => {
       const it = data.items[k];
-      const d = k === now ? null : deltaPct(it[7], base);
+      const d = k === now || figOffen(it) || figOffen(data.items[now]) ? null : deltaPct(it[7], base);
       const tags = [k === now ? el('em', { class: 'is-fit' }, m('slot.fitted')) : null, k === slot.stock && k !== now ? el('em', {}, m('slot.stock')) : null];
       const b = el('button', { type: 'button', class: 'hgl-opt', 'data-item': k, 'aria-pressed': String(k === now) },
         el('span', { class: 'hgl-opt__nm' }, el('span', {}, itemName(k)), ...tags),
         el('span', { class: 'hgl-opt__sub' }, subLine(k, true)),
-        el('span', { class: 'hgl-opt__fig' }, nf.format(it[7])),
+        el('span', { class: 'hgl-opt__fig' }, figOffen(it) ? '–' : nf.format(it[7])),
         el('span', { class: `hgl-opt__d ${d == null ? '' : d > 0 ? 'is-up' : d < 0 ? 'is-down' : 'is-flat'}` }, d == null ? '' : `${d > 0 ? '▲ ' : d < 0 ? '▼ ' : ''}${nf.format(Math.abs(d))} %`),
         el('span', { class: 'hgl-opt__bar', 'aria-hidden': 'true' }, el('i', { style: `--w:${Math.round((it[7] / max) * 100)}%` })));
       // daneben der Weg zum Datenblatt des Teils: die Zeile selbst baut weiter ein
@@ -1238,7 +1433,7 @@ export function initWorkshop(doc, bridge) {
     };
     q.addEventListener('input', filter);
     filter();
-    const revert = el('button', { type: 'button', class: 'hgl-revert', hidden: !isChanged(slot) || !slot.stock }, m('slot.revert'));
+    const revert = el('button', { type: 'button', class: 'hgl-revert', hidden: !isChanged(slot) || !(slot.stock || slot.empty) }, m('slot.revert'));
     revert.addEventListener('click', () => equip(slot, slot.stock, slot.racks?.[0]));
     pick.replaceChildren(el('p', { class: 'hgl-pickhead' }, m('pick.head')), ...[slot.racks ? rackBar(slot) : null].filter(Boolean), el('div', { class: 'hgl-pickbar' }, q, count), ul, empty, revert);
     // Die gewaehlte Zeile in Sicht, ohne die Seite zu rollen.
@@ -1282,10 +1477,11 @@ export function initWorkshop(doc, bridge) {
   }
 
   function equip(slot, item, rack) {
-    if (!item) return;
+    // Ohne Teil nur zurueck auf eine ab Werk leere Halterung.
+    if (!item && !slot.empty) return;
     setRack(slot, rack);
-    setItem(slot, item);
-    bridge.say(fill(m('msg.fitted'), { item: itemName(item) }));
+    setItem(slot, item ?? null);
+    bridge.say(item ? fill(m('msg.fitted'), { item: itemName(item) }) : `${m('slot.revert')}: ${m('slot.empty')}`);
     // Zu: die Auswahl schliesst, die Kamera faehrt zurueck, der Slot leuchtet.
     openKey = null;
     peek = null;
@@ -1293,7 +1489,13 @@ export function initWorkshop(doc, bridge) {
     commit({ patch: { hp: null } });
     paintSlot(slot, true);
     paintTotals();
-    slotEls.get(slot.key)?.querySelector('.hgl-slot__btn').focus({ preventScroll: true });
+    const li = slotEls.get(slot.key);
+    if (!li) return;
+    li.querySelector('.hgl-slot__btn').focus({ preventScroll: true });
+    // Vom Datenblatt aus steht „Einbauen“ weit unten: schliesst die Auswahl,
+    // blieb die Zeile des Slots oberhalb des Sichtbaren, und man sah nicht,
+    // was nun eingebaut ist (Test 11.11.2026).
+    keepSlot(li);
   }
 
   slotsHost.addEventListener('click', (e) => {
@@ -1597,15 +1799,18 @@ export function initWorkshop(doc, bridge) {
       ['sp.hp', () => m('sp.hp'), xv('hp'), 'HP', 0],
     ],
   };
+  // Raketenwerfer zeigen dieselben Streifen wie Bordwaffen (DPS, Reichweite, Tempo, Feuerrate),
+  // dazu das Magazin: darin unterscheiden sich die Werfer einer Groesse meist erst.
+  STRIPS.rocket = [...STRIPS.gun, ['sp.mag', () => m('sp.mag'), xv('mag'), '', 0]];
   // Die Klasse im Satz („Unter den 26 Schiffswaffen der Groesse 3“) und der Kennwert darin („bei der Feuerkraft“)
   const CLASS_WORD = {
-    gun: () => m('sheet.cls.gun'), missile: () => m('sheet.cls.missile'), torpedo: () => m('sheet.cls.torpedo'), gmissile: () => m('sheet.cls.gmissile'),
+    gun: () => m('sheet.cls.gun'), rocket: () => m('sheet.cls.rocket'), missile: () => m('sheet.cls.missile'), torpedo: () => m('sheet.cls.torpedo'), gmissile: () => m('sheet.cls.gmissile'),
     bomb: () => m('sheet.cls.bomb'), power: () => m('sheet.cls.power'), cooler: () => m('sheet.cls.cooler'), shield: () => m('sheet.cls.shield'),
     quantum: () => m('sheet.cls.quantum'), radar: () => m('sheet.cls.radar'),
   };
   const ordAt = () => m('sheet.at.ord');
   const AT_WORD = {
-    gun: () => m('sheet.at.gun'), missile: ordAt, torpedo: ordAt, gmissile: ordAt, bomb: ordAt, power: () => m('sheet.at.power'),
+    gun: () => m('sheet.at.gun'), rocket: () => m('sheet.at.gun'), missile: ordAt, torpedo: ordAt, gmissile: ordAt, bomb: ordAt, power: () => m('sheet.at.power'),
     cooler: () => m('sheet.at.cooler'), shield: () => m('sheet.at.shield'), quantum: () => m('sheet.at.quantum'), radar: () => m('sheet.at.radar'),
   };
   // Einzahl oder Mehrzahl, beide Woerter woertlich genannt (verify:hangar [21] liest sie hier)
@@ -1701,7 +1906,7 @@ export function initWorkshop(doc, bridge) {
     if (t) {
       const unit = groupUnit(os.group), title = m(`grp.${os.group}`);
       if (peeked) {
-        const to = groupTotals(slots, { ...draft.slots, [os.key]: k }, data.items, draft.racks, data.racks).get(os.group);
+        const to = groupTotals(slots, { ...draft.slots, [os.key]: k }, data.items, draft.racks, data.racks, data.shieldAct?.[draft.ship]).get(os.group);
         effect = { label: m('sheet.effect'), text: `${title} ${nf.format(Math.round(t.now))} → ${nf.format(Math.round(to.now))} ${unit}`, ...pctOf(Math.round(to.now), Math.round(t.now), true) };
       } else effect = { label: m('sheet.effect'), text: `${title} ${nf.format(Math.round(t.now))} ${unit}`, ...pctOf(Math.round(t.now), Math.round(t.stock)) };
     }
@@ -1743,17 +1948,11 @@ export function initWorkshop(doc, bridge) {
         b.focus({ preventScroll: true });
       }
     }
-    // Der Slot bleibt im Blick: in der Spalte rollt die Liste, am Telefon die Seite.
-    const host = $('hgl-scroll');
-    if (host.scrollHeight > host.clientHeight) revealSlot(li);
-    else {
-      const cats = $('hgl-cats'), top = cats.hidden ? 0 : cats.getBoundingClientRect().bottom, r = li.getBoundingClientRect();
-      if (r.top < top) window.scrollBy(0, r.top - top - 8);
-    }
+    keepSlot(li);
   }
   /** Das Datenblatt des Teils k an der Stelle der Auswahlliste des offenen Slots; false, wenn es keines gibt. */
   function sheetView(slot, pick, k) {
-    const d = sheetOf(slot, k, 0, groupTotals(slots, draft.slots, data.items, draft.racks, data.racks));
+    const d = sheetOf(slot, k, 0, groupTotals(slots, draft.slots, data.items, draft.racks, data.racks, data.shieldAct?.[draft.ship]));
     if (!d) return false;
     const tone = (dir) => (dir > 0 ? 'is-up' : dir < 0 ? 'is-down' : 'is-flat');
     // Streifen der Klasse: Lage in Prozent, rechts ist besser (classStrip)
@@ -1765,7 +1964,7 @@ export function initWorkshop(doc, bridge) {
       s.delta ? el('em', { class: `hgl-strip__d ${tone(s.dir)}` }, s.delta) : null,
       el('span', { class: 'hgl-strip__t', 'aria-hidden': 'true' }, ...(s.me == null ? [] : [
         el('i', { class: 'is-med', style: at(s.med) }),
-        ...s.dots.map(([x, n]) => el('i', { class: 'is-dot', style: at(x, `;--d:${5 + Math.min(4, n - 1) * 1.2}px`) })),
+        ...s.dots.map(([x, n]) => el('i', { class: 'is-dot', style: at(x, `;--d:calc(${5 + Math.min(4, n - 1) * 1.2}rem / 18)`) })),
         s.fit == null ? null : el('i', { class: 'is-ring', style: at(s.fit) }),
         el('i', { class: 'is-me', style: at(s.me) }),
       ]))));
@@ -1799,7 +1998,7 @@ export function initWorkshop(doc, bridge) {
     const isSaved = !!saved && sameLayout(saved, draft);
     const present = new Set(slots.map(tabOf));
     if (hasPaints()) present.add('paint');
-    const totals = groupTotals(slots, draft.slots, data.items, draft.racks, data.racks);
+    const totals = groupTotals(slots, draft.slots, data.items, draft.racks, data.racks, data.shieldAct?.[draft.ship]);
     let num = 0;
     const groups = cat === 'paint' ? [] : GROUPS.map((gid) => {
       const mine = slots.filter((s) => s.group === gid && tabOf(s) === cat);
@@ -1807,18 +2006,19 @@ export function initWorkshop(doc, bridge) {
       const t = SUMMED.has(gid) ? totals.get(gid) : null;
       return {
         id: gid, title: m(`grp.${gid}`),
-        total: t ? `${nf.format(Math.round(t.now))} ${groupUnit(gid)}` : '',
-        ...(t ? pctOf(Math.round(t.now), Math.round(t.stock)) : { delta: '', dir: 0 }),
+        // Waffen ohne eindeutige DPS: Untergrenze („≥“) und kein Prozentvergleich
+        total: t ? `${t.offen ? '≥ ' : ''}${nf.format(Math.round(t.now))} ${groupUnit(gid)}` : '',
+        ...(t && !t.offen && !t.offenSerie ? pctOf(Math.round(t.now), Math.round(t.stock)) : { delta: '', dir: 0 }),
         rows: mine.map((s) => {
           const now = current(s), it = data.items[now], st = s.stock ? data.items[s.stock] : null;
           const e = eff(s), changed = isChanged(s), rk = draft.racks?.[s.key];
           return {
             key: s.key, n: ++num, port: portOf(s.key), type: e.type, dt: it?.[8]?.dt ?? '', size: `S${e.size}`,
-            name: `${times(e.count)}${itemName(now)}`,
+            name: slotName(s, now, e.count),
             sub: [rk ? rackShort(rk) || rackName(rk) : null, subLine(now, false)].filter(Boolean).join(' · '),
-            was: changed ? fill(m('slot.was'), { name: s.stock ? `${times(s.count)}${itemName(s.stock)}` : m('slot.unknown') }) : '',
-            figure: it ? nf.format(it[7]) : '–', unit: UNIT[e.type](),
-            ...(changed && it && st ? pctOf(it[7] * e.count, st[7] * s.count) : { delta: '', dir: 0 }),
+            was: changed ? fill(m('slot.was'), { name: s.stock ? `${times(s.count)}${itemName(s.stock)}` : m(s.empty ? 'slot.empty' : 'slot.unknown') }) : '',
+            figure: it && !figOffen(it) ? nf.format(it[7]) : '–', unit: UNIT[e.type](),
+            ...(changed && it && st && !figOffen(it) && !figOffen(st) ? pctOf(it[7] * e.count, st[7] * s.count) : { delta: '', dir: 0 }),
             changed,
           };
         }),
@@ -1844,7 +2044,7 @@ export function initWorkshop(doc, bridge) {
             tag: k === now ? m('slot.fitted') : k === os.stock ? m('slot.stock') : '', on: k === now,
           };
         }),
-        revert: isChanged(os) && os.stock ? m('slot.revert') : '',
+        revert: isChanged(os) && (os.stock || os.empty) ? m('slot.revert') : '',
       };
     }
     // Datenblatt: das Teil unter dem Zeiger, sonst das eingebaute. Ein
@@ -1862,7 +2062,7 @@ export function initWorkshop(doc, bridge) {
     const mine = store.list().filter((e) => e.ship === draft.ship);
     const stateTxt = (k) => (k ? plural('state.changed', k) : m('saved.stock'));
     return {
-      title: m('holo.title'), icons: ICON,
+      title: m('holo.title'), icons: ICON, more: m('holo.more'), less: m('holo.less'),
       // Name des Layouts: getippt, sonst der, unter dem Speichern es ablegt, sonst Serie
       chip: draft.name || (n ? placeholder() : m('saved.stock')), nameEdit, name: draft.name,
       cats: present.size > 1 ? catBtns.filter((b) => present.has(b.dataset.cat)).map((b) => ({ id: b.dataset.cat, label: b.firstChild.textContent.trim(), n: catCount(b.dataset.cat), on: b.dataset.cat === cat })) : [],
@@ -1889,7 +2089,8 @@ export function initWorkshop(doc, bridge) {
         { label: `${txtOf('hgl-allbtn')} ›`, href: $('hgl-allbtn').getAttribute('href') },
       ],
       toast: toastTxt,
-      totals: { pilot: totals.get('pilot') ?? null, shield: totals.get('shield') ?? null },
+      // Was die Kacheln der Halle am Kennwert des Schiffs aendern (holoKacheln)
+      tiles: holoKacheln(slots, draft.slots, data.items, new Set(data.pilotTurm?.[draft.ship] ?? []), draft.racks, data.racks, data.shieldAct?.[draft.ship]),
     };
   }
   /** Ein Klick auf der Tafel in der Halle: a = [was, womit, …]. Unbekanntes und Unpassendes faellt still weg. */
@@ -1905,7 +2106,7 @@ export function initWorkshop(doc, bridge) {
       peek = { slot: x, item: y };
     } else if (what === 'opt' && slot && fits(data.items[y], eff(slot))) equip(slot, y);
     else if (what === 'rack' && slot?.racks?.includes(y)) equipRack(slot, y);
-    else if (what === 'revert' && slot?.stock) equip(slot, slot.stock, slot.racks?.[0]);
+    else if (what === 'revert' && (slot?.stock || slot?.empty)) equip(slot, slot.stock, slot.racks?.[0]);
     else if (what === 'paint' && hasPaints() && (x === '' || data.paints[draft.ship].list.some((r) => r[0] === x))) pickPaint(x);
     else if (what === 'save') save();
     else if (what === 'saveNew') { savedId = null; save(); }
@@ -1933,7 +2134,7 @@ export function initWorkshop(doc, bridge) {
     }
     if (!data) {
       loLink(state.ship, state.lo);
-      ensureData().then(() => { render(bridge.state()); bridge.changed?.(); }).catch(() => {});
+      ensureData().then(() => { render(bridge.state()); bridge.changed?.(); bridge.ready?.(); }).catch(() => {});
       return;
     }
     // Ein neuer tab (Klick am Schiff, Slot, Reiter) beendet den Reiter Lackierung.

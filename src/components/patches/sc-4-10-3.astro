@@ -10,6 +10,7 @@ import { getEntry } from 'astro:content';
 import { mergePatchEn } from '../../i18n/patchText';
 import { versioned } from '../../lib/assetVersion';
 import { localeFromPath, href } from '../../i18n/ui';
+import { HAS_HANGAR } from '../../lib/seo';
 import { patchInhalt } from '../../lib/patch-4-10-3/inhalt';
 
 const lang = localeFromPath(Astro.url.pathname);
@@ -17,6 +18,8 @@ const de = lang === 'de';
 const L = (path: string) => href(path, lang);
 const T = (d: string, e: string) => (de ? d : e);
 const n = (x: number) => x.toLocaleString(de ? 'de-DE' : 'en-US');
+// Änderung mit eigenem Vorzeichen: +3, −21 (echtes Minus), ±0 (UX-Audit P89, vorher „+-21“).
+const delta = (d: number) => (d > 0 ? `+${n(d)}` : d < 0 ? `−${n(-d)}` : '±0');
 const entry = await getEntry('patches', '4-10-3');
 if (!entry) throw new Error('Patch-Daten 4-10-3 fehlen in src/data/patches/');
 const patch = mergePatchEn('4-10-3', entry.data, lang);
@@ -34,7 +37,7 @@ const SALVAGE_MAX = Math.max(...W.salvage.zeilen.map((r) => r.nachher.zahl ?? 0)
   --text:#eef1f5;--muted:#a3abb8;
   --line:rgba(224,86,63,.24);--line-soft:rgba(238,241,245,.10);--line-ice:rgba(143,184,216,.28);
   --font-display:'Orbitron',sans-serif;--font-ui:'Rajdhani',sans-serif;--font-body:'Barlow',system-ui,sans-serif;--font-mono:'Share Tech Mono',monospace;
-  --maxw:1280px;--gut:clamp(1rem,5vw,4.5rem);
+  --maxw:calc(1280rem / 18);--gut:clamp(1rem,5vw,4.5rem);
 }
 
 *{box-sizing:border-box;margin:0;padding:0}
@@ -43,13 +46,13 @@ body{background:var(--bg);color:var(--text);font-family:var(--font-body);line-he
 a{color:inherit;text-decoration:none}
 ::selection{background:var(--accent);color:var(--ink)}
 :focus-visible{outline:2px solid var(--accent-2);outline-offset:3px}
-.skip{position:absolute;left:-999px;top:0;z-index:200;background:var(--accent);color:var(--ink);padding:.6rem 1rem;font-family:var(--font-ui);font-weight:700}.skip:focus{left:0}
+.skip{position:absolute;left:calc(-999rem / 18);top:0;z-index:200;background:var(--accent);color:var(--ink);padding:.6rem 1rem;font-family:var(--font-ui);font-weight:700}.skip:focus{left:0}
 [id]{scroll-margin-top:5.5rem}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
 body::after{content:"";position:fixed;inset:0;z-index:9000;pointer-events:none;background:radial-gradient(130% 115% at 50% 38%,transparent 54%,var(--vignette) 100%);opacity:var(--ambient-opacity);-webkit-mask-image:linear-gradient(90deg,#000 0,#000 calc(50% - var(--maxw)/2 - 80px),transparent calc(50% - var(--maxw)/2),transparent calc(50% + var(--maxw)/2),#000 calc(50% + var(--maxw)/2 + 80px),#000 100%);mask-image:linear-gradient(90deg,#000 0,#000 calc(50% - var(--maxw)/2 - 80px),transparent calc(50% - var(--maxw)/2),transparent calc(50% + var(--maxw)/2),#000 calc(50% + var(--maxw)/2 + 80px),#000 100%)}
 
-.hero{position:relative;min-height:min(86svh,780px);display:flex;flex-direction:column;justify-content:flex-end;padding:7rem var(--gut) 2.4rem;overflow:hidden}
+.hero{position:relative;min-height:min(86svh,780rem / 18);display:flex;flex-direction:column;justify-content:flex-end;padding:7rem var(--gut) 2.4rem;overflow:hidden}
 .hero__photo{position:absolute;inset:0;z-index:0;background:url('/assets/img-vanduul.jpg') center/cover;animation:kb 30s ease-in-out infinite alternate}
 @keyframes kb{from{transform:scale(1.06)}to{transform:scale(1.18) translate(-1.5%,-1.5%)}}
 .hero__photo::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,var(--scrim-2),var(--scrim-4) 55%,var(--scrim-4) 90%,var(--bg)),radial-gradient(120% 90% at 78% 22%,transparent,var(--bg) 88%)}
@@ -60,6 +63,9 @@ body::after{content:"";position:fixed;inset:0;z-index:9000;pointer-events:none;b
 .hero h1{position:relative;font-family:var(--font-display);font-weight:900;line-height:.82;letter-spacing:var(--ls-1);margin:.6rem 0 .2rem;font-size:clamp(3.4rem,15vw,12rem);background:linear-gradient(180deg,var(--title-hi),var(--accent) 75%,#6b4f1e);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 36px rgba(224,86,63,.45))}
 .hero .codename{font-family:var(--font-display);font-weight:700;font-size:clamp(1.2rem,3.6vw,2.4rem);color:var(--on-media);line-height:1.15}
 .hero .codename span{color:var(--accent-2)}
+.hero .chronik{margin-top:1rem;font-family:var(--font-ui);font-weight:700;letter-spacing:var(--ls-6)}
+.hero .chronik a{display:inline-flex;align-items:center;gap:.4rem;min-height:calc(44rem / 18);color:var(--accent);text-decoration:none;border-bottom:1px solid color-mix(in srgb,var(--accent) 45%,transparent)}
+.hero .chronik a:hover,.hero .chronik a:focus-visible{border-bottom-color:currentColor}
 .hero .tagline{max-width:62ch;font-size:clamp(1rem,1.6vw,1.2rem);line-height:1.5;color:var(--on-media-dim);margin-top:.9rem;text-shadow:0 2px 14px var(--on-media-shadow)}
 .jump{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:1.6rem;list-style:none}
 .jump a{display:inline-block;font-family:var(--font-ui);font-weight:700;letter-spacing:var(--ls-10);text-transform:uppercase;font-size:var(--fs-5);padding:.42rem .85rem;border:1px solid var(--line-ice);background:var(--veil);color:var(--on-media);transition:border-color var(--dur-base) var(--ease-ui),background var(--dur-base) var(--ease-ui)}
@@ -169,7 +175,7 @@ table.ba{width:100%;border-collapse:collapse;font-size:var(--fs-8)}
 .ba a:hover{color:var(--accent-2);text-decoration-color:var(--accent-2)}
 .ba td.ist a{color:var(--accent-2)}
 .ba td.bar{width:38%;padding-right:0}
-.bar i{position:relative;display:block;height:8px;background:var(--line-soft)}
+.bar i{position:relative;display:block;height:calc(8rem / 18);background:var(--line-soft)}
 .bar i::before,.bar i::after{content:"";position:absolute;left:0;top:0;bottom:0}
 .bar i::after{width:calc(var(--b)*100%);background:linear-gradient(90deg,rgba(224,86,63,.55),var(--accent))}
 .bar i::before{width:calc(var(--a)*100%);background:var(--muted);z-index:1;opacity:.55}
@@ -208,7 +214,7 @@ table.ba{width:100%;border-collapse:collapse;font-size:var(--fs-8)}
 
 footer{border-top:1px solid var(--line);background:var(--bg-2);padding:clamp(2.5rem,6vw,4rem) var(--gut) 3rem}
 .pager{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-bottom:2rem;max-width:var(--maxw);margin-inline:auto}
-.pager>a,.pager>span{flex:1;min-width:min(200px,100%);display:flex;flex-direction:column;border:1px solid var(--line);border-radius:8px;padding:1.1rem 1.3rem;background:var(--surface);transition:border-color var(--dur-base) var(--ease-ui),transform var(--dur-base) var(--ease-ui)}
+.pager>a,.pager>span{flex:1;min-width:min(200rem / 18,100%);display:flex;flex-direction:column;border:1px solid var(--line);border-radius:8px;padding:1.1rem 1.3rem;background:var(--surface);transition:border-color var(--dur-base) var(--ease-ui),transform var(--dur-base) var(--ease-ui)}
 .pager a:hover{border-color:var(--accent);transform:translateY(-2px)}
 .pager .dir{font-family:var(--font-ui);text-transform:uppercase;letter-spacing:var(--ls-14);font-size:var(--fs-4);color:var(--muted)}
 .pager .ttl{font-family:var(--font-display);font-weight:700;font-size:var(--fs-10);margin-top:.3rem;overflow-wrap:break-word}
@@ -236,6 +242,8 @@ footer{border-top:1px solid var(--line);background:var(--bg-2);padding:clamp(2.5
       <h1>{I.kopf.titel}</h1>
       <div class="codename">{I.kopf.codename[0]}<span>{I.kopf.codename[1]}</span></div>
       <p class="tagline">{I.kopf.satz}</p>
+      {/* Chronik zu diesem Patch (UX-Audit P71): seit 26.11.2026 die Patch-Seite selbst. */}
+      {HAS_HANGAR && (<p class="chronik"><a href={L('/patches/sc-4-10-3.html')}>{T('Chronik: 4.10.3 Schritt für Schritt', 'Chronicle: 4.10.3 step by step')} <span aria-hidden="true">→</span></a></p>)}
       <nav aria-label={T('Abschnitte', 'Sections')}>
         <ul class="jump">
           {I.abschnitte.map((j) => <li><a href={`#${j.id}`}>{j.t}</a></li>)}
@@ -487,7 +495,7 @@ footer{border-top:1px solid var(--line);background:var(--bg-2);padding:clamp(2.5
                   <td><a href={L(c.was.h)}>{c.was.t}</a></td>
                   <td class="was num">{n(c.vorher)}</td>
                   <td class="ist num">{n(c.nachher)}</td>
-                  <td class="num">+{n(c.nachher - c.vorher)}</td>
+                  <td class="num">{delta(c.nachher - c.vorher)}</td>
                 </tr>
               ))}
             </tbody>

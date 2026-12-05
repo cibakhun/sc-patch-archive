@@ -22,9 +22,13 @@
 //   Seitenleiste, Knöpfen und Stationen-Leiste (setSafe der Seite). Beim
 //   Drehen bleiben sie stehen; steht die Kamera wieder still und sind sie
 //   aus ihrem Platz geraten, gleiten sie über den Boden zurück.
-// - Die Halle dunkelt ab (Stationsmodus): ein Schleier über allem, was vor
-//   ihm gezeichnet ist (renderOrder), die Hologramme kommen danach. Im
-//   Spiegelbild des Bodens fehlt er (mirror()).
+// - Die Halle bleibt so hell, wie sie ohne Hologramme steht. Bis zum
+//   18.11.2026 lag im Stationsmodus ein schwarzes Rechteck über dem ganzen
+//   Bild (etwa 72 % Helligkeit); mit „Als Tafel“ fiel es weg, und das Licht
+//   der Halle sprang bei jedem Umschalten (Krisz 18.11.2026: „ändert sich die
+//   beleuchtung wenn man zwischen panel an und ausmacht“). Diese Schicht
+//   legt nur noch ihre eigenen Teile in die Szene (root), nichts über die
+//   Halle; verify:hangar [12] hält das fest.
 // - Maße liegen als Lichtlinien auf dem Boden, an den beiden Seiten des
 //   Hüllquaders, die zur Kamera zeigen; Komponenten als Nummern am Port,
 //   durch den Rumpf sichtbar.
@@ -53,23 +57,69 @@ const TILT = 0.1;         // nach hinten geneigt (rad)
 // schweben die Tafeln wie über dem Rumpf fest im Bild: am Boden lagen sie von
 // oben flach, schief und halb unter der Seitenleiste (Ironclad, 10.11.2026)
 const STEEP = 0.55;
-const YAW_IN = 0.12;      // zur Bildmitte gedreht (rad)
-// Schleier über der Halle, Ziel wie in den Entwürfen: etwa 72 % Helligkeit
-// am fertigen Bild. Auf „hoch“ liegt er vor Tonabbildung und Ausgabe (linear,
-// dort sind 0,5 etwa die 72 %; 0,28 sahen kaum dunkler aus), auf den kleineren
-// Stufen zeichnet er direkt ins fertige Bild: dort sind es 0,28. Gemessen
-// 10.11.2026: 0,5 halbierten auf „niedrig“ die Helligkeit.
-const DIM_LIN = 0.5, DIM_OUT = 0.28;
+// Eine Tafel am Boden schaut zur Kamera: im Grundriss dreht sie sich zum
+// Kamerapunkt hin (Krisz 11.11.2026: „die sollen richtung kamera schauen“).
+// Bis dahin drehte sie sich um 0,12 rad zur falschen Seite, von der Bildmitte
+// weg: im Bild war die innere Kante die höhere, die Tafel schaute am
+// Betrachter vorbei. Ganz zugewandt wird sie am Bildrand nicht: dort steht sie
+// 30 Grad und mehr neben der Blickachse, ihre Zeilen liefen so schräg
+// zusammen, dass die kleine Schrift litt, und sie ragte aus ihrem Streifen
+// (Bilder vom 11.11.2026). Die Grenze ist deshalb, was man sieht: im Bild darf
+// die äußere Kante um höchstens FACE_RISE höher stehen als die innere. Das
+// sind am Gladius 0,22 rad und am weiten Blick der großen Schiffe (Ironclad,
+// 64 Grad) 0,14 rad, mit denselben schrägen Zeilen.
+export const FACE_RISE = 0.065;
+// Drehung um die Hochachse für eine Tafel am Bodenpunkt at. f: Blickrichtung
+// der Kamera, c: ihr Ort, reach: halbe Breite der Tafel im Bild, geteilt durch
+// die Bildweite (Pixel je Meter in einem Meter Abstand). Ohne Szene gerechnet,
+// damit verify:hangar [21] die Richtung am ausgelieferten Modul nachrechnet.
+export function panelYaw(f, c, at, reach) {
+  const flat = Math.atan2(-f.x, -f.z);
+  const to = Math.atan2(c.x - at.x, c.z - at.z);
+  const turn = Math.atan2(Math.sin(to - flat), Math.cos(to - flat));
+  // Die Kanten einer um t gedrehten Tafel stehen in der Tiefe 1 ± e vor der
+  // Kamera, e = reach * n * sin t / Breite(t), Breite(t) = cos t + side * sin t
+  // (panelSpread), n = Anteil des Blicks am Boden. Im Bild verhalten sich ihre
+  // Höhen wie (1 + e) / (1 - e); das soll 1 + FACE_RISE nicht übersteigen.
+  // Nach t aufgelöst:
+  const n = Math.hypot(f.x, f.z) || 1;
+  const px = at.x - c.x, py = at.y - c.y, pz = at.z - c.z;
+  const depth = Math.max(1, px * f.x + py * f.y + pz * f.z);
+  const side = Math.abs(pz * f.x - px * f.z) / depth;
+  const k = reach > 0 ? FACE_RISE / ((2 + FACE_RISE) * reach * n) : Infinity;
+  const max = k * side < 1 ? Math.atan(k / (1 - k * side)) : Math.PI / 2;
+  return flat + Math.max(-max, Math.min(max, turn));
+}
+// Um wie viel breiter zeigt das Bild eine so gedrehte Fläche als eine quer
+// zum Blick? Neben der Blickachse zieht die Projektion alles, was sich der
+// Kamera zuwendet, in die Breite. Durch diesen Wert geteilt, bleibt die Tafel
+// im Bild so breit wie gezeichnet und in ihrem Streifen; ihre Höhe bleibt.
+export function panelSpread(f, c, at, yaw) {
+  const n = Math.hypot(f.x, f.z) || 1;
+  const rx = -f.z / n, rz = f.x / n;                // rechts im Bild, am Boden
+  const ux = Math.cos(yaw), uz = -Math.sin(yaw);    // Breite der Tafel
+  const px = at.x - c.x, py = at.y - c.y, pz = at.z - c.z;
+  const depth = Math.max(1, px * f.x + py * f.y + pz * f.z);
+  return Math.max(0.5, ux * rx + uz * rz - ((px * rx + pz * rz) / depth) * (ux * f.x + uz * f.z));
+}
 const FADE_MS = 360, GLIDE_MS = 420, REST_MS = 280, HOP_MS = 180;
+// Dreht oder zoomt man, treten die Tafeln auf MOVE_K zurück und geben das
+// Schiff frei; steht die Kamera MOVE_HOLD ms, kommen sie wieder (Hangar-Politur
+// 22.11.2026, Stelle 1). Ein: MOVE_IN ms, aus: MOVE_OUT ms.
+export const MOVE_K = 0.3;
+const MOVE_HOLD = 140, MOVE_IN = 140, MOVE_OUT = 320;
+// Maße am Boden nur, solange der Zeiger auf dem Schiff steht (Stelle 5);
+// ohne Zeiger (Telefon, Tablet) wie bisher immer. Ein/aus in DIM_MS ms.
+const DIM_MS = 220;
 // Steht die Kamera über dem Rumpf (Carrack, Idris: kein freier Boden in den
 // unteren Bildecken), schwebt die Tafel ohne Projektor so weit vor der Kamera
 // und folgt ihr wie eine Anzeige im Helm (gesehen 10.11.2026: ohne das
 // fehlten beide Tafeln, sie standen unter der Kamera).
 const FLOAT_M = 3;
-// Zeichenfolge: erst Halle und Schiff, dann der Schleier, dann alles hier.
+// Zeichenfolge: erst Halle und Schiff, dann alles hier.
 // Nichts hier schreibt Tiefe; die Tafeln kommen zuletzt, weil sie nah an der
 // Kamera stehen und Maße oder Nummern dahinter verdecken sollen.
-const RO = { dim: 800, glow: 802, floor: 803, beam: 804, line: 806, sprite: 808, panel: 810 };
+const RO = { glow: 802, floor: 803, beam: 804, line: 806, sprite: 808, panel: 810 };
 
 // ─── Zeichnen ────────────────────────────────────────────────────────────
 const ls = (g, v) => { if ('letterSpacing' in g) g.letterSpacing = v; };
@@ -190,9 +240,17 @@ function drawTiles(g, d, hover) {
   d.tiles.forEach((t, i) => {
     const x = p + (i % 2) * (tw + gap), y = yt + Math.floor(i / 2) * (th + gap);
     g.save(); rr(g, x, y, tw, th, 6); g.fillStyle = 'rgba(143,211,255,.07)'; g.fill(); g.lineWidth = 1; g.strokeStyle = 'rgba(143,211,255,.22)'; g.stroke(); g.restore();
-    text(g, t.label.toLocaleUpperCase(), x + 12, y + 21, { f: RAJ, w: 700, s: 11.5, c: C.cy, ls: '0.14em', glow: 'rgba(110,200,255,.6)' });
     // Rang in der Klasse, oder was das Layout ändert (tone: Bernstein mehr, Rot weniger)
-    if (t.rank) text(g, t.rank, x + tw - 12, y + 21, t.tone ? { f: RAJ, w: 700, s: 13, c: toneOf(t.tone === 'up' ? 1 : -1), al: 'right' } : { f: BAR, s: 12.5, c: C.mut, al: 'right' });
+    const rSt = t.tone ? { f: RAJ, w: 700, s: 13, c: toneOf(t.tone === 'up' ? 1 : -1), al: 'right' } : { f: BAR, s: 12.5, c: C.mut, al: 'right' };
+    // Die Beschriftung weicht dem Rang: Ein langes Wort („Feuerkraft Türme“
+    // bei Schiffen ohne Pilotenwaffen) wird erst enger gesperrt, dann kleiner,
+    // statt darunter zu liegen oder mit … abzubrechen
+    const lab = t.label.toLocaleUpperCase(), lSt = { f: RAJ, w: 700, s: 11.5, c: C.cy, ls: '0.14em', glow: 'rgba(110,200,255,.6)' };
+    const lMax = tw - 24 - (t.rank ? measure(g, t.rank, rSt) + 8 : 0);
+    for (let e = 0.12; e >= 0.02 && measure(g, lab, lSt) > lMax; e -= 0.02) lSt.ls = `${e.toFixed(2)}em`;
+    while (lSt.s > 9 && measure(g, lab, lSt) > lMax) lSt.s -= 0.5;
+    text(g, fit(g, lab, lMax, lSt), x + 12, y + 21, lSt);
+    if (t.rank) text(g, t.rank, x + tw - 12, y + 21, rSt);
     // Zahl und Einheit in einer Zeile; zu lang wird die Zahl kleiner, nie gekürzt
     const uSt = { f: RAJ, w: 700, s: 14, c: C.sub }, uw = t.unit ? measure(g, t.unit, uSt) + 5 : 0;
     const vSt = { f: ORB, w: 900, s: 27, glow: GLOW };
@@ -320,14 +378,31 @@ function drawSystems(g, d, hover) {
 // was gerollt ist und ob das Menü der Layouts offen steht.
 const LO_W = 356;
 const LO = { p: 12, top: 40, tabs: 34, gh: 26, rh: 42, was: 14, foot: 68, oh: 36, opts: 6, ch: 60 };
+// Höhe der Liste: so viel, wie über dem Platz der Tafel frei ist (room),
+// höchstens der Inhalt. Wenigstens eine Gruppe mit einer Zeile; bis
+// 21.11.2026 wenigstens 150 px, und in kurzen Bildern ragte die Tafel dann
+// über Titelblock und Knöpfe (CodeRabbit zu #396: Bühne 400 px hoch, Name
+// bis 180 px). Reicht nicht einmal die eine Zeile, bleibt die Tafel und ragt
+// hinauf: Der Name liegt als Text vor der Leinwand und bleibt lesbar, ohne
+// Tafel wäre die Ausrüstung am Schiff ganz weg (dann hilft „Als Tafel“).
+export const LO_MIN_BODY = LO.gh + LO.rh;
+export const loBodyH = (contentH, room) => Math.min(contentH, Math.max(LO_MIN_BODY, room));
+// Kurz im Grundzustand (Hangar-Politur 22.11.2026, Stelle 1): Bei 1280 × 720
+// deckte die Ausrüstung samt Kennwerten rund ein Drittel des Bildes und lag
+// über dem Schiff. Die Liste zeigt erst eine Gruppe mit vier Zeilen und rollt;
+// „Alle zeigen“ am Fuß der Liste gibt ihr den ganzen freien Platz, bis das
+// Schiff wechselt. Eine offene Zeile (Auswahl in der Liste) und das Menü
+// brauchen die Höhe und bekommen sie. Lohnt nur, wenn mehr als eine Zeile fehlt.
+export const LO_KURZ = LO.gh + 4 * LO.rh + 8;
+export const loKurz = (contentH) => contentH > LO_KURZ + LO.rh;
 const AMBER = '#f5a623', DOWN = '#ff9b8a', INK = '#04121d';
 // Farbton je Bauteilart: Energiewaffen blauviolett, ballistische sandhell,
-// Raketen und Bomben glutrot, Schild blau, Generator gelb, Kühler eisig,
+// Raketen, Raketenwerfer und Bomben glutrot, Schild blau, Generator gelb, Kühler eisig,
 // Quantum violett, Radar grün. Nur ein Unterton; Bernstein bleibt dem
 // Getauschten vorbehalten.
 const TINT = {
   'gun.e': '#9aa6ff', 'gun.p': '#e9dcbd', gun: '#c4d4e6',
-  missile: '#ff9d7c', torpedo: '#ff9d7c', gmissile: '#ff9d7c', bomb: '#ff9d7c',
+  missile: '#ff9d7c', torpedo: '#ff9d7c', gmissile: '#ff9d7c', bomb: '#ff9d7c', rocket: '#ff9d7c',
   shield: '#78b6ff', power: '#f0e384', cooler: '#a2ecf5', quantum: '#c8a4ff', radar: '#8fe3b3',
 };
 const tintOf = (type, dt) => TINT[`${type}.${dt}`] ?? TINT[type] ?? C.cy;
@@ -347,9 +422,9 @@ function icon(g, d, x, y, size, color) {
 const RK1 = { f: RAJ, w: 700, s: 13 }, RK2 = { f: BAR, s: 11 };
 const MI = { f: RAJ, w: 700, s: 14 }, MS = { f: BAR, s: 11.5 }, MN = { f: BAR, s: 12 };
 // Auswahl unter der offenen Zeile: Kopf, Halterungen, Liste, Knöpfe
-function loPick(g, pk, y0) {
-  const x0 = LO.p + 6, x1 = LO_W - LO.p - 4;
-  const out = { y: y0, x0, x1 };
+function loPick(g, pk, y0, o = {}) {
+  const x0 = o.x0 ?? LO.p + 6, x1 = o.x1 ?? LO_W - LO.p - 4, rows = o.rows ?? LO.opts;
+  const out = { y: y0, x0, x1, rows, own: !!o.own };
   let y = y0 + 22;
   if (pk.racks) {
     out.rackLabel = y + 10; y += 18;
@@ -365,7 +440,7 @@ function loPick(g, pk, y0) {
     y += (row + 1) * 40;
     out.rackInfo = y + 9; y += 20;
   }
-  const n = pk.opts.length, vis = Math.min(n, LO.opts);
+  const n = pk.opts.length, vis = Math.min(n, rows);
   out.opts = { x: x0, y, w: x1 - x0, h: vis * LO.oh, total: n * LO.oh };
   y += vis * LO.oh + 6;
   out.pills = [];
@@ -381,6 +456,69 @@ function loPick(g, pk, y0) {
   if (out.pills.length) { out.pillY = y; y += (row + 1) * 34; }
   out.h = y - y0 + 4;
   return out;
+}
+// Auswahl zeichnen: unter der offenen Zeile (py = Rollstand der Liste) oder im eigenen Fenster (py = 0)
+function pickPaint(g, d, P, py, hover, ui, hit, yB, hB) {
+  const pk = d.pick;
+  if (P.own) head(g, fit(g, `${pk.head} · ${pk.count}`.toLocaleUpperCase(), P.x1 - P.x0 - 22, { f: RAJ, w: 700, s: 12, ls: '0.14em' }), P.x0, py + P.y + 16);
+  else text(g, `${pk.head} · ${pk.count}`.toLocaleUpperCase(), P.x0, py + P.y + 15, { f: RAJ, w: 700, s: 10.5, c: C.mut, ls: '0.12em' });
+  if (P.racks) {
+    text(g, pk.racks.label.toLocaleUpperCase(), P.x0, py + P.rackLabel, { f: RAJ, w: 700, s: 10.5, c: C.mut, ls: '0.12em' });
+    for (const b of P.racks) {
+      const ract = `lo|rack|${pk.key}|${b.r.id}`, rh = hover === ract, by = py + b.y;
+      g.save(); rr(g, b.x, by, b.w, b.h, 6);
+      g.fillStyle = b.r.on ? 'rgba(143,211,255,.18)' : rh ? 'rgba(143,211,255,.10)' : 'rgba(143,211,255,.04)'; g.fill();
+      g.lineWidth = 1; g.strokeStyle = b.r.on ? '#d4f1ff' : rh ? 'rgba(212,241,255,.6)' : 'rgba(143,211,255,.3)'; g.stroke(); g.restore();
+      text(g, b.r.top, b.x + 9, by + 15, { ...RK1, c: b.r.on ? C.txt : C.sub });
+      text(g, b.sub, b.x + 9, by + 28, { ...RK2, c: C.mut });
+      if (!b.r.on) hit(b.x, by, b.w, b.h, ract);
+    }
+    text(g, fit(g, pk.racks.info, P.x1 - P.x0, { f: BAR, s: 11.5 }), P.x0, py + P.rackInfo, { f: BAR, s: 11.5, c: C.mut });
+  }
+  const O = P.opts, oy0 = py + O.y, v0 = Math.max(yB, oy0), v1 = Math.min(yB + hB, oy0 + O.h);
+  ui.zones.opts = v1 > v0 ? { x: O.x, y: v0, w: O.w, h: v1 - v0, max: P.pmax } : null;
+  g.save(); g.beginPath(); g.rect(O.x - 2, oy0, O.w + 4, O.h); g.clip();
+  pk.opts.forEach((o, i) => {
+    const yy = oy0 + i * LO.oh - ui.pscroll;
+    if (yy + LO.oh < oy0 || yy > oy0 + O.h) return;
+    const oact = `lo|opt|${pk.key}|${o.id}`, oh = hover === oact, ot = tintOf(o.type, o.dt);
+    if (o.on || oh) {
+      g.save(); rr(g, O.x, yy + 1, O.w - (P.pmax ? 6 : 0), LO.oh - 3, 5);
+      g.fillStyle = o.on ? 'rgba(143,211,255,.16)' : 'rgba(143,211,255,.10)'; g.fill();
+      if (oh) { g.lineWidth = 1; g.strokeStyle = 'rgba(212,241,255,.7)'; g.stroke(); }
+      g.restore();
+    }
+    const right = O.x + O.w - (P.pmax ? 12 : 6), nx = O.x + 20;
+    g.save(); g.beginPath(); g.arc(O.x + 10, yy + 11, 3.5, 0, Math.PI * 2); g.fillStyle = ot; g.shadowColor = ot; g.shadowBlur = 4 * S; g.fill(); g.restore();
+    if (o.delta) text(g, o.delta, right, yy + 15, { f: RAJ, w: 700, s: 12, al: 'right', c: toneOf(o.dir) });
+    text(g, o.figure, right - 56, yy + 15, { f: RAJ, w: 700, s: 13.5, al: 'right', c: C.txt });
+    const nmSt = { f: RAJ, w: 700, s: 13.5, c: o.on ? C.txt : C.sub };
+    const tagW = o.tag ? measure(g, o.tag, { f: BAR, s: 10.5 }) + 16 : 0;
+    const nameRoom = right - 56 - measure(g, o.figure, { f: RAJ, w: 700, s: 13.5 }) - 8 - nx;
+    const nw = text(g, fit(g, o.name, nameRoom - tagW, nmSt), nx, yy + 15, nmSt);
+    if (o.tag) {
+      const tw = tagW - 6, tgx = nx + nw + 6;
+      g.save(); rr(g, tgx, yy + 4, tw, 14, 7); g.lineWidth = 1; g.strokeStyle = o.on ? 'rgba(212,241,255,.75)' : 'rgba(143,211,255,.35)'; g.stroke(); g.restore();
+      text(g, o.tag, tgx + tw / 2, yy + 14.5, { f: BAR, s: 10.5, c: o.on ? C.txt : C.mut, al: 'center' });
+    }
+    text(g, fit(g, o.sub, right - nx, { f: BAR, s: 11 }), nx, yy + 28, { f: BAR, s: 11, c: C.mut });
+    // Wertbalken bis zum stärksten passenden Teil
+    g.save(); g.fillStyle = 'rgba(143,211,255,.14)'; g.fillRect(nx, yy + LO.oh - 4.5, right - nx, 2);
+    g.fillStyle = rgba(ot, 0.85); g.fillRect(nx, yy + LO.oh - 4.5, Math.max(2, (right - nx) * clamp(o.bar, 0, 1)), 2); g.restore();
+    // das eingebaute Teil ist kein Knopf, meldet sich aber unter dem Zeiger: sein Datenblatt (lo|peek)
+    hit(O.x, yy, O.w, LO.oh, o.on ? `lo|peek|${pk.key}|${o.id}` : oact, v0, v1);
+  });
+  g.restore();
+  if (P.pmax) {
+    const th = Math.max(18, O.h * (O.h / O.total)), ty = oy0 + (O.h - th) * (ui.pscroll / P.pmax);
+    g.save(); rr(g, O.x + O.w - 3, oy0, 3, O.h, 1.5); g.fillStyle = 'rgba(143,211,255,.12)'; g.fill();
+    rr(g, O.x + O.w - 3, ty, 3, th, 1.5); g.fillStyle = 'rgba(143,211,255,.6)'; g.fill(); g.restore();
+  }
+  for (const b of P.pills) {
+    const by = py + P.pillY + b.row * 34, rev = b.act.startsWith('lo|revert');
+    const r2 = pill(g, b.x + b.w, by, b.label, { c: rev ? AMBER : C.cy, border: rev ? rgba(AMBER, 0.55) : 'rgba(143,211,255,.45)', hover: hover === b.act });
+    hit(r2.x, r2.y, r2.w, r2.h, b.act);
+  }
 }
 // Menü der Layouts unter dem Namensknopf
 function loMenu(g, items) {
@@ -399,13 +537,14 @@ function loLayout(g, d, ui) {
   const W = LO_W, { p } = LO;
   const yBody = LO.top + (d.cats.length ? LO.tabs : 0) + 4;
   const items = [];
-  let y = 0, pick = null;
+  let y = 0, pick = null, openRow = null;
   for (const gr of d.groups) {
     items.push({ t: 'group', y, h: LO.gh, gr }); y += LO.gh;
     for (const r of gr.rows) {
       const it = { t: 'row', y, h: LO.rh + (r.changed ? LO.was : 0), r, open: d.pick?.key === r.key };
       items.push(it); y += it.h;
-      if (it.open) { pick = loPick(g, d.pick, y); pick.row = it; y += pick.h; }
+      if (it.open && ui.split) openRow = it;
+      else if (it.open) { pick = loPick(g, d.pick, y); pick.row = it; openRow = it; y += pick.h; }
     }
     y += 4;
   }
@@ -418,12 +557,15 @@ function loLayout(g, d, ui) {
   if (d.empty) { items.push({ t: 'empty', y, h: 44 }); y += 44; }
   const contentH = y + 2;
   const menu = ui.menu ? loMenu(g, d.menu) : null;
-  let H = yBody + Math.min(contentH, Math.max(150, (ui.maxH ?? 640) - yBody - LO.foot)) + LO.foot;
+  // „Alle zeigen“ / „Weniger“ am Fuß der Liste, solange keine Zeile offen ist
+  const mehr = loKurz(contentH) && !d.pick && !menu && !!d.more;
+  const room = (ui.maxH ?? 640) - yBody - LO.foot;
+  let H = yBody + loBodyH(contentH, mehr && !ui.full ? Math.min(room, LO_KURZ) : room) + LO.foot;
   if (menu) H = Math.max(H, menu.y + menu.h + 10);
   const hBody = H - yBody - LO.foot, max = Math.max(0, contentH - hBody);
   // eine frisch geöffnete Zeile samt Auswahl ins Bild rollen, die eingebaute Zeile in die Mitte ihrer Liste
-  if (ui.reveal && pick && pick.row.r.key === ui.reveal) {
-    const top = pick.row.y - 2, bottom = pick.y + pick.h + 4;
+  if (ui.reveal && openRow && openRow.r.key === ui.reveal) {
+    const top = openRow.y - 2, bottom = pick ? pick.y + pick.h + 4 : openRow.y + openRow.h + 2;
     if (top < ui.scroll || bottom > ui.scroll + hBody) ui.scroll = Math.min(top, Math.max(ui.scroll, bottom - hBody));
   }
   ui.scroll = clamp(ui.scroll ?? 0, 0, max);
@@ -434,7 +576,7 @@ function loLayout(g, d, ui) {
     ui.pscroll = clamp(ui.pscroll ?? 0, 0, pmax);
     pick.pmax = pmax;
   }
-  return { W, H, yBody, hBody, contentH, max, items, pick, menu, footY: H - LO.foot };
+  return { W, H, yBody, hBody, contentH, max, items, pick, openRow, menu, footY: H - LO.foot, mehr: mehr && (ui.full || max > 0) };
 }
 function drawLoadout(g, d, hover, ui = {}) {
   const L = loLayout(g, d, ui), W = LO_W, { p } = LO;
@@ -480,6 +622,8 @@ function drawLoadout(g, d, hover, ui = {}) {
   }
   // ── Liste: rollt zwischen Reitern und Fuß ──
   const yB = L.yBody, hB = L.hBody, oy = yB - ui.scroll;
+  // Lage der offenen Zeile auf der Tafel: daran hängt das Fenster der Auswahl
+  ui.openAt = L.openRow ? { y: oy + L.openRow.y, h: L.openRow.h, y0: yB, y1: yB + hB } : null;
   // Knopf in der Liste: nur, was im Fenster liegt
   const hit = (x, y, w, h, act, y0 = yB, y1 = yB + hB) => {
     const t = Math.max(y, y0), b = Math.min(y + h, y1);
@@ -488,7 +632,7 @@ function drawLoadout(g, d, hover, ui = {}) {
   g.save(); g.beginPath(); g.rect(0, yB, W, hB); g.clip();
   for (const it of L.items) {
     const y = oy + it.y;
-    if (y > yB + hB || y + it.h + (it.open ? L.pick.h : 0) < yB) continue;
+    if (y > yB + hB || y + it.h + (it.open && L.pick ? L.pick.h : 0) < yB) continue;
     if (it.t === 'group') {
       text(g, it.gr.title.toLocaleUpperCase(), p, y + 18, { f: RAJ, w: 700, s: 11.5, c: C.cy, ls: '0.14em', glow: 'rgba(110,200,255,.6)' });
       let rx = W - p;
@@ -498,7 +642,7 @@ function drawLoadout(g, d, hover, ui = {}) {
       const r = it.r, act = `lo|slot|${r.key}`, hot = hover === act, tint = tintOf(r.type, r.dt), mark = r.changed ? AMBER : tint;
       if (r.changed) { g.save(); rr(g, 4, y + 1, W - 8, it.h - 2, 6); g.fillStyle = 'rgba(245,166,35,.07)'; g.fill(); g.restore(); }
       if (it.open || hot) {
-        g.save(); rr(g, 4, y + 1, W - 8, it.h - 2 + (it.open ? L.pick.h : 0), 6);
+        g.save(); rr(g, 4, y + 1, W - 8, it.h - 2 + (it.open && L.pick ? L.pick.h : 0), 6);
         g.fillStyle = it.open ? 'rgba(143,211,255,.11)' : 'rgba(143,211,255,.15)'; g.fill();
         if (it.open) { g.lineWidth = 1; g.strokeStyle = 'rgba(143,211,255,.5)'; g.stroke(); }
         g.restore();
@@ -538,67 +682,9 @@ function drawLoadout(g, d, hover, ui = {}) {
         text(g, fit(g, r.was, W - p - tx - dw, { f: BAR, s: 11.5 }), tx, y + 47, { f: BAR, s: 11.5, c: '#cfae74' });
       }
       hit(4, y, W - 8, it.h, act);
-      if (!it.open) continue;
+      if (!it.open || !L.pick) continue;
       // Auswahl: was hier passt, das eingebaute und das Serienteil benannt
-      const P = L.pick, pk = d.pick, py = oy;
-      text(g, `${pk.head} · ${pk.count}`.toLocaleUpperCase(), P.x0, py + P.y + 15, { f: RAJ, w: 700, s: 10.5, c: C.mut, ls: '0.12em' });
-      if (P.racks) {
-        text(g, pk.racks.label.toLocaleUpperCase(), P.x0, py + P.rackLabel, { f: RAJ, w: 700, s: 10.5, c: C.mut, ls: '0.12em' });
-        for (const b of P.racks) {
-          const ract = `lo|rack|${pk.key}|${b.r.id}`, rh = hover === ract, by = py + b.y;
-          g.save(); rr(g, b.x, by, b.w, b.h, 6);
-          g.fillStyle = b.r.on ? 'rgba(143,211,255,.18)' : rh ? 'rgba(143,211,255,.10)' : 'rgba(143,211,255,.04)'; g.fill();
-          g.lineWidth = 1; g.strokeStyle = b.r.on ? '#d4f1ff' : rh ? 'rgba(212,241,255,.6)' : 'rgba(143,211,255,.3)'; g.stroke(); g.restore();
-          text(g, b.r.top, b.x + 9, by + 15, { ...RK1, c: b.r.on ? C.txt : C.sub });
-          text(g, b.sub, b.x + 9, by + 28, { ...RK2, c: C.mut });
-          if (!b.r.on) hit(b.x, by, b.w, b.h, ract);
-        }
-        text(g, fit(g, pk.racks.info, P.x1 - P.x0, { f: BAR, s: 11.5 }), P.x0, py + P.rackInfo, { f: BAR, s: 11.5, c: C.mut });
-      }
-      const O = P.opts, oy0 = py + O.y, v0 = Math.max(yB, oy0), v1 = Math.min(yB + hB, oy0 + O.h);
-      ui.zones.opts = v1 > v0 ? { x: O.x, y: v0, w: O.w, h: v1 - v0, max: P.pmax } : null;
-      g.save(); g.beginPath(); g.rect(O.x - 2, oy0, O.w + 4, O.h); g.clip();
-      pk.opts.forEach((o, i) => {
-        const yy = oy0 + i * LO.oh - ui.pscroll;
-        if (yy + LO.oh < oy0 || yy > oy0 + O.h) return;
-        const oact = `lo|opt|${pk.key}|${o.id}`, oh = hover === oact, ot = tintOf(o.type, o.dt);
-        if (o.on || oh) {
-          g.save(); rr(g, O.x, yy + 1, O.w - (P.pmax ? 6 : 0), LO.oh - 3, 5);
-          g.fillStyle = o.on ? 'rgba(143,211,255,.16)' : 'rgba(143,211,255,.10)'; g.fill();
-          if (oh) { g.lineWidth = 1; g.strokeStyle = 'rgba(212,241,255,.7)'; g.stroke(); }
-          g.restore();
-        }
-        const right = O.x + O.w - (P.pmax ? 12 : 6), nx = O.x + 20;
-        g.save(); g.beginPath(); g.arc(O.x + 10, yy + 11, 3.5, 0, Math.PI * 2); g.fillStyle = ot; g.shadowColor = ot; g.shadowBlur = 4 * S; g.fill(); g.restore();
-        if (o.delta) text(g, o.delta, right, yy + 15, { f: RAJ, w: 700, s: 12, al: 'right', c: toneOf(o.dir) });
-        text(g, o.figure, right - 56, yy + 15, { f: RAJ, w: 700, s: 13.5, al: 'right', c: C.txt });
-        const nmSt = { f: RAJ, w: 700, s: 13.5, c: o.on ? C.txt : C.sub };
-        const tagW = o.tag ? measure(g, o.tag, { f: BAR, s: 10.5 }) + 16 : 0;
-        const nameRoom = right - 56 - measure(g, o.figure, { f: RAJ, w: 700, s: 13.5 }) - 8 - nx;
-        const nw = text(g, fit(g, o.name, nameRoom - tagW, nmSt), nx, yy + 15, nmSt);
-        if (o.tag) {
-          const tw = tagW - 6, tgx = nx + nw + 6;
-          g.save(); rr(g, tgx, yy + 4, tw, 14, 7); g.lineWidth = 1; g.strokeStyle = o.on ? 'rgba(212,241,255,.75)' : 'rgba(143,211,255,.35)'; g.stroke(); g.restore();
-          text(g, o.tag, tgx + tw / 2, yy + 14.5, { f: BAR, s: 10.5, c: o.on ? C.txt : C.mut, al: 'center' });
-        }
-        text(g, fit(g, o.sub, right - nx, { f: BAR, s: 11 }), nx, yy + 28, { f: BAR, s: 11, c: C.mut });
-        // Wertbalken bis zum stärksten passenden Teil
-        g.save(); g.fillStyle = 'rgba(143,211,255,.14)'; g.fillRect(nx, yy + LO.oh - 4.5, right - nx, 2);
-        g.fillStyle = rgba(ot, 0.85); g.fillRect(nx, yy + LO.oh - 4.5, Math.max(2, (right - nx) * clamp(o.bar, 0, 1)), 2); g.restore();
-        // das eingebaute Teil ist kein Knopf, meldet sich aber unter dem Zeiger: sein Datenblatt (lo|peek)
-        hit(O.x, yy, O.w, LO.oh, o.on ? `lo|peek|${pk.key}|${o.id}` : oact, v0, v1);
-      });
-      g.restore();
-      if (P.pmax) {
-        const th = Math.max(18, O.h * (O.h / O.total)), ty = oy0 + (O.h - th) * (ui.pscroll / P.pmax);
-        g.save(); rr(g, O.x + O.w - 3, oy0, 3, O.h, 1.5); g.fillStyle = 'rgba(143,211,255,.12)'; g.fill();
-        rr(g, O.x + O.w - 3, ty, 3, th, 1.5); g.fillStyle = 'rgba(143,211,255,.6)'; g.fill(); g.restore();
-      }
-      for (const b of P.pills) {
-        const by = py + P.pillY + b.row * 34, rev = b.act.startsWith('lo|revert');
-        const r2 = pill(g, b.x + b.w, by, b.label, { c: rev ? AMBER : C.cy, border: rev ? rgba(AMBER, 0.55) : 'rgba(143,211,255,.45)', hover: hover === b.act });
-        hit(r2.x, r2.y, r2.w, r2.h, b.act);
-      }
+      pickPaint(g, d, L.pick, oy, hover, ui, hit, yB, hB);
     } else if (it.t === 'paint') {
       // Lackierung: drei Töne (Haupt, Zweit, Akzent) als Farbfeld, die gewählte mit Rahmen und Haken
       const pt = it.pt, act = `lo|paint|${pt.id}`, hot = hover === act;
@@ -645,12 +731,25 @@ function drawLoadout(g, d, hover, ui = {}) {
   {
     const y = L.footY, s = d.state;
     g.save(); g.fillStyle = 'rgba(143,211,255,.22)'; g.fillRect(p, y + 2, W - 2 * p, 1); g.restore();
+    // Alle zeigen / Weniger (LO_KURZ): rechts in der Zeile des Stands, nicht
+    // auf der Liste, wo er Zahlen verdeckte
+    let mw = 0;
+    if (L.mehr) {
+      const st = { f: RAJ, w: 700, s: 12.5 }, lab = `${ui.full ? d.less : d.more} ${ui.full ? '▴' : '▾'}`, act = 'ui|mehr', hot = hover === act;
+      const bw = Math.ceil(measure(g, lab, st)) + 20, bh = 22, bx = W - p - bw, by = y + 7;
+      g.save(); rr(g, bx, by, bw, bh, 11);
+      if (hot) { g.fillStyle = 'rgba(143,211,255,.16)'; g.fill(); }
+      g.lineWidth = 1; g.strokeStyle = hot ? 'rgba(212,241,255,.75)' : 'rgba(143,211,255,.38)'; g.stroke(); g.restore();
+      text(g, lab, bx + bw / 2, by + 15.5, { ...st, c: hot ? C.txt : C.sub, al: 'center' });
+      hits.push({ x: bx, y: by, w: bw, h: bh, act });
+      mw = bw + 8;
+    }
     let x = p;
     if (s.s === 'saved') x += text(g, '✓', x, y + 22, { f: RAJ, w: 700, s: 13, c: AMBER }) + 5;
     else { g.save(); g.beginPath(); g.arc(x + 4, y + 17.5, 3.5, 0, Math.PI * 2); g.fillStyle = s.s === 'changed' ? AMBER : C.mut; if (s.s === 'changed') { g.shadowColor = AMBER; g.shadowBlur = 5 * S; } g.fill(); g.restore(); x += 14; }
     const st = { f: BAR, w: 500, s: 12.5, c: C.txt };
-    x += text(g, fit(g, s.text, W - p - x, st), x, y + 22, st);
-    if (s.sub) text(g, fit(g, ` · ${s.sub}`, W - p - x, { f: BAR, s: 12.5 }), x, y + 22, { f: BAR, s: 12.5, c: s.s === 'saved' ? AMBER : C.mut });
+    x += text(g, fit(g, s.text, W - p - mw - x, st), x, y + 22, st);
+    if (s.sub) text(g, fit(g, ` · ${s.sub}`, W - p - mw - x, { f: BAR, s: 12.5 }), x, y + 22, { f: BAR, s: 12.5, c: s.s === 'saved' ? AMBER : C.mut });
     // Knöpfe von links: Speichern trägt die Fläche
     const bSt = { f: RAJ, w: 700, s: 13.5 };
     let total = -6;
@@ -697,6 +796,118 @@ function drawLoadout(g, d, hover, ui = {}) {
   return hits;
 }
 drawLoadout.W = LO_W;
+
+// ─── Auswahl als eigenes Fenster neben der Ausrüstung (Krisz 13.11.2026) ──
+// Dieselbe Liste wie bisher unter der offenen Zeile, nur daneben: die Zeilen
+// der Tafel bleiben, wo sie sind. d = die Daten der Ausrüstung (d.pick).
+const PK_W = 336, PK_ROWS = 8;
+function drawPick(g, d, hover, ui = {}) {
+  const pk = d?.pick, W = PK_W;
+  if (!pk) return g.canvas.dataset.h ? [] : 10;
+  let rows = PK_ROWS, P = loPick(g, pk, 10, { x0: 12, x1: W - 10, rows, own: true });
+  while (rows > 3 && P.h + 18 > (ui.maxH ?? 600)) { rows -= 1; P = loPick(g, pk, 10, { x0: 12, x1: W - 10, rows, own: true }); }
+  const H = P.h + 18;
+  P.pmax = Math.max(0, P.opts.total - P.opts.h);
+  if (ui.pReveal) { const i = pk.opts.findIndex((o) => o.on); ui.pscroll = i < 0 ? 0 : Math.max(0, i - Math.floor((rows - 1) / 2)) * LO.oh; }
+  ui.pscroll = clamp(ui.pscroll ?? 0, 0, P.pmax);
+  if (!g.canvas.dataset.h) return H;
+  ui.pReveal = false; ui.zones = { body: null, opts: null };
+  const hits = [];
+  card(g, W, H);
+  // Nase zur offenen Zeile der Tafel
+  const nose = ui.noseAt?.(H);
+  if (nose != null) {
+    g.save(); g.beginPath(); g.moveTo(-9, nose); g.lineTo(1, nose - 8); g.lineTo(1, nose + 8); g.closePath();
+    g.fillStyle = 'rgba(9,34,58,.97)'; g.fill(); g.lineWidth = 1.5; g.strokeStyle = 'rgba(140,215,255,.80)';
+    g.beginPath(); g.moveTo(1, nose - 8); g.lineTo(-9, nose); g.lineTo(1, nose + 8); g.stroke(); g.restore();
+  }
+  const hit = (x, y, w, h, act, y0 = 0, y1 = H) => {
+    const t = Math.max(y, y0), b = Math.min(y + h, y1);
+    if (b - t > 4) hits.push({ x, y: t, w, h: b - t, act });
+  };
+  pickPaint(g, d, P, 0, hover, ui, hit, 0, H);
+  // Schließen: derselbe Weg wie ein zweiter Klick auf die Zeile
+  {
+    const act = `lo|slot|${pk.key}`, x = W - 30, y = 8, hot = hover === act;
+    g.save(); rr(g, x, y, 20, 20, 5); if (hot) { g.fillStyle = 'rgba(143,211,255,.18)'; g.fill(); }
+    g.lineWidth = 1; g.strokeStyle = hot ? 'rgba(212,241,255,.75)' : 'rgba(143,211,255,.35)'; g.stroke();
+    g.strokeStyle = hot ? '#ffffff' : C.cy; g.lineWidth = 1.6; g.beginPath(); g.moveTo(x + 6, y + 6); g.lineTo(x + 14, y + 14); g.moveTo(x + 14, y + 6); g.lineTo(x + 6, y + 14); g.stroke(); g.restore();
+    hits.push({ x, y, w: 20, h: 20, act });
+  }
+  return hits;
+}
+drawPick.W = PK_W;
+// Das Fenster steht in der Ebene der Tafel rechts neben ihr, an der offenen
+// Zeile. PICK_K: neben einer Tafel am Boden steht es weiter hinten als sie und
+// wäre ohne Zuschlag kleiner zu lesen. Eine schwebende Tafel steht flach im
+// Bild, dort gilt 1 (pickK).
+export const PICK_GAP = 12, PICK_K = 1.12;
+export const pickK = (float) => (float ? 1 : PICK_K);
+// Platz zwischen den beiden Tafeln? W: Breite des Bilds, l und r: was die
+// Seite am Rand verdeckt. Sonst klappt die Auswahl wie bisher unter ihre Zeile.
+// Gerechnet mit dem größeren Fenster (PICK_K), auch wenn die Tafel schwebt.
+// PICK_AIR: Tafeln am Boden stehen geneigt, die innere obere Ecke des
+// Datenblatts reicht im Bild gut 40 px weiter zur Mitte als sein Platz.
+export const PICK_AIR = 56;
+export function pickFits(W, l = 0, r = 0) {
+  return l + 18 + LO_W + PICK_GAP + PK_W * PICK_K + PICK_AIR <= W - r - 18 - ITEM_W;
+}
+// Dasselbe am Bild gemessen: rechter Rand des Fensters, linker Rand des
+// Datenblatts. Eine Tafel steht nicht immer an ihrem Platz (sie rückt zur
+// Mitte, wenn sie seitlich hinausragte, und bleibt bis 70 px daneben stehen).
+export const pickClear = (winRight, sheetLeft) => winRight <= sheetLeft - 6;
+// Oberkante des Fensters in den CSS-Pixeln der Tafel: an der offenen Zeile,
+// ganz innerhalb der Tafel. at: Lage der Zeile { y, h, y0, y1 } (y0 bis y1 ist
+// der rollende Teil der Tafel) oder null, boardH: Höhe der Tafel, winH: Höhe
+// des Fensters in seinen eigenen Pixeln, k: sein Maßstab (pickK), min: so
+// weit unter der Oberkante der Tafel beginnt es frühestens (der Name des
+// Schiffs steht darüber, placeFly).
+export function pickTop(at, boardH, winH, k = PICK_K, min = 0) {
+  const row = at ? clamp(at.y, at.y0, Math.max(at.y0, at.y1 - at.h)) : 60;
+  return clamp(row - 8, min, Math.max(min, boardH - winH * k));
+}
+// So hoch darf das Fenster werden, in seinen eigenen Pixeln: was die Tafel
+// unter min hergibt, mit 8 px Luft; wenigstens PICK_MIN_H, aber nie mehr, als
+// in die Tafel passt. Eine Tafel mit einem einzigen Slot ist 220 px hoch: dort
+// zeigt das Fenster drei Teile statt vier und bleibt in ihr.
+export const PICK_MIN_H = 240;
+export const pickMaxH = (boardH, k = PICK_K, min = 0) => Math.max((boardH - min - 8) / k, Math.min(PICK_MIN_H, (boardH - min) / k));
+// Hat das Fenster an der Tafel Platz? Es muss unter min ganz innerhalb der
+// Tafel stehen können. Weniger als drei Teile zeigt es nicht, mit Halterungen
+// ist es höher: dann hinge es unten über die Tafel hinaus (pickTop hält nur
+// die Oberkante), und die Auswahl klappt für diesen Slot unter ihre Zeile.
+export const pickRoom = (boardH, winH, k = PICK_K, min = 0) => winH * k <= boardH - min;
+// Der Name des Schiffs liegt als Text über der Leinwand und damit vor dem
+// Fenster. y0: wo die Oberkante des Fensters im Bild läge, hinge es ganz oben
+// an der Tafel, s: Bildpunkte je Pixel der Tafel dort (eine geneigte Tafel
+// ist im Bild kürzer), nameB: Unterkante des Namens im Bild. Zurück: min für
+// pickTop, in Stufen von 8 px (der Name gleitet, das Fenster soll dabei nicht
+// je Bild neu gezeichnet werden).
+export const PICK_NAME_AIR = 14;
+export function pickBelow(y0, s, nameB) {
+  const q = s >= 0.5 && s <= 1.5 ? s : 1;
+  return Math.max(0, Math.ceil((nameB + PICK_NAME_AIR - y0) / q / 8) * 8);
+}
+
+// Oberkante des freien Streifens x0..x1 im Bild der Höhe H, unter der eine
+// Tafel beginnen darf. sf = setSafe der Seite: unter der Kopfzeile (t), unter
+// Knöpfen in der oberen Hälfte (rects) und, solange er sichtbar ist, unter
+// dem ganzen Titelblock (titel). Den reicht die Seite nur, wenn das Hologramm
+// des Namens keinen Platz fand und der Name oben links steht; das Hologramm
+// selbst sieht ihn nicht, sonst wiche der Block nie (hangar-overview.js).
+// Polaris und 890 Jump im XL nach dem Drehen lag die Ausrüstung über Name,
+// Rolle und Knöpfen (Krisz' PC, 21.11.2026, WINDOWS #184).
+export const TITEL_AIR = 10;
+export function roomTop(sf, x0, x1, H) {
+  let top = sf?.t ?? 0;
+  for (const r of sf?.rects ?? []) {
+    if (r.r <= x0 || r.l >= x1 || r.t > H * 0.45) continue;
+    if ((r.b ?? 0) < H * 0.45) top = Math.max(top, r.b + TITEL_AIR);
+  }
+  const T = sf?.titel;
+  if (T && Number.isFinite(T.b) && T.r > x0 && T.l < x1) top = Math.max(top, T.b + TITEL_AIR);
+  return top;
+}
 
 // ─── Datenblatt des Bauteils: rechte Tafel, solange ein Slot offen steht ──
 // Einordnung wie in Detail Pages 2.0 (Richtung B): jeder Wert als Streifen
@@ -967,8 +1178,18 @@ export function holoLayer(ctx) {
   const mats = [];   // [material, Grunddeckkraft]: alle blenden mit
   const own = [];    // Geometrien, Texturen zum Aufräumen beim Wechsel
   // owner: die Tafel, deren eigene Blende (P.k) mitwirkt
+  // forceSinglePass: Doppelseitig Durchsichtiges zeichnet three sonst in zwei
+  // Zügen (Rück-, dann Vorderseite) und sucht vor jedem Zug das
+  // Shaderprogramm neu, hier für 30 Teile zweimal je Bild (13.11.2026). Am
+  // Bild ändert ein Zug nichts: Diese Materialien sind einfarbig oder liegen
+  // auf einer Fläche, schreiben keine Tiefe, und was additiv mischt, hängt
+  // ohnehin nicht an der Reihenfolge. Ein Material mit Karte auf einem
+  // gewölbten Körper bräuchte wieder beide Züge.
+  // Deckkraft, die ein Eigentümer beiträgt: Tafeln ihr k mal das Zurücktreten
+  // beim Drehen, die Maße ihr eigenes k, alles andere 1
+  const ownK = (o) => (o ? o.k * (o.isPanel ? moveK : 1) : 1);
   const basic = (o, base = o.opacity ?? 1, owner = null) => {
-    const m = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, ...o });
+    const m = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, forceSinglePass: true, ...o });
     mats.push([m, base, owner]); return m;
   };
   const softTex = radial([[0, 0.9], [0.5, 0.35], [1, 0]]);
@@ -984,24 +1205,21 @@ export function holoLayer(ctx) {
     g.fillStyle = r; g.fillRect(0, 0, w, h);
   }, [4, 256]);
 
-  // Schleier: ein Rechteck über dem ganzen Bild, nach Halle und Schiff
-  const dimMat = new THREE.ShaderMaterial({
-    transparent: true, depthTest: false, depthWrite: false,
-    uniforms: { uA: { value: 0 } },
-    vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }',
-    fragmentShader: 'uniform float uA; void main(){ gl_FragColor = vec4(0.0, 0.0, 0.0, uA); }',
-  });
-  const dim = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), dimMat);
-  dim.frustumCulled = false; dim.renderOrder = RO.dim; dim.visible = false; dim.name = 'hg-stationen-schleier';
-  // Zwischenziel = Nachbearbeitung folgt (linear), sonst fertiges Bild
-  dim.onBeforeRender = (r) => { dimMat.uniforms.uA.value = (r.getRenderTarget() ? DIM_LIN : DIM_OUT) * alpha; };
-  scene.add(dim);
-
   let want = null;       // { name, data } von der Seite
   let built = null;      // { key, panels, sprites, lines, box }
   let safe = { l: 0, t: 0, r: 0, rects: [] };
   let alpha = 0, alphaTo = 0, fadeAt = 0, alphaFrom = 0;
   let restKey = null, camMoved = 0, settledAt = 0;
+  // Zurücktreten beim Drehen (MOVE_K) und Maße unter dem Zeiger (DIM_MS):
+  // DIMS ist der Eigentümer der Maßlinien und -schilder in mats wie eine Tafel
+  let moveK = 1, lastTick = 0;
+  const ZEIGER = typeof matchMedia === 'function' && matchMedia('(hover: hover) and (pointer: fine)').matches;
+  const DIMS = { k: ZEIGER ? 0 : 1 };
+  let overShip = false;
+  // letzte Zeigerposition und ob eine Taste gedrückt ist: Nach dem Ziehen und
+  // während die Kamera ohne Zeigerbewegung fährt (Rad, Nachlauf) gilt der
+  // Treffer von dort neu, sonst hielten die Maße den Stand vor dem Ziehen
+  let zeiger = null, gedrueckt = false;
   // Lage und Linse der Kamera im letzten Bild: die Shift-Optik (setViewOffset)
   // gleitet nach einer Drehung weiter, ohne dass sich die Kamera rührt, und
   // schob die Tafeln aus ihrem Platz (Ironclad, 10.11.2026)
@@ -1009,9 +1227,17 @@ export function holoLayer(ctx) {
   const camChanged = () => {
     camera.updateMatrixWorld();
     const a = camera.matrixWorld.elements, b = camera.projectionMatrix.elements;
+    // Die Lage (Meter) gegen den Abstand zum Schiff gemessen wie die Drehung:
+    // 1e-4 rad um das Schiff rücken die Kamera um r · 1e-4 m. Mit 1e-4 m
+    // wartete eine Tafel nach dem Loslassen gerechnet gut zwei Sekunden, bis
+    // das Nachlaufen der Kamera auch in der Lage unter der Schwelle lag
+    // (r 150 m, Dämpfung 0,08 bei 60 Bildern). So gilt die Kamera nach gut
+    // einer Sekunde als ruhend; was sie danach noch dreht, sind gut 1e-3 rad,
+    // rund zwei Bildpunkte.
+    const tol = 1e-4 * Math.max(1, camera.position.length());
     let moved = false;
     for (let i = 0; i < 16; i++) {
-      if (Math.abs(a[i] - camSig[i]) > 1e-4) { camSig[i] = a[i]; moved = true; }
+      if (Math.abs(a[i] - camSig[i]) > (i >= 12 && i <= 14 ? tol : 1e-4)) { camSig[i] = a[i]; moved = true; }
       if (Math.abs(b[i] - camSig[16 + i]) > 1e-4) { camSig[16 + i] = b[i]; moved = true; }
     }
     return moved;
@@ -1047,9 +1273,9 @@ export function holoLayer(ctx) {
   const floatM = () => Math.max(FLOAT_M, camera.near * 4);
 
   // ── Tafel ──
-  function makePanel(draw, data, side) {
+  function makePanel(draw, data, side, fly = false) {
     const cv = sheetCanvas(1, 1), g = cv.getContext('2d');
-    const P = { draw, data, side, canvas: cv, g, cssW: 0, cssH: 0, hits: [], pos: null, from: null, to: null, glideAt: 0, k: 1, hop: null, ui: { scroll: 0, pscroll: 0, menu: false } };
+    const P = { draw, data, side, fly, isPanel: true, canvas: cv, g, cssW: 0, cssH: 0, hits: [], pos: null, from: null, to: null, glideAt: 0, k: 1, hop: null, ui: { scroll: 0, pscroll: 0, menu: false } };
     P.tex = new THREE.CanvasTexture(cv); P.tex.colorSpace = THREE.SRGBColorSpace;
     P.tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy?.() ?? 1);
     P.tex.minFilter = THREE.LinearMipmapLinearFilter; P.tex.generateMipmaps = true;
@@ -1078,6 +1304,13 @@ export function holoLayer(ctx) {
     // so hoch, wie über ihrem Platz frei ist; was nicht passt, rollt (Ausrüstung)
     const w = P.draw.W, room = roomOf(P, w);
     P.ui.maxH = room.bottom - 40 - room.top - 6;
+    if (P.side === 'left' && !P.fly) {
+      const was = P.ui.split;
+      P.ui.split = canSplit(P);
+      // klappt die Auswahl aus dem Fenster unter ihre Zeile zurück, rollt sie samt Zeile ins Bild
+      if (was && !P.ui.split && P.data?.pick) { P.ui.reveal = P.data.pick.key; P.ui.pReveal = true; }
+    }
+    if (P.fly) P.ui.maxH = pickMaxH(built?.left.cssH ?? 560, P.kf ?? PICK_K, P.minTop ?? 0);
     const H = P.draw(g, P.data, null, P.ui);
     P.cssW = w; P.cssH = H;
     const cw = Math.ceil((w + 2 * PAD) * S), ch = Math.ceil((H + 2 * PAD) * S);
@@ -1093,6 +1326,8 @@ export function holoLayer(ctx) {
     g.setTransform(S, 0, 0, S, PAD * S, PAD * S);
     P.hits = P.draw(g, P.data, P.hover ?? null, P.ui) || [];
     P.tex.needsUpdate = true;
+    // das Fenster der Auswahl hängt an der Tafel: ihre Höhe, die Lage der offenen Zeile
+    if (built && P === built.left) redraw(built.pick);
   }
   // Freier Streifen einer Tafel der Breite w im Bild: Mitte, Ränder, tiefste
   // Unterkante (über Knöpfen der Seite) und höchste Oberkante (unter Kopfzeile
@@ -1101,22 +1336,108 @@ export function holoLayer(ctx) {
     const W = ctx.W(), H = ctx.H();
     const x = P.side === 'left' ? safe.l + 18 + w / 2 + shift : W - safe.r - 18 - w / 2 - shift;
     const x0 = x - w / 2, x1 = x + w / 2;
-    let bottom = H - 22, top = safe.t ?? 0;
+    let bottom = H - 22;
     for (const r of safe.rects ?? []) {
       if (r.r <= x0 || r.l >= x1) continue;
       if (r.t > H * 0.45) bottom = Math.min(bottom, r.t - 14);
-      else if ((r.b ?? 0) < H * 0.45) top = Math.max(top, r.b + 10);
     }
-    return { x, x0, x1, bottom, top };
+    return { x, x0, x1, bottom, top: roomTop(safe, x0, x1, H) };
   }
-  function redrawAll() { for (const P of built?.panels ?? []) redraw(P); for (const s of built?.sprites ?? []) s.redraw?.(); }
+  // Fenster der Auswahl: hängt an der linken Tafel, kein eigener Platz am Boden.
+  // splitOff: lag es an diesem Schiff in diesem Bild einmal am Datenblatt an
+  // (placeFly misst), bleibt die Auswahl unter ihrer Zeile, bis sich Bildgröße
+  // oder Ränder ändern: kein Hin und Her zwischen beiden Fassungen.
+  // splitOffRow: dasselbe für den einen Slot, dessen Fenster an der Tafel
+  // keinen Platz hatte (pickRoom: höher als sie, oder unter dem Namen des
+  // Schiffs bleibt zu wenig; mit Halterungen ist es höher); die anderen
+  // Slots behalten ihr Fenster.
+  // Der Titelblock (safe.titel, Lage und Unterkante) gehört dazu: Kommt er
+  // oder geht er, steht der Name woanders, und das Fenster bekommt eine neue
+  // Gelegenheit (CodeRabbit zu #396). Er wechselt nur, wenn das Hologramm am
+  // stehenden Schiff kommt oder geht, kein Hin und Her im Lauf. Ändert sich
+  // der Schlüssel, verfallen beide Sperren (splitFresh): Kehrt derselbe
+  // Block später zurück, lebt eine alte Sperre nicht wieder auf.
+  let splitOff = '', splitOffRow = '', splitAt = '';
+  const splitKey = () => `${built?.key ?? ''}|${ctx.W()}x${ctx.H()}|${safe.l ?? 0}|${safe.r ?? 0}|${safe.titel ? [safe.titel.l, safe.titel.r, safe.titel.b].map(Math.round).join(',') : ''}`;
+  const splitFresh = () => { const k = splitKey(); if (k !== splitAt) { splitAt = k; splitOff = splitOffRow = ''; } };
+  const rowKey = (P) => `${splitKey()}|${P.data?.pick?.key ?? ''}`;
+  const canSplit = (P) => (splitFresh(), splitOff !== splitKey() && splitOffRow !== rowKey(P) && pickFits(ctx.W(), safe.l ?? 0, safe.r ?? 0));
+  // Gezeichnete Fläche einer Tafel im Bild: das Rechteck um ihre vier Ecken
+  const edgeV = new THREE.Vector3();
+  function boxPx(P) {
+    const fx = PAD / (P.cssW + 2 * PAD), fy = PAD / (P.cssH + 2 * PAD), out = { l: Infinity, r: -Infinity, t: Infinity, b: -Infinity };
+    for (const x of [fx - 0.5, 0.5 - fx]) for (const y of [fy - 0.5, 0.5 - fy]) {
+      const p = toPx(P.mesh.localToWorld(edgeV.set(x, y, 0)));
+      if (!p) return null;
+      out.l = Math.min(out.l, p[0]); out.r = Math.max(out.r, p[0]); out.t = Math.min(out.t, p[1]); out.b = Math.max(out.b, p[1]);
+    }
+    return out;
+  }
+  const NAME_PROBE = 120;
+  // zurück zur Liste unter der Zeile (row: nur für diesen Slot); redraw rollt sie ins Bild
+  const noSplit = (L, F, row) => {
+    splitFresh();
+    if (row) splitOffRow = rowKey(L); else splitOff = splitKey();
+    F.group.visible = false; F.rect = null;
+    redraw(L); settledAt = 0; ctx.wake(300);
+  };
+  const flyTop = (L, F, H = F.cssH) => pickTop(L.ui.openAt, L.cssH, H, F.kf ?? PICK_K, F.minTop ?? 0);
+  function placeFly(F) {
+    const L = built.left, on = L.group.visible && !!L.pos && L.draw === drawLoadout && !!L.ui.split && !!L.data?.pick;
+    F.group.visible = on;
+    if (!on) { F.rect = null; return; }
+    setK(F, L.k);
+    const fl = !!L.float, d = Math.max(1, depthOf(L.pos)), k = d / ppm(), kx = fl ? 1 : 1 / spread(L.pos, L.group.rotation.y);
+    // Maßstab: am Boden größer gezeichnet, schwebend wie die Tafel; wechselt er, misst sich das Fenster neu
+    const K = pickK(fl);
+    if (F.kf !== K) { F.kf = K; redraw(F); }
+    F.group.position.copy(L.group.position); F.group.quaternion.copy(L.group.quaternion);
+    F.pivot.position.y = fl ? 0 : LIFT; F.pivot.rotation.x = fl ? 0 : -TILT;
+    F.proj.visible = F.glow.visible = false;
+    const put = (top) => {
+      F.mesh.scale.set((F.cssW + 2 * PAD) * k * kx * K, (F.cssH + 2 * PAD) * k * K, 1);
+      F.mesh.position.set((L.cssW / 2 + PICK_GAP + (F.cssW * K) / 2) * k * kx, (L.cssH - top - (F.cssH * K) / 2) * k, 0.01);
+      F.group.updateMatrixWorld(true);
+    };
+    // unter dem Namen des Schiffs bleiben, wo er in der Breite des Fensters
+    // steht (er liegt als Text vor der Leinwand): gemessen an der Oberkante,
+    // einmal ganz oben an der Tafel und einmal NAME_PROBE Pixel tiefer. Ohne
+    // Hologramm steht er im Titelblock der Seite (safe.titel, roomTop)
+    let min = 0;
+    const nb = ctx.name?.() ?? safe.titel ?? null;
+    if (nb) {
+      put(0);
+      const f = boxPx(F), near = F.minTop ? 24 : 8;
+      if (f && nb.r > f.l - near && nb.l < f.r + near) {
+        put(NAME_PROBE);
+        const f1 = boxPx(F);
+        min = pickBelow(f.t, f1 ? (f1.t - f.t) / NAME_PROBE : 1, nb.b);
+      }
+    }
+    if (min !== (F.minTop ?? 0)) { F.minTop = min; redraw(F); }
+    // an der Tafel hat das Fenster keinen Platz (es ist höher als sie, oder
+    // unter dem Namen bleibt zu wenig): dann die Liste unter der Zeile
+    if (!pickRoom(L.cssH, F.cssH, K, min)) return noSplit(L, F, true);
+    put(flyTop(L, F));
+    // Bildfläche für die Schilder (placeLabels), aus der der Tafel geschätzt
+    if (L.rect) { const t = L.rect.t + flyTop(L, F); F.rect = { l: L.rect.r, r: L.rect.r + PICK_GAP + F.cssW * K, t, b: t + F.cssH * K }; }
+    // am Bild nachmessen, sobald beide Tafeln stehen: liegt das Fenster am
+    // Datenblatt an, klappt die Auswahl unter ihre Zeile, noch vor dem Zeichnen
+    const R = built.sheet;
+    if (R.group.visible && !R.from && !R.hop && !L.from && !L.hop) {
+      R.group.updateMatrixWorld(true);
+      const a = boxPx(F), b = boxPx(R);
+      if (a && b && !pickClear(a.r, b.l)) noSplit(L, F);
+    }
+  }
+  function redrawAll() { for (const P of built?.panels ?? []) if (!P.fly) redraw(P); for (const s of built?.sprites ?? []) s.redraw?.(); }
   // Zeiger und Wahl auf Tafeln und Nummern: die Zeile unter dem Zeiger
   // leuchtet an beiden Stellen, die gewählte bleibt gefüllt
   function applyHover() {
     if (!built) return;
     const leftH = hoverAct && /^(sys:|go:|lo\||ui\||href\|)/.test(hoverAct) ? hoverAct : null;
     const sheetH = hoverAct && !leftH ? hoverAct : null;
-    if ((built.left.hover ?? null) !== leftH) { built.left.hover = leftH; redraw(built.left); }
+    if ((built.left.hover ?? null) !== leftH) { built.left.hover = leftH; built.pick.hover = leftH; redraw(built.left); }
     if ((built.sheet.hover ?? null) !== sheetH) { built.sheet.hover = sheetH; redraw(built.sheet); }
     updateMarks();
   }
@@ -1142,7 +1463,7 @@ export function holoLayer(ctx) {
     const sp = { pos: pos.clone(), px: 0, py: 0, kind: o.kind ?? '' };
     // Nummern am Port durch den Rumpf (xray), Maße verdeckt das Schiff
     const spr = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, depthTest: !o.xray, fog: false }));
-    mats.push([spr.material, 1]);
+    mats.push([spr.material, 1, o.owner ?? null]);
     spr.renderOrder = RO.sprite; spr.center.set(0.5, o.anchorY ?? 0.5);
     sp.redraw = () => {
       delete cv.dataset.h;
@@ -1167,8 +1488,9 @@ export function holoLayer(ctx) {
   // additiv und schmal.
   function floorBand(a, b, w, op) {
     const d = b.clone().sub(a), len = d.length();
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(len, w), basic({ color: C.line, opacity: op }, op));
-    const halo = new THREE.Mesh(new THREE.PlaneGeometry(len + w * 4, w * 6), basic({ map: bandTex, color: C.cy, opacity: op * 0.35, blending: THREE.AdditiveBlending }, op * 0.35));
+    // nur die Maßlinien (layDims): Eigentümer DIMS
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(len, w), basic({ color: C.line, opacity: op }, op, DIMS));
+    const halo = new THREE.Mesh(new THREE.PlaneGeometry(len + w * 4, w * 6), basic({ map: bandTex, color: C.cy, opacity: op * 0.35, blending: THREE.AdditiveBlending }, op * 0.35, DIMS));
     m.rotation.x = -Math.PI / 2; m.renderOrder = RO.line;
     halo.rotation.x = -Math.PI / 2; halo.renderOrder = RO.line - 1; halo.position.y = -0.002;
     const g = new THREE.Group(); g.add(halo, m);
@@ -1178,7 +1500,7 @@ export function holoLayer(ctx) {
   }
   function thread(a, b, r, op) {
     const d = b.clone().sub(a), len = d.length();
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 8, 1, true), basic({ color: C.line, opacity: op }, op));
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 8, 1, true), basic({ color: C.line, opacity: op }, op, DIMS));
     m.position.copy(a).add(b).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
     m.renderOrder = RO.line; root.add(m); return m;
   }
@@ -1207,7 +1529,11 @@ export function holoLayer(ctx) {
   const rightOf = (d) => (d.loadout && d.item ? [drawItem, d.item] : [drawTiles, d.sheet]);
   function buildShip(rest, d) {
     const left = makePanel(...leftOf(d), 'left'), sheet = makePanel(...rightOf(d), 'right');
-    const b = { key: d.key, panels: [left, sheet], left, sheet, sprites: [], box: worldBox(rest, d.dims.box), dims: d.dims, lines: null, model: rest.model, numKey: '' };
+    const pickP = makePanel(drawPick, null, 'left', true);
+    pickP.ui.noseAt = (H) => { const at = left.ui.openAt; if (!at) return null; const y = (at.y + at.h / 2 - flyTop(left, pickP, H)) / (pickP.kf ?? PICK_K); return y > 14 && y < H - 14 && at.y >= at.y0 - 4 && at.y + at.h <= at.y1 + 4 ? y : null; };
+    pickP.data = left.draw === drawLoadout ? left.data : null;
+    if (pickP.data?.pick) redraw(pickP);
+    const b = { key: d.key, panels: [left, sheet, pickP], left, sheet, pick: pickP, sprites: [], box: worldBox(rest, d.dims.box), dims: d.dims, lines: null, model: rest.model, numKey: '' };
     // Schein hinter dem Bauteil-Hologramm, mit der Tafel gebaut und aufgeräumt
     b.partGlow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), basic({ map: softTex, color: C.cy, opacity: 0, blending: THREE.AdditiveBlending, depthTest: false }, 0, sheet));
     b.partGlow.renderOrder = RO.panel; b.partGlow.visible = false; b.partGlow.position.z = -0.02;
@@ -1402,7 +1728,11 @@ export function holoLayer(ctx) {
     const off = 1.2, tick = 0.7;
     const xEdge = sx > 0 ? B.max.x + off : B.min.x - off, zEdge = sz > 0 ? B.max.z + off : B.min.z - off;
     const P3 = (x, z, y = 0) => new THREE.Vector3(x, y, z);
-    // Länge entlang z (Bugachse in der Halle), Breite entlang x
+    // Länge entlang der Bugachse, Breite quer dazu: auf dem Schiffsfeld
+    // liegt der Bug auf z, in der Werkhalle (WERK_YAW) auf x. Gezeichnet
+    // werden beide Linien gleich, die Schilder tauschen (quer).
+    const bug = new THREE.Vector3(0, 0, 1).transformDirection(built.model.matrixWorld);
+    const quer = Math.abs(bug.x) > Math.abs(bug.z);
     const L = [P3(xEdge, B.min.z), P3(xEdge, B.max.z)], Wd = [P3(B.min.x, zEdge), P3(B.max.x, zEdge)];
     for (const [a, b, t] of [[L[0], L[1], [tick, 0]], [Wd[0], Wd[1], [0, tick]]]) {
       lines.push(floorBand(a, b, 0.1, 0.95));
@@ -1421,19 +1751,24 @@ export function holoLayer(ctx) {
     built.sprites = built.sprites.filter((sp) => sp.kind !== 'dim');
     // Schilder: mehrere Plätze an ihrer Linie, placeLabels nimmt den ersten,
     // den keine Tafel verdeckt
-    const lab = (s, at) => { const sp = makeSprite((g) => drawLabel(g, s), at[0], { kind: 'dim' }); sp.at = at; lines.push(sp.obj); built.sprites.push(sp); };
+    const lab = (s, at) => { const sp = makeSprite((g) => drawLabel(g, s), at[0], { kind: 'dim', owner: DIMS }); sp.at = at; lines.push(sp.obj); built.sprites.push(sp); };
     const along = (fs, f) => fs.map(f);
-    if (d.len) lab(d.len, along([0.65, 0.5, 0.8, 0.35, 0.2], (t) => P3(xEdge, B.min.z * (1 - t) + B.max.z * t, 0.9)));
-    if (d.wid) lab(d.wid, along([0.6, 0.45, 0.75, 0.3, 0.15], (t) => P3(B.min.x * (1 - t) + B.max.x * t, zEdge, 0.9)));
+    const anZ = (fs) => along(fs, (t) => P3(xEdge, B.min.z * (1 - t) + B.max.z * t, 0.9));
+    const anX = (fs) => along(fs, (t) => P3(B.min.x * (1 - t) + B.max.x * t, zEdge, 0.9));
+    if (d.len) lab(d.len, (quer ? anX : anZ)([0.65, 0.5, 0.8, 0.35, 0.2]));
+    if (d.wid) lab(d.wid, (quer ? anZ : anX)([0.6, 0.45, 0.75, 0.3, 0.15]));
     if (d.hgt) lab(d.hgt, along([0.5, 0.7, 0.3], (t) => P3(xEdge, zFar, B.max.y * t)));
     built.lines = lines;
+    // neu gebaut mit voller Deckkraft: gleich auf den Stand von alpha und DIMS
+    for (const [m, base, o] of mats) if (o === DIMS) m.opacity = base * alpha * DIMS.k;
   }
   function placeLabels() {
     const W = ctx.W(), H = ctx.H(), m = 36;
     const free = (pt) => {
       const px = toPx(pt);
       if (!px || px[0] < (safe.l ?? 0) + m || px[0] > W - (safe.r ?? 0) - m || px[1] < (safe.t ?? 0) + m || px[1] > H - m) return false;
-      if ((safe.rects ?? []).some((r) => px[0] > r.l - m && px[0] < r.r + m && px[1] > r.t - m && px[1] < (r.b ?? H) + m)) return false;
+      // Knöpfe, und der Titelblock, solange der Name dort steht (roomTop)
+      if ([...(safe.rects ?? []), ...(safe.titel ? [safe.titel] : [])].some((r) => px[0] > r.l - m && px[0] < r.r + m && px[1] > r.t - m && px[1] < (r.b ?? H) + m)) return false;
       return !built.panels.some((P) => P.group.visible && P.rect && px[0] > P.rect.l - m && px[0] < P.rect.r + m && px[1] > P.rect.t - m && px[1] < P.rect.b + m);
     };
     for (const sp of built.sprites) {
@@ -1509,18 +1844,22 @@ export function holoLayer(ctx) {
     if (o !== 0) return floating();
     return p;
   }
+  // Stellung einer Tafel am Bodenpunkt at. Eine Stelle für place() und
+  // overhang(): die Probe muss die Tafel so stellen, wie sie nachher steht.
+  const yawOf = (P, at) => panelYaw(camF(), camera.position, at, P.cssW / 2 / ppm());
+  const spread = (at, yaw) => panelSpread(camF(), camera.position, at, yaw);
   // Wie weit ragt die Tafel, stünde sie am Bodenpunkt t (wie place() sie
   // stellt), seitlich über Seitenleiste oder Rand (Pixel, 0 = gar nicht)?
   // Infinity, wenn eine Ecke über dem Kopf, unter yMax oder hinter der Kamera läge.
   const probe = new THREE.Object3D(), probeIn = new THREE.Object3D(), corner = new THREE.Vector3();
   probe.add(probeIn);
   function overhang(P, t, yMax) {
-    const f = camF();
+    const yaw = yawOf(P, t);
     probe.position.copy(t);
-    probe.rotation.set(0, Math.atan2(-f.x, -f.z) + (P.side === 'left' ? -YAW_IN : YAW_IN), 0);
+    probe.rotation.set(0, yaw, 0);
     probeIn.position.set(0, LIFT, 0); probeIn.rotation.set(-TILT, 0, 0);
     probe.updateMatrixWorld(true);
-    const d = Math.max(1, depthOf(t)), wm = (P.cssW * d) / ppm(), hm = (P.cssH * d) / ppm();
+    const d = Math.max(1, depthOf(t)), wm = (P.cssW * d) / ppm() / spread(t, yaw), hm = (P.cssH * d) / ppm();
     const L = (safe.l ?? 0) - 4, R = ctx.W() - (safe.r ?? 0) + 4;
     let over = 0;
     for (const [cx, cy] of [[-0.5, 0], [0.5, 0], [-0.5, 1], [0.5, 1]]) {
@@ -1533,6 +1872,7 @@ export function holoLayer(ctx) {
 
   // je Bild: Drehung, Größe, Projektor, Gleiten
   function place(P, now) {
+    if (P.fly) return placeFly(P);
     if (!P.pos) return;
     if (P.float) {
       // schwebend: fest im Bild, zur Kamera gedreht, ohne Projektor
@@ -1553,10 +1893,8 @@ export function holoLayer(ctx) {
         setK(P, t < 1 ? 1 - ease(t) : ease(t - 1));
         if (t >= 2) { P.hop = null; setK(P, 1); }
       }
-      const f = camF();
-      const yaw = Math.atan2(-f.x, -f.z) + (P.side === 'left' ? -YAW_IN : YAW_IN);
       P.group.position.copy(P.pos);
-      P.group.rotation.set(0, yaw, 0);
+      P.group.rotation.set(0, yawOf(P, P.pos), 0);
     }
     const fl = !!P.float;
     if (P.proj.visible === fl) {
@@ -1564,11 +1902,13 @@ export function holoLayer(ctx) {
       P.pivot.position.y = fl ? 0 : LIFT; P.pivot.rotation.x = fl ? 0 : -TILT;
     }
     const d = Math.max(1, depthOf(P.pos));
-    const wm = ((P.cssW + 2 * PAD) * d) / ppm(), hm = wm * (P.cssH + 2 * PAD) / (P.cssW + 2 * PAD);
+    // schwebend steht sie quer zum Blick; am Boden gleicht kx die Breite aus (spread)
+    const kx = fl ? 1 : 1 / spread(P.pos, P.group.rotation.y);
+    const wm = ((P.cssW + 2 * PAD) * d) / ppm() * kx, hm = ((P.cssH + 2 * PAD) * d) / ppm();
     P.mesh.scale.set(wm, hm, 1);
     // Unterkante des Bilds (mit Rand) knapp unter der Hubhöhe: die Tafel selbst steht auf LIFT
     P.mesh.position.y = hm / 2 - (PAD / (P.cssH + 2 * PAD)) * hm;
-    const fw = (P.cssW * d) / ppm() * 0.86;
+    const fw = (P.cssW * d) / ppm() * 0.86 * kx;
     P.proj.scale.set(fw, 1, 1);
     P.beam.scale.set(1, LIFT + 0.02, 1); P.beam.position.y = (LIFT + 0.02) / 2;
     P.glow.scale.set(fw * 1.45, fw * 0.64, 1);
@@ -1584,15 +1924,18 @@ export function holoLayer(ctx) {
 
   function retarget(now, first) {
     for (const P of built.panels) {
+      if (P.fly) continue;
       const wasFloat = P.float, wasShown = P.group.visible;
       const t = target(P);
       P.group.visible = !!t;
       if (!t) { P.hop = null; setK(P, 1); continue; }
       if (first || !P.pos || P.float) { P.pos = t.clone(); P.from = null; P.to = t; P.hop = null; setK(P, 1); continue; }
-      // nur zurück, wenn sie spürbar aus ihrem Platz geraten ist
+      // nur zurück, wenn sie spürbar aus ihrem Platz geraten ist oder dort
+      // nicht mehr ganz im Bild steht: wird sie höher (Datenblatt statt
+      // Schiffswerte), ragt ihre äußere obere Ecke sonst über den Rand
       const a = toPx(P.pos), b = toPx(t);
       const off = a && b ? Math.hypot(a[0] - b[0], a[1] - b[1]) : Infinity;
-      if (off < 70 && wasShown && !wasFloat) continue;
+      if (off < 70 && wasShown && !wasFloat && overhang(P, P.pos, P.anchor[1] + 24) === 0) continue;
       P.to = t;
       if (reduceMotion) { P.pos = t.clone(); P.from = null; P.hop = null; setK(P, 1); continue; }
       // kam sie aus dem Schweben, war sie weg, steht sie hinter dem Schiff
@@ -1607,19 +1950,20 @@ export function holoLayer(ctx) {
   }
 
   function setAlpha(a) {
-    for (const [m, base, P] of mats) m.opacity = base * a * (P ? P.k : 1);
-    root.visible = a > 0.001; dim.visible = a > 0.001;
+    for (const [m, base, P] of mats) m.opacity = base * a * ownK(P);
+    root.visible = a > 0.001;
   }
   // Deckkraft des Bauteil-Hologramms: mit der Station, seiner Tafel und dem eigenen Einblenden
   function partAlpha() {
-    const k = part && built ? alpha * built.sheet.k * (part.t ?? 0) : 0;
+    // ownK: das Bauteil steht auf der rechten Tafel und tritt beim Drehen mit ihr zurueck (MOVE_K)
+    const k = part && built ? alpha * ownK(built.sheet) * (part.t ?? 0) : 0;
     partA.value = k;
     if (built?.partGlow) built.partGlow.material.opacity = 0.2 * k;
   }
   function setK(P, k) {
     if (P.k === k) return;
     P.k = k;
-    for (const [m, base, o] of mats) if (o === P) m.opacity = base * alpha * k;
+    for (const [m, base, o] of mats) if (o === P) m.opacity = base * alpha * ownK(o);
   }
 
   // ── Zeiger: Knöpfe auf den Tafeln, Zeilen der Systeme, Nummern am Schiff ──
@@ -1667,7 +2011,7 @@ export function holoLayer(ctx) {
     return best ? best.act : null;
   }
   let downAt = null;
-  const onDown = (e) => { downAt = [e.clientX, e.clientY]; };
+  const onDown = (e) => { downAt = [e.clientX, e.clientY]; gedrueckt = true; };
   const onClick = (e) => {
     if (downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6) return;
     const act = pick(e);
@@ -1677,6 +2021,7 @@ export function holoLayer(ctx) {
     if (!act) return;
     if (act === 'ui|menu') { if (!menu) { ui.menu = true; redraw(built.left); settledAt = 0; ctx.wake(300); } }
     else if (act === 'ui|rename') ctx.act({ act: 'lo', a: ['rename'] });
+    else if (act === 'ui|mehr') { ui.full = !ui.full; ui.scroll = 0; redraw(built.left); settledAt = 0; ctx.wake(300); }
     else if (act.startsWith('ui|')) return;
     else if (act.startsWith('it|')) {
       // Datenblatt des Bauteils: Knopf (Einbauen, Crafting, Item-Seite) oder Weg mit Adresse
@@ -1705,15 +2050,40 @@ export function holoLayer(ctx) {
     if (pk) ctx.act({ act: 'lo', a: ['peek', pk[2], pk[3]] });
     ctx.wake(300);
   };
-  const onMove = (e) => { if (!e.buttons) hoverTo(pick(e)); };
-  const onLeave = () => hoverTo(null);
+  // Zeiger über dem Schiff (Hüllquader, nicht hinter einer Tafel): die Maße kommen
+  const shipUnder = (e) => {
+    if (!built || !ZEIGER) return false;
+    const r = el.getBoundingClientRect();
+    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    return ray.ray.intersectsBox(built.box);
+  };
+  const schiffTreffer = (e, act) => {
+    const was = overShip;
+    overShip = !act && !panelAt(e) && shipUnder(e);
+    if (overShip !== was) ctx.wake(DIM_MS + 100);
+  };
+  const onMove = (e) => {
+    zeiger = { clientX: e.clientX, clientY: e.clientY };
+    if (e.buttons) return;
+    const act = pick(e);
+    hoverTo(act);
+    schiffTreffer(e, act);
+  };
+  const onLeave = () => { zeiger = null; hoverTo(null); if (overShip) { overShip = false; ctx.wake(DIM_MS + 100); } };
+  const onUp = (e) => {
+    gedrueckt = false;
+    if (!zeiger) return;
+    zeiger = { clientX: e.clientX, clientY: e.clientY };
+    schiffTreffer(zeiger, pick(zeiger));
+  };
   // Rad über der Ausrüstung rollt ihre Liste (über der Auswahl zuerst die),
   // statt die Kamera zu fahren. Vor dem Viewer: der hört am Canvas selbst.
   const wheelHost = el.parentElement ?? el;
   const onWheel = (e) => {
     if (e.target !== el) return;
     const at = panelAt(e);
-    if (!at || at.P.draw !== drawLoadout) return;
+    if (!at || (at.P.draw !== drawLoadout && at.P.draw !== drawPick)) return;
     e.preventDefault(); e.stopPropagation();
     const ui = at.P.ui, z = ui.zones ?? {}, dy = e.deltaMode === 1 ? e.deltaY * 32 : e.deltaY;
     const inOpts = z.opts && at.x >= z.opts.x && at.x <= z.opts.x + z.opts.w && at.y >= z.opts.y && at.y <= z.opts.y + z.opts.h;
@@ -1729,6 +2099,8 @@ export function holoLayer(ctx) {
   el.addEventListener('click', onClick);
   el.addEventListener('pointermove', onMove);
   el.addEventListener('pointerleave', onLeave);
+  el.addEventListener('pointerup', onUp);
+  el.addEventListener('pointercancel', onUp);
   wheelHost.addEventListener('wheel', onWheel, { capture: true, passive: false });
 
   // Neue Wörter für dieselbe Station. Links wechselt die Tafel zur
@@ -1739,10 +2111,11 @@ export function holoLayer(ctx) {
     if (draw === drawLoadout) {
       const was = L.draw === drawLoadout ? L.data : null;
       if (was?.cat !== data.cat) { L.ui.scroll = 0; L.ui.menu = false; }
-      if (data.open && data.open !== was?.open) { L.ui.reveal = data.open; L.ui.pReveal = true; }
-      else if (data.pick && was?.pick && data.pick.opts.length !== was.pick.opts.length) L.ui.pReveal = true;
+      if (data.open && data.open !== was?.open) { L.ui.reveal = data.open; L.ui.pReveal = true; built.pick.ui.pReveal = true; }
+      else if (data.pick && was?.pick && data.pick.opts.length !== was.pick.opts.length) { L.ui.pReveal = true; built.pick.ui.pReveal = true; }
     }
     L.draw = draw; L.data = data;
+    built.pick.data = draw === drawLoadout ? data : null;
     const R = built.sheet;
     [R.draw, R.data] = rightOf(d);
     partSync();
@@ -1765,21 +2138,30 @@ export function holoLayer(ctx) {
       }
       ctx.wake(FADE_MS + 100);
     },
+    // wo die Tafeln gerade im Bild stehen ({ l, t, r, b }, px der Bühne)
+    rects() { return built ? built.panels.filter((P) => P.group.visible && P.rect).map((P) => ({ ...P.rect })) : []; },
     // neues freies Bild: die Ausrüstung richtet ihre Höhe danach
     safe(s) { safe = { l: 0, t: 0, r: 0, rects: [], ...s }; if (built) redraw(built.left); settledAt = 0; ctx.wake(300); },
     // Spiegelbild des Bodens („hoch“): ohne Hologramme, ihre Nummern lagen
-    // dort als blasse Kreise auf dem Boden (Aufnahme 10.11.2026)
-    mirror(on) { const vis = !on && alpha > 0.001; dim.visible = vis; root.visible = vis; },
+    // dort als blasse Kreise auf dem Boden (Aufnahme 10.11.2026). Ebenso die
+    // Umgebungskugel der Halle (captureHallEnv im Viewer): Tafeln und
+    // Lichtlinien gehören nicht in das Licht, das die Halle zurückwirft.
+    mirror(on) { root.visible = !on && alpha > 0.001; },
     tick(now) {
       const rest = ctx.rest();
       const ready = rest && fontsOk;
+      // busy: noch Bilder nötig, und jedes Bild, in dem Tafeln kommen, gehen
+      // oder umziehen (ihre Rechtecke ändern sich, rects(); der Viewer misst
+      // die Zufahrt darunter nach, zfBildGeaendert)
+      let busy = false;
       // Wechsel: erst ausblenden, dann neu bauen
       const key = want?.data?.key ?? null;
       if (built && (!ready || !want || built.key !== key || rest.key !== restKey)) {
         if (alphaTo !== 0) { alphaFrom = alpha; alphaTo = 0; fadeAt = now; }
-        if (alpha <= 0.001) { clear(); dimCorner = ''; }
+        if (alpha <= 0.001) { clear(); dimCorner = ''; busy = true; }
       }
       if (!built && want && ready) {
+        busy = true;
         built = buildShip(rest, want.data);
         restKey = rest.key;
         partWant = null; partSync();
@@ -1789,11 +2171,16 @@ export function holoLayer(ctx) {
         alphaFrom = 0; alphaTo = 1; fadeAt = now;
       }
       // Größe und Drehung je Bild; neuer Platz erst, wenn die Kamera ruht
-      let busy = false;
       if (built) {
-        if (camChanged()) camMoved = now;
-        if (now - camMoved > REST_MS && settledAt < camMoved) { retarget(now, false); settledAt = now; }
-        if (!settledAt) { retarget(now, false); settledAt = now; }
+        if (camChanged()) {
+          camMoved = now;
+          // Rad oder Nachlauf unter dem ruhenden Zeiger: Liegt das Schiff noch darunter?
+          if (ZEIGER && zeiger && !gedrueckt) schiffTreffer(zeiger, pick(zeiger));
+        }
+        // Das Bild des Umzugs zählt mit (busy), auch wenn keine Tafel gleitet
+        // (reduceMotion, nach safe())
+        if (now - camMoved > REST_MS && settledAt < camMoved) { retarget(now, false); settledAt = now; busy = true; }
+        if (!settledAt) { retarget(now, false); settledAt = now; busy = true; }
         // Bilder weiter, bis die Tafeln nach der Fahrt ihren neuen Platz
         // haben: sonst hielt der Viewer an, bevor REST_MS um war, und die
         // Tafel blieb, wo die Drehung sie gelassen hatte (hinter dem Rumpf)
@@ -1803,10 +2190,19 @@ export function holoLayer(ctx) {
       }
       const t = reduceMotion ? 1 : Math.min(1, (now - fadeAt) / FADE_MS);
       const a = alphaFrom + (alphaTo - alphaFrom) * ease(t);
-      if (Math.abs(a - alpha) > 1e-4 || (built && alpha === 0 && a === 0 && alphaTo === 1)) { alpha = a; setAlpha(alpha); }
+      // Tafeln treten beim Drehen zurück, Maße kommen unter dem Zeiger (MOVE_K, DIMS)
+      const dt = lastTick ? Math.min(100, now - lastTick) : 16;
+      lastTick = now;
+      const toward = (cur, to, msIn, msOut) => (reduceMotion ? to : cur + Math.sign(to - cur) * Math.min(Math.abs(to - cur), dt / (to < cur ? msIn : msOut)));
+      const mk = toward(moveK, built && now - camMoved < MOVE_HOLD ? MOVE_K : 1, MOVE_IN, MOVE_OUT);
+      const dk = toward(DIMS.k, !ZEIGER || overShip ? 1 : 0, DIM_MS * 1.5, DIM_MS);
+      const ownMoved = Math.abs(mk - moveK) > 1e-4 || Math.abs(dk - DIMS.k) > 1e-4;
+      moveK = mk; DIMS.k = dk;
+      if (Math.abs(a - alpha) > 1e-4 || ownMoved || (built && alpha === 0 && a === 0 && alphaTo === 1)) { alpha = a; setAlpha(alpha); }
+      if (ownMoved || (built && now - camMoved < MOVE_HOLD)) busy = true;
       partAlpha();
       if (t < 1) busy = true;
-      if (built && alphaTo === 0 && alpha <= 0.001 && want === null) { clear(); dimCorner = ''; }
+      if (built && alphaTo === 0 && alpha <= 0.001 && want === null) { clear(); dimCorner = ''; busy = true; }
       return busy;
     },
     dispose() {
@@ -1814,11 +2210,13 @@ export function holoLayer(ctx) {
       el.removeEventListener('click', onClick);
       el.removeEventListener('pointermove', onMove);
       el.removeEventListener('pointerleave', onLeave);
+      el.removeEventListener('pointerup', onUp);
+      el.removeEventListener('pointercancel', onUp);
       wheelHost.removeEventListener('wheel', onWheel, { capture: true });
-      clear(); scene.remove(root); scene.remove(dim);
+      clear(); scene.remove(root);
       for (const e of partStore.values()) { e.dead = true; partFree(e); }
       partStore.clear();
-      dim.geometry.dispose(); dimMat.dispose(); softTex.dispose(); beamTex.dispose(); bandTex.dispose();
+      softTex.dispose(); beamTex.dispose(); bandTex.dispose();
     },
   };
 }

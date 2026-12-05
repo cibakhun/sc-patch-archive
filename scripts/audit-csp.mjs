@@ -32,7 +32,12 @@
 //   · der Zähl-Host (data-host-url) steht in connect-src und NICHT in
 //     script-src — das Zählskript kommt vom eigenen Ursprung;
 //   · kein add_header außerhalb des server-Blocks (eine location mit
-//     eigenem add_header verwirft alle Sicherheits-Kopfzeilen).
+//     eigenem add_header verwirft alle Sicherheits-Kopfzeilen);
+//   · der Rahmen passt zum Artefakt (scripts/lib/rahmen.mjs): live lässt
+//     sich die Seite von niemandem in ein <iframe> setzen (X-Frame-Options
+//     DENY, frame-ancestors 'none', kein 'self' in frame-src), der
+//     Vorschau-Bau erlaubt genau die eigene Seite (das Terminal im Hangar);
+//     der Rückfall der drei Maps ist der strenge Wert.
 // Selbstauskunft mit Klinken; ausgeliefert prüft es check:headers.
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -40,6 +45,7 @@ import {
   zerlege, zaehleScriptTagsRoh, cspHash, leseMapWert, CSP_ORDNER,
 } from './lib/csp-inline.mjs';
 import { zielImArtefakt, supabaseZiel, SUPABASE_ZIELE, REF_MUSTER } from './lib/supabase-ziel.mjs';
+import { RAHMEN, rahmenWert, rahmenOffenImArtefakt } from './lib/rahmen.mjs';
 
 const CONF = 'nginx/default.conf';
 const DIST = 'dist';
@@ -58,6 +64,19 @@ const MIN_INLINE_SKRIPTE = 100000;
 // dist/, verliert der Eintrag seinen Anlass und das Tor reißt
 // (Zombie-Wächter) — dann den Eintrag entfernen.
 const HANDLER_AUSNAHMEN = [];
+
+// Adressen, die ein Inline-Skript nur als Linkziel traegt: das Skript setzt
+// sie in ein <a href>, der Browser navigiert dorthin und laedt nichts in die
+// Seite — keine Lade-Direktive noetig. Genau diese Adresse (kein Host-
+// Freibrief), je mit Anlass; steht sie in keiner Seite mehr, reisst das Tor
+// (Zombie-Waechter).
+const LINKZIELE_INLINE = [
+  {
+    url: 'https://uexcorp.space/marketplace/home/?id_item={id}&mode=list',
+    anlass: 'Items-Werkbank, Weg „Spielermarkt“ (03.12.2026): Knopf „Angebote auf UEX“, C.marktLink in ItemsWerkbank.astro, Vorlage aus scripts/lib/uex-markt.mjs',
+  },
+];
+const linkzielGesehen = new Map();
 
 // ---------------------------------------------------------------- Richtlinie --
 const conf = readFileSync(CONF, 'utf8');
@@ -135,17 +154,24 @@ const policy = Object.fromEntries(
 /** Quellenliste einer Direktive, mit dem Rückfall auf default-src. */
 const srcFor = (name) => policy[name] ?? policy['default-src'] ?? [];
 const LOADING = ['img-src', 'script-src', 'frame-src', 'media-src', 'connect-src', 'style-src'];
+// `host` ist der Host einer https-Adresse — oder, bei einer unverschluesselten
+// Adresse, `http://host`: die deckt nur eine Quelle mit genau diesem Schema
+// (bzw. `http:`), denn ein schemaloser Host gilt auf einer https-Seite nur
+// fuer https, und `https://host` deckt kein http.
 const allows = (name, host) =>
-  srcFor(name).some((s) => s === `https://${host}` || s === host);
+  host.startsWith('http://')
+    ? srcFor(name).some((s) => s === host || s === 'http:')
+    : srcFor(name).some((s) => s === `https://${host}` || s === host);
 const covers = (name, host) =>
   name === '(inline-js)' ? LOADING.some((d) => allows(d, host)) : allows(name, host);
 
 // ------------------------------------------------------------------ Messung --
-const found = new Map();   // "direktive host" -> {n, sample}
+const found = new Map();   // "direktive host" -> {n, sample}; host mit http:// davor, wenn unverschluesselt
 const note = (directive, url, page) => {
-  let host;
-  try { host = new URL(url).host; } catch { return; }
-  if (host === 'verse-base.com') return;              // die eigene Domain
+  let u;
+  try { u = new URL(url); } catch { return; }
+  if (u.host === 'verse-base.com' && u.protocol === 'https:') return;   // die eigene Domain
+  const host = u.protocol === 'http:' ? `http://${u.host}` : u.host;
   const k = `${directive}|${host}`;
   if (!found.has(k)) found.set(k, { n: 0, sample: page });
   found.get(k).n++;
@@ -164,6 +190,10 @@ const PATTERNS = [
   // Umami schickt an data-host-url (fetch, also connect-src); das Skript
   // selbst kommt vom eigenen Ursprung.
   ['connect-src', /\sdata-host-url="(https?:\/\/[^"]+)"/g],
+  // Items in 3D (src/components/Item3d.astro): das Modell holt GLTFLoader
+  // per fetch, die Texturen daneben per fetch oder als <img> — beides.
+  ['connect-src', /\sdata-i3d-model="(https?:\/\/[^"]+)"/g],
+  ['img-src', /\sdata-i3d-model="(https?:\/\/[^"]+)"/g],
 ];
 
 // Inline-Bestand für die Hash-Prüfung.
@@ -234,6 +264,8 @@ function walk(dir) {
         // 09.11.2026): ein Bezeichner, den der Browser nie abruft. Nur genau
         // diese drei Adressen; jede andere w3.org-Adresse zaehlt weiter.
         if (/^http:\/\/www\.w3\.org\/(?:2000\/svg|1999\/xlink|1999\/xhtml)$/.test(u[0])) continue;
+        // Nur Linkziel (LINKZIELE_INLINE): gezaehlt, nicht als Quelle gefuehrt.
+        if (LINKZIELE_INLINE.some((a) => a.url === u[0])) { linkzielGesehen.set(u[0], (linkzielGesehen.get(u[0]) ?? 0) + 1); continue; }
         note('(inline-js)', u[0], p);
       }
     }
@@ -283,6 +315,21 @@ const capChecks = [
     need: ['script-src', "'wasm-unsafe-eval'"], why: 'Draco dekomprimiert die Meshes per WebAssembly' },
   { files: ['public/vendor/three/addons/loaders/GLTFLoader.js'], pattern: /createObjectURL/,
     need: ['img-src', 'blob:'], why: 'GLTFLoader legt Texturen als blob:-URL an' },
+  // Komprimierte Hangar-Texturen: KTX2Loader baut seine Worker aus einem Blob
+  // und lässt darin den Basis-Umwandler als WebAssembly laufen (auch die
+  // Zstandard-Stufe der UASTC-Karten). Den zweiten Zstandard-Dekoder daneben
+  // (zstddec, holt sein Modul per fetch aus einer data:-URL und bräuchte
+  // connect-src data:) ruft der Loader nur für unkomprimierte KTX2-Dateien;
+  // dass der Hangar keine solche trägt, hält verify:hangar-ktx fest.
+  // 'unsafe-eval' bekommt der Umwandler nicht (VERBOTEN_IN_SCRIPT_SRC): Wie
+  // three ihn ausliefert, baut er seine Aufrufer mit new Function und startet
+  // unter dieser Richtlinie nicht. Die Kopie trägt dafür zwei benannte
+  // Korrekturen (verify:vendor-three, PATCHED); dass sie ohne Code aus
+  // Zeichenketten läuft, prüft verify:hangar-ktx [7].
+  { files: ['public/vendor/three/addons/loaders/KTX2Loader.js'], pattern: /new Worker\(/,
+    need: ['worker-src', 'blob:'], why: 'KTX2Loader startet die Umwandler der komprimierten Texturen als Worker aus einem Blob' },
+  { files: ['public/vendor/three/addons/loaders/KTX2Loader.js'], pattern: /new Worker\(/,
+    need: ['script-src', "'wasm-unsafe-eval'"], why: 'der Basis-Umwandler der komprimierten Texturen läuft als WebAssembly' },
   { files: ['assets/hero-video.js'], pattern: /createObjectURL/,
     need: ['media-src', 'blob:'], why: 'hero-video.js spielt das Video aus einem Blob' },
   // Hochgeladene Profilbilder/Banner liegen im Supabase-Storage. Ihre URL kommt
@@ -350,6 +397,9 @@ const zombies = HANDLER_AUSNAHMEN.filter((a) => {
   const e = inline.handler.get(cspHash(a.wert));
   return !a.anlass?.trim() || !e || e.tag !== a.tag || e.attr !== a.attr;
 });
+for (const a of LINKZIELE_INLINE)
+  if (!a.anlass?.trim() || !linkzielGesehen.has(a.url))
+    fehler.push(`LINKZIELE_INLINE: ${a.url} steht in keinem Inline-Skript mehr (oder ohne Anlass) — Eintrag entfernen`);
 for (const a of zombies)
   fehler.push(`HANDLER_AUSNAHMEN: ${a.attr} an <${a.tag}> ("${a.wert.slice(0, 40)}…") steht in keiner Seite mehr (oder ohne Anlass) — Eintrag entfernen`);
 if (!inline.handler.size && !(attrSrc.size === 1 && attrSrc.has("'none'")))
@@ -396,6 +446,36 @@ for (const a of nginxAnweisungen(conf)) {
   if (!/\salways$/.test(a.text)) fehler.push(`${CONF}: add_header ${name} ohne "always" — fehlt dann an 404- und Weiterleitungs-Antworten`);
 }
 
+// ------------------------------------------------------------ Rahmen je Bau --
+// Wer die Seite rahmen darf, entscheidet der Bau (scripts/lib/rahmen.mjs).
+// Geprüft wird in beide Richtungen: Ein Live-Bau, der sich rahmen ließe, wäre
+// eine Einladung zum Clickjacking; ein Vorschau-Bau, der es verbietet, ließe
+// den Schirm des Terminals im Hangar leer, ohne dass ein anderes Tor es merkt.
+const rahmenOffen = rahmenOffenImArtefakt(DIST);
+const rahmenBau = rahmenOffen ? 'Vorschau-Bau' : 'Live-Bau';
+let rahmenOk = 0;
+for (const e of RAHMEN) {
+  const h = hashMaps.get(e.variable);
+  if (!h) { fehler.push(`Rahmen: ${CONF} hat keine map "csp" $${e.variable} für ${e.wo} — scripts/lib/rahmen.mjs und die Konfiguration sind auseinandergelaufen`); continue; }
+  if (h.rueckfall !== e.zu) fehler.push(`Rahmen: Rückfall von $${e.variable} ist "${h.rueckfall}", Soll "${e.zu}" — ohne Datei muss die Seite zu bleiben`);
+  const soll = rahmenWert(e, rahmenOffen);
+  if (h.wert === null) continue; // fehlende oder kaputte Datei steht schon oben
+  if (h.wert !== soll) fehler.push(`Rahmen: ${h.datei} trägt "${h.wert}", Soll im ${rahmenBau} "${soll}" (${e.wo}) — ${rahmenOffen ? 'das Terminal im Hangar bliebe leer' : 'die Live-Seite ließe sich wieder in einen Rahmen laden, live bleibt sie zu'}; npm run build neu laufen lassen`);
+  else rahmenOk++;
+}
+if (!conf.split('\n').some((z) => /^\s*add_header\s+X-Frame-Options\s+\$vb_xfo\s+always;/.test(z)))
+  fehler.push(`Rahmen: ${CONF} setzt X-Frame-Options nicht über $vb_xfo — der Wert folgte dem Bau nicht mehr`);
+// m[1]: die Richtlinie, wie sie in der Konfiguration steht, mit Variablen
+const roh = Object.fromEntries(m[1].split(';').map((d) => d.trim().split(/\s+/)).filter((d) => d[0]).map(([name, ...src]) => [name, src]));
+for (const [direktive, variable] of [['frame-ancestors', 'vb_frame_ancestors'], ['frame-src', 'vb_frame_self']])
+  if (!(roh[direktive] ?? []).includes(`$${variable}`))
+    fehler.push(`Rahmen: ${direktive} der Richtlinie nennt $${variable} nicht — der Wert folgte dem Bau nicht mehr`);
+const ahnen = (policy['frame-ancestors'] ?? []).join(' ');
+if (ahnen !== (rahmenOffen ? "'self'" : "'none'"))
+  fehler.push(`Rahmen: frame-ancestors löst zu "${ahnen}" auf, Soll im ${rahmenBau} ${rahmenOffen ? "'self'" : "'none'"}`);
+if ((policy['frame-src'] ?? []).includes("'self'") !== rahmenOffen)
+  fehler.push(`Rahmen: frame-src ${rahmenOffen ? "ohne 'self' — die Hangar-Seite dürfte das Fenster des Terminals nicht laden" : "trägt 'self' — im Live-Bau rahmt die Seite sich nicht selbst"}`);
+
 // ------------------------------------------------------------------ Bericht --
 const missing = [];
 for (const [k, v] of found) {
@@ -436,10 +516,12 @@ for (const [name, h] of hashMaps)
 console.log(`    Seiten: ${inline.seiten} (Klinke ${MIN_SEITEN})   ausgeführte Inline-Skripte: ${inline.ausgefuehrt} (Klinke ${MIN_INLINE_SKRIPTE}) in ${inline.hashes.size} Fassung(en)   Datenblöcke: ${inline.daten}   externe: ${inline.extern}`);
 console.log(`    ohne Hash in script-src — Soll: 0   Ist: ${skriptHashModus ? ohneHash.length : 'nicht messbar (Rückfall)'}`);
 console.log(`    Inline-Handler: ${[...inline.handler.values()].reduce((a, e) => a + e.n, 0)} in ${inline.handler.size} Fassung(en)   benannte Ausnahmen: ${HANDLER_AUSNAHMEN.length}   Zombies — Soll: 0   Ist: ${zombies.length}`);
+console.log(`    Linkziele in Inline-Skripten (benannt): ${LINKZIELE_INLINE.length}, gesehen ${[...linkzielGesehen.values()].reduce((x, n) => x + n, 0)}× — ${LINKZIELE_INLINE.map((a) => new URL(a.url.replace('{id}', '0')).host).join(', ')}`);
 console.log(`    script-src-attr: ${[...attrSrc].map((q) => (q.length > 20 ? q.slice(0, 18) + '…\'' : q)).join(' ')}`);
 console.log(`    Seiten mit data-img-fail: ${inline.imgFailSeiten}   ohne Bild-Hörer davor — Soll: 0   Ist: ${inline.imgFailOhneHoerer.length}`);
 console.log(`    javascript:-Links: ${inline.jsUrls.length}   Inline-Skripte in <svg>: ${inline.svg.length}   Zähl-Hosts (data-host-url): ${[...zaehlHosts.keys()].join(', ') || '—'}`);
 console.log(`    add_header im server-Block: ${addHeaderServer}   außerhalb — Soll: 0   Ist: ${addHeaderAusserhalb}`);
+console.log(`    Rahmen im ${rahmenBau} (${rahmenOffen ? 'offen nur für die eigene Seite' : 'zu'}): ${rahmenOk} von ${RAHMEN.length} Werten wie verlangt`);
 if (inline.seiten < MIN_SEITEN)
   fehler.push(`nur ${inline.seiten} Seiten gelesen, Klinke ${MIN_SEITEN} — Build unvollständig? Ursache klären, nicht die Klinke senken`);
 if (inline.ausgefuehrt < MIN_INLINE_SKRIPTE)

@@ -56,5 +56,9 @@ reviews:
     - "!assets/universal-items.json"       # build-universal-db
     - "!assets/crafting-db.json"           # datamine-crafting
     - "!assets/mining-model.json"          # build-mining-model
+    - "!public/hangar/ktx/**"              # build-hangar-ktx (komprimierte Zwillinge der Hangar-Bilder)
+    - "!public/hangar/ktx-gross/**"        # build-hangar-ktx-gross (schärfere Schiffskarten mit 2.048 px, Paket Q4: gut 1.000 Dateien)
+    - "!public/hangar/ktx-gross.json"      # build-hangar-ktx-gross (Liste der Kennungen dazu, erzeugt)
+    - "!public/hangar/tex/**"              # build-hangar-assets, pool-hangar-textures (Bildablage, Dateien nach ihrem Inhalt benannt; #484 brachte 249 davon und riss so die Grenze von 100 Dateien)
     - "!public/vendor/**"
     - "!package-lock.json"

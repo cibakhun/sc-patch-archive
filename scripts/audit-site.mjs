@@ -87,6 +87,34 @@ function idsOf(path) {
   return idCache.get(path);
 }
 
+// Reiter per Anker (23.11.2026): Die Kontoseite schaltet ihre Reiter nach dem
+// Anker (/account.html#friends, #favs; activateSection in
+// src/scripts/account-dashboard.ts sucht dafuer id="tab-panel-<anker>").
+// Ein solcher Anker hat kein id="friends" und ist trotzdem echt, aber nur,
+// solange beides gilt: Die Seite hat das Feld tab-panel-<anker>, UND eines
+// ihrer eigenen Skripte liest location.hash und kennt "tab-panel-". Liest
+// das Skript den Anker nicht mehr, zaehlen dieselben Links wieder als tot.
+// Vorgefuehrt rot am Vorschau-Bau: #friends -> #frends im Hangar ergab
+// "Anker #frends fehlt in /de/account.html"; location.hash im gebauten
+// Skript der Kontoseite umbenannt ergab alle vier Links des Ueberblicks tot.
+const reiterCache = new Map();
+function liestReiterAnker(path) {
+  if (!reiterCache.has(path)) {
+    const html = readFileSync(join(DIST, path.slice(1)), 'utf8');
+    let ja = false;
+    for (const m of html.matchAll(/<script[^>]*\ssrc="(\/_astro\/[^"]+\.js)"/g)) {
+      const f = join(DIST, m[1].slice(1));
+      if (!existsSync(f)) continue;
+      const js = readFileSync(f, 'utf8');
+      if (js.includes('tab-panel-') && js.includes('location.hash')) { ja = true; break; }
+    }
+    reiterCache.set(path, ja);
+  }
+  return reiterCache.get(path);
+}
+const ankerDa = (path, frag) =>
+  idsOf(path).has(frag) || (idsOf(path).has(`tab-panel-${frag}`) && liestReiterAnker(path));
+
 const errors = [];   // publish-blockierend
 const warns = [];    // sollte gefixt werden
 const infos = [];    // Hinweise
@@ -162,6 +190,25 @@ const rohtextHits = [];
 const platzhalterwertHits = [];
 const PLACEHOLDER_CI_RE = /lorem ipsum/i;
 const MOJIBAKE_RE = /Ã[¤¶¼Ÿ„–©¨]|â€“|â€ž|â€œ|â€¦|Â°|Ã¢/;
+// Doppelt kodierte Zeichen: ein Text, der schon „&amp;" enthielt, wurde beim
+// Bauen noch einmal kodiert. Im Tab und in Suchergebnissen steht dann
+// woertlich „Align &amp; Mine" (UX-Audit 24.11.2026, vier Seiten). In
+// Attributen schreibt Astro das & als &#38;, deshalb beide Formen. Benannte
+// Zeichen aus einer festen Liste (die, die in deutschen und englischen Texten
+// vorkommen), nicht jedes „&amp;wort;": „R&D;" waere sonst ein Fehlalarm.
+// Vor der Einfuehrung ueber alle 18.656 Seiten gemessen: genau diese vier
+// Treffer, kein Fehlalarm.
+const BENANNTE_ZEICHEN = [
+  'amp', 'lt', 'gt', 'quot', 'apos', 'nbsp', 'shy', 'thinsp', 'ensp', 'emsp', 'zwj', 'zwnj',
+  'ndash', 'mdash', 'hellip', 'middot', 'bull', 'laquo', 'raquo', 'lsaquo', 'rsaquo',
+  'lsquo', 'rsquo', 'sbquo', 'ldquo', 'rdquo', 'bdquo', 'prime',
+  'auml', 'ouml', 'uuml', 'szlig', 'eacute', 'egrave', 'ecirc', 'aacute', 'agrave', 'acirc',
+  'oacute', 'ograve', 'ocirc', 'iacute', 'ntilde', 'ccedil', 'oslash', 'aring', 'aelig',
+  'times', 'divide', 'deg', 'plusmn', 'micro', 'euro', 'pound', 'yen', 'cent', 'copy', 'reg',
+  'trade', 'sect', 'para', 'rarr', 'larr', 'uarr', 'darr', 'harr', 'le', 'ge', 'ne', 'asymp',
+  'infin', 'frac12', 'frac14', 'frac34', 'sup2', 'sup3', 'dagger', 'check',
+];
+const DOPPELT_KODIERT_RE = new RegExp(`(?:&amp;|&#0*38;|&#x0*26;)(?:#\\d+|#x[0-9a-f]+|${BENANNTE_ZEICHEN.join('|')});`, 'i');
 
 let pagesDe = 0, pagesEn = 0;
 const mediaViolations = [];
@@ -307,6 +354,16 @@ for (const f of htmlFiles) {
   }
   const mj = MOJIBAKE_RE.exec(html);
   if (mj) mojibakeHits.push(`${page}: "${mj[0]}"`);
+  // Geprueft wird das Markup ohne Skripte und Stile (dort waere „&amp;lt;"
+  // ein Text in JavaScript, keine Kodierung), dazu JSON-LD: Dessen Texte zeigt
+  // eine Suchmaschine woertlich.
+  const ldJson = [...html.matchAll(/<script\b[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1]).join(' ');
+  const kodiert = markup + ' ' + ldJson;
+  const dk = DOPPELT_KODIERT_RE.exec(kodiert);
+  if (dk) {
+    const at = Math.max(0, dk.index - 30);
+    mojibakeHits.push(`${page}: doppelt kodiert "${dk[0]}" in „…${kodiert.slice(at, dk.index + dk[0].length + 10).replace(/\s+/g, ' ')}…"`);
+  }
 
   // --- Media-Wiederholung (Regel: gleiche Datei max 2× SICHTBAR pro Seite;
   //     og:/twitter:/JSON-LD zählen nicht — via markup bereits ausgenommen,
@@ -330,7 +387,7 @@ for (const f of htmlFiles) {
     let url = decodeEntities(m[1]);
     if (/^(https?:|mailto:|tel:|data:|javascript:|#$)/.test(url)) continue;
     if (url.startsWith('#')) {
-      if (!idsOf(page).has(url.slice(1))) anchorErrors.push(`${page}: Anker ${url} existiert nicht auf der Seite`);
+      if (!ankerDa(page, url.slice(1))) anchorErrors.push(`${page}: Anker ${url} existiert nicht auf der Seite`);
       continue;
     }
     // relative -> absolut
@@ -344,7 +401,7 @@ for (const f of htmlFiles) {
     }
     // Für die Anker-Prüfung zählt die Datei, die nginx tatsächlich ausliefert.
     const served = fileSet.has(path) ? path : servedBy(path);
-    if (frag && served.endsWith('.html') && !idsOf(served).has(frag)) {
+    if (frag && served.endsWith('.html') && !ankerDa(served, frag)) {
       anchorErrors.push(`${page}: ${url} — Anker #${frag} fehlt in ${served}`);
     }
   }
@@ -576,7 +633,8 @@ console.log(`\nCrafting-Gegenprobe: ${craftProbeChecked}/${craftProbePages.lengt
 // AUSDRUECKLICH NICHT betroffen: die UEX-Attribution bei Preisen. Geprueft
 // wird sichtbarer Text in HTML (Skript-, Stil- und Kopfbereich fallen vorher
 // raus, damit ein Bezeichner im ausgelieferten JS nicht anschlaegt), das
-// ausgelieferte JS ohne Kommentare — UND seit 13.08.2026 die Kopffelder der
+// ausgelieferte JS samt Kommentaren (seit 23.11.2026, siehe unten) — UND
+// seit 13.08.2026 die Kopffelder der
 // JSON-Datendateien unter dist/assets/. Die galten frueher als Ausnahme
 // ("sollen ihre Herkunft ehrlich nennen"). Das war falsch: die Dateien sind
 // oeffentlich abrufbar, und genau diese Kopfzeilen hat ein Chatbot gelesen und
@@ -605,16 +663,26 @@ const PROVENANCE_TERMS = [
   new RegExp('Spieldatei' + 'en?', 'i'),
 ];
 const provenanceHits = [];
+// Zweite Haelfte derselben Flaeche (seit 23.11.2026): der QUELLTEXT der
+// Seiten. Was fuer den sichtbaren Text herausfaellt (Kopf, Inline-Skripte,
+// Inline-Stile, Kommentare), liest jeder, der "Seitenquelltext anzeigen"
+// waehlt. Anlass: ein CSS-Kommentar in ArmorSets.astro ("die Spieldaten
+// kennen Common..Legendary") stand so auf /armor-sets.html. Gemeldet wird
+// nur, was der sichtbare Text nicht schon gemeldet hat. Kostet rund 7 s fuer
+// den ganzen Bau (gemessen 23.11.2026, 18.656 Seiten).
 for (const f of htmlFiles) {
+  const roh = readFileSync(f, 'utf8');
   const visible = stripTags(
-    readFileSync(f, 'utf8')
+    roh
       .replace(/<script[\s\S]*?<\/script>/gi, ' ')
       .replace(/<style[\s\S]*?<\/style>/gi, ' ')
       .replace(/<head[\s\S]*?<\/head>/gi, ' ')
   );
   for (const rx of PROVENANCE_TERMS) {
     const m = visible.match(rx);
-    if (m) provenanceHits.push(`${rel(f)}: Datenherkunft im sichtbaren Text — "${m[0]}"`);
+    if (m) { provenanceHits.push(`${rel(f)}: Datenherkunft im sichtbaren Text — "${m[0]}"`); continue; }
+    const q = roh.match(rx);
+    if (q) provenanceHits.push(`${rel(f)}: Datenherkunft im Seitenquelltext (Kopf, Inline-Skript/-Stil oder Kommentar) — "${q[0]}"`);
   }
 }
 // Zweite Flaeche: die clientseitig gerenderten Oberflaechen (Item Finder,
@@ -624,22 +692,21 @@ for (const f of htmlFiles) {
 // "Katalog-Eintrag aus den Spieldateien …" bereit. Der injizierte i18n-Katalog
 // gewann, also war nichts zu sehen — bis er einmal ausfaellt.
 //
-// KOMMENTARE sind ausgenommen: sie erklaeren im Quelltext das Warum und sind
-// kein Oberflaechentext. Geprueft werden nur die uebrigen Zeilen.
-// CRLF ZUERST normalisieren: `.` matcht in JS keinen Wagenruecklauf, deshalb
-// scheitert `//.*$` auf jeder Zeile einer CRLF-Datei still — der Filter lief
-// dann ins Leere und meldete jeden Quellkommentar als Fund. Das `[^:]` haelt
-// `https://` aus dem Muster heraus.
-const stripJsComments = (src) => src
-  .replace(/\r\n?/g, '\n')
-  .replace(/\/\*[\s\S]*?\*\//g, ' ')
-  .split('\n').map((l) => l.replace(/(^|[^:])\/\/.*$/, '$1')).join('\n');
-const jsAssets = allFiles.filter((f) => /[\\/]assets[\\/].*\.js$/i.test(f));
+// SEIT 23.11.2026 AUCH DIE KOMMENTARE. Bis dahin galten sie als Innenleben
+// ("erklaeren das Warum, kein Oberflaechentext") und blieben ungeprueft. Das
+// war zu kurz gedacht: assets/*.js wird unverkleinert ausgeliefert, jeder
+// Kommentar steht also unter verse-base.com/assets/… im Quelltext. Genau dort
+// nannten 18 Zeilen in fuenf Dateien Begriffe aus der Liste oben (Stand
+// 23.11.2026). Warum-Kommentare bleiben erwuenscht, nur ohne diese Begriffe:
+// "Datenlauf" statt des Skriptnamens, "Item-Daten" statt "Spieldaten".
+// Dasselbe gilt fuer die Stilblaetter unter dist/assets/ (auch dort stehen
+// Kommentare unverkleinert im Auslieferungsstand).
+const jsAssets = allFiles.filter((f) => /[\\/]assets[\\/].*\.(js|css)$/i.test(f));
 for (const f of jsAssets) {
-  const code = stripJsComments(readFileSync(f, 'utf8'));
+  const code = readFileSync(f, 'utf8');
   for (const rx of PROVENANCE_TERMS) {
     const m = code.match(rx);
-    if (m) provenanceHits.push(`${rel(f)}: Datenherkunft in ausgeliefertem JS — "${m[0]}"`);
+    if (m) provenanceHits.push(`${rel(f)}: Datenherkunft in ausgeliefertem JS/CSS (Kommentare zaehlen mit, die Datei ist oeffentlich lesbar) — "${m[0]}"`);
   }
 }
 // Dritte Flaeche: die JSON-Datendateien unter dist/assets/. Sie werden von
@@ -655,7 +722,7 @@ for (const f of jsonAssets) {
     if (m) provenanceHits.push(`${rel(f)}: Datenherkunft in ausgelieferten Daten — "${m[0]}"`);
   }
 }
-console.log(`Datenherkunft: ${htmlFiles.length} Seiten + ${jsAssets.length} JS-Dateien + ${jsonAssets.length} JSON-Dateien geprueft, ${provenanceHits.length} Fund(e)`);
+console.log(`Datenherkunft: ${htmlFiles.length} Seiten (Text und Quelltext) + ${jsAssets.length} JS-/CSS-Dateien + ${jsonAssets.length} JSON-Dateien geprueft, ${provenanceHits.length} Fund(e)`);
 
 // --- Rechnerpfad im Ausgelieferten -----------------------------------------
 // Eigene Klasse, NICHT Teil der Datenherkunft-Pruefung oben: die JSON-Datei
@@ -725,7 +792,7 @@ if (rohtextStellen < ROHTEXT_KLINKE) {
 section('FEHLER Rohtext im sichtbaren Text (NaN, null, {Platzhalter}, %schluessel%)', rohtextHits, errors);
 section('FEHLER Platzhalterwert -1 als angezeigter Wert', platzhalterwertHits, errors);
 section('FEHLER Fremdquelle im Ausgelieferten', foreignSourceHits, errors);
-section('FEHLER Datenherkunft im sichtbaren Text', provenanceHits, errors);
+section('FEHLER Datenherkunft im Ausgelieferten (Text, Seitenquelltext, JS/CSS, Daten)', provenanceHits, errors);
 section('FEHLER Rechnerpfad im Ausgelieferten', machinePathHits, errors);
 section('FEHLER Mojibake/Encoding', mojibakeHits, errors);
 section('WARNUNG Media-Wiederholung (>2×/Seite)', mediaViolations, warns);

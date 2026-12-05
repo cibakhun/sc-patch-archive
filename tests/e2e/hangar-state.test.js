@@ -6,10 +6,13 @@
 // Import keine Seiteneffekte, die reinen Funktionen laufen direkt in node.
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {
   parseState, serializeState, fillMessage, figuresOf, fleetSummary, compareCell, figureText, dockOrder, pickRandom,
-  fold, editDistance, parseQuery, findWords, wordScore, dockSearch, shipClass, rankIn,
+  fold, editDistance, parseQuery, findWords, wordScore, dockSearch, shipClass, rankIn, placeOf, placeShip,
+  startAmSchirm, START_NENNT,
 } from '../../assets/hangar-overview.js';
+import { termFrame, termRoute, termTool, termKonto, termAnmeldung, termBlende, termGruss, TERM_GAST, TERM_NEU, TERM_MIN_W, TERM_MIN_K, TERM_NARROW_W } from '../../assets/hangar-terminal.js';
 
 const ctx = {
   ids: new Set(['aegs-gladius', 'anvl-arrow', 'drak-cutlass-black', 'rsi-aurora-mk2']),
@@ -30,7 +33,7 @@ describe('Hangar: URL-Zustand', () => {
   test('eine nackte Seite ist das Startschiff im Ueberblick', () => {
     assert.equal(url(''), '');
     assert.deepEqual(parseState('', '', ctx), {
-      ship: 'aegs-gladius', tab: 'overview', hp: null, cmp: [], view: 'stage', lo: null, station: 'loadout', flat: false,
+      ship: 'aegs-gladius', tab: 'overview', hp: null, cmp: [], view: 'stage', lo: null, station: 'loadout', flat: false, ort: 'halle',
       fleetOnly: false, sort: 'name', q: '', pur: '', grp: '', size: [], crew: '', cargo: 0, price: 0, maker: '',
     });
   });
@@ -79,6 +82,352 @@ describe('Hangar: URL-Zustand', () => {
       url('?ship=drak-cutlass-black&tab=systems&cmp=anvl-arrow&fleet=1&sort=cargo&q=cut&pur=kampf&size=klein&crew=solo&cargo=1&price=1000000&maker=Drake%20Interplanetary', '', 'share'),
       '?ship=drak-cutlass-black&tab=systems&cmp=anvl-arrow',
     );
+  });
+});
+
+describe('Hangar: Orte der Halle', () => {
+  // rsi-aurora-mk2 steht hier fuer ein Bodenfahrzeug (Werkhalle)
+  const werk = new Set(['rsi-aurora-mk2']);
+  const mit = { ...ctx, werk };
+  const ort = (search, scope = 'location') => serializeState(parseState(search, '', mit), mit, scope);
+  const c = { ids: ['aegs-gladius', 'anvl-arrow', 'drak-cutlass-black', 'rsi-aurora-mk2'], werk, defaultShip: 'aegs-gladius' };
+
+  test('der Leitstand steht in der Adresse, das Schiffsfeld ist die Vorgabe', () => {
+    assert.equal(ort('?ort=leit'), '?ort=leit');
+    assert.equal(ort('?ship=anvl-arrow&ort=leit'), '?ship=anvl-arrow&ort=leit');
+    assert.equal(ort('?ort=halle'), '');
+    assert.equal(ort('?ort=keller'), '');
+    assert.equal(parseState('?ort=leit', '', mit).ort, 'leit');
+  });
+
+  test('in den Leitstand nur von einem Schiff aus, nicht aus der Werkhalle', () => {
+    assert.equal(ort('?ship=rsi-aurora-mk2&ort=leit'), '?ship=rsi-aurora-mk2');
+    assert.equal(parseState('?ship=rsi-aurora-mk2&ort=leit', '', mit).ort, 'halle');
+  });
+
+  test('wo die Kamera steht, steht nicht im geteilten Link', () => {
+    assert.equal(ort('?ship=anvl-arrow&ort=leit', 'share'), '?ship=anvl-arrow');
+  });
+
+  test('der Ort folgt dem Fahrzeug, der Leitstand dem Zustand', () => {
+    assert.equal(placeOf({ ship: 'aegs-gladius', ort: 'halle' }, werk), 'halle');
+    assert.equal(placeOf({ ship: 'rsi-aurora-mk2', ort: 'halle' }, werk), 'werk');
+    assert.equal(placeOf({ ship: 'aegs-gladius', ort: 'leit' }, werk), 'leit');
+  });
+
+  test('ein Ort zeigt, was passt: das gezeigte, sonst das zuletzt dort gezeigte, sonst die Vorgabe', () => {
+    assert.equal(placeShip('halle', 'anvl-arrow', {}, c), 'anvl-arrow');
+    assert.equal(placeShip('leit', 'anvl-arrow', {}, c), 'anvl-arrow');
+    assert.equal(placeShip('werk', 'anvl-arrow', {}, c), 'rsi-aurora-mk2');
+    assert.equal(placeShip('halle', 'rsi-aurora-mk2', { halle: 'drak-cutlass-black' }, c), 'drak-cutlass-black');
+    assert.equal(placeShip('halle', 'rsi-aurora-mk2', { halle: 'nope' }, c), 'aegs-gladius');
+    assert.equal(placeShip('leit', 'rsi-aurora-mk2', {}, c), 'aegs-gladius');
+    assert.equal(placeShip('werk', 'aegs-gladius', {}, { ...c, werk: new Set() }), null);
+  });
+});
+
+// Einstieg am Bildschirm (Krisz 15.11.2026): Beim ersten Besuch einer Sitzung
+// beginnt die Halle im Leitstand, ausser die Adresse nennt selbst etwas. Die
+// Regel ist eine reine Funktion; wie Seite und Buehne sie verdrahten, steht
+// unten an der Quelle. Vorgefuehrt rot: 32 Eingriffe, jeder reisst den Test,
+// der ihn meint (Protokoll bei den Bildern des PR); dazu 8 Eingriffe fuer die
+// beiden Tests aus dem Review von PR #388 (rot-review.txt).
+describe('Hangar: Einstieg am Bildschirm', () => {
+  // Quellen auf LF: unter Windows (core.autocrlf) kommen sie mit CRLF, die
+  // Muster unten erwarten \n.
+  const seite = fs.readFileSync(new URL('../../assets/hangar-overview.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const buehne = fs.readFileSync(new URL('../../assets/hangar-viewer.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+
+  test('der erste Besuch einer Sitzung beginnt am Bildschirm, jeder weitere dort, wo die Adresse hinzeigt', () => {
+    assert.equal(startAmSchirm('', '', true), true);
+    assert.equal(startAmSchirm('', '', false), false);
+    // nur ein ausdrueckliches Ja zaehlt: ohne Speicher weiss die Seite nicht, ob es der erste Besuch ist
+    for (const v of [undefined, null, 1, 'true']) assert.equal(startAmSchirm('', '', v), false, String(v));
+  });
+
+  test('ein Link, der ein Schiff, ein Layout oder einen Vergleich nennt, fuehrt weiter zum Schiff', () => {
+    assert.equal(startAmSchirm('?ship=anvl-arrow', '', true), false);
+    assert.equal(startAmSchirm('?ship=anvl-arrow&layout=WzEsImEiLHt9XQ', '', true), false);
+    assert.equal(startAmSchirm('?layout=WzEsImEiLHt9XQ', '', true), false);
+    assert.equal(startAmSchirm('?cmp=anvl-arrow,aegs-gladius&view=compare', '', true), false);
+    // das alte '#<id>' waehlt ein Schiff
+    assert.equal(startAmSchirm('', '#drak-cutlass-black', true), false);
+    // auch ein Schiff, das es nicht mehr gibt, war gemeint
+    assert.equal(startAmSchirm('?ship=gibt-es-nicht', '', true), false);
+  });
+
+  test('jede Angabe, die die Seite aus der Adresse liest, behaelt ihre Bedeutung; fremde Schluessel nennen nichts', () => {
+    for (const k of START_NENNT) {
+      assert.equal(startAmSchirm(`?${k}=x`, '', true), false, k);
+      assert.equal(startAmSchirm(`?utm_source=x&${k}=`, '', true), false, `${k} ohne Wert`);
+    }
+    assert.equal(startAmSchirm('?utm_source=discord&fbclid=abc', '', true), true);
+    assert.equal(startAmSchirm('?', '', true), true);
+    assert.equal(startAmSchirm('', '#', true), true);
+  });
+
+  test('die Liste nennt genau die Schluessel, die das Modul aus der Adresse liest', () => {
+    // parseState liest ueber p.get('…'), die Schalter der Buehne ueber URLSearchParams(location.search).get('…')
+    const kopf = seite.indexOf('export function parseState('), ende = seite.indexOf('\n}\n', kopf);
+    assert.ok(kopf > 0 && ende > kopf, 'parseState nicht gefunden');
+    const gelesen = new Set([
+      ...[...seite.slice(kopf, ende).matchAll(/\bp\.get\('([a-z]+)'\)/g)].map((m) => m[1]),
+      ...[...seite.matchAll(/URLSearchParams\(location\.search\)\.get\('([a-z]+)'\)/g)].map((m) => m[1]),
+    ]);
+    assert.ok(gelesen.size >= 23, `nur ${gelesen.size} Schluessel gefunden: die Probe sieht das Modul nicht mehr`);
+    assert.deepEqual([...gelesen].sort(), [...START_NENNT].sort());
+    assert.equal(new Set(START_NENNT).size, START_NENNT.length, 'ein Schluessel steht doppelt in der Liste');
+    // sonst liest das Modul die Adresse nirgends
+    assert.equal((seite.match(/URLSearchParams\(/g) ?? []).length, 5, 'eine neue Stelle liest die Adresse: gehoert ihr Schluessel in START_NENNT?');
+  });
+
+  // 18.11.2026: Auf Windows checkt git (core.autocrlf) den Controller mit CRLF aus. Das Geruest suchte die
+  // Liste mit einem Muster, das nur \n kannte, fand sie dort nicht, und der Bau riss an /de/hangar.html
+  // ("Unexpected token 'S', "START_NENN"... is not valid JSON"). Geprueft wird das Muster des Geruests
+  // selbst, an der Quelle des Controllers mit beiden Zeilenenden.
+  test('das Geruest findet die Liste im Controller mit LF und mit CRLF', () => {
+    const geruest = fs.readFileSync(new URL('../../src/components/hangar/HangarPage.astro', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    const stellen = [...geruest.matchAll(/CONTROLLER_SRC\.match\(\/(.+?)\/\)\?\.\[1\]/g)];
+    assert.equal(stellen.length, 1, 'das Geruest liest START_NENNT nicht mehr an genau einer Stelle aus der Quelle des Controllers');
+    const muster = new RegExp(stellen[0][1]);
+    const lf = seite.replace(/\r\n/g, '\n'), crlf = lf.replace(/\n/g, '\r\n');
+    assert.ok(crlf.includes('\r\nexport const START_NENNT = ['), 'die Probe mit CRLF traegt keine CRLF');
+    for (const [name, quelle] of [['LF', lf], ['CRLF', crlf]]) {
+      const roh = muster.exec(quelle)?.[1];
+      assert.ok(roh, `mit ${name} findet das Muster des Geruests die Liste nicht: Der Bau der Hangarseite reisst`);
+      assert.deepEqual(JSON.parse(roh.replaceAll("'", '"')), START_NENNT, name);
+    }
+    // Gegenprobe: das alte Muster (nur \n) findet sie mit CRLF nicht
+    assert.equal(/\nexport const START_NENNT = (\[[^\]\n]*\]);\n/.exec(crlf), null);
+  });
+
+  test('die Seite merkt sich den Besuch in der Sitzung und beginnt nur dort im Leitstand, wo die Halle einen haben wird', () => {
+    // erst lesen, dann setzen: Der Besuch gilt ab dem ersten Aufruf, auch wenn er bei einem Schiff begann
+    assert.match(seite, /ersterBesuch = sessionStorage\.getItem\(BESUCH_KEY\) === null;\n\s*sessionStorage\.setItem\(BESUCH_KEY, '1'\);/);
+    assert.match(seite, /const BESUCH_KEY = 'hg-besuch';/);
+    // ohne Speicher kein Einstieg: Die Seite begaenne sonst bei jedem Neuladen wieder am Bildschirm
+    assert.match(seite, /\} catch \{ ersterBesuch = false;/);
+    assert.match(seite, /if \(startAmSchirm\(location\.search, location\.hash, ersterBesuch\) && guess3d\(\)\) state = normalize\(\{ \.\.\.state, ort: 'leit' \}, ctx\);\n/);
+  });
+
+  test('wo der Aufruf im Leitstand beginnt, sitzt die Kamera ohne Fahrt: beim Einstieg wie bei einer Adresse, die den Leitstand nennt', () => {
+    // nach der Regel des Einstiegs gelesen, also fuer beide Wege; und nur aus dem Zustand, mit dem die Seite beginnt
+    const a = seite.indexOf("if (startAmSchirm(location.search, location.hash, ersterBesuch) && guess3d()) state ="), b = seite.indexOf("let startSitz = state.ort === 'leit';");
+    assert.ok(a > 0 && b > a, 'startSitz steht nicht hinter der Regel des Einstiegs');
+    assert.equal((seite.slice(a, b).match(/\bstate = /g) ?? []).length, 1, 'zwischen Regel und startSitz aendert etwas den Zustand');
+    assert.equal((seite.match(/\bstartSitz = /g) ?? []).length, 3, 'startSitz: einmal gesetzt (Beginn), zweimal zurueckgenommen (applyOrt, commit)');
+  });
+
+  test('ohne Fahrt sitzt die Kamera nur beim Einstieg: Der Wunsch gilt einmal, und nur, solange niemand etwas anderes waehlt', () => {
+    // der einzige Ruf in den Leitstand reicht den Wunsch weiter und nimmt ihn zurueck
+    assert.equal((seite.match(/viewer\.place\('leit'/g) ?? []).length, 1);
+    assert.match(seite, /const ship = state\.ship, sitz = startSitz;\n\s*startSitz = false;\n\s*viewer\.place\('leit', sitz\)\.then\(/);
+    // jeder andere Zustand nimmt ihn auch zurueck (anderes Schiff, Schiffsfeld, Rueckfall der Buehne)
+    assert.match(seite, /state = next;\n\s*\/\/[^\n]*\n\s*if \(state\.ort !== 'leit'\) startSitz = false;\n\s*render\(prev\);/);
+    assert.equal((seite.match(/startSitz = true/g) ?? []).length, 0, 'startSitz wird nur aus dem Zustand gesetzt, mit dem die Seite beginnt');
+  });
+
+  test('beginnt der Aufruf im Leitstand, wartet das erste Bild laenger auf die Halle, aber nicht ohne Frist', () => {
+    // die Seite sagt es der Buehne mit dem ersten Schiff
+    assert.match(seite, /viewer\.show\(glb, \{ maker, tex, ort, id, hangar, label: labelOf\(id\), sitz: startSitz \}\)/);
+    assert.equal((seite.match(/viewer\.show\(/g) ?? []).length, 1);
+    // die Buehne wartet dann SITZ_FRIST statt 6 s, und nur vor dem ersten Bild einer Halle mit Leitstand
+    assert.match(buehne, /if \(REAL && !revealed\) \{\n(?:\s*\/\/[^\n]*\n)*\s*await Promise\.race\(\[hallSettled, sleep\(o\.sitz && LEIT \? SITZ_FRIST : 6000\)\]\);/);
+    const frist = Number(buehne.match(/\nconst SITZ_FRIST = (\d+);\n/)?.[1]);
+    assert.ok(frist >= 15000 && frist <= 60000, `SITZ_FRIST ${frist}: unter 15 s kaeme das Schiff an einer langsamen Leitung doch ohne Halle, ueber 60 s stuende nur der Ladebalken da`);
+  });
+
+  test('die Buehne setzt die Kamera nur dann ohne Fahrt, wenn der Wunsch nicht warten musste', () => {
+    assert.match(buehne, /place: \(name, sitz = false\) => \{ placeWish\+\+; return name === 'leit' \? leitGo\(sitz === true\) : leitLeave\(\); \},/);
+    const a = buehne.indexOf('async function leitGo(sitz = false) {'), z = buehne.indexOf('async function leitLeave(', a);
+    assert.ok(a > 0 && z > a, 'leitGo nicht gefunden');
+    const go = buehne.slice(a, z);
+    assert.match(go, /if \(reduceMotion \|\| sitz\) \{/);
+    // vor jedem Warten faellt der Wunsch: Danach steht das Feld im Bild, und ein Sprung waere ein Schnitt
+    const vor = go.slice(0, go.indexOf('if (reduceMotion || sitz) {'));
+    const warten = [...vor.matchAll(/await [^;]+;/g)].map((m) => m[0]);
+    assert.deepEqual(warten, ['await hallSettled;', 'await post.gone;', 'await trip.done;']);
+    for (const w of warten) {
+      const i = vor.indexOf(w), davor = vor.slice(Math.max(0, i - 40), i);
+      assert.match(davor, /sitz = false;\s*$/, `vor „${w}“ faellt der Wunsch nicht`);
+    }
+  });
+
+  test('am Schreibtisch bleibt die lange Erklaerung der Schiffsauswahl zu und ungesehen (Hinweise statt Textwand); am Telefon geht sie beim ersten Besuch auf wie bisher', () => {
+    // assets/tool-help.js laeuft hier wie beim Laden der Seite, mit einem Abschnitt und nachgestellter Ablage
+    const hilfe = fs.readFileSync(new URL('../../assets/tool-help.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    const lauf = (aus, gesehen) => {
+      const sec = { open: false, getAttribute: (n) => (n === 'data-tool-id' ? 'hangar' : null), closest: (sel) => (aus && sel === '[data-help-auto="aus"]' ? {} : null), contains: () => false, compareDocumentPosition: () => 0 };
+      let ablage = gesehen ? '{"hangar":1}' : null, schrieb = 0;
+      new Function('window', 'document', 'localStorage', 'Node', hilfe)(
+        { innerHeight: 900, innerWidth: 1600 },
+        { querySelectorAll: (sel) => (sel === 'details.tool-help' ? [sec] : []), addEventListener() {} },
+        { getItem: () => ablage, setItem: (k, v) => { ablage = v; schrieb++; } },
+        { DOCUMENT_POSITION_FOLLOWING: 4 },
+      );
+      return { offen: sec.open, gesehen: /"hangar":1/.test(ablage ?? ''), schrieb };
+    };
+    // das Geruest schiebt sie auf: zu, nicht vermerkt, nichts geschrieben
+    assert.deepEqual(lauf(true, false), { offen: false, gesehen: false, schrieb: 0 });
+    // ohne die Angabe wie bisher: auf und vermerkt, mit einem Schreiben
+    assert.deepEqual(lauf(false, false), { offen: true, gesehen: true, schrieb: 1 });
+    // schon gesehen: zu, mit und ohne Angabe
+    assert.deepEqual(lauf(false, true), { offen: false, gesehen: true, schrieb: 0 });
+    assert.deepEqual(lauf(true, true), { offen: false, gesehen: true, schrieb: 0 });
+    // das Geruest sagt es fuer jeden Aufruf am Schreibtisch, vor jedem Zugriff auf den Speicher (Hangar-Politur 22.11.2026)
+    const geruest = fs.readFileSync(new URL('../../src/components/hangar/HangarPage.astro', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    assert.match(geruest, /try\{var t=matchMedia\('\(max-width: 760px\), \(pointer: coarse\)'\)\.matches;if\(!t\)m\.dataset\.helpAuto='aus';/);
+    assert.equal((geruest.match(/helpAuto/g) ?? []).length, 1, 'data-help-auto wird an einer zweiten Stelle gesetzt');
+    // der Controller liest den alten Ort nicht aus dem Dokument: Dort steht der Leitstand schon vor seinem ersten
+    // Durchlauf, und eine offene Erklaerung bliebe ueber dem Monitor
+    assert.match(seite, /const before = ortGemalt;\n\s*ortGemalt = at;\n\s*main\.dataset\.ort = at;/);
+    const ohneKommentar = seite.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
+    assert.equal((ohneKommentar.match(/main\.dataset\.ort\b/g) ?? []).length, 1, 'main.dataset.ort wird nur geschrieben, nie gelesen');
+    assert.match(seite, /if \(leit && before !== 'leit'\) main\.querySelector\('\.hg-dock details\.tool-help\[open\]'\)\?\.removeAttribute\('open'\);/);
+  });
+
+  // Review PR #388: Der Controller beginnt nur im Leitstand, wenn er den Besuch auch schreiben konnte. Das
+  // Geruest entschied allein nach dem Lesen. Liess sich die Sitzung lesen, aber nicht beschreiben, setzte es
+  // den Leitstand und schob die Erklaerung auf, der Controller begann auf dem Feld, und die Erklaerung blieb
+  // dort bei jedem Aufruf zu.
+  test('laesst sich die Sitzung lesen, aber nicht beschreiben, bleibt es im Geruest wie im Controller beim Feld', () => {
+    const geruest = fs.readFileSync(new URL('../../src/components/hangar/HangarPage.astro', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    const roh = /<script is:inline set:html=\{`(\(function\(m\)\{[^`]*)`\}><\/script>/.exec(geruest)?.[1] ?? '';
+    assert.ok(roh.includes("m.dataset.ort='leit'"), 'das Inline-Skript in <main> nicht gefunden');
+    assert.equal(roh.split('${jsonForScript(START_NENNT)}').length, 2, 'die Liste steht nicht mehr genau einmal im Inline-Skript');
+    const skript = roh.replace('${jsonForScript(START_NENNT)}', JSON.stringify(START_NENNT));
+    // sitzung: 'gut' | 'nurLesen' (Schreiben wirft) | 'zu' (jeder Zugriff wirft)
+    const lauf = (q, sitzung, besuch = null) => {
+      const m = { dataset: {} }, liegt = new Map(besuch === null ? [] : [['hg-besuch', besuch]]);
+      const zu = () => { throw new Error('gesperrt'); };
+      new Function('document', 'localStorage', 'sessionStorage', 'location', 'matchMedia', skript)(
+        { currentScript: { parentElement: m } },
+        { getItem: () => null },
+        sitzung === 'zu' ? { getItem: zu, setItem: zu, removeItem: zu } : {
+          getItem: (k) => (liegt.has(k) ? liegt.get(k) : null),
+          setItem: (k, v) => { if (sitzung === 'nurLesen') zu(); liegt.set(k, String(v)); },
+          removeItem: (k) => { liegt.delete(k); },
+        },
+        { search: q, hash: '' },
+        () => ({ matches: false }),
+      );
+      return { ort: m.dataset.ort ?? null, hilfe: m.dataset.helpAuto ?? null, liegt: [...liegt.keys()] };
+    };
+    // wie bisher: erster Besuch, die Sitzung nimmt an
+    assert.deepEqual(lauf('', 'gut'), { ort: 'leit', hilfe: 'aus', liegt: [] }, 'das Geruest vermerkt den Besuch nicht selbst und raeumt seine Probe weg');
+    // der Fall aus dem Review: Feld; die lange Erklaerung bleibt am Schreibtisch trotzdem zu, dort zeigen die
+    // kurzen Hinweise (Hangar-Politur 22.11.2026)
+    assert.deepEqual(lauf('', 'nurLesen'), { ort: null, hilfe: 'aus', liegt: [] });
+    assert.deepEqual(lauf('', 'zu'), { ort: null, hilfe: 'aus', liegt: [] });
+    // ein spaeterer Besuch fragt nicht nach dem Schreiben
+    assert.deepEqual(lauf('', 'gut', '1'), { ort: null, hilfe: 'aus', liegt: ['hg-besuch'] });
+    // nennt die Adresse den Leitstand, fragt niemand den Speicher (der Controller liest ihn dafuer auch nicht)
+    for (const sitzung of ['gut', 'nurLesen', 'zu']) assert.deepEqual(lauf('?ort=leit', sitzung), { ort: 'leit', hilfe: 'aus', liegt: [] }, sitzung);
+    // der Controller: Scheitert das Schreiben, gilt der Besuch nicht als erster (dieselbe Antwort wie oben)
+    assert.match(seite, /try \{\n\s*ersterBesuch = sessionStorage\.getItem\(BESUCH_KEY\) === null;\n\s*sessionStorage\.setItem\(BESUCH_KEY, '1'\);\n\s*\} catch \{ ersterBesuch = false;/);
+  });
+
+  // Review PR #388: Die Halle korrigiert die Startansicht, wenn ihre Sonde da ist. Sass die Kamera dann schon im
+  // Leitstand (die Halle gebaut, die Sonde haengt, nach SITZ_FRIST beginnt der Aufruf ohne sie), setzte homePos()
+  // sie vom Blickpunkt am Monitor aus ins Leere, der Zustand blieb „Leitstand“. Heute nennt die Seite keiner
+  // Halle eine Sonde, die Stelle ist also noch nicht zu erreichen; in der echten Halle ist sie nachgestellt.
+  test('kommt die Sonde der Halle erst, wenn die Kamera im Leitstand sitzt, bleibt sie dort; korrigiert wird der gemerkte Platz auf dem Feld', () => {
+    assert.match(buehne, /\n\s+if \(post\) \{ if \(!post\.saved\.touched\) post\.saved\.p\.copy\(homeDir\(\)\)\.multiplyScalar\(homeDist\(\) \/ hallRoot\.scale\.x\)\.add\(post\.saved\.t\); \}\n\s+else if \(fly\) fly\.b\.radius = Math\.min\(fly\.b\.radius, homeDist\(\)\);\n\s+else if \(!touched\) camera\.position\.copy\(homePos\(\)\);\n/);
+    // sonst setzt nur der Aufbau die Kamera so (vor jeder Halle): keine zweite Stelle ohne die Frage nach post
+    assert.equal((buehne.match(/camera\.position\.copy\(homePos\(\)\)/g) ?? []).length, 2);
+    // der gemerkte Platz steht in Hallenmetern und kommt so zurueck (leitGo, leitLeave)
+    assert.match(buehne, /saved: \{ t: controls\.target\.clone\(\)\.divideScalar\(k\), p: camera\.position\.clone\(\)\.divideScalar\(k\), touched, onPoint, panned \}/);
+    assert.match(buehne, /controls\.target\.copy\(me\.saved\.t\)\.multiplyScalar\(k\);\n\s*camera\.position\.copy\(me\.saved\.p\)\.multiplyScalar\(k\);/);
+    // und die Startansicht ist die Richtung mal Abstand ab dem Ziel
+    assert.match(buehne, /const homePos = \(\) => homeDir\(\)\.clone\(\)\.multiplyScalar\(homeDist\(\)\)\.add\(controls\.target\);/);
+  });
+});
+
+describe('Hangar: Terminal im Leitstand', () => {
+  const hier = 'https://staging.example/de/hangar.html?ort=leit';
+  const tools = [
+    { key: 'schiffe', pre: ['/schiffe.html', '/schiffe/'] },
+    { key: 'crafting', pre: ['/topics/crafting', '/crafting/'] },
+    { key: 'archiv', pre: ['/archiv.html', '/patches/', '/topics/'] },
+  ];
+
+  test('der Kasten steht in voller Breite und verkleinert, bis die Schrift zu klein wuerde', () => {
+    assert.deepEqual(termFrame(1336, 696), { w: 1336, h: 696, k: 1 });
+    assert.deepEqual(termFrame(888, 462), { w: TERM_MIN_W, h: 616, k: 0.75 });
+    assert.deepEqual(termFrame(1005, 525), { w: TERM_MIN_W, h: 619, k: 1005 / TERM_MIN_W });
+  });
+
+  test('im schmalen Fenster steht die Seite schmaler statt kleiner, aber nie in der Telefonansicht', () => {
+    // halbes Fenster auf dem Monitor: frueher Massstab 0,55, die Schrift unlesbar
+    assert.deepEqual(termFrame(660, 520), { w: 880, h: 693, k: 0.75 });
+    const f = termFrame(700.4, 380.2);
+    assert.equal(f.w, 933);
+    assert.ok(Math.abs(f.k - TERM_MIN_K) < 0.001);
+    assert.ok(Math.abs(f.w * f.k - 700) < 1e-9 && Math.abs(f.h * f.k - 380) < 1);
+    // darunter gibt es nur noch die Telefonansicht: dann lieber kleiner
+    assert.deepEqual(termFrame(420, 300), { w: TERM_NARROW_W, h: 600, k: 0.5 });
+    assert.ok(TERM_NARROW_W > 820);
+  });
+
+  test('Seiten der Website bleiben im Fenster, in jeder Sprache', () => {
+    assert.deepEqual(termRoute('/de/schiffe/aegs-gladius.html', hier), { art: 'innen' });
+    assert.deepEqual(termRoute('../items.html#waffen', hier), { art: 'innen' });
+    assert.deepEqual(termRoute('mailto:hallo@example.org', hier), { art: 'innen' });
+  });
+
+  test('ein Link zum Hangar holt das Schiff aufs Feld statt eine zweite Halle zu laden', () => {
+    assert.deepEqual(termRoute('/de/hangar.html?ship=anvl-arrow', hier), { art: 'hangar', ship: 'anvl-arrow' });
+    assert.deepEqual(termRoute('/hangar.html', hier), { art: 'hangar', ship: null });
+    assert.deepEqual(termRoute('/de/hangar-loadout.html?l=abc', hier), { art: 'tab' });
+    assert.deepEqual(termRoute('/hangar-bay/aegs-gladius', hier), { art: 'tab' });
+  });
+
+  test('Kontoseiten bleiben im Fenster (dritte Runde, 15.11.2026: Konto, Anmelden und Registrieren auf dem Bildschirm)', () => {
+    assert.deepEqual(termRoute('/de/account.html', hier), { art: 'innen' });
+    assert.deepEqual(termRoute('/account/login.html?next=%2Fde%2Faccount.html', hier), { art: 'innen' });
+    assert.deepEqual(termRoute('/de/account/register.html', hier), { art: 'innen' });
+    // der Knopf des Kontos ist dort der aktive Bereich; Anmelden und Registrieren halten die Begruessung zurueck
+    assert.equal(termKonto('/de/account.html'), true);
+    assert.equal(termKonto('/account/login.html'), true);
+    assert.equal(termKonto('/accounting.html'), false);
+    assert.equal(termKonto('/de/schiffe.html'), false);
+    assert.equal(termAnmeldung('/de/account/login.html'), true);
+    assert.equal(termAnmeldung('/account/register.html'), true);
+    assert.equal(termAnmeldung('/de/account.html'), false);
+    assert.equal(termAnmeldung('/de/account/'), false);
+    assert.equal(termAnmeldung('/de/account/reset.html'), false);
+  });
+
+  test('die Blende kommt einmal je Sitzung, der Gruss gilt dem Alter des Kontos', () => {
+    assert.equal(termBlende(null, ''), true);
+    assert.equal(termBlende(TERM_GAST, ''), false);
+    assert.equal(termBlende(TERM_GAST, 'u1'), true);
+    assert.equal(termBlende('u1', 'u1'), false);
+    assert.equal(termBlende('u1', ''), true);
+    assert.equal(termBlende('u1', 'u2'), true);
+    const jetzt = Date.UTC(2026, 10, 15, 16, 4);
+    assert.equal(termGruss('2026-11-15T16:00:00Z', jetzt), 'hallo');
+    assert.equal(termGruss(new Date(jetzt - TERM_NEU - 1000).toISOString(), jetzt), 'zurueck');
+    assert.equal(termGruss('2026-03-02T10:00:00Z', jetzt), 'zurueck');
+    // ohne lesbaren Zeitstempel oder mit einem aus der Zukunft: der schlichte Gruss
+    assert.equal(termGruss('', jetzt), 'hallo');
+    assert.equal(termGruss('gestern', jetzt), 'hallo');
+    assert.equal(termGruss('2027-01-01T00:00:00Z', jetzt), 'hallo');
+  });
+
+  test('fremde Seiten oeffnen einen eigenen Tab', () => {
+    assert.deepEqual(termRoute('https://robertsspaceindustries.com/', hier), { art: 'tab' });
+    assert.deepEqual(termRoute('//staging.example.evil.test/de/schiffe.html', hier), { art: 'tab' });
+    // gleicher Name, anderes Protokoll: ein anderer Ursprung
+    assert.deepEqual(termRoute('http://staging.example/de/schiffe.html', hier), { art: 'tab' });
+  });
+
+  test('der Reiter folgt dem Pfad: laengster Anfang gewinnt, die Sprache zaehlt nicht', () => {
+    assert.equal(termTool('/de/topics/crafting.html', tools), 'crafting');
+    assert.equal(termTool('/topics/4-0-0-pyro-system.html', tools), 'archiv');
+    assert.equal(termTool('/de/schiffe/aegs-gladius.html', tools), 'schiffe');
+    assert.equal(termTool('/de/feedback.html', tools), null);
+    assert.equal(termTool('/de', tools), null);
   });
 });
 

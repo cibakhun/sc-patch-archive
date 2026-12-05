@@ -18,6 +18,9 @@
 //      Kaufpreise von UEX Corp (uexcorp.space).
 //   5) global.ini (aus der lokalen Data.p4k oder --global-ini, Pflicht) — echte
 //      Anzeigenamen aller item_Name*-Klassen als Katalog-Einträge ohne Handelsdaten.
+//   6) src/data/ship-klassen.json + ship-loadouts.json (datamine:loadouts) — auf
+//      welchen Schiffen ein Item ab Werk sitzt (`werk`, alte Namen `werkAls`;
+//      Regel in scripts/lib/ab-werk.mjs).
 //
 // Aufruf:
 //   node scripts/build-universal-db.mjs [--global-ini <pfad>] [--allow-shrink]
@@ -37,6 +40,13 @@ import { readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openP4k, DEFAULT_P4K, clientKennung } from './lib/p4k.mjs';
+import { ohneDoppelteZeilen } from './lib/hersteller-zeilen.mjs';
+import { katalogName } from './lib/item-namen-aliase.mjs';
+import { kategorieFuer, WAFFENWORT } from './lib/kategorie-ordnung.mjs';
+import { lackHersteller } from './lib/hersteller-ordnung.mjs';
+import { abWerkIndex, werkNachName, klasseAusSchluessel, werkAlsAlterName } from './lib/ab-werk.mjs';
+import { ladenZuordnung } from './lib/laden-art.mjs';
+import { istNamensrest } from './lib/katalog-namensreste.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
@@ -121,9 +131,16 @@ const isPlaceholder = (name) => !name || PLACEHOLDER.test(name) || name.startsWi
 const CAT_RULES = [
   [/\b(helmet|undersuit|armor|armour|backpack|torso|visor|balaclava|mask)\b/i, 'Armour'],
   [/\b(jacket|pants|shirt|t-shirt|shoes|sneakers?|boots?|hat|cap|beanie|glasses|sunglasses|vest|slacks|skirt|dress|sweater|hoodie|jumpsuit|flightsuit|gloves?)\b/i, 'Clothing'],
-  [/\b(rifle|pistol|shotgun|smg|lmg|sniper|launcher|railgun|knife|dagger|blade|sword|grenade|crossbow)\b/i, 'Weapons'],
   [/\b(magazine|scope|sight|suppressor|compensator|barrel|underbarrel|foregrip)\b/i, 'Attachment'],
   [/\b(ammo|ammunition)\b/i, 'Ammo'],
+  // Keine Regel fuer „Weapons“ (03.12.2026): ob etwas eine Waffe ist und
+  // welche Art, sagt nur der Waffen-Record des Spiels (scripts/lib/waffen-
+  // klasse.mjs). Die Namensregel hatte 138 Eintraege ohne Record zu Waffen
+  // gemacht, darunter „Vanduul Blade Cooler“ (wegen „Blade“) und „Pistol Ammo
+  // Box“. Ein Waffenwort ohne Record bleibt „Other“ (WAFFENWORT in
+  // scripts/lib/kategorie-ordnung.mjs), nach Aufsatz und Munition, vor den
+  // Schiffsteilen.
+  [WAFFENWORT, 'Other'],
   [/\b(cooler|power ?plant|quantum (drive|enforcement)|shield generator|radar|mining (laser|head|module)|tractor beam|salvage|thruster|missile|torpedo|turret|gimbal|fuel (tank|intake|pod)|nozzle|scanner module)\b/i, 'Vehiclegear'],
   [/\b(medpen|med-?gun|multi-?tool|gadget|cutter|beacon|flare|batter(y|ies)|oxypen|cruz|burrito|sandwich|coffee|water|whiskey|vodka|beer|snack|food|drink|bottle|flask)\b/i, 'Utility'],
 ];
@@ -154,17 +171,22 @@ function slugId(name) {
 //
 // ⚠ Wer nach dem Ort sucht, an dem gleichnamige Items zusammenfallen: der ist
 // NICHT hier, sondern eine Stufe frueher in `scripts/datamine-items.mjs`
-// (Dedupe ueber `byName` -> `best` + `variants`). Dort faellt je Name
-// hoechstens ein Eintrag samt Record-Id weg; die Zahl steht seit dem
-// 07.08.2026 als `counts.collapsedNames`/`collapsedEntries` in der Ausgabe.
-// Diese Datei sieht nur noch das Ergebnis und kann es nicht rueckgaengig
-// machen.
+// (Dedupe ueber `byName`, Regel in scripts/lib/item-ausfuehrung.mjs). Seit
+// dem 29.11.2026 geht dort keine Record-Id mehr verloren: verschiedene
+// Gegenstaende gleichen Namens stehen je als Ausfuehrung in `variants`,
+// Mehrfach-Records eines Gegenstands als `guidAliases`. Diese Datei sieht nur
+// noch das Ergebnis und kann es nicht rueckgaengig machen.
 const byName = new Map(); // key: name.toLowerCase()
+// Alte oder abweichende Namen einer Quelle landen beim Namen im Spiel
+// (scripts/lib/item-namen-aliase.mjs, IA C8 24.11.2026). Ohne das entstanden
+// zwei Seiten fuer ein Item: Preise und Fundorte auf der einen, Spielwerte auf
+// der anderen.
 function entry(name) {
-  const k = name.toLowerCase().trim();
+  const ziel = katalogName(name);
+  const k = ziel.toLowerCase();
   if (!byName.has(k)) {
     byName.set(k, {
-      name: name.trim(), category: null, catSource: 99,
+      name: ziel, category: null, catSource: 99,
       obtain: [],      // loot- + vehicle-Zeilen
       shopUex: [],     // Shop-Zeilen aus UEX (Vorrang)
       shopSnap: [],    // Shop-Zeilen aus dem Dismantling-Snapshot (Fallback)
@@ -185,9 +207,25 @@ function setCategory(e, cat, rank) {
 //    kommen weiter aus UEX (serverseitig, nicht in der p4k) und werden per Name gejoint.
 //    Existenz von gameDbPath ist oben bereits Pflicht-geprueft (lauter Abbruch sonst).
 let gameRows = 0, gameStats = 0, gameSets = [];
+// Identitaet benannter Spiel-Items ohne ausgewertete Werte und die Namen, die
+// das Spiel nur in Neben-Dateien fuehrt (datamine-items.mjs, IA C8). Fehlen
+// beide (Spieldaten aelter als der 26.11.2026), bleibt der Schritt unten aus —
+// sonst hielte er jeden Namen ohne Werte fuer „gibt es im Spiel nicht".
+let gameIdentity = null, gameJunkNames = null;
+// Herstellerverzeichnis des Datenlaufs (ein Name je Record, 29.11.2026)
+let gameHersteller = null;
+// Namen aus der global.ini, die das Spiel nur als Etikett eines anderen
+// Records fuehrt (Kurzform, alter Name, Serien-Flugcontroller; datamine-items.mjs)
+let gameEtiketten = null;
 {
   const gameDb = readJson(gameDbPath);
   gameSets = gameDb.sets || [];
+  if (Array.isArray(gameDb.hersteller)) gameHersteller = gameDb.hersteller;
+  if (Array.isArray(gameDb.etiketten)) gameEtiketten = new Map(gameDb.etiketten.map((x) => [x.name.toLowerCase().trim(), x]));
+  if (Array.isArray(gameDb.identity) && Array.isArray(gameDb.junkOnlyNames)) {
+    gameIdentity = gameDb.identity;
+    gameJunkNames = new Set(gameDb.junkOnlyNames);
+  }
   for (const g of gameDb.items) {
     if (isPlaceholder(g.name)) continue;
     const e = entry(g.name);
@@ -195,17 +233,21 @@ let gameRows = 0, gameStats = 0, gameSets = [];
     const gm = {};
     // Tag-Facetten (weight/rarity/part/color/setId/lootable) reisen im selben Block
     // wie die Stats — die UI liest alles unter `item.game`.
-    // `sizes`/`variants` stehen nur an Namen, hinter denen mehrere Spiel-Items
-    // stecken (z. B. "Revenant Gatling" als S3/S4/S6). Dort ist `size` leer.
-    // `guidAliases` sind die Record-Ids gleichnamiger Geschwister, die der
-    // Dedupe in datamine-items.mjs zusammengezogen hat — mitgefuehrt NUR, wo
-    // sie in Groesse/Grade/Klasse uebereinstimmen. Wer ueber eine dieser Ids
-    // sucht, meint dieses Item; ohne sie ginge er leer aus.
+    // `sizes`/`variants` stehen nur an Namen, hinter denen mehrere Spiel-
+    // Gegenstaende stecken („Revenant Gatling“ als S3/S4/S6, „Jericho XL“ von
+    // Hurston und Firestorm). Jede Ausfuehrung traegt dort eigene Record-Id
+    // (`guid`), Record-Klasse (`cls`), Hersteller, Werte und `guidAliases`;
+    // oben bleiben nur die gemeinsamen Angaben. `guidAliases` am Eintrag sind
+    // die Record-Ids weiterer Records DESSELBEN Gegenstands (Sonderfassungen,
+    // Starter-Pakete). Wer ueber eine dieser Ids sucht, meint ihn.
     for (const k of ['gameType', 'subType', 'size', 'sizes', 'variants', 'guidAliases', 'grade', 'class', 'manufacturer', 'manufacturerCode', 'volumeScu', 'stats', 'nameDe', 'desc', 'descDe',
       'weight', 'part', 'rarity', 'archetype', 'specialization', 'color', 'lootable', 'lootReason', 'setId']) {
       if (g[k] != null) gm[k] = g[k];
     }
     gm.guid = g.id;
+    // Eine Feuerrate je Waffe (UX-Audit D3): Kopfzeilen der Beschreibung, die
+    // eine gemessene Kennzahl doppeln, fallen weg (scripts/lib/hersteller-zeilen.mjs).
+    for (const f of ['desc', 'descDe']) if (gm[f]) gm[f] = ohneDoppelteZeilen(gm[f], gm);
     e.game = gm;
     gameRows++;
     if (g.stats) gameStats++;
@@ -220,7 +262,8 @@ for (const info of Object.values(uexDb.items)) {
   const e = entry(info.name);
   setCategory(e, info.category, 1);
   for (const r of info.rows) {
-    e.shopUex.push({ kind: 'shop', loc: r.loc, price: r.price });
+    // _kat: Kategorie der Preisquelle, fuer die Zuordnung unten (laden-art.mjs); wird vor dem Schreiben entfernt
+    e.shopUex.push({ kind: 'shop', loc: r.loc, price: r.price, _kat: info.category });
     uexRows++;
   }
 }
@@ -255,9 +298,11 @@ for (const [name, info] of Object.entries(lootDb)) {
 const vehicles = readJson(resolve(ROOT, 'src', 'data', 'vehicles.json')).vehicles || [];
 const vehPrices = readJson(resolve(ROOT, 'src', 'data', 'vehicle-prices.json')).prices || {};
 let vehicleRows = 0;
+const fahrzeugNamen = new Set();
 for (const v of vehicles) {
   if (!v.name || isPlaceholder(v.name)) continue;
   const e = entry(v.name);
+  fahrzeugNamen.add(e.name.toLowerCase());
   setCategory(e, 'Vehicle', 1);
   for (const p of vehPrices[v.id]?.buy || []) {
     if (Number(p.price) > 0) { e.obtain.push({ kind: 'vehicle', loc: `${p.shop} - ${p.where}`, price: Number(p.price) }); vehicleRows++; }
@@ -271,6 +316,8 @@ for (const v of vehicles) {
 //    und werden übersprungen, zur Sicherheit zusätzlich per Wert-Länge.
 //    GLOBAL_INI_TEXT ist oben bereits Pflicht-geladen (lauter Abbruch sonst).
 let catalogAdded = 0, catalogSkipped = 0;
+const etikettSkipped = {};
+if (!gameEtiketten) console.warn('⚠ items-gamefiles.json ohne etiketten (aelterer Datenlauf) — Kurzformen und alte Namen landen als leere Eintraege im Katalog. npm run datamine:items neu laufen lassen.');
 {
   const seen = new Set();
   for (const line of GLOBAL_INI_TEXT.split(/\r?\n/)) {
@@ -300,15 +347,41 @@ let catalogAdded = 0, catalogSkipped = 0;
     const val = line.slice(eq + 1).trim();
     if (isPlaceholder(val)) { catalogSkipped++; continue; }
     if (isCommodity && (val.length > 60 || val.includes('\\n'))) { catalogSkipped++; continue; }
-    const k = val.toLowerCase();
+    const k = katalogName(val).toLowerCase();
+    // Klasse aus dem Schluessel: Grundlage fuer alte Namen ab Werk (Schritt 6),
+    // auch fuer Eintraege, die eine fruehere Quelle (UEX, Loot) schon angelegt
+    // hat — ein alter Name kann dort genauso stehen. NICHT aus `…_short`: dessen
+    // Wert ist das Etikett des HEUTIGEN Teils, kein alter Name. Mit der Klasse
+    // hinter dem Kurzform-Schluessel stuenden 94 Etiketten als alte Namen da
+    // („Panther" -> CF-337 Panther Repeater, „M5A" -> M5A Cannon; gemessen
+    // 03.12.2026, Review #534).
+    const klasse = isItemName && !/_short$/i.test(key) ? klasseAusSchluessel(key) : null;
     if (seen.has(k)) continue;
     seen.add(k);
-    if (byName.has(k)) continue; // echte Quelle gewinnt
+    if (byName.has(k)) { // echte Quelle gewinnt
+      const alt = byName.get(k);
+      if (klasse && !alt.schluesselKlasse) alt.schluesselKlasse = klasse;
+      continue;
+    }
+    // Etikett eines Records, der schon unter seinem Spielnamen im Katalog
+    // steht (oder bewusst keiner ist, Serien-Flugcontroller): kein eigener
+    // Eintrag (03.12.2026) — AUSSER er sitzt ab Werk auf einem Schiff, auch
+    // unter altem Namen (Schritt 6, #534). Deshalb hier vorgemerkt, in der Art
+    // seines Records statt nach dem Namen („Arrow Standard Flight Blade" ist
+    // ein Flugcontroller, keine Waffe; datamine-items.mjs gibt sie mit); Schritt 6b nimmt die ohne Ab-Werk raus.
+    const etikett = gameEtiketten?.get(val.toLowerCase()) ?? gameEtiketten?.get(k);
     const e = entry(val);
+    if (etikett) {
+      e.etikett = etikett.art;
+      const ziel = etikett.item ? byName.get(katalogName(etikett.item).toLowerCase()) : null;
+      setCategory(e, etikett.kategorie ?? ziel?.category, -1);
+    }
     setCategory(e, isCommodity ? 'Commodity' : inferCategory(val), 2);
-    catalogAdded++;
+    if (klasse) e.schluesselKlasse = klasse;
+    if (!etikett) catalogAdded++;
   }
 }
+console.log(`Katalog-Namen: ${catalogAdded} aufgenommen (Etiketten anderer Records vorgemerkt, Schritt 6b)`);
 
 // =========================================================
 //  Dedupe je Item (identische obtain-Zeilen), sortieren, schreiben
@@ -370,6 +443,176 @@ for (const e of byName.values()) {
 items.sort((a, b) => a.name.localeCompare(b.name, 'en'));
 for (const e of items) e.id = slugId(e.name);
 
+// --- Items mit eigener Seite, aber ohne Spieldaten (IA C8, 26.11.2026) ----
+// Eine Seite entsteht schon mit einem Bezugsweg oder einem Fundort-Guide
+// (isIndexable in src/lib/items.ts). Fehlen die Spieldaten, fehlte bisher der
+// ganze Abschnitt „Technische Daten". Zwei ehrliche Faelle:
+//   1. Das Spiel kennt den Namen, wertet aber keine Werte dafuer aus (Moebel,
+//      Pflanzen, Pluesch, Tankduesen …): Hersteller, Groesse, Volumen und
+//      Beschreibung aus dem Spiel, markiert mit `ohneWerte` — die Seite sagt,
+//      dass es dafuer keine Leistungswerte gibt.
+//   2. Kein Record im Spiel traegt den Namen: `nichtImSpiel`, die Seite sagt
+//      genau das. Ein Name, den das Spiel nur in einer Neben-Datei fuehrt,
+//      zaehlt NICHT dazu: Moebel und Co. bekommen die Angaben aus diesem
+//      Record (Fall 1, datamine-items nimmt ihn nur als Ersatz), alles
+//      andere bleibt ohne Marke und faellt im Tor auf.
+// Fahrzeuge sind ausgenommen: ihre Werte stehen auf dem Schiffsblatt.
+let identityRows = 0, identityAusNeben = 0;
+const notInGame = [], nurNebenDatei = [];
+if (gameIdentity) {
+  // Erst der exakte Name, dann derselbe Name ohne Satz- und Leerzeichen
+  // („Self-Storage" = „Self Storage"): lieber ein Treffer ueber die
+  // Schreibweise als ein falsches „gibt es im Spiel nicht".
+  const lose = (n) => n.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const nachName = new Map(gameIdentity.map((g) => [katalogName(g.name).toLowerCase(), g]));
+  const nachLose = new Map();
+  for (const g of gameIdentity) { const k = lose(katalogName(g.name)); if (!nachLose.has(k)) nachLose.set(k, g); }
+  const nebenLose = new Set([...gameJunkNames].map(lose));
+  for (const e of items) {
+    if (e.game || (!e.obtain.length && !e.guide)) continue;
+    const k = e.name.toLowerCase();
+    if (fahrzeugNamen.has(k)) continue;
+    const g = nachName.get(k) ?? nachLose.get(lose(e.name));
+    if (g) {
+      const gm = {};
+      for (const f of ['gameType', 'subType', 'size', 'class', 'manufacturer', 'manufacturerCode', 'volumeScu', 'nameDe', 'desc', 'descDe',
+        'rarity', 'lootable', 'lootReason', 'color', 'weight', 'part']) if (g[f] != null) gm[f] = g[f];
+      gm.guid = g.id;
+      gm.ohneWerte = true;
+      for (const f of ['desc', 'descDe']) if (gm[f]) gm[f] = ohneDoppelteZeilen(gm[f], gm);
+      e.game = gm;
+      identityRows++;
+      if (g.nebenDatei) identityAusNeben++;
+    } else if (gameJunkNames.has(k) || nebenLose.has(lose(e.name))) {
+      nurNebenDatei.push(e.name);
+    } else {
+      e.nichtImSpiel = true;
+      notInGame.push(e.name);
+    }
+  }
+  console.log(`Seiten ohne Spielwerte: ${identityRows} mit Angaben aus dem Spiel (ohneWerte, davon ${identityAusNeben} aus Neben-Dateien), ${notInGame.length} nicht im Spiel, ${nurNebenDatei.length} nur in Neben-Dateien`);
+  if (notInGame.length) console.log(`  nicht im Spiel: ${notInGame.join(' | ')}`);
+  if (nurNebenDatei.length) console.log(`  ⚠ nur in Neben-Dateien (kein Abschnitt „Technische Daten", verify:bezugswege meldet sie): ${nurNebenDatei.join(' | ')}`);
+} else {
+  console.warn('⚠ items-gamefiles.json ohne identity/junkOnlyNames (aelterer Datenlauf) — Seiten ohne Spieldaten bleiben ohne Abschnitt „Technische Daten". npm run datamine:items neu laufen lassen.');
+}
+
+// --- Laeden nur am passenden Item (scripts/lib/laden-art.mjs, 03.12.2026) ---
+// Kaufpreise kommen je Name. Traegt ein Name im Spiel verschiedene Teile
+// (RN-7s: Tankduese und Tankarm der Starfarer), gehoeren die Laeden nur zu dem,
+// dessen Art zur Kategorie der Preisquelle passt: bei Ausfuehrungen bekommt
+// die passende die Marke `laden`, passt keine Art, bleiben die Zeilen weg
+// (verify:laden-art nennt sie). Ohne Art im Spiel oder bei unbekannter
+// Kategorie bleibt alles, wie es ist — pruefen laesst sich dort nichts.
+const ladenZurueck = [], ladenAusf = [];
+let ladenGeprueft = 0, ladenUngeprueft = 0;
+for (const e of items) {
+  const kats = [...new Set(e.obtain.map((o) => o._kat).filter(Boolean))];
+  for (const kat of kats) {
+    const z = ladenZuordnung(e.name, kat, e.game);
+    if (!z.pruefbar) { ladenUngeprueft++; continue; }
+    ladenGeprueft++;
+    if (!z.passt) {
+      const n = e.obtain.filter((o) => o._kat === kat).length;
+      e.obtain = e.obtain.filter((o) => o._kat !== kat);
+      ladenZurueck.push(`${e.name} (${kat}, ${n} Laeden)`);
+    } else if (z.ausf) {
+      for (const i of z.ausf) e.game.variants[i].laden = true;
+      ladenAusf.push(e.name);
+    }
+  }
+  for (const o of e.obtain) delete o._kat;
+}
+console.log(`Laeden: ${ladenGeprueft} Namen mit Kategorie gegen die Art im Spiel geprueft, ${ladenUngeprueft} ohne Art/Kategorie, an Ausfuehrungen gebunden: ${ladenAusf.length}${ladenAusf.length ? ` (${ladenAusf.join(', ')})` : ''}`);
+if (ladenZurueck.length) console.log(`  ⚠ Laeden ohne passendes Item zurueckgehalten: ${ladenZurueck.join(' | ')}`);
+
+// --- Hersteller der Lackierungen (scripts/lib/hersteller-ordnung.mjs, 29.11.2026) ---
+// Eine Lackierung verweist im Spiel auf einen eigenen Logo-Record, dessen
+// Name zufaellig kopiert ist (Avenger-Lacke als „Ace Astrogation“). Es gilt
+// der Hersteller des Schiffs: ueber die Zuordnung Lack -> Schiff aus den
+// Spieldaten (src/data/ship-paints.json), sonst ueber den Schiffsnamen vorn
+// im Lacknamen. Ohne Schiff kein Hersteller — lieber keiner als ein falscher.
+let lackRows = 0;
+const lackQuellen = {};
+{
+  if (!gameHersteller) console.warn('⚠ items-gamefiles.json ohne Herstellerverzeichnis (aelterer Datenlauf) — Lackierungen bekommen den Herstellernamen des Fahrzeugs. npm run datamine:items neu laufen lassen.');
+  const schiffeNachLack = new Map();
+  for (const [sid, s] of Object.entries(readJson(resolve(ROOT, 'src', 'data', 'ship-paints.json')).ships || {})) {
+    for (const p of s.paints || []) {
+      if (!p.id) continue;
+      if (!schiffeNachLack.has(p.id)) schiffeNachLack.set(p.id, []);
+      schiffeNachLack.get(p.id).push(sid);
+    }
+  }
+  const fahrzeuge = new Map(vehicles.map((v) => [v.id, v]));
+  for (const e of items) {
+    if (e.game?.gameType !== 'Paints') continue;
+    const h = lackHersteller(e, { schiffeNachLack, fahrzeuge, verzeichnis: gameHersteller || [] });
+    if (h) { e.game.manufacturer = h.name; if (h.code) e.game.manufacturerCode = h.code; else delete e.game.manufacturerCode; }
+    else { delete e.game.manufacturer; delete e.game.manufacturerCode; }
+    lackRows++;
+    lackQuellen[h?.quelle ?? 'ohne'] = (lackQuellen[h?.quelle ?? 'ohne'] || 0) + 1;
+  }
+  console.log(`Lackierungen: ${lackRows}, Hersteller je Quelle ${JSON.stringify(lackQuellen)}`);
+}
+
+// --- Namensreste (scripts/lib/katalog-namensreste.mjs, Krisz 03.12.2026) ---
+// Namen der Sprachdatei, hinter denen im Spiel kein Gegenstand steht (Sitze).
+// Geprueft am fertigen Eintrag, mit derselben Regel wie
+// scripts/namensreste-nachziehen.mjs und verify:katalog-namensreste: ein
+// Eintrag faellt nur, wenn sein Name passt UND er weder Spieldaten noch
+// Bezugsweg, Guide oder Fundort traegt. Ein Name, den das Spiel nur als
+// Identitaet fuehrt, haengt an keinem Eintrag ohne Bezugsweg (siehe IA C8
+// oben) und zaehlt deshalb nicht als Beleg.
+const namensresteAusgelassen = [];
+for (let i = items.length - 1; i >= 0; i--) {
+  if (istNamensrest(items[i])) namensresteAusgelassen.push(items.splice(i, 1)[0].name);
+}
+console.log(`Namensreste ausgelassen (kein Gegenstand im Spiel, scripts/lib/katalog-namensreste.mjs): ${namensresteAusgelassen.length}`);
+
+// --- 6) Ab Werk (Krisz 03.12.2026, scripts/lib/ab-werk.mjs) -------------
+// Jedes Item, dessen Name ein Teil der Serienbelegung traegt, sitzt ab Werk
+// auf diesen Schiffen — jede Art, auch ohne ausgewertete Werte. Katalog-
+// Eintraege ohne Spieldaten, deren Name heute kein Teil traegt, koennen der
+// alte Name eines Teils sein (Schluessel item_Name<Klasse>): dann `werkAls`
+// mit dem heutigen Namen. Fahrzeuge selbst sind ausgenommen.
+let abWerkRows = 0;
+const abWerkAls = [];
+{
+  const klassenDb = readJson(resolve(ROOT, 'src', 'data', 'ship-klassen.json'));
+  if (!klassenDb.namen) console.warn('⚠ src/data/ship-klassen.json ohne `namen` (aelterer Datenlauf) — ab Werk nur ueber die Teile aus ship-loadouts.json. npm run datamine:loadouts neu laufen lassen.');
+  const idx = abWerkIndex(klassenDb, readJson(resolve(ROOT, 'src', 'data', 'ship-loadouts.json')), { vehicles });
+  for (const e of items) {
+    if (fahrzeugNamen.has(e.name.toLowerCase())) continue;
+    const werk = werkNachName(e.name, idx);
+    if (werk.length) { e.werk = werk; abWerkRows++; continue; }
+    if (e.game || !e.schluesselKlasse) continue;
+    const alt = werkAlsAlterName(e.name, e.schluesselKlasse, idx);
+    if (!alt) continue;
+    e.werk = alt.werk;
+    e.werkAls = alt.werkAls;
+    abWerkRows++;
+    abWerkAls.push(`${e.name} -> ${alt.werkAls} (${alt.werk.length})`);
+  }
+  console.log(`Ab Werk: ${abWerkRows} Items, davon ${abWerkAls.length} unter altem Namen`);
+  if (abWerkAls.length) console.log(`  alte Namen: ${abWerkAls.join(' | ')}`);
+}
+
+// --- 6b) Etiketten ohne Ab-Werk (03.12.2026) --------------------------------
+// Ein Etikett (Kurzform, alter Name, Serien-Flugcontroller) ist kein eigener
+// Gegenstand. Es bleibt nur, wenn es ab Werk auf einem Schiff sitzt (Schritt 6):
+// dann sagt sein Eintrag, wo, und unter altem Namen, wie das Teil heute heisst.
+// Alle anderen waren leere Namens-Eintraege ohne Daten und ohne Seite.
+const etikettAbWerk = {};
+for (let i = items.length - 1; i >= 0; i--) {
+  const art = items[i].etikett;
+  if (!art) continue;
+  if (items[i].werk) { etikettAbWerk[art] = (etikettAbWerk[art] || 0) + 1; continue; }
+  etikettSkipped[art] = (etikettSkipped[art] || 0) + 1;
+  items.splice(i, 1);
+}
+console.log(`Etiketten anderer Records: ${Object.values(etikettSkipped).reduce((a, b) => a + b, 0)} ausgelassen ${JSON.stringify(etikettSkipped)}, ${Object.values(etikettAbWerk).reduce((a, b) => a + b, 0)} bleiben, weil sie ab Werk sitzen ${JSON.stringify(etikettAbWerk)}`);
+
 const counts = {
   items: items.length,
   withObtain: items.filter((i) => i.obtain.length).length,
@@ -379,12 +622,28 @@ const counts = {
   uexRows, snapFallbackRows, lootRows, vehicleRows,
   catalogOnly: items.filter((i) => !i.obtain.length).length,
   catalogSkippedPlaceholders: catalogSkipped,
+  // Etiketten anderer Records (Kurzform, alter Name, Serien-Flugcontroller):
+  // ausgelassen, und die, die ab Werk sitzen und deshalb bleiben (Schritt 6b)
+  catalogSkippedLabels: etikettSkipped,
+  catalogLabelsAbWerk: etikettAbWerk,
+  // Namen ohne Gegenstand im Spiel, ausgelassen (verify:katalog-namensreste [3])
+  catalogNamensreste: namensresteAusgelassen.length,
   // Bereinigung: widerlegte Loot-Angaben (siehe EXCLUSIVE_LABEL oben)
   purgedLootRows, purgedGuides, exclusiveRows,
   armorSets: gameSets.length,
   inSet: items.filter((i) => i.game?.setId).length,
   withWeight: items.filter((i) => i.game?.weight).length,
   withRarity: items.filter((i) => i.game?.rarity).length,
+  // IA C8: Seiten ohne ausgewertete Spielwerte (siehe oben)
+  identityRows,
+  notInGame: notInGame.length,
+  junkOnlyPages: nurNebenDatei.length,
+  // Hersteller der Lackierungen je Quelle (schiff, schiffsname, record, ohne)
+  lackRows, lackQuellen,
+  // Ab Werk auf Schiffen (Schritt 6), davon unter altem Namen
+  abWerk: abWerkRows, abWerkAls: abWerkAls.length,
+  // Laeden gegen die Art im Spiel (laden-art.mjs)
+  ladenGeprueft, ladenUngeprueft, ladenAusf: ladenAusf.length, ladenZurueck: ladenZurueck.length,
 };
 
 const db = {
@@ -406,9 +665,13 @@ const db = {
   // Set-Seite; der Finder verlinkt je Item ueber `game.setId` hierher.
   sets: gameSets,
   items: items.map((e) => {
-    const o = { id: e.id, name: e.name, category: e.category || 'Other', obtain: e.obtain };
+    // Kategorie-Ordnung (Krisz 24.11.2026): „Other“ nach Art, Ruestung in die Slots.
+    const o = { id: e.id, name: e.name, category: kategorieFuer(e.category || 'Other', e.name), obtain: e.obtain };
     if (e.guide) o.guide = e.guide;
     if (e.game) o.game = e.game; // Spieldaten: size/grade/manufacturer/volumeScu/subType/stats/… (nur belegte Felder)
+    if (e.nichtImSpiel) o.nichtImSpiel = true; // kein Record im Spiel traegt den Namen (IA C8)
+    if (e.werk) o.werk = e.werk; // Schiffe, auf denen es ab Werk sitzt (Namen wie vehicles.json)
+    if (e.werkAls) o.werkAls = e.werkAls; // alter Name: so heisst das Teil heute
     return o;
   }),
 };

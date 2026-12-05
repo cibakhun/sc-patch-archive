@@ -21,7 +21,7 @@
 }
 .scs__panel {
   position: relative;
-  max-width: 660px;
+  max-width: calc(660rem / 18);
   margin: 11vh auto 0;background:var(--bg-2, var(--veil-2));border:1px solid var(--line, var(--line-soft));
   border-top: 2px solid var(--accent, #2dd4ff);
   clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
@@ -93,8 +93,8 @@
    behält seine Optik, die Trefferfläche wird auf 44 px gezogen. */
 @media (max-width: 700px) {
   .scs__x {
-    min-height: 44px;
-    min-width: 44px;
+    min-height: calc(44rem / 18);
+    min-width: calc(44rem / 18);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -190,7 +190,7 @@
   grid-template-columns: 1.75rem minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.75rem;
-  min-height: 46px;
+  min-height: calc(46rem / 18);
   padding: 0.3rem 0.7rem 0.3rem 0.75rem;
   border-radius: 8px;
   cursor: pointer;
@@ -218,8 +218,8 @@
 }
 .scs__ic svg,
 .scs__craft svg {
-  width: 15px;
-  height: 15px;
+  width: calc(15rem / 18);
+  height: calc(15rem / 18);
   fill: none;
   stroke: currentColor;
   stroke-width: 2;
@@ -237,6 +237,11 @@
 .scs__hit--item { --c: #a78bfa; }
 .scs__hit--bauplan { --c: #ffb84d; }
 .scs__hit--werkzeug { --c: #5eead4; }
+.scs__hit--erz { --c: #f0c674; }
+.scs__hit--ort,
+.scs__hit--laden { --c: #7dd3fc; }
+.scs__hit--liste { --c: #a78bfa; }
+.scs__hit--bauplanliste { --c: #ffb84d; }
 .scs__tx {
   min-width: 0;
 }
@@ -273,7 +278,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  height: 30px;
+  height: calc(30rem / 18);
   padding: 0 0.65rem;
   border: 1px solid rgba(255, 94, 26, 0.45);
   border-radius: 6px;
@@ -290,6 +295,18 @@
 .scs__hit.sel .scs__craft {
   border-color: #ff5e1a;
   background: rgba(255, 94, 26, 0.18);
+  color: #fff;
+}
+/* Zweiter Weg eines Treffers (Erz -> Refinery, Ort -> Missionen): gleiche
+   Form wie "Herstellen", in der Farbe des Akzents. */
+.scs__weg {
+  border-color: color-mix(in srgb, var(--accent, #2dd4ff) 45%, transparent);
+  color: color-mix(in srgb, var(--accent, #2dd4ff) 75%, #fff);
+}
+.scs__weg:hover,
+.scs__hit.sel .scs__weg {
+  border-color: var(--accent, #2dd4ff);
+  background: color-mix(in srgb, var(--accent, #2dd4ff) 18%, transparent);
   color: #fff;
 }
 .scs__go {
@@ -310,7 +327,7 @@
 .scs__chip {
   grid-template-columns: auto auto;
   gap: 0.5rem;
-  min-height: 40px;
+  min-height: calc(40rem / 18);
   margin: 0.2rem 0.25rem 0.2rem 0;
   padding: 0.25rem 0.8rem 0.25rem 0.5rem;
   background: color-mix(in srgb, var(--text, #e8eefc) 6%, transparent);
@@ -412,7 +429,7 @@
   display: inline-flex;
   align-items: center;
   margin-top: 0.7rem;
-  min-height: 44px;
+  min-height: calc(44rem / 18);
   padding: 0 1rem;
   background: var(--veil);
   border: 1px solid color-mix(in srgb, var(--accent, #2dd4ff) 45%, transparent);
@@ -483,8 +500,8 @@
     display: inline;
   }
   .scs__x {
-    min-width: 44px;
-    min-height: 44px;
+    min-width: calc(44rem / 18);
+    min-height: calc(44rem / 18);
   }
 }
 @media (max-width: 700px) {
@@ -493,7 +510,7 @@
   }
   .scs__hit {
     gap: 0.6rem;
-    min-height: 50px;
+    min-height: calc(50rem / 18);
     padding: 0.35rem 0.5rem 0.35rem 0.55rem;
   }
   /* Auf schmalen Schirmen darf der Titel umbrechen, statt abgeschnitten zu
@@ -505,7 +522,7 @@
     display: none;
   }
   .scs__craft {
-    height: 36px;
+    height: calc(36rem / 18);
     padding: 0 0.6rem;
   }
   .scs__keys {

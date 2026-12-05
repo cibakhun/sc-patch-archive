@@ -1,0 +1,48 @@
+---
+// „In 3D ansehen“: Knopf im Seitenkopf der Item- und Blueprint-Seite und ein
+// Dialog mit dem drehbaren Modell. Nur im Vorschau-Bau und nur für Items mit
+// Modell (src/lib/item3d.ts); sonst rendert die Komponente nichts.
+//
+// Geladen wird erst beim Klick: das Skript hier ist klein, der Betrachter
+// (assets/hangar-item3d.js) und three.js kommen danach, das Modell als letztes.
+// Dialog, Aussehen und Importkarte: Item3dDialog.astro (auch in der Werkbank).
+import type { Locale } from '../i18n/ui';
+import { itemT } from '../i18n/itemText';
+import type { Item3d } from '../lib/item3d';
+import Item3dDialog from './Item3dDialog.astro';
+
+interface Props { model: Item3d | null; name: string; lang: Locale }
+const { model, name, lang } = Astro.props;
+const t = itemT(lang);
+---
+{model && (
+  <>
+    <button type="button" class="dp-btn i3d-auf" data-i3d-auf aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 2.8 20 7.4v9.2l-8 4.6-8-4.6V7.4zM12 12l8-4.6M12 12v9.2M12 12 4 7.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+      {t('i3dOpen')}
+    </button>
+    <Item3dDialog model={model} name={name} lang={lang} />
+    <script is:inline>
+// Knopf -> Dialog auf, Betrachter nachladen. Schließen per Knopf, Esc oder
+// Klick neben den Dialog.
+(() => {
+  const auf = document.querySelector('[data-i3d-auf]');
+  const dlg = document.querySelector('dialog[data-i3d]');
+  if (!auf || !dlg) return;
+  let laden = null;
+  auf.addEventListener('click', () => {
+    dlg.showModal();
+    laden = laden || import(dlg.dataset.src);
+    laden.then((m) => m.zeige(dlg)).catch(() => {
+      laden = null;
+      const s = dlg.querySelector('[data-i3d-status]');
+      s.textContent = dlg.dataset.fail;
+      s.hidden = false;
+    });
+  });
+  dlg.querySelector('[data-i3d-zu]').addEventListener('click', () => dlg.close());
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+})();
+    </script>
+  </>
+)}

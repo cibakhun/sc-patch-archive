@@ -72,7 +72,7 @@ import { join } from 'node:path';
 import vm from 'node:vm';
 import { createHash } from 'node:crypto';
 import { parseHTML } from 'linkedom';
-import { EREIGNISSE, WERKZEUG_SEITEN, EINMAL, FILTER, EXTERN, EXTERN_HOSTS, MERKEN, HILFE_ART } from './lib/ereignisse.mjs';
+import { EREIGNISSE, WERKZEUG_SEITEN, EINMAL, FILTER, EXTERN, EXTERN_HOSTS, MERKEN, HILFE_ART, DOWNLOAD, PLANER } from './lib/ereignisse.mjs';
 
 const DIST = 'dist';
 
@@ -103,12 +103,18 @@ const BLOCKER_MUSTER = [
 // 14 -> 22 mit der Review-Korrektur: in der Raffinerie sitzen sie an den
 // Feldern, die die Vorschau neu rechnen, statt am ganzen Formular, dazu der
 // Zuruecksetzen-Knopf im Precision-Jump-Rechner.
+// 24.11.2026 (Missionen, UX-Paket F5): 112 -> 108. Die drei Auswahlen
+// Auftraggeber, Fraktion und Gilde der Missionsliste sind eine geworden
+// („Für wen“, data-ev-filter="auftraggeber"); je Sprache fallen zwei Marken
+// weg, und die Filternamen fraktion und gilde sind aus der Liste gestrichen.
 const MIN_EREIGNIS_SEITEN = 17000;
-const MIN_EREIGNIS_MARKEN = 112;
+const MIN_EREIGNIS_MARKEN = 108;
 // 11.11.2026 (Ereignis extern): 8 Proben mehr, 32 Laeufe; Bedienung auf
 // der Seite: 13 Proben mehr, 45 Laeufe; Review: Pilotenprofil und mittlere
-// Taste, 3 Proben mehr, 48 Laeufe.
-const MIN_EREIGNIS_PROBEN = 48;
+// Taste, 3 Proben mehr, 48 Laeufe. 24.11.2026 (Messluecken K6): 4 Proben
+// mehr, 52 Laeufe; Mining-Teil (K6 Teil b): 2 Proben mehr, 55 Laeufe gemessen.
+// Ruestungs-Sets (K6 Teil c, 28.11.2026): 2 Proben mehr, 57 Laeufe.
+const MIN_EREIGNIS_PROBEN = 57;
 // Melde-Links (data-ev-melden, „Falschen Wert melden“ im Datenstand), Stand
 // 06.11.2026 (Build der Melde-Aenderung): 17.190 Detailseiten (Items,
 // Blueprints, Schiffe, Missionen, je DE und EN). Knapp darunter, ein Datenlauf
@@ -119,12 +125,24 @@ const MIN_MELDE_MARKEN = 17000;
 const MIN_EXTERN_MARKEN = 2;
 // Bedienung auf der Seite (11.11.2026, Build der Aenderung, Live-Bau): 44
 // Hilfe-Marken (2 je ToolHelp, 22 Hilfen), 4 Trefferbereiche (Item Finder +
-// Crafting je Sprache), 356 Video-Fassaden (Klinke wie verify:vorklick 340),
+// Crafting je Sprache; seit 26.11.2026 die Items-Seite statt des Finders), 356 Video-Fassaden (Klinke wie verify:vorklick 340),
 // 960 Bild-Ausloeser auf Patch-, Themen- und Schiffsseiten.
 const MIN_HILFE_MARKEN = 44;
 const MIN_TREFFER_BEREICHE = 4;
 const MIN_VIDEO_FASSADEN = 340;
 const MIN_BILD_AUSLOESER = 900;
+// Messluecken (UX-Audit K6, 24.11.2026, Build der Aenderung): 4
+// Download-Bereiche (Onepager + Bilder je Sprache) um 2 x 291 Links mit
+// download-Attribut; 3 Stellen, die treffer-offen selbst melden
+// (assets/wikelo-bridge.js, Evolution DE und EN). Mining-Teil (K6 Teil b):
+// 2 Stellen mehr in assets/mining-workbench.js (Kachel per Klick und per
+// Taste), 5.
+const MIN_DOWNLOAD_BEREICHE = 4;
+const MIN_TREFFER_AUFRUFE = 5;
+// Ruestungs-Sets (K6 Teil c, 28.11.2026, Build der Aenderung): 2.344
+// Set-Teile mit Link zur Item-Seite je Sprache. Knapp darunter, ein
+// Datenlauf darf ein paar Teile streichen.
+const MIN_SET_TEIL_LINKS = 2300;
 
 // Seiten OHNE Zaehler, je mit Anlass. Wer `analytics={false}` setzt,
 // traegt die Seite hier ein; faellt der Anlass weg, reisst [2]. Auch
@@ -136,6 +154,7 @@ const LOGIN = 'Anmeldung: Passwortfeld, Ruecksprung der Discord-Anmeldung und Zi
 const REGISTER = 'Registrierung: Passwortfeld, Discord-Anmeldung startet hier';
 const RESET = 'Passwort vergessen: Teil des Anmeldeablaufs, fordert den Wiederherstellungslink an';
 const UPDATE = 'Neues Passwort: Ziel des Wiederherstellungslinks, Passwortfeld';
+const FLOTTE = 'Meine Flotte: liest bei Anmeldung die Sitzung und zeigt Kontoinhalt (gespeicherte Schiffe), Kontopfad wie das Dashboard';
 const KEIN_ZAEHLER = [
   { seite: 'account.html', anlass: KONTO },
   { seite: 'de/account.html', anlass: KONTO },
@@ -147,6 +166,8 @@ const KEIN_ZAEHLER = [
   { seite: 'de/account/reset.html', anlass: RESET },
   { seite: 'account/update-password.html', anlass: UPDATE },
   { seite: 'de/account/update-password.html', anlass: UPDATE },
+  { seite: 'account/fleet.html', anlass: FLOTTE },
+  { seite: 'de/account/fleet.html', anlass: FLOTTE },
   {
     seite: 'gate.html',
     anlass: 'Torseite der Vorschau: Anmeldung mit Passwortfeld und Ruecksprung der Discord-Anmeldung (eigenes Dokument, ohne Layout.astro)',
@@ -222,6 +243,15 @@ let videoFassaden = 0, bildAusloeser = 0;
 // merken: was-Werte in den Aufrufen von vbEreignis('merken', { was: … }).
 const MERKEN_AUFRUF = /vbEreignis\(\s*['"]merken['"]\s*,\s*\{\s*was\s*:\s*['"]([^'"]*)['"]/g;
 const merkenAufrufe = [];
+// planer: aktion-Werte in den Aufrufen von vbEreignis('planer', { aktion: … }).
+const PLANER_AUFRUF = /vbEreignis\(\s*['"]planer['"]\s*,\s*\{\s*aktion\s*:\s*['"]([^'"]*)['"]/g;
+const planerAufrufe = [];
+// download: Bereiche data-ev-download="<art>" und die Links mit
+// download-Attribut, die assets/ereignisse.js darin zaehlt.
+const DOWNLOAD_MARKE = /\sdata-ev-download(?:="([^"]*)")?/g;
+const DOWNLOAD_LINK = /<a\b[^>]*\sdownload(?=[\s>=\/])/g;
+const downloadMarken = [];
+const downloadSeiten = []; // gezaehlte Seiten mit Download-Links: { seite, links }
 const externLinks = new Map(); // Host ohne www. -> Zahl der Links
 let externLinksGesamt = 0;
 let ereignisSeiten = 0;
@@ -262,6 +292,12 @@ for (const s of seiten) {
     bildAusloeser += (html.match(BILD_AUSLOESER) ?? []).length;
   }
   for (const m of html.matchAll(MERKEN_AUFRUF)) merkenAufrufe.push({ wo: s, was: m[1] });
+  for (const m of html.matchAll(PLANER_AUFRUF)) planerAufrufe.push({ wo: s, aktion: m[1] });
+  for (const m of html.matchAll(DOWNLOAD_MARKE)) downloadMarken.push({ seite: s, wert: m[1] ?? null, gezaehlt: tags.length > 0 });
+  if (tags.length) {
+    const dl = (html.match(DOWNLOAD_LINK) ?? []).length;
+    if (dl) downloadSeiten.push({ seite: s, links: dl });
+  }
   if (tags.length)
     for (const m of html.matchAll(EXTERN_LINK)) {
       const h = m[1].toLowerCase().replace(/^www\./, '');
@@ -561,8 +597,30 @@ for (const m of trefferMarken) {
   if (m.wert) { bedienFehler++; if (bedienFehler <= 10) fail(`${m.seite}: data-ev-treffer="${m.wert}" — diese Marke traegt keinen Wert`); continue; }
   if (!m.gezaehlt || !seiteZuWerkzeug(m.seite)) { bedienFehler++; if (bedienFehler <= 10) fail(`${m.seite}: data-ev-treffer auf einer Seite, die kein gezaehltes Werkzeug ist — assets/ereignisse.js sendet treffer-offen nur auf den Seiten aus WERKZEUG_SEITEN, die Marke waere tot`); }
 }
-console.log(`    Bedienung: Hilfe-Marken ${hilfeMarken.length} (${HILFE_ART.map((a) => `${a} ${hilfeMarken.filter((m) => m.wert === a).length}`).join(', ')})   Trefferbereiche ${trefferMarken.length}   Video-Fassaden ${videoFassaden}   Bild-Ausloeser ${bildAusloeser}   fehlerhafte Marken — Soll: 0   Ist: ${bedienFehler}`);
+// Hilfe auf einer gezaehlten Seite ohne Werkzeug geht als „sonst“ raus (HILFE_WZ);
+// im Live-Bau gibt es seit K6 Teil c keine solche Seite mehr, die Zahl macht
+// eine neue sichtbar.
+const hilfeSonst = hilfeMarken.filter((m) => m.gezaehlt && !seiteZuWerkzeug(m.seite));
+console.log(`    Bedienung: Hilfe-Marken ${hilfeMarken.length} (${HILFE_ART.map((a) => `${a} ${hilfeMarken.filter((m) => m.wert === a).length}`).join(', ')}; ausserhalb der Werkzeugseiten, zaehlt als „sonst“: ${hilfeSonst.length}${hilfeSonst.length ? ` auf ${[...new Set(hilfeSonst.map((m) => m.seite))].slice(0, 3).join(', ')}` : ''})   Trefferbereiche ${trefferMarken.length}   Video-Fassaden ${videoFassaden}   Bild-Ausloeser ${bildAusloeser}   fehlerhafte Marken — Soll: 0   Ist: ${bedienFehler}`);
 console.log(`    Links nach draussen auf gezaehlten Seiten: ${externLinksGesamt} (${EXTERN.map((z) => `${z} ${proZiel[z] ?? 0}`).join(', ')})   Ziel-Marken data-ev-extern: ${externMarken.length}   Hosts ohne Link — Soll: 0   Ist: ${hostOhneLink.length}   fehlerhafte Marken — Soll: 0   Ist: ${externFehler}`);
+// 7.2e Downloads (seit 24.11.2026): Bereiche nur mit freigegebener Art und
+// nur auf gezaehlten Seiten, jede Art aus DOWNLOAD an einem Bereich (sonst
+// Eintrag ohne Anlass). Eine gezaehlte Seite mit Download-Links ohne
+// Bereich ist eine Messluecke: WARNUNG, denn ob ein solcher Link zaehlen
+// soll, entscheidet erst eine Freigabe.
+const downloadArt = new Set(DOWNLOAD);
+let downloadFehler = 0;
+for (const m of downloadMarken) {
+  if (!m.wert || !downloadArt.has(m.wert)) { downloadFehler++; if (downloadFehler <= 10) fail(`${m.seite}: data-ev-download="${m.wert ?? ''}" ist keine freigegebene Art (DOWNLOAD in scripts/lib/ereignisse.mjs) — das Ereignis wuerde verworfen`); continue; }
+  if (!m.gezaehlt) { downloadFehler++; if (downloadFehler <= 10) fail(`${m.seite}: data-ev-download auf einer Seite ohne Zaehler — die Marke waere tot`); }
+}
+for (const a of DOWNLOAD) if (!downloadMarken.some((m) => m.wert === a)) fail(`DOWNLOAD "${a}" steht in der Liste, aber an keinem Bereich — Eintrag ohne Anlass (Zombie) oder die Downloads-Seite hat die Marke verloren`);
+const markiertNach = new Set(downloadMarken.map((m) => m.seite));
+const downloadOhneBereich = downloadSeiten.filter((d) => !markiertNach.has(d.seite));
+const downloadLinks = downloadSeiten.reduce((n, d) => n + d.links, 0);
+console.log(`    Downloads: Bereiche ${downloadMarken.length} (${DOWNLOAD.map((a) => `${a} ${downloadMarken.filter((m) => m.wert === a).length}`).join(', ')})   Download-Links auf gezaehlten Seiten ${downloadLinks} auf ${downloadSeiten.length} Seiten   fehlerhafte Bereiche — Soll: 0   Ist: ${downloadFehler}   Seiten mit Download-Links ohne Bereich (WARNUNG): ${downloadOhneBereich.length}`);
+for (const d of downloadOhneBereich.slice(0, 10))
+  console.log(`    WARNUNG ${d.seite}: ${d.links} Link(s) mit download-Attribut ohne Bereich data-ev-download — zaehlen nicht; gewollt? Sonst mit Freigabe markieren`);
 // Jede Werkzeugseite gibt es (beide Sprachen) und sie zaehlt.
 for (const p of Object.keys(WERKZEUG_SEITEN)) {
   for (const s of [p.slice(1), `de${p}`]) {
@@ -571,6 +629,21 @@ for (const p of Object.keys(WERKZEUG_SEITEN)) {
     if (!EREIGNIS_TAG.test(readFileSync(datei, 'utf8'))) fail(`${s}: Werkzeugseite ohne assets/ereignisse.js`);
   }
 }
+// 7.2f Ruestungs-Sets (K6 Teil c, 28.11.2026): freigegeben ist treffer-offen
+// „ruestung“ fuer den Klick auf ein Set-Teil, also die Links der Set-Teile zur
+// Item-Seite (Listen .as-parts); die Hilfe zaehlt getrennt. Werden die Teile
+// Text oder Knoepfe oder wandern sie in einen Bereich, den
+// assets/ereignisse.js auslaesst, gehen keine Treffer mehr raus, und kein
+// anderes Tor merkt es. Deshalb klickt 7.4 jeden dieser Links auf der
+// gebauten Seite mit der ausgelieferten Datei einzeln an und zaehlt, was
+// wirklich rausgeht (Klinke MIN_SET_TEIL_LINKS), danach jeden anderen Link
+// der Seite (WARNUNG, wenn einer ebenfalls als Treffer zaehlt). Die Seiten
+// kommen aus WERKZEUG_SEITEN (Wert „ruestung“): ein umbenannter Pfad wird
+// mitgeprueft, ein gestrichener Eintrag reisst hier.
+const RUESTUNG_PFADE = Object.entries(WERKZEUG_SEITEN).filter(([, w]) => w === 'ruestung').map(([p]) => p);
+const SET_TEIL_LISTE = '.as-parts';
+if (RUESTUNG_PFADE.length === 0) fail('WERKZEUG_SEITEN nennt keine Seite fuer das Werkzeug „ruestung“ (Soll /armor-sets.html) — ohne Eintrag zaehlt kein Klick auf ein Set-Teil; wer die Messung dort beendet, streicht auch diese Pruefung');
+if (RUESTUNG_PFADE.length > 1) fail(`WERKZEUG_SEITEN nennt ${RUESTUNG_PFADE.length} Seiten fuer das Werkzeug „ruestung“ (${RUESTUNG_PFADE.join(', ')}), freigegeben ist nur /armor-sets.html — eine weitere Seite unter diesem Namen vermischt die Zahlen und braucht Krisz' Ja; mit seinem Ja diese Pruefung und SET_TEIL_LISTE anpassen`);
 
 // 7.3 Jeder Aufruf von vbEreignis im gebauten Stand nennt ein freigegebenes Ereignis.
 // Seit 11.11.2026 auch die gebuendelten Skripte unter _astro/ (Refinery-Tracker).
@@ -581,6 +654,7 @@ for (const dir of ['assets', '_astro']) {
     const text = readFileSync(join(voll, f), 'utf8');
     for (const m of text.matchAll(EREIGNIS_AUFRUF)) ereignisAufrufe.push({ wo: `${dir}/${f}`, name: m[1] });
     for (const m of text.matchAll(MERKEN_AUFRUF)) merkenAufrufe.push({ wo: `${dir}/${f}`, was: m[1] });
+    for (const m of text.matchAll(PLANER_AUFRUF)) planerAufrufe.push({ wo: `${dir}/${f}`, aktion: m[1] });
   }
 }
 const fremdeAufrufe = ereignisAufrufe.filter((a) => !Object.prototype.hasOwnProperty.call(EREIGNISSE, a.name));
@@ -588,6 +662,9 @@ const aufrufNamen = new Set(ereignisAufrufe.map((a) => a.name));
 console.log(`    Aufrufe von vbEreignis: ${ereignisAufrufe.length} an ${new Set(ereignisAufrufe.map((a) => a.wo)).size} Stellen (${[...aufrufNamen].sort().join(', ') || '—'})   nicht freigegeben — Soll: 0   Ist: ${fremdeAufrufe.length}`);
 for (const a of fremdeAufrufe.slice(0, 10)) fail(`${a.wo}: vbEreignis('${a.name}') — kein freigegebenes Ereignis`);
 for (const n of ['suche-offen', 'suche-treffer']) if (!aufrufNamen.has(n)) fail(`kein Aufruf von vbEreignis('${n}') im gebauten Stand — die Suche meldet ihr Ereignis nicht mehr`);
+// eigenes-fenster hat keinen Ausloeser in assets/ereignisse.js, nur den
+// Aufruf der Mining-Werkbank: fehlt er, steht das Ereignis ohne Anlass da.
+if (!aufrufNamen.has('eigenes-fenster')) fail(`kein Aufruf von vbEreignis('eigenes-fenster') im gebauten Stand — die Mining-Werkbank meldet ihr eigenes Fenster nicht mehr, oder das Ereignis ist ohne Anlass (Zombie)`);
 // merken: jeder was-Wert aus MERKEN hat einen Aufruf, und jeder Aufruf nennt einen aus MERKEN.
 const merkenSet = new Set(MERKEN);
 const merkenFremd = merkenAufrufe.filter((a) => !merkenSet.has(a.was));
@@ -596,6 +673,20 @@ const merkenNamen = new Set(merkenAufrufe.map((a) => a.was));
 for (const w of MERKEN) if (!merkenNamen.has(w)) fail(`MERKEN "${w}": kein Aufruf vbEreignis('merken', { was: '${w}' }) im gebauten Stand — die App meldet es nicht mehr, oder der Eintrag ist ohne Anlass (Zombie)`);
 const merkenUngelesen = ereignisAufrufe.filter((a) => a.name === 'merken').length - merkenAufrufe.length;
 if (merkenUngelesen > 0) fail(`${merkenUngelesen} Aufruf(e) von vbEreignis('merken') ohne lesbares { was: '…' } — der Wert muss als fester Text im Aufruf stehen`);
+// planer: wie merken — jeder aktion-Wert hat einen Aufruf, jeder Aufruf nennt einen aus PLANER.
+const planerSet = new Set(PLANER);
+const planerFremd = planerAufrufe.filter((a) => !planerSet.has(a.aktion));
+for (const a of planerFremd.slice(0, 10)) fail(`${a.wo}: vbEreignis('planer', { aktion: '${a.aktion}' }) — kein Wert aus PLANER, das Ereignis wuerde verworfen`);
+for (const w of PLANER) if (!planerAufrufe.some((a) => a.aktion === w)) fail(`PLANER "${w}": kein Aufruf vbEreignis('planer', { aktion: '${w}' }) im gebauten Stand — der Crafting-Planer meldet es nicht mehr, oder der Eintrag ist ohne Anlass (Zombie)`);
+const planerUngelesen = ereignisAufrufe.filter((a) => a.name === 'planer').length - planerAufrufe.length;
+if (planerUngelesen > 0) fail(`${planerUngelesen} Aufruf(e) von vbEreignis('planer') ohne lesbares { aktion: '…' } — der Wert muss als fester Text im Aufruf stehen`);
+// treffer-offen per Aufruf (Wikelo-Fenster, Evolution-Zellen): auf einer
+// Seite im gebauten Stand nur, wenn sie ein Werkzeug ist — sonst verwirft
+// ereignisse.js das Ereignis (werkzeug fehlt), der Aufruf waere tot.
+const trefferAufrufe = ereignisAufrufe.filter((a) => a.name === 'treffer-offen');
+for (const a of trefferAufrufe.filter((a) => !/^(?:assets|_astro)\//.test(a.wo) && !seiteZuWerkzeug(a.wo)).slice(0, 10))
+  fail(`${a.wo}: vbEreignis('treffer-offen') auf einer Seite, die kein Werkzeug ist — das Ereignis wird verworfen (WERKZEUG_SEITEN)`);
+console.log(`    planer-Aufrufe: ${planerAufrufe.length} (${PLANER.map((w) => `${w} ${planerAufrufe.filter((a) => a.aktion === w).length}`).join(', ')})   fremde Werte — Soll: 0   Ist: ${planerFremd.length}   treffer-offen per Aufruf: ${trefferAufrufe.length} (${[...new Set(trefferAufrufe.map((a) => a.wo))].join(', ') || '—'})`);
 console.log(`    merken-Aufrufe: ${merkenAufrufe.length} (${MERKEN.map((w) => `${w} ${merkenAufrufe.filter((a) => a.was === w).length}`).join(', ')})   fremde Werte — Soll: 0   Ist: ${merkenFremd.length}`);
 
 // 7.4 Die ausgelieferte Datei, ausgefuehrt mit dem gepinnten Zaehler und dem Haken der Seite.
@@ -645,7 +736,8 @@ if (!zSrc || !eSrc || !existsSync(join(DIST, eSrc))) {
       el.dispatchEvent(ev);
     };
     const warte = () => new Promise((r) => setTimeout(r, 20));
-    const gesendet = () => posts.map((p) => { try { return JSON.parse(p.opts?.body ?? ''); } catch { return null; } });
+    // ab: nur die Posts ab dieser Stelle lesen (der Klicklauf fragt je Klick).
+    const gesendet = (ab = 0) => posts.slice(ab).map((p) => { try { return JSON.parse(p.opts?.body ?? ''); } catch { return null; } });
     return { ctx, doc, posts, ereignis, warte, gesendet };
   }
 
@@ -672,7 +764,7 @@ if (!zSrc || !eSrc || !existsSync(join(DIST, eSrc))) {
 
   // Proben: [Titel, Seite, Handlung, erwartete Ereignisse]
   const MAIN = (inner) => `<header><nav><a id="nav" href="/schiffe/aegs-gladius.html">Gladius</a><a id="login" href="/account/login.html">Login</a></nav></header><main>${inner}</main>`;
-  const KARTEN = '<div id="g" data-ev-treffer><div id="k1" class="uif-card" role="button" tabindex="0"><a id="l1" href="/items/probe-item.html">Probe</a><span id="s1">Preis</span><button id="b1" type="button">★</button><a id="m1" href="/topics/mining.html">Erz</a></div></div>';
+  const KARTEN = '<div id="g" data-ev-treffer><div id="k1" class="wz-k" role="button" tabindex="0"><a id="l1" href="/items/probe-item.html">Probe</a><span id="s1">Preis</span><button id="b1" type="button">★</button><a id="m1" href="/topics/mining.html">Erz</a></div></div>';
   const HILFE = (offen, an) => `<details class="tool-help"${offen ? ' open' : ''}><summary id="h" data-ev-hilfe="anleitung">Wie funktioniert …?</summary><button id="e" type="button" data-ev-hilfe="elemente" aria-pressed="${an}">Elemente erklaeren</button></details>`;
   const PROBEN = [
     ['suche-offen auf einer Item-Seite, zweimal', { pfad: '/items/probe-item.html' }, (p) => { p.ctx.vbEreignis('suche-offen'); p.ctx.vbEreignis('suche-offen'); },
@@ -711,8 +803,8 @@ if (!zSrc || !eSrc || !existsSync(join(DIST, eSrc))) {
       (p) => p.ereignis('click', p.doc.getElementById('t')), [{ name: 'extern', data: { seite: 'item', ziel: 'discord' }, url: '/de/items/' }]],
     ['YouTube mit www. und Pfad von einer Patch-Seite', { pfad: '/patches/sc-4-0-0.html', html: MAIN('<a id="y" href="https://www.youtube.com/watch?v=geheim" target="_blank">Video</a>') },
       (p) => p.ereignis('click', p.doc.getElementById('y')), [{ name: 'extern', data: { seite: 'sonst', ziel: 'youtube' }, url: '/patches/sc-4-0-0.html' }]],
-    ['UEX aus einem Werkzeug', { pfad: '/item-finder.html', html: MAIN('<a id="x" href="https://uexcorp.space/items/info/name/probe">UEX</a>') },
-      (p) => p.ereignis('click', p.doc.getElementById('x')), [{ name: 'extern', data: { seite: 'werkzeug', ziel: 'uex' }, url: '/item-finder.html' }]],
+    ['UEX aus einem Werkzeug', { pfad: '/items.html', html: MAIN('<a id="x" href="https://uexcorp.space/items/info/name/probe">UEX</a>') },
+      (p) => p.ereignis('click', p.doc.getElementById('x')), [{ name: 'extern', data: { seite: 'werkzeug', ziel: 'uex' }, url: '/items.html' }]],
     ['unbekannter Host (nur „sonst“, keine Adresse)', { pfad: '/datenschutz.html', html: MAIN('<a id="x" href="https://policies.example.org/privacy">P</a>') },
       (p) => p.ereignis('click', p.doc.getElementById('x')), [{ name: 'extern', data: { seite: 'sonst', ziel: 'sonst' }, url: '/datenschutz.html' }]],
     ['Stripe-Knopf mit Ziel-Marke', { pfad: '/de/support.html', html: MAIN('<button id="s" type="button" data-ev-extern="spende"><span id="t">Mit 5 € unterstützen</span></button>') },
@@ -727,8 +819,17 @@ if (!zSrc || !eSrc || !existsSync(join(DIST, eSrc))) {
       [{ name: 'hilfe', data: { werkzeug: 'missionen', art: 'anleitung' }, url: '/missionen.html' }, { name: 'hilfe', data: { werkzeug: 'missionen', art: 'elemente' }, url: '/missionen.html' }]],
     ['Hilfe schliessen und Elemente ausschalten', { pfad: '/missionen.html', html: MAIN(HILFE(true, 'true')) },
       (p) => { p.ereignis('click', p.doc.getElementById('h')); p.ereignis('click', p.doc.getElementById('e')); }, []],
-    ['Hilfe auf einer Seite ohne Werkzeug (Ruestungs-Sets)', { pfad: '/de/armor-sets.html', html: MAIN(HILFE(false, 'false')) },
-      (p) => p.ereignis('click', p.doc.getElementById('h')), [{ name: 'hilfe', data: { werkzeug: 'sonst', art: 'anleitung' }, url: '/de/armor-sets.html' }]],
+    ['Hilfe auf einer Seite ohne Werkzeug (Hangar im Vorschau-Bau)', { pfad: '/de/hangar.html', html: MAIN(HILFE(false, 'false')) },
+      (p) => p.ereignis('click', p.doc.getElementById('h')), [{ name: 'hilfe', data: { werkzeug: 'sonst', art: 'anleitung' }, url: '/de/hangar.html' }]],
+    // Ruestungs-Sets (K6 Teil c): Werkzeug „ruestung“. Set-Teil mit Item-Seite
+    // zaehlt; Sprungmarke, Item-Link in einer nav, Link zur Items-Seite und
+    // Teil ohne Seite nicht.
+    ['Ruestungs-Sets: Hilfe und Set-Teil zaehlen, Sprungmarke, Item-Link in nav, Items-Link und Teil ohne Seite nicht', { pfad: '/de/armor-sets.html',
+      html: MAIN(HILFE(false, 'false') + '<nav class="as-jump"><a id="j" href="#hersteller">H</a><a id="n" href="/de/items/probe-arme.html">Arme</a></nav><ul class="as-parts"><li><a id="t" href="/de/items/probe-helm.html">Helm</a></li><li><span id="o">Ohne Seite</span></li></ul><a id="i" href="/de/items.html">Items</a>') },
+      (p) => { for (const id of ['h', 't', 'j', 'n', 'o', 'i']) p.ereignis('click', p.doc.getElementById(id)); },
+      [{ name: 'hilfe', data: { werkzeug: 'ruestung', art: 'anleitung' }, url: '/de/armor-sets.html' }, { name: 'treffer-offen', data: { werkzeug: 'ruestung' }, url: '/de/armor-sets.html' }]],
+    ['Item-Seite: Link zu einem Set der Ruestungs-Sets zaehlt als Wechsel ins Werkzeug', { pfad: '/de/items/probe-helm.html', html: MAIN('<div class="dp-actions"><a id="s" href="/de/armor-sets.html#probe-set">Set</a></div>') },
+      (p) => p.ereignis('click', p.doc.getElementById('s')), [{ name: 'weiter-werkzeug', data: { seite: 'item', werkzeug: 'ruestung' }, url: '/de/items/' }]],
     ['Video: Knopf in der Fassade einer Patch-Seite', { pfad: '/patches/sc-4-0-0.html', html: MAIN('<div class="video" data-yt="abc"><button id="v" class="play">Abspielen</button></div>') },
       (p) => p.ereignis('click', p.doc.getElementById('v')), [{ name: 'video', data: { seite: 'sonst' }, url: '/patches/sc-4-0-0.html' }]],
     ['Video auf einer Schiffsseite', { pfad: '/de/schiffe/aegs-gladius.html', html: MAIN('<button id="holoytgo" type="button">▶</button>') },
@@ -740,12 +841,15 @@ if (!zSrc || !eSrc || !existsSync(join(DIST, eSrc))) {
       (p) => p.ereignis('click', p.doc.getElementById('btnimg')), [{ name: 'bilder', data: { seite: 'schiff' }, url: '/schiffe/' }]],
     ['Umschalter „Bilder“, schon an', { pfad: '/schiffe/aegs-gladius.html', html: MAIN('<button id="btnimg" type="button" aria-pressed="true">Bilder</button>') },
       (p) => p.ereignis('click', p.doc.getElementById('btnimg')), []],
-    ['Trefferkarte im Item Finder: Flaeche, Titel-Link, Knopf, Link auf andere Seite', { pfad: '/item-finder.html', html: MAIN(KARTEN) },
+    ['Trefferkarte der Items-Seite: Flaeche, Titel-Link, Knopf, Link auf andere Seite', { pfad: '/items.html', html: MAIN(KARTEN) },
       (p) => { for (const id of ['s1', 'l1', 'b1', 'm1']) p.ereignis('click', p.doc.getElementById(id)); },
-      [{ name: 'treffer-offen', data: { werkzeug: 'finder' }, url: '/item-finder.html' }, { name: 'treffer-offen', data: { werkzeug: 'finder' }, url: '/item-finder.html' }]],
+      [{ name: 'treffer-offen', data: { werkzeug: 'finder' }, url: '/items.html' }, { name: 'treffer-offen', data: { werkzeug: 'finder' }, url: '/items.html' }]],
     ['Treffer-Link der Missionsliste, nicht aus Fenster oder Navigation', { pfad: '/de/missionen.html', html: MAIN('<ul><li><a id="a" href="/de/missionen/probe.html">M</a></li></ul><div role="dialog"><a id="d" href="/de/missionen/probe-2.html">M2</a></div>') },
       (p) => { p.ereignis('click', p.doc.getElementById('a')); p.ereignis('click', p.doc.getElementById('d')); p.ereignis('click', p.doc.getElementById('nav')); },
       [{ name: 'treffer-offen', data: { werkzeug: 'missionen' }, url: '/de/missionen.html' }]],
+    ['Rezept der Werkbank: Fenster im Fluss (data-ev-fenster), Karte zaehlt, Link im Rezept nicht', { pfad: '/topics/crafting.html', html: MAIN('<div id="g" data-ev-treffer><div id="k" class="cbp"><span id="n">Karte</span></div></div><div role="region" data-ev-fenster><a id="r" href="/items/probe-item.html">Datenblatt</a></div>') },
+      (p) => { p.ereignis('click', p.doc.getElementById('n')); p.ereignis('click', p.doc.getElementById('r')); },
+      [{ name: 'treffer-offen', data: { werkzeug: 'crafting' }, url: '/topics/crafting.html' }]],
     ['Trefferbereich auf einer Detailseite (kein Werkzeug)', { pfad: '/items/probe-item.html', html: MAIN(KARTEN) }, (p) => p.ereignis('click', p.doc.getElementById('s1')), []],
     ['merken aus der App, fremder Wert, Zusatzfeld', { pfad: '/de/schiffe/aegs-gladius.html' },
       (p) => { p.ctx.vbEreignis('merken', { was: 'flotte' }); p.ctx.vbEreignis('merken', { was: 'favorit' }); p.ctx.vbEreignis('merken', { was: 'planer', name: 'Gladius' }); },
@@ -760,10 +864,50 @@ if (!zSrc || !eSrc || !existsSync(join(DIST, eSrc))) {
         p.ereignis('auxclick', p.doc.getElementById('a'), true, { button: 1 });
       },
       [{ name: 'extern', data: { seite: 'werkzeug', ziel: 'discord' }, url: '/missionen.html' }, { name: 'treffer-offen', data: { werkzeug: 'missionen' }, url: '/missionen.html' }]],
-    ['Mittlere Taste auf der Flaeche einer Trefferkarte (oeffnet nichts)', { pfad: '/item-finder.html', html: MAIN(KARTEN) },
+    ['Mittlere Taste auf der Flaeche einer Trefferkarte (oeffnet nichts)', { pfad: '/items.html', html: MAIN(KARTEN) },
       (p) => { p.ereignis('auxclick', p.doc.getElementById('s1'), true, { button: 1 }); p.ereignis('auxclick', p.doc.getElementById('l1'), true, { button: 1 }); },
-      [{ name: 'treffer-offen', data: { werkzeug: 'finder' }, url: '/item-finder.html' }]],
+      [{ name: 'treffer-offen', data: { werkzeug: 'finder' }, url: '/items.html' }]],
     ['treffer-offen per Aufruf ausserhalb eines Werkzeugs', { pfad: '/support.html' }, (p) => p.ctx.vbEreignis('treffer-offen'), []],
+    // Messluecken (K6, 24.11.2026)
+    ['treffer-offen per Aufruf: Wikelo-Fenster und Evolution-Zelle', { pfad: '/de/topics/wikelo-emporium.html' }, (p) => p.ctx.vbEreignis('treffer-offen'),
+      [{ name: 'treffer-offen', data: { werkzeug: 'wikelo' }, url: '/de/topics/wikelo-emporium.html' }]],
+    ['treffer-offen per Aufruf auf der Evolution-Seite', { pfad: '/evolution.html' }, (p) => p.ctx.vbEreignis('treffer-offen'),
+      [{ name: 'treffer-offen', data: { werkzeug: 'evolution' }, url: '/evolution.html' }]],
+    // Mining-Teil (K6 Teil b): Kachel, Erz und Fundort angeheftet, eigenes Fenster
+    ['Mining: Kachel geoeffnet, Erz und Fundort angeheftet, eigenes Fenster; fremder Wert und Zusatzfeld', { pfad: '/de/topics/mining.html' },
+      (p) => {
+        p.ctx.vbEreignis('treffer-offen');
+        p.ctx.vbEreignis('merken', { was: 'erz' });
+        p.ctx.vbEreignis('merken', { was: 'fundort' });
+        p.ctx.vbEreignis('merken', { was: 'station' });
+        p.ctx.vbEreignis('eigenes-fenster');
+        p.ctx.vbEreignis('eigenes-fenster', { erz: 'Quantainium' });
+      },
+      [{ name: 'treffer-offen', data: { werkzeug: 'mining' }, url: '/de/topics/mining.html' }, { name: 'merken', data: { was: 'erz' }, url: '/de/topics/mining.html' },
+        { name: 'merken', data: { was: 'fundort' }, url: '/de/topics/mining.html' }, { name: 'eigenes-fenster', data: { werkzeug: 'mining' }, url: '/de/topics/mining.html' }]],
+    ['eigenes-fenster ausserhalb eines Werkzeugs', { pfad: '/support.html' }, (p) => p.ctx.vbEreignis('eigenes-fenster'), []],
+    ['merken besitz, dann planer menge, leeren, abbau; fremde Aktion und Zusatzfeld', { pfad: '/de/topics/crafting.html' },
+      (p) => {
+        p.ctx.vbEreignis('merken', { was: 'besitz' });
+        for (const a of ['menge', 'leeren', 'abbau', 'kopieren']) p.ctx.vbEreignis('planer', { aktion: a });
+        p.ctx.vbEreignis('planer', { aktion: 'menge', bauplan: 'probe' });
+      },
+      [{ name: 'merken', data: { was: 'besitz' }, url: '/de/topics/crafting.html' }, { name: 'planer', data: { aktion: 'menge' }, url: '/de/topics/crafting.html' },
+        { name: 'planer', data: { aktion: 'leeren' }, url: '/de/topics/crafting.html' }, { name: 'planer', data: { aktion: 'abbau' }, url: '/de/topics/crafting.html' }]],
+    ['Downloads: Onepager und Bild (auch mittlere Taste), Ansehen-Link, Bereich mit fremder Art, Download ohne Bereich', { pfad: '/de/downloads.html', html: MAIN(
+      '<div data-ev-download="onepager"><a id="o" href="/downloads/probe.html" download><span id="ot">Download</span></a><a id="v" href="/onepager/probe/index.html">Ansehen</a></div>' +
+      '<section data-ev-download="bild"><button id="c" type="button">Alle</button><a id="b" class="dl" href="/assets/probe.jpg" download data-name="probe"><span id="bt">Probe</span></a></section>' +
+      '<div data-ev-download="datei"><a id="f" href="/assets/x.jpg" download>X</a></div><a id="n" href="/assets/y.jpg" download>Y</a>') },
+      (p) => {
+        p.ereignis('click', p.doc.getElementById('ot'));
+        p.ereignis('click', p.doc.getElementById('v'));
+        p.ereignis('click', p.doc.getElementById('c'));
+        p.ereignis('auxclick', p.doc.getElementById('bt'), true, { button: 1 });
+        p.ereignis('click', p.doc.getElementById('f'));
+        p.ereignis('click', p.doc.getElementById('n'));
+        p.ereignis('click', p.doc.getElementById('b'), false);
+      },
+      [{ name: 'download', data: { art: 'onepager' }, url: '/de/downloads.html' }, { name: 'download', data: { art: 'bild' }, url: '/de/downloads.html' }]],
     ['Widerspruchs-Cookie', { pfad: '/items/probe-item.html', cookie: 'vb_noanalytics=1', html: MAIN('<a id="z" href="/schiffe/aegs-gladius.html">G</a><a id="d" href="https://discord.gg/abc">D</a>') },
       (p) => { p.ctx.vbEreignis('suche-offen'); p.ereignis('click', p.doc.getElementById('z')); p.ereignis('click', p.doc.getElementById('d')); }, []],
     ['fremder Hostname (Vorschau)', { pfad: '/items/probe-item.html', host: 'staging.verse-base.com', html: MAIN('<a id="z" href="/schiffe/aegs-gladius.html">G</a><a id="d" href="https://discord.gg/abc">D</a>') },
@@ -798,6 +942,84 @@ if (!zSrc || !eSrc || !existsSync(join(DIST, eSrc))) {
     });
   }
   console.log(`    ${eSrc} mit ${zSrc} ausgefuehrt: ${probenGelaufen} Laeufe (Liste gegen SOLL + ${PROBEN.length} Proben, davon ${PROBEN.filter((x) => !x[3].length).length} mit Soll 0)   EINMAL je Seitenaufruf: ${EINMAL.join(', ')}`);
+
+  // 7.2f am Artefakt: die gebaute Ruestungs-Sets-Seite mit der ausgelieferten
+  // Datei laden und jeden Link einzeln anklicken: erst die der Set-Teil-Listen,
+  // dann alle anderen. ereignisse.js sendet im Klick selbst; nach einem
+  // Durchlauf der Ereignisschleife ist alles da, was der Klick ausloest (der
+  // erste Klick prueft das, siehe klicke).
+  const istTreffer = (b) => b?.payload?.name === 'treffer-offen' && b.payload.data?.werkzeug === 'ruestung';
+  const setTeile = [];
+  for (const p of RUESTUNG_PFADE) {
+    for (const s of [p.slice(1), `de${p}`]) {
+      const datei = join(DIST, s);
+      if (!existsSync(datei)) continue; // die Pruefung der Werkzeugseiten nennt die fehlende Datei
+      const body = readFileSync(datei, 'utf8').match(/<body[^>]*>([\s\S]*)<\/body>/i)?.[1] ?? '';
+      try {
+        const sp = await seite({ pfad: `/${s}`, html: body });
+        // Eichung: der erste Klick, der etwas sendet, muss es im Klick selbst
+        // tun. Kommt nach sp.warte() noch etwas nach, landete jeder Treffer
+        // beim falschen Link. Hoechstens 20 Versuche, sonst kostet eine Seite,
+        // deren Links nichts senden, je Klick die Wartezeit.
+        let geeicht = false;
+        let eichVersuche = 0;
+        const klicke = async (a) => {
+          const vorher = sp.posts.length;
+          sp.ereignis('click', a);
+          await new Promise((r) => setImmediate(r));
+          if (!geeicht && eichVersuche++ < 20) {
+            const sofort = sp.posts.length;
+            await sp.warte();
+            if (sp.posts.length !== sofort) throw new Error('ein Link sendet erst nach einem Durchlauf der Ereignisschleife — ereignisse.js oder der Zaehler senden nicht mehr im Klick selbst, die Zuordnung je Link stimmt so nicht; im Klicklauf (klicke) je Link mit sp.warte() warten');
+            if (sofort > vorher) geeicht = true;
+          }
+          return sp.gesendet(vorher);
+        };
+        const alle = [...sp.doc.querySelectorAll('a[href]')];
+        const links = alle.filter((a) => a.closest(SET_TEIL_LISTE));
+        const fall = () => ({ n: 0, bsp: [] });
+        const t = { s, links: links.length, treffer: 0, andere: 0, ohne: fall(), mehrfach: fall(), mitAnderen: fall(), weitere: 0, fremd: fall() };
+        const merke = (f, a) => { f.n++; if (f.bsp.length < 3) f.bsp.push(a.getAttribute('href')); };
+        for (const a of links) {
+          const neu = await klicke(a);
+          const n = neu.filter(istTreffer).length;
+          t.treffer += n;
+          t.andere += neu.length - n;
+          if (n === 0) merke(t.ohne, a);
+          else if (n > 1) merke(t.mehrfach, a);
+          else if (neu.length > n) merke(t.mitAnderen, a);
+        }
+        for (const a of alle) {
+          if (a.closest(SET_TEIL_LISTE)) continue;
+          t.weitere++;
+          if ((await klicke(a)).some(istTreffer)) merke(t.fremd, a);
+        }
+        const gesehen = sp.posts.length;
+        await sp.warte();
+        if (sp.posts.length !== gesehen) fail(`[7] Ruestungs-Sets ${s}: ${sp.posts.length - gesehen} Ereignis(se) erst nach dem Klicklauf gesendet — ereignisse.js oder der Zaehler senden nicht mehr im Klick selbst, die Zuordnung je Link stimmt nicht; im Klicklauf (klicke) je Link mit sp.warte() warten`);
+        setTeile.push(t);
+      } catch (e) { fail(`[7] Ruestungs-Sets ${s}: Klicklauf laeuft nicht (${e.message})`); }
+    }
+  }
+  console.log(`    Ruestungs-Sets am Artefakt: ${setTeile.map((t) => `${t.s} ${t.links} Set-Teil-Links einzeln angeklickt, ${t.treffer} treffer-offen „ruestung“, ${t.andere} andere, Links mit Abweichung ${t.ohne.n + t.mehrfach.n + t.mitAnderen.n}; ${t.weitere} weitere Links, davon als Treffer gezaehlt ${t.fremd.n}`).join('; ') || '—'} (Klinke je Sprache ${MIN_SET_TEIL_LINKS})`);
+  // Erwartet: je Set-Teil-Link genau ein treffer-offen und sonst nichts, und
+  // kein Treffer von anderen Links. Abweichung nur WARNUNG: ein einzelner
+  // Teil-Link nach draussen zaehlt richtig als extern, und ein neuer Link im
+  // Inhalt kann gewollt sein. Reisst die Klinke, steht der Hinweis im FEHLER.
+  const hinweis = (t) => {
+    if (t.links === 0) return 'Keine Links in den Set-Teil-Listen: sind die Teile Text oder Knoepfe geworden, oder traegt die Liste eine andere Klasse (dann SET_TEIL_LISTE hier mitziehen)?';
+    const teile = [];
+    if (t.ohne.n) teile.push(`${t.ohne.n} Link(s) ohne Treffer, etwa ${t.ohne.bsp.join(', ')}: liegen sie in einem Bereich, den assets/ereignisse.js auslaesst (Kopf, Navigation, Fuss, Fenster, Leuchtkasten …), oder zeigen sie auf keine Detailseite mehr (DETAIL_PFADE in assets/ereignisse.js)? Ein Teil-Link nach draussen zaehlt richtig als extern.`);
+    if (t.mehrfach.n) teile.push(`${t.mehrfach.n} Link(s) mit mehr als einem Treffer, etwa ${t.mehrfach.bsp.join(', ')}: doppelt gezaehlt, klick() in assets/ereignisse.js pruefen.`);
+    if (t.mitAnderen.n) teile.push(`${t.mitAnderen.n} Link(s) mit weiteren Ereignissen neben dem Treffer, etwa ${t.mitAnderen.bsp.join(', ')}: liegt die Liste in einem Bereich mit data-ev-rechnung, data-ev-kopieren oder einer anderen Marke, die bedienung() in assets/ereignisse.js mitzaehlt?`);
+    return teile.join(' ');
+  };
+  for (const t of setTeile) {
+    const reisst = t.treffer < MIN_SET_TEIL_LINKS;
+    if (!reisst && t.ohne.n + t.mehrfach.n + t.mitAnderen.n > 0) console.log(`    WARNUNG ${t.s}: von ${t.links} Set-Teil-Links senden ${t.ohne.n + t.mehrfach.n + t.mitAnderen.n} nicht genau ein treffer-offen „ruestung“ und sonst nichts — gewollt? ${hinweis(t)}`);
+    if (t.fremd.n > 0) console.log(`    WARNUNG ${t.s}: ${t.fremd.n} Link(s) ausserhalb der Set-Teil-Listen zaehlen ebenfalls als treffer-offen „ruestung“, etwa ${t.fremd.bsp.join(', ')} — freigegeben ist der Klick auf ein Set-Teil (Krisz 28.11.2026). Ist es ein Set-Teil, gehoert es in die Liste; ein anderer Link im Inhalt zu einer Detailseite zaehlt erst mit Krisz' Ja, sonst ihn in Kopf, Navigation oder Fuss fuehren`);
+    if (reisst) fail(`${t.s}: ${t.links} Links in den Set-Teil-Listen (${SET_TEIL_LISTE}) angeklickt, nur ${t.treffer} senden treffer-offen „ruestung“, Klinke ${MIN_SET_TEIL_LINKS} — ${hinweis(t)} ${t.links > 0 && t.links < MIN_SET_TEIL_LINKS ? 'Hat ein Datenlauf Teile gestrichen, die Klinke per Commit mit dieser Ursache senken, sonst die Ursache beheben' : 'Ursache beheben, nicht die Klinke senken'}`);
+  }
 }
 
 /* ---- Selbstauskunft + Klinken ---- */
@@ -812,9 +1034,12 @@ if (hakenGeprueft < MIN_HAKEN_FASSUNGEN)
 if (kopienGeprueft < MIN_ZAEHLER_KOPIEN)
   fail(`keine Zaehler-Kopie ausgefuehrt — ohne Lauf ist [6] nicht gelaufen`);
 console.log(`    Seiten mit Ereignis-Skript: ${ereignisSeiten} (Klinke ${MIN_EREIGNIS_SEITEN})   Ereignis-Marken: ${ereignisMarken.length} (Klinke ${MIN_EREIGNIS_MARKEN})   Ereignis-Laeufe: ${probenGelaufen} (Klinke ${MIN_EREIGNIS_PROBEN})   Melde-Links: ${meldeSeiten.size} (Klinke ${MIN_MELDE_MARKEN})   Ziel-Marken extern: ${externMarken.length} (Klinke ${MIN_EXTERN_MARKEN})`);
+console.log(`    Download-Bereiche: ${downloadMarken.length} (Klinke ${MIN_DOWNLOAD_BEREICHE})   treffer-offen per Aufruf: ${trefferAufrufe.length} (Klinke ${MIN_TREFFER_AUFRUFE})`);
 console.log(`    Hilfe-Marken: ${hilfeMarken.length} (Klinke ${MIN_HILFE_MARKEN})   Trefferbereiche: ${trefferMarken.length} (Klinke ${MIN_TREFFER_BEREICHE})   Video-Fassaden: ${videoFassaden} (Klinke ${MIN_VIDEO_FASSADEN})   Bild-Ausloeser: ${bildAusloeser} (Klinke ${MIN_BILD_AUSLOESER})`);
 if (hilfeMarken.length < MIN_HILFE_MARKEN) fail(`nur ${hilfeMarken.length} Hilfe-Marken data-ev-hilfe, Klinke ${MIN_HILFE_MARKEN} — ToolHelp hat die Marke verloren oder Werkzeuge ihre Hilfe; Ursache klaeren, nicht die Klinke senken`);
-if (trefferMarken.length < MIN_TREFFER_BEREICHE) fail(`nur ${trefferMarken.length} Trefferbereiche data-ev-treffer, Klinke ${MIN_TREFFER_BEREICHE} — Item Finder oder Crafting haben die Marke am Ergebnisraster verloren`);
+if (downloadMarken.length < MIN_DOWNLOAD_BEREICHE) fail(`nur ${downloadMarken.length} Download-Bereiche data-ev-download, Klinke ${MIN_DOWNLOAD_BEREICHE} — die Downloads-Seite hat die Marke verloren, Downloads zaehlen dann nicht; Ursache klaeren, nicht die Klinke senken`);
+if (trefferAufrufe.length < MIN_TREFFER_AUFRUFE) fail(`nur ${trefferAufrufe.length} Stellen mit vbEreignis('treffer-offen'), Klinke ${MIN_TREFFER_AUFRUFE} — das Wikelo-Fenster, die Evolution-Zellen oder die Kacheln der Mining-Werkbank melden ihr Oeffnen nicht mehr; Ursache klaeren, nicht die Klinke senken`);
+if (trefferMarken.length < MIN_TREFFER_BEREICHE) fail(`nur ${trefferMarken.length} Trefferbereiche data-ev-treffer, Klinke ${MIN_TREFFER_BEREICHE} — die Items-Seite oder Crafting haben die Marke am Ergebnisraster verloren`);
 if (videoFassaden < MIN_VIDEO_FASSADEN) fail(`nur ${videoFassaden} Video-Fassaden auf gezaehlten Seiten, Klinke ${MIN_VIDEO_FASSADEN} — das Ereignis video erkennt sie an data-yt, data-lb="yt:…" und #holoytgo; haben sie ein neues Merkmal?`);
 if (bildAusloeser < MIN_BILD_AUSLOESER) fail(`nur ${bildAusloeser} Bild-Ausloeser auf gezaehlten Seiten, Klinke ${MIN_BILD_AUSLOESER} — das Ereignis bilder erkennt sie an data-lb und #btnimg; haben sie ein neues Merkmal?`);
 if (externMarken.length < MIN_EXTERN_MARKEN)

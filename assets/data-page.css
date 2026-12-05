@@ -59,7 +59,7 @@ body {
    sie ohnehin nicht. */
 .dp-skip {
   position: absolute;
-  left: -9999px;
+  left: calc(-9999rem / 18);
   top: 0;
   z-index: 100;
   background: var(--accent);
@@ -70,11 +70,21 @@ body {
 .dp-skip:focus { left: 0; }
 
 .dp {
-  --dp-w: var(--maxw, 1080px);
+  --dp-w: var(--maxw, calc(1080rem / 18));
   /* Seitenrinne EINMAL definiert: Rumpf und Fuss muessen exakt denselben
      Wert benutzen, sonst bricht die Flucht der Inhaltsspalte (siehe
      .dp-main / .dp-foot). */
   --dp-gut: clamp(0.9rem, 4vw, 2rem);
+
+  /* Hoehe der klebenden Kopfleiste .dp-bar: `top` fuer alles, was darunter
+     klebt (.as-jump in ArmorSets.astro). assets/data-search.js setzt die
+     gemessene Hoehe; hier steht der Startwert je Breitenstufe fuer den
+     ersten Blick und ohne Skript, gemessen 24.11.2026 bei einzeiligem Pfad:
+     70,2 px bis 820 px, darueber 59,7 px. Seit dem 05.12.2026 ist die
+     Leiste bei jeder Breite einzeilig (die Bereichsleiste ist weg); bis
+     dahin stand sie ab 1200 px zweizeilig bei 91,8 px. Nachgemessen am
+     05.12.2026: 59,7 px bei 900, 1199, 1200, 1440 und 1920 px. */
+  --dp-bar-h: calc(70.2rem / 18);
 
   /* Die beiden Tonfarben der Seite. ALLE Regeln unten lesen --tone-1 /
      --tone-2, nie --accent direkt — siehe die Begruendung am Ton-Tausch
@@ -92,7 +102,7 @@ body {
   --dp-fill-2: color-mix(in srgb, var(--surface-2) 82%, transparent);
   --dp-tint: color-mix(in srgb, var(--tone-1) 9%, transparent);
   --dp-zebra: color-mix(in srgb, var(--text) 3%, transparent);
-  --dp-lift: 0 14px 34px -20px color-mix(in srgb, var(--tone-1) 70%, transparent);
+  --dp-lift: 0 calc(14rem / 18) calc(34rem / 18) calc(-20rem / 18) color-mix(in srgb, var(--tone-1) 70%, transparent);
 
   position: relative;
   min-height: 100vh;
@@ -106,7 +116,7 @@ body {
    .dp-callout), Tabellenseiten setzen den Schalter nicht. Kopf und Fuss
    richten sich ueber --dp-w automatisch mit aus. */
 .dp[data-breit] {
-  --dp-w: calc(var(--maxw, 1080px) + var(--vb-breit, 0px));
+  --dp-w: calc(var(--maxw, calc(1080rem / 18)) + var(--vb-breit, 0px));
 }
 
 /* Crafting-Zweig: bernsteiner Leitton, violett als Zweitfarbe. Beide
@@ -204,8 +214,8 @@ body {
    ersten Blick, in welchem der beiden Verzeichnisse man steht. */
 .dp-home::before {
   content: '';
-  width: 8px;
-  height: 8px;
+  width: calc(8rem / 18);
+  height: calc(8rem / 18);
   flex: none;
   background: var(--tone-1);
   clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
@@ -267,8 +277,8 @@ body {
   transition: color var(--dur-fast) var(--ease-ui), border-color var(--dur-fast) var(--ease-ui), background-color var(--dur-fast) var(--ease-ui);
 }
 .dp-search svg {
-  width: 15px;
-  height: 15px;
+  width: calc(15rem / 18);
+  height: calc(15rem / 18);
   fill: none;
   stroke: currentColor;
   stroke-width: 2;
@@ -277,6 +287,203 @@ body {
 .dp-search:hover { color: var(--tone-1); border-color: var(--tone-1); background: var(--dp-tint); }
 .dp-search:focus-visible { outline: 2px solid var(--tone-1); outline-offset: 2px; }
 .dp-search[aria-busy='true'] { color: var(--tone-1); border-color: var(--tone-1); }
+
+/* ---------- Konto, Discord, Menue (UX-Audit A2) ----------
+
+   Die Datenblaetter hatten nur Wortmarke, Pfad, Suche und Sprache: wer auf
+   einem Item-Blatt landet (die meistbesuchte Seitenart), sah keinen anderen
+   Bereich der Seite und kein Konto. Jetzt dasselbe Menue wie die volle
+   Navigation, aus src/lib/bereiche.ts. Die Bereichsleiste, die ab 1200 px
+   in der ersten Zeile stand (der Pfad darunter in einer zweiten), ist seit
+   dem 05.12.2026 weg (Krisz, Antwort „Die Linkleiste in der Mitte“): die
+   Leiste ist bei jeder Breite einzeilig.
+
+   Zwei Stufen:
+     ab 821 px   eine Zeile: Wortmarke, Pfad, Suche, Sprache, Konto,
+                 Discord, Menue. Die Bereiche stehen im Menue.
+     bis 820     eine Zeile: Wortmarke, Pfad, Suche, Menue. Sprache, Konto
+                 und Discord stehen im Menue — die klebende Leiste bleibt
+                 einzeilig (Messung 31.08.2026 unten: jede Zeile mehr
+                 kostet auf 320 px ein Zehntel des Bildschirms).
+
+   Der Pfad steht im DOM zuletzt (Tab-Reihenfolge wie am Desktop) und wird
+   darunter per order nach vorn geholt. */
+
+.dp-bar { flex-wrap: wrap; column-gap: 0.9rem; row-gap: 0; }
+.dp-home { order: 0; }
+.dp-crumbs { order: 1; }
+.dp-bar > .dp-search,
+.dp-bar > .dp-lang,
+.dp-bar > .dp-acct,
+.dp-bar > .dp-discord,
+.dp-bar > .dp-menu { order: 2; }
+
+.dp-acct {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: 1.75rem;
+  padding: 0 0.6rem;
+  font-family: var(--font-ui);
+  font-weight: 600;
+  font-size: var(--fs-6);
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.dp-acct::before {
+  content: '';
+  width: calc(7rem / 18);
+  height: calc(7rem / 18);
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+}
+.dp-acct.is-authed::before { background: var(--tone-1); border-color: var(--tone-1); }
+.dp-acct:hover { color: var(--tone-1); border-color: var(--tone-1); background: var(--dp-tint); }
+
+.dp-discord {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 1.75rem;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+}
+.dp-discord::before {
+  content: '';
+  width: calc(16rem / 18);
+  height: calc(13rem / 18);
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 127.14 96.36'%3E%3Cpath d='M107.7,8.07A105.15,105.15,0,0,0,81.47,0a72.06,72.06,0,0,0-3.36,6.83A97.68,97.68,0,0,0,49,6.83,72.37,72.37,0,0,0,45.64,0,105.89,105.89,0,0,0,19.39,8.09C2.79,32.65-1.71,56.6.54,80.21H.55A105.73,105.73,0,0,0,32.71,96.36,77.7,77.7,0,0,0,39.6,85.25a68.42,68.42,0,0,1-10.85-5.18c.91-.66,1.8-1.34,2.66-2a75.57,75.57,0,0,0,64.32,0c.87.71,1.76,1.39,2.66,2a68.68,68.68,0,0,1-10.87,5.19,77,77,0,0,0,6.89,11.1A105.25,105.25,0,0,0,126.6,80.22h0C129.24,52.84,122.09,29.11,107.7,8.07ZM42.45,65.69C36.18,65.69,31,60,31,53s5-12.74,11.43-12.74S54,46,53.89,53,48.84,65.69,42.45,65.69Zm42.24,0C78.41,65.69,73.25,60,73.25,53s5-12.74,11.44-12.74S96.23,46,96.12,53,91.08,65.69,84.69,65.69Z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 127.14 96.36'%3E%3Cpath d='M107.7,8.07A105.15,105.15,0,0,0,81.47,0a72.06,72.06,0,0,0-3.36,6.83A97.68,97.68,0,0,0,49,6.83,72.37,72.37,0,0,0,45.64,0,105.89,105.89,0,0,0,19.39,8.09C2.79,32.65-1.71,56.6.54,80.21H.55A105.73,105.73,0,0,0,32.71,96.36,77.7,77.7,0,0,0,39.6,85.25a68.42,68.42,0,0,1-10.85-5.18c.91-.66,1.8-1.34,2.66-2a75.57,75.57,0,0,0,64.32,0c.87.71,1.76,1.39,2.66,2a68.68,68.68,0,0,1-10.87,5.19,77,77,0,0,0,6.89,11.1A105.25,105.25,0,0,0,126.6,80.22h0C129.24,52.84,122.09,29.11,107.7,8.07ZM42.45,65.69C36.18,65.69,31,60,31,53s5-12.74,11.43-12.74S54,46,53.89,53,48.84,65.69,42.45,65.69Zm42.24,0C78.41,65.69,73.25,60,73.25,53s5-12.74,11.44-12.74S96.23,46,96.12,53,91.08,65.69,84.69,65.69Z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.dp-discord:hover { color: var(--tone-1); border-color: var(--tone-1); background: var(--dp-tint); }
+
+/* Menue: <details> ohne Skript bedienbar; back-link.js schliesst es bei Esc
+   und Klick daneben. Das Feld ist deckend (A7): auf dem Telefon lag der
+   Inhalt der Seite sichtbar durch das alte, halbtransparente Menue. */
+.dp-menu > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  height: 1.75rem;
+  padding: 0 0.6rem;
+  list-style: none;
+  font-family: var(--font-ui);
+  font-weight: 600;
+  font-size: var(--fs-6);
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  cursor: pointer;
+  user-select: none;
+}
+.dp-menu > summary::-webkit-details-marker { display: none; }
+.dp-menu > summary:hover,
+.dp-menu[open] > summary { color: var(--tone-1); border-color: var(--tone-1); background: var(--dp-tint); }
+.dp-menu > summary:focus-visible { outline: 2px solid var(--tone-1); outline-offset: 2px; }
+.dp-menu__icon {
+  width: calc(14rem / 18);
+  height: calc(10rem / 18);
+  background:
+    linear-gradient(currentColor 0 0) top / 100% 2px no-repeat,
+    linear-gradient(currentColor 0 0) center / 100% 2px no-repeat,
+    linear-gradient(currentColor 0 0) bottom / 100% 2px no-repeat;
+}
+.dp-menu__panel {
+  position: absolute;
+  top: calc(100% + 1px);
+  right: max(clamp(0.8rem, 4vw, 2rem), calc((100% - var(--vb-leiste, 100%)) / 2));
+  z-index: 30;
+  box-sizing: border-box;
+  width: min(38rem, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - 5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1rem 1.2rem 0.4rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  box-shadow: 0 28px 56px -18px rgb(0 0 0 / 0.75);
+}
+/* Spalten auf einem inneren Block, nicht auf dem Feld selbst: ein
+   Mehrspalter mit max-height fuellt Spalte um Spalte bis zur Hoehe und legt
+   den Rest NEBEN das Feld, statt es scrollen zu lassen (am Telefon fehlte so
+   alles ab „Mining“). */
+.dp-menu__cols { columns: 2 11rem; column-gap: 1.6rem; }
+.dp-menu__grp { break-inside: avoid; margin-bottom: 0.9rem; }
+.dp-menu__h {
+  margin: 0 0 0.3rem;
+  font-family: var(--font-mono);
+  font-size: var(--fs-4);
+  letter-spacing: var(--ls-12);
+  text-transform: uppercase;
+  color: var(--tone-1);
+}
+.dp-menu__grp ul { margin: 0; padding: 0; list-style: none; }
+.dp-menu__grp a {
+  display: block;
+  padding: 0.28rem 0;
+  font-family: var(--font-ui);
+  font-size: var(--fs-7);
+  color: var(--text);
+  text-decoration: none;
+}
+.dp-menu__grp a:hover { color: var(--tone-1); }
+.dp-menu__grp a[aria-current='true'] { color: var(--tone-1); font-weight: 600; }
+/* Sprache als erste Zeile des Menues (UX-Audit A7). */
+.dp-menu__set {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+  margin: 0 0 0.85rem;
+  padding-bottom: 0.7rem;
+  border-bottom: 1px solid var(--line-soft);
+}
+.dp-menu__set .dp-menu__h { margin: 0; }
+.dp-menu__set a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--line);
+  font-family: var(--font-ui);
+  font-size: var(--fs-7);
+  font-weight: 600;
+  color: var(--text);
+  text-decoration: none;
+}
+.dp-menu__set a:hover { color: var(--tone-1); border-color: var(--tone-1); }
+
+@media (min-width: 821px) {
+  .dp :where([id]) { scroll-margin-top: 4.5rem; }
+  .dp { --dp-bar-h: calc(59.7rem / 18); }
+}
+
+@media (max-width: 820px) {
+  .dp-bar > .dp-lang,
+  .dp-bar > .dp-acct,
+  .dp-bar > .dp-discord { display: none; }
+  .dp-menu > summary { justify-content: center; width: calc(44rem / 18); height: calc(44rem / 18); padding: 0; box-sizing: border-box; }
+  .dp-menu__txt { display: none; }
+  .dp-menu__panel { right: 0.75rem; padding: 0.9rem 1rem 0.3rem; }
+  .dp-menu__cols { columns: 2 7.5rem; column-gap: 1rem; }
+  .dp-menu__grp a { display: flex; align-items: center; min-height: calc(40rem / 18); padding: 0; }
+  .dp-menu__set a { min-height: calc(40rem / 18); }
+}
+
+/* Im Hangar-Terminal steht die Seite unter der Leiste des Terminals: dort
+   bleibt nur der Pfad (Startlink, Suche und Sprache nimmt TERM_CSS in
+   assets/hangar-terminal.js heraus, verify:hangar-orte [4]). */
+html[data-vb-terminal] .dp-bar > .dp-acct,
+html[data-vb-terminal] .dp-bar > .dp-discord,
+html[data-vb-terminal] .dp-bar > .dp-menu { display: none !important; }
+html[data-vb-terminal] .dp-local { display: none !important; }
 
 /* ---------- Rumpf ---------- */
 
@@ -314,6 +521,36 @@ body {
    gestapelten Bloecken. Fehlt der Wrapper (aeltere Seite), greifen alle
    Regeln darunter trotzdem — sie haengen an den Kindklassen, nicht am
    Container. */
+/* Lokale Leiste ueber dem Kopf (UX-Audit A6): die Seiten des Bereichs als
+   Abfolge, dieselbe Form wie unter der Leiste der Seiten mit voller
+   Navigation. */
+.dp-local { margin: 0 0 1rem; }
+.dp-local ul {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dp-local li { display: flex; align-items: center; }
+.dp-local li + li::before { content: '›'; color: var(--muted); opacity: 0.6; }
+.dp-local a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.25rem;
+  padding: 0 0.55rem;
+  font-family: var(--font-ui);
+  font-size: var(--fs-7);
+  font-weight: 600;
+  color: var(--muted);
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+}
+.dp-local li:first-child a { padding-left: 0; }
+.dp-local a:hover { color: var(--tone-1); }
+.dp-local a[aria-current='page'] { color: var(--text); border-bottom-color: var(--tone-1); }
+
 .dp-hero {
   position: relative;
   margin: 0 0 2.4rem;
@@ -330,8 +567,8 @@ body {
 .dp-hero::after {
   content: '';
   position: absolute;
-  width: 22px;
-  height: 22px;
+  width: calc(22rem / 18);
+  height: calc(22rem / 18);
   pointer-events: none;
 }
 .dp-hero::before {
@@ -410,8 +647,15 @@ body {
   padding: 0;
   list-style: none;
 }
+/* Etiketten brechen um, statt mit Ellipse zu enden (UX-Audit P75, 24.11.2026:
+   „MATERIALBEDARF GESAM…“ und „MISSIONEN, DIE DIESE…“ schon bei 1280 px).
+   Der Kasten ist eine Spalte, die Zahl steht mit margin-top: auto unten:
+   bricht ein Etikett zweizeilig, streckt das Raster die Nachbarn mit, und
+   die Zahlen einer Reihe bleiben trotzdem auf einer Linie. */
 .dp-key {
   position: relative;
+  display: flex;
+  flex-direction: column;
   border: 1px solid var(--line-soft);
   border-top: 2px solid var(--dp-rail);
   background: linear-gradient(180deg, var(--dp-fill-2), transparent);
@@ -425,12 +669,11 @@ body {
   letter-spacing: var(--ls-13);
   text-transform: uppercase;
   color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: break-word;
 }
 .dp-key span {
   display: block;
+  margin-top: auto;
   font-family: var(--font-num);
   font-weight: 600;
   font-size: var(--fs-16);
@@ -475,8 +718,8 @@ body {
 }
 .dp-sec > h2::before {
   content: '';
-  width: 6px;
-  height: 6px;
+  width: calc(6rem / 18);
+  height: calc(6rem / 18);
   flex: none;
   align-self: center;
   background: var(--tone-1);
@@ -684,6 +927,85 @@ body {
 }
 .dp-variant-h:first-of-type { margin-top: 0.9rem; }
 
+/* Viele Varianten als eine Tabelle (ab VARIANT_TABELLE_AB, src/lib/itemStats.ts):
+   darueber die Werte, die alle gleich tragen; die Zeilenkoepfe sind <th>, sehen
+   aber aus wie Zellen — der Kopf der Tabelle bleibt die einzige Versalienzeile. */
+.dp-variant-gleich {
+  margin: 0.9rem 0 0.5rem;
+  font-size: var(--fs-6);
+  font-weight: 700;
+  letter-spacing: var(--ls-8);
+  text-transform: uppercase;
+  color: var(--accent-2);
+}
+.dp-vartab-wrap { margin-top: 0.9rem; }
+.dp-vartab tbody th {
+  background: none;
+  color: var(--text);
+  font-family: inherit;
+  font-size: var(--fs-8);
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+  border-bottom: 1px solid var(--line-soft);
+  border-left: 2px solid transparent;
+}
+.dp-vartab tbody tr:nth-child(even) th { background: var(--dp-zebra); }
+.dp-vartab tbody tr:hover th { background: var(--dp-tint); border-left-color: var(--tone-1); }
+.dp-vartab tbody tr:last-child th { border-bottom: none; }
+.dp-vartab-schiffe { min-width: 12rem; }
+/* Am Telefon stuende sonst nur die Kopfspalte im Bild und Schiffe und Werte
+   hinter dem Wischen: dort wird jede Zeile eine kurze Karte wie in der
+   Item-Liste (.dp-table--liste) — Kopf oben, Schiffe links, Werte rechts,
+   jede Zelle mit ihrem Spaltennamen (data-th). */
+@media (max-width: 600px) {
+  .dp-vartab-wrap { background-image: none; }
+  .dp-vartab thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .dp-vartab,
+  .dp-vartab tbody { display: block; }
+  .dp-vartab tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.2rem 0.9rem;
+    padding: 0.55rem 0.75rem;
+    border-bottom: 1px solid var(--line-soft);
+    border-left: 2px solid transparent;
+  }
+  .dp-vartab tbody tr:nth-child(even) { background: var(--dp-zebra); }
+  .dp-vartab tbody tr:last-child { border-bottom: none; }
+  .dp-vartab tbody tr:hover { border-left-color: var(--tone-1); }
+  /* td/th statt *: erst so wiegt die Regel so viel wie die Zebra- und
+     Hover-Regeln der Tabelle (.dp-table tbody tr:nth-child(even) td) und
+     gewinnt, weil sie spaeter steht — die Farbe liegt auf der Zeile. */
+  .dp-vartab tbody tr:nth-child(n) > td,
+  .dp-vartab tbody tr:nth-child(n) > th {
+    display: block;
+    padding: 0;
+    border: none;
+    background: none;
+    white-space: normal;
+  }
+  .dp-vartab tbody th { grid-column: 1 / -1; }
+  .dp-vartab-schiffe { grid-column: 1; min-width: 0; }
+  .dp-vartab td.dp-num { grid-column: 2; }
+  .dp-vartab td[data-th]::before {
+    content: attr(data-th);
+    display: block;
+    font-family: var(--font-mono);
+    font-size: var(--fs-2);
+    letter-spacing: var(--ls-8);
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+}
+
 /* ---------- Hinweise ---------- */
 
 .dp-note {
@@ -738,8 +1060,8 @@ body {
   position: absolute;
   top: -1px;
   right: -1px;
-  width: 12px;
-  height: 12px;
+  width: calc(12rem / 18);
+  height: calc(12rem / 18);
   border-top: 2px solid var(--dp-rail);
   border-right: 2px solid var(--dp-rail);
   transition: width var(--dur-base) var(--ease-ui), height var(--dur-base) var(--ease-ui), border-color var(--dur-base) var(--ease-ui);
@@ -751,7 +1073,7 @@ a.dp-card:hover {
   transform: translateY(-2px);
   box-shadow: var(--dp-lift);
 }
-a.dp-card:hover::after { width: 20px; height: 20px; border-color: var(--tone-1); }
+a.dp-card:hover::after { width: calc(20rem / 18); height: calc(20rem / 18); border-color: var(--tone-1); }
 /* Nicht verlinkte Karten (Item ohne eigene Seite) sind sichtbar passiv. */
 span.dp-card { opacity: 0.72; }
 
@@ -980,21 +1302,9 @@ a.dp-chip:hover {
   }
   .dp-crumbs a:last-of-type::before { content: '‹'; padding-right: .35em; }
   .dp-keys { grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr)); }
-  /* ⚠ GEMESSEN 31.08.2026: die Etiketten der Kennzahlen stehen auf nowrap
-     mit Ellipse. Am Schreibtisch hält das die Kästen auf gleicher Höhe;
-     auf einem Telefon kostet es die Beschriftung:
-       „Missions that drop this bl…"   163 px gekappt (13.872 Seiten)
-       „Complete (4 core slots)"        77 px
-       „Total material need"            43 px
-     Platz nach UNTEN ist da, Platz nach rechts nicht — also umbrechen.
-     Der Kasten wird dadurch zweizeilig, das Raster streckt die Nachbarn
-     mit; das ist der ganze Preis. */
-  .dp-key b {
-    white-space: normal;
-    overflow: visible;
-    text-overflow: clip;
-    overflow-wrap: break-word;
-  }
+  /* GEMESSEN 31.08.2026 am Telefon: „Missions that drop this bl…“ 163 px
+     gekappt (13.872 Seiten). Seit 24.11.2026 brechen die Etiketten auf
+     jeder Breite um (oben bei .dp-key b), nicht nur hier. */
   .dp-key span { font-size: var(--fs-14); }
   /* Der Hero-Rahmen frisst auf 375 px zu viel Rinne: er behaelt die Schiene
      und die Klammern, verliert aber Kasten und Innenabstand. */
@@ -1029,22 +1339,22 @@ a.dp-chip:hover {
   .dp-lang {
     display: inline-flex;
     align-items: center;
-    min-height: 44px;
+    min-height: calc(44rem / 18);
   }
-  .dp-lang { min-width: 44px; justify-content: center; }
-  .dp-search { width: 44px; height: 44px; }
+  .dp-lang { min-width: calc(44rem / 18); justify-content: center; }
+  .dp-search { width: calc(44rem / 18); height: calc(44rem / 18); }
 
-  .dp-btn { min-height: 44px; }
+  .dp-btn { min-height: calc(44rem / 18); }
   a.dp-chip,
-  .dp-more > summary { min-height: 44px; }
+  .dp-more > summary { min-height: calc(44rem / 18); }
 
   .dp-pager a,
   .dp-pager span {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-height: 44px;
-    min-width: 44px;
+    min-height: calc(44rem / 18);
+    min-width: calc(44rem / 18);
   }
 
   /* Fuss- und Krumen-Links standen als 21-px-Textstreifen direkt
@@ -1059,7 +1369,7 @@ a.dp-chip:hover {
   .dp-crumbs a {
     display: inline-flex;
     align-items: center;
-    min-height: 44px;
+    min-height: calc(44rem / 18);
   }
 
   /* Tabellenlinks fuellen ihre Zeile statt nur die Glyphen. */
@@ -1067,7 +1377,7 @@ a.dp-chip:hover {
   .dp-table th,
   .dp-table td { padding: 0.55rem 0.75rem; }
 
-  .dp-card { min-height: 60px; }
+  .dp-card { min-height: calc(60rem / 18); }
 
   /* Chips klebten bei 0,45 rem zu einem durchgehenden Band zusammen. */
   .dp-chips { gap: 0.55rem; }
@@ -1150,4 +1460,110 @@ a.dp-card:active { border-left-color: var(--tone-1); transform: translateY(0); }
 .dp-fund--ok {
   color: var(--tone-1);
   border-color: color-mix(in srgb, var(--tone-1) 45%, transparent);
+}
+
+/* ---------- Kategorielisten: Filterfeld und Telefon-Zeilen ----------
+   UX-Audit 24.11.2026 (HE B16, B11): Listen mit bis zu 100 Zeilen je Seite
+   hatten kein Filterfeld, und auf 390 px lagen „ab“ und „Ø Preis“ ausserhalb
+   des sichtbaren Kastens (Tabelle 549 px in 356 px), ohne Hinweis. Das Feld
+   blendet erst das Skript ein (assets/kategorie-filter.js). */
+.dp-kf {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.9rem;
+  margin: 1.4rem 0 0.7rem;
+}
+.dp-kf__l {
+  font-family: var(--font-ui);
+  font-size: var(--fs-7);
+  letter-spacing: var(--ls-6);
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.dp-kf__q {
+  flex: 1 1 16rem;
+  min-width: 0;
+  max-width: 26rem;
+  min-height: calc(44rem / 18);
+  padding: 0.45rem 0.8rem;
+  font: inherit;
+  font-size: var(--fs-8);
+  color: var(--text);
+  background-color: var(--dp-fill);
+  border: 1px solid var(--line-soft);
+  border-radius: 6px;
+}
+.dp-kf__q:focus-visible {
+  outline: 2px solid var(--tone-1);
+  outline-offset: 1px;
+  border-color: transparent;
+}
+.dp-kf__n {
+  font-family: var(--font-mono);
+  font-size: var(--fs-6);
+  color: var(--muted);
+}
+.dp-kf__alle {
+  font-size: var(--fs-7);
+  color: var(--tone-1);
+}
+
+@media (max-width: 600px) {
+  /* Zeilen als zweizeilige Karten: Name oben, darunter Bezugsquelle links,
+     Preise rechts. Die Spaltenkoepfe tragen die Preiszellen selbst (data-th). */
+  .dp-table--liste thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .dp-table--liste,
+  .dp-table--liste tbody { display: block; }
+  .dp-table--liste tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.15rem 0.9rem;
+    padding: 0.55rem 0.75rem;
+    border-bottom: 1px solid var(--line-soft);
+    border-left: 2px solid transparent;
+  }
+  .dp-table--liste tbody tr:nth-child(even) { background: var(--dp-zebra); }
+  .dp-table--liste tbody tr:last-child { border-bottom: none; }
+  .dp-table--liste tbody tr:hover { border-left-color: var(--tone-1); }
+  /* :nth-child(n) hebt die Zeilenregel ueber die Zebra- und Hover-Regel der
+     Tabelle (.dp-table tbody tr:nth-child(even) td): die Farbe liegt jetzt
+     auf der Zeile, nicht mehr auf jeder Zelle. */
+  .dp-table--liste tbody tr:nth-child(n) td {
+    display: block;
+    padding: 0;
+    border: none;
+    background: none;
+  }
+  /* Ohne Durchschnittspreis bleibt die Zeile kurz: „Ø Preis —“ sagt nichts. */
+  .dp-table--liste tbody tr:nth-child(n) td[data-leer] { display: none; }
+  .dp-table--liste tbody td:nth-child(1) { grid-column: 1 / -1; }
+  .dp-table--liste tbody td:nth-child(2) {
+    grid-column: 1;
+    grid-row: 2 / span 2;
+    font-size: var(--fs-7);
+    color: var(--muted);
+  }
+  .dp-table--liste tbody td:nth-child(3),
+  .dp-table--liste tbody td:nth-child(4) { grid-column: 2; text-align: right; }
+  .dp-table--liste tbody td:nth-child(4) { font-size: var(--fs-7); }
+  .dp-table--liste tbody td[data-th]::before {
+    content: attr(data-th) ' ';
+    font-family: var(--font-mono);
+    font-size: var(--fs-5);
+    letter-spacing: var(--ls-6);
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .dp-table--liste td a { padding-block: 0.15rem; }
+  /* Nichts ragt mehr seitlich hinaus: die Kante, die sonst Wischen
+     anzeigt, waere ein falscher Hinweis. */
+  .dp-tablewrap:has(.dp-table--liste) { background-image: none; }
 }

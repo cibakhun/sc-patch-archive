@@ -6,6 +6,7 @@ import DiscordCard from '../../components/DiscordCard.astro';
 import { getCollection } from 'astro:content';
 import { avifDa, avifSet } from '../../../scripts/lib/avif.mjs';
 import { patchSeiteHref } from '../../lib/patchPages';
+import { bereiche, startKacheln, startWeitere } from '../../lib/bereiche';
 
 const patches = (await getCollection('patches')).sort((a, b) =>
   a.data.date.localeCompare(b.data.date)
@@ -23,21 +24,21 @@ const HERO_IMG = '/assets/t-polaris-5.jpg';
 const HERO_AVIF = avifDa(HERO_IMG);
 const bg = (v: string, img: string) => { const set = avifSet(img); return `--${v}:url('${img}')${set ? `;--${v}-set:${set}` : ''}`; };
 
-// Werkzeuge als Bild-Kacheln (Bento). Kein Text-Ballast, kein Zahlen-Soup —
-// je Kachel nur Name + Kurzlabel, das Bild trägt die Optik.
-// Das Patch-Archiv ist die Leitkachel (xl) — Bild vom Ära-Anfang (4.0), damit
-// es sich von der „Aktuell"-Karte (laufender Patch) unterscheidet.
-const tools = [
-  { name: 'Patch-Archiv', href: '/de/archiv.html', sub: `${patches.length} Patches · Alpha ${first.data.version} → ${latest.data.version}`, img: '/assets/trailer-4-0-0.jpg', size: 'xl' },
-  { name: 'Schiffe', href: '/de/schiffe.html', sub: 'Datenblätter & Specs', img: '/assets/t-perseus-1.jpg', size: 'w' },
-  { name: 'Missionen', href: '/de/missionen.html', sub: 'Belohnung & Reputation', img: '/assets/t-tsg-4.jpg', size: 'w' },
-  { name: 'Mining', href: '/de/topics/mining.html', sub: 'Mineralien & Rechner', img: '/assets/t-align-1.jpg', size: 't' },
-  { name: 'Refinery', href: '/de/refinery.html', sub: 'Deine Ausbeute im Blick', img: '/assets/img-refinery.jpg', size: 't' },
-  { name: 'Crafting', href: '/de/topics/crafting.html', sub: 'Blueprints & Planer', img: '/assets/t-craft-1.jpg', size: 't' },
-  { name: "Wikelo's Emporium", href: '/de/topics/wikelo-emporium.html', sub: 'Banu-Trades', img: '/assets/img-railen.jpg', size: 't' },
-  { name: 'Item Finder', href: '/de/item-finder.html', sub: 'Preise & Fundorte', img: '/assets/cz-loot.jpg', size: 't' },
-  { name: 'Evolution', href: '/de/evolution.html', sub: 'Systeme × Patches', img: '/assets/t-mesh-1.jpg', size: 't' },
-];
+// Werkzeuge als Bild-Kacheln (Bento). Seit UX-Audit A5 aus der einen
+// Bereichsliste (src/lib/bereiche.ts, startKacheln): nach Nachfrage geordnet,
+// das Patch-Archiv klein statt als Leitkachel, Precision Jump dabei. Name und
+// Unterzeile wie im Menue; das Archiv nennt statt der Unterzeile seinen Umfang.
+const tools = startKacheln('de').map((z) => ({
+  name: z.name,
+  href: z.href,
+  sub: z.key === 'archiv' ? `${patches.length} Patches · Alpha ${first.data.version} → ${latest.data.version}` : z.sub,
+  img: `/assets/${z.bild}.jpg`,
+  size: z.groesse,
+}));
+// Die Zeile unter den Kacheln: alle uebrigen Seiten der Bereiche.
+const weitere = startWeitere('de');
+// Die Bereiche im ersten Bildschirm, unter der Suche (A5).
+const leiste = bereiche('de');
 ---
 <Layout title={"VerseBase — das Star-Citizen-Kompendium"} description={"VerseBase — das inoffizielle Star-Citizen-Kompendium: Item Finder mit Preisen & Fundorten, Mining-Tools, Crafting-Datenbank, Wikelo-Trades, Schiffs-Datenbank und das komplette Patch-Archiv der Alpha-4-Ära. Game-akkurat, zweisprachig."} themeColor="#04060c" footer={true} translated={true}>
 <link slot="head" rel="preload" as="image" href={HERO_AVIF ?? HERO_IMG} type={HERO_AVIF ? 'image/avif' : undefined} fetchpriority="high" />
@@ -47,7 +48,7 @@ const tools = [
     --accent:#2dd4ff;--text:#eef3fb;--muted:#8ea0be;
     --line:rgba(150,180,220,.14);--line-2:rgba(150,180,220,.26);
     --font-display:'Orbitron',sans-serif;--font-ui:'Rajdhani',sans-serif;--font-body:'Barlow',system-ui,sans-serif;
-    --maxw:1280px;
+    --maxw:calc(1280rem / 18);
   }
 
 
@@ -60,7 +61,7 @@ const tools = [
   a{color:inherit;text-decoration:none}
   ::selection{background:var(--accent);color:var(--ink)}
   :focus-visible{outline:2px solid var(--accent);outline-offset:3px}
-  .skip{position:absolute;left:-999px;top:0;z-index:200;background:var(--accent);color:var(--ink);padding:.6rem 1rem;font-weight:700}
+  .skip{position:absolute;left:calc(-999rem / 18);top:0;z-index:200;background:var(--accent);color:var(--ink);padding:.6rem 1rem;font-weight:700}
   .skip:focus{left:0}
 
   /* ========== HERO ========== */
@@ -91,15 +92,16 @@ const tools = [
      Bereich 521–880 px mit dem Suchfeld. Enge Stelle ist vw≈1200, wo das
      clamp-Minimum greift, die Marke aber schon mitwächst. */
   /* Mittig, aber nie so hoch, dass es die Ueberschrift trifft.
-     `calc(47svh - 38px)` ist die Mitte: der Hero misst 94svh, davon die
-     Haelfte, minus die halbe Feldhoehe. Reines align-items:center hat genau
+     `calc(47svh - 38rem / 18)` ist die Mitte: der Hero misst 94svh, davon die
+     Haelfte, minus die halbe Feldhoehe (38 px bei 18-px-Wurzel, waechst
+     auf grossen Schirmen mit dem Feld). Reines align-items:center hat genau
      das gemacht — und auf flachen Fenstern das Feld in die Ueberschrift
      geschoben (gemessen bei 1280x560: 10 px Ueberlappung).
      Die Untergrenze von 16rem haelt es unter der Ueberschrift, die im
      ungueltigsten Fall (breites Fenster, Schriftgrad am Anschlag) bei ~235 px
      endet. Auf normalen Hoehen gewinnt die Mitte, auf flachen die Grenze. */
   .hero__inner{position:relative;width:100%;max-width:var(--maxw);margin:0 auto;
-    padding:max(16rem,calc(47svh - 38px)) clamp(1.25rem,5vw,3.5rem) clamp(4rem,9vh,6rem)}
+    padding:max(16rem,calc(47svh - 38rem / 18)) clamp(1.25rem,5vw,3.5rem) clamp(4rem,9vh,6rem)}
   /* Kein Eyebrow mehr über dem H1: die getrackte Versalien-Kleinzeile direkt
      über einer übergroßen Überschrift ist der Standard-Hero jeder generierten
      SaaS-Seite. Der Inhalt ("Star-Citizen-Kompendium") stand ohnehin doppelt
@@ -109,7 +111,7 @@ const tools = [
      position:fixed, damit der Schriftzug die Kopfleiste (z-index 9600)
      überhaupt erreichen kann — ein Element im Fluss läge hinter deren
      Hintergrund und würde auf dem letzten Stück verschluckt.
-     Bewegt wird ausschliesslich per transform/opacity. Die Zielwerte
+     Bewegt wird per transform/opacity; nur die Laufweite (an der h1) folgt per Layout. Die Zielwerte
      --dx/--dy/--s misst SiteNav.astro zur Laufzeit gegen den Schriftzug in
      der Leiste; --p ist der Fortschritt 0..1. Ohne JS bleibt --p bei 0: die
      Überschrift steht dann schlicht oben mittig — nichts ist kaputt, nur
@@ -118,11 +120,16 @@ const tools = [
      Leistengroesse geschrumpft, bevor sie die Kopfleiste erreicht. Sonst
      stuende sie in voller Groesse quer ueber deren Kante — halb auf dem
      dunklen Motiv, halb auf der Fuellung, und keine Schriftfarbe waere fuer
-     beide Haelften richtig. */
+     beide Haelften richtig.
+     Die Fahrt endet bei p = 0,8, nicht erst bei 1: das letzte Fuenftel ist
+     die Uebergabe, und die gelingt nur an Ort und Stelle. Bis 24.11.2026
+     lief die Fahrt bis 1, und waehrend der Schriftzug der Leiste schon
+     aufblendete, war die Ueberschrift noch ein Viertel ihres Wegs entfernt:
+     zwei Woerter zugleich (UX-Audit A, WINDOWS #193 Frage 4). */
   .hero__mark{position:fixed;top:clamp(5.25rem,11vh,7.5rem);left:0;right:0;z-index:9601;
     display:flex;justify-content:center;pointer-events:none;
     --ps:clamp(0,(var(--p,0) / .55),1);
-    --pt:clamp(0,((var(--p,0) - .2) / .8),1);
+    --pt:clamp(0,((var(--p,0) - .2) / .6),1);
     transform:translate3d(calc(var(--dx,0px)*var(--pt)),calc(var(--dy,0px)*var(--pt)),0)
               scale(calc(1 + (var(--s,1) - 1)*var(--ps)))}
   /* Overlays (Suche 9600, Menü 9500) müssen die wandernde Überschrift
@@ -130,7 +137,14 @@ const tools = [
      jedes Overlay durchläuft — siehe assets/scroll-lock.js. */
   :root.is-locked .hero__mark{visibility:hidden}
   .hero__mark h1{font-family:var(--font-display);font-weight:900;line-height:.92;margin:0;
-    font-size:clamp(2.9rem,12vw,8.5rem);letter-spacing:-.02em;
+    font-size:clamp(2.9rem,12vw,8.5rem);letter-spacing:calc(-.02em + (var(--le,-.02em) + .02em)*var(--ps,0));
+    /* Laufweite: im Hero eng (-.02em), auf dem Weg in die Leiste waechst sie
+       mit dem Massstab auf die Laufweite des Schriftzugs dort (--le, misst
+       SiteNav.astro). Sonst kaeme die Ueberschrift 13 % schmaler an als der
+       Schriftzug, und die Uebergabe an Ort und Stelle zeigte zwei
+       versetzte Woerter. Kostet ein Layout dieser einen Zeile je Bild,
+       nur waehrend des Schrumpfens (p bis 0,55): gemessen 59 Layouts mit
+       zusammen 13 ms auf dem ganzen Weg, also gut 0,2 ms je Bild. */
     /* Die Schrift wechselt unterwegs die Unterlage: erst das dunkle
        Hero-Motiv (dort ist Weiss richtig — der Schleier bleibt dunkel), am
        Ende die Fuellung der Kopfleiste. Die Farbe folgt deshalb der Unterlage.
@@ -150,7 +164,7 @@ const tools = [
      das Suchfeld unten in der Mitte — der Hero steht damit auf einer Achse
      statt in zwei Ecken. width:100% mit max-width bleibt, damit auf schmalen
      Ansichten nichts ueber den Rand laeuft; `auto` an den Seiten zentriert. */
-  .hero__search{display:flex;align-items:center;gap:1rem;width:100%;max-width:720px;margin:0 auto;
+  .hero__search{display:flex;align-items:center;gap:1rem;width:100%;max-width:calc(720rem / 18);margin:0 auto;
     padding:1.25rem 1.6rem;background:var(--scrim-5);border:1px solid var(--on-media-line);border-radius:11px;
     color:var(--on-media-dim);font-family:var(--font-ui);font-size:var(--fs-11);cursor:pointer;text-align:left;
     backdrop-filter:blur(8px);transition:border-color var(--dur-base) var(--ease-ui),box-shadow var(--dur-base) var(--ease-ui),background-color var(--dur-base) var(--ease-ui)}
@@ -200,7 +214,7 @@ const tools = [
      damit einer genau auf der Mitte sitzt. Die Welle läuft nicht
      nur abwärts, sondern auch nach rechts (0,09 s je Spalte) — der Puls
      streicht diagonal durch das Feld wie eine Anflug-Befeuerung. */
-  .hero__cue svg{display:block;width:clamp(30px,3vw,40px);height:auto;overflow:visible;pointer-events:auto;--col:0s}
+  .hero__cue svg{display:block;width:clamp(30rem / 18,3vw,40rem / 18);height:auto;overflow:visible;pointer-events:auto;--col:0s}
   .hero__cue svg:nth-child(2){--col:.09s}
   .hero__cue svg:nth-child(3){--col:.18s}
   .hero__cue svg:nth-child(4){--col:.27s}
@@ -247,6 +261,18 @@ const tools = [
   .sec__head h2{font-family:var(--font-display);font-weight:800;font-size:clamp(1.15rem,2.6vw,1.6rem);letter-spacing:var(--ls-5);white-space:nowrap}
   .sec__head .rule{flex:1;height:1px;background:linear-gradient(90deg,var(--line-2),transparent)}
 
+  /* Bereiche unter der Suche (UX-Audit A5): der erste Bildschirm zeigte
+     Wortmarke, Suchfeld und Pfeile, aber nicht, was die Seite kann. Dieselben
+     sieben Bereiche wie Menue und Datenblaetter, aus src/lib/bereiche.ts.
+     Auf dem Foto, also Medienfarben wie das Suchfeld. */
+  .hero__areas{display:flex;flex-wrap:wrap;justify-content:center;gap:.5rem;width:100%;max-width:calc(720rem / 18);margin:1.15rem auto 0}
+  .hero__areas a{display:inline-flex;align-items:center;min-height:calc(40rem / 18);padding:0 1rem;border:1px solid var(--on-media-line);border-radius:999px;
+    background:var(--scrim-4);backdrop-filter:blur(6px);color:var(--on-media);font-family:var(--font-ui);font-weight:700;font-size:var(--fs-7);
+    letter-spacing:var(--ls-4);white-space:nowrap;transition:border-color var(--dur-base) var(--ease-ui),background-color var(--dur-base) var(--ease-ui)}
+  .hero__areas a:hover,.hero__areas a:focus-visible{border-color:var(--accent-media);background:var(--scrim-6);outline:none}
+  .hero__areas a:focus-visible{box-shadow:0 0 0 2px var(--accent-media)}
+  @media(max-width:520px){.hero__areas{gap:.4rem}.hero__areas a{padding:0 .8rem;font-size:var(--fs-6)}}
+
   /* ========== Werkzeuge — Bento aus Bild-Kacheln ========== */
   .tools{display:grid;gap:.85rem;grid-template-columns:1fr}
   .tools__more{display:flex;flex-wrap:wrap;gap:.5rem 1.4rem;margin-top:1.3rem;font-family:var(--font-ui);font-weight:700;font-size:var(--fs-8);align-items:baseline}
@@ -254,7 +280,7 @@ const tools = [
   .tools__more a{color:var(--accent);border-bottom:1px solid var(--line-2);padding-bottom:1px;transition:color var(--dur-base) var(--ease-ui),border-color var(--dur-base) var(--ease-ui)}
   .tools__more a:hover,.tools__more a:focus-visible{color:var(--text);border-color:var(--accent);outline:none}
   .tool{position:relative;display:flex;flex-direction:column;justify-content:flex-end;isolation:isolate;
-    min-height:210px;padding:1.4rem 1.5rem;border-radius:14px;overflow:hidden;border:1px solid var(--line);
+    min-height:calc(210rem / 18);padding:1.4rem 1.5rem;border-radius:14px;overflow:hidden;border:1px solid var(--line);
     background:var(--media-void);color:var(--on-media);transition:border-color var(--dur-slow) var(--ease-ui),box-shadow var(--dur-slow) var(--ease-ui),transform var(--dur-slow) var(--ease-ui)}
   .tool::before{content:"";position:absolute;inset:0;z-index:-2;background:var(--img) center/cover no-repeat;
     filter:saturate(.8) brightness(.66);transform:scale(1.03);transition:transform .7s ease,filter .7s ease}
@@ -274,7 +300,7 @@ const tools = [
   .tool__name{font-family:var(--font-display);font-weight:800;font-size:var(--fs-14);line-height:1.04;letter-spacing:var(--ls-4);
     text-shadow:0 2px 18px var(--on-media-shadow)}
   .tool__sub{margin-top:.3rem;font-family:var(--font-ui);font-weight:600;letter-spacing:var(--ls-7);color:var(--on-media-dim);font-size:var(--fs-8)}
-  .tool__arrow{position:absolute;top:1.15rem;right:1.25rem;width:38px;height:38px;display:grid;place-items:center;
+  .tool__arrow{position:absolute;top:1.15rem;right:1.25rem;width:calc(38rem / 18);height:calc(38rem / 18);display:grid;place-items:center;
     border:1px solid var(--on-media-line);border-radius:50%;font-size:var(--fs-10);color:var(--on-media);line-height:1;
     background:var(--scrim-1);backdrop-filter:blur(4px);opacity:.85;transition:var(--dur-slow) var(--ease-ui)}
   .tool:hover .tool__arrow,.tool:focus-visible .tool__arrow{background:var(--accent-media);color:var(--ink-media);
@@ -286,7 +312,7 @@ const tools = [
     .tool--xl{grid-column:1 / -1}
   }
   @media(min-width:980px){
-    .tools{grid-template-columns:repeat(6,1fr);grid-auto-rows:230px}
+    .tools{grid-template-columns:repeat(6,1fr);grid-auto-rows:calc(230rem / 18)}
     .tool--xl{grid-column:span 3;grid-row:span 2}
     .tool--w{grid-column:span 3}
     .tool--t{grid-column:span 2}
@@ -298,14 +324,14 @@ const tools = [
   .fresh__body{padding:clamp(1.5rem,3vw,2.4rem);display:flex;flex-direction:column;gap:.5rem;min-width:0}
   .fresh__ey{display:inline-flex;align-items:center;gap:.6rem;font-family:var(--font-ui);font-weight:800;
     letter-spacing:var(--ls-14);text-transform:uppercase;font-size:var(--fs-4);color:var(--accent)}
-  .fresh__dot{width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 12px var(--accent);flex:none}
+  .fresh__dot{width:calc(8rem / 18);height:calc(8rem / 18);border-radius:50%;background:var(--accent);box-shadow:0 0 12px var(--accent);flex:none}
   .fresh__ver{font-family:var(--font-display);font-weight:900;font-size:clamp(2rem,5vw,3.1rem);line-height:1;margin-top:.2rem}
   .fresh__name{font-family:var(--font-ui);font-weight:700;font-size:var(--fs-12);color:var(--text)}
   .fresh__go{align-self:flex-start;margin-top:.8rem;font-family:var(--font-ui);font-weight:700;letter-spacing:var(--ls-10);
     text-transform:uppercase;font-size:var(--fs-6);color:var(--ink);background:var(--accent);padding:.6rem 1.15rem;border-radius:7px;
     display:inline-flex;gap:.5rem;align-items:center;transition:filter var(--dur-base) var(--ease-ui),transform var(--dur-base) var(--ease-ui)}
   .fresh__go:hover{filter:brightness(1.08);transform:translateX(2px)}
-  .fresh__media{position:relative;background:var(--media-void) center/cover no-repeat;background-image:var(--img);min-height:180px}
+  .fresh__media{position:relative;background:var(--media-void) center/cover no-repeat;background-image:var(--img);min-height:calc(180rem / 18)}
   /* Kachelbilder erst kurz vor dem Bild laden (Skript am Seitenende).
      Ohne Skript fehlt data-lazy-bg, und alles laedt wie bisher sofort. */
   html[data-lazy-bg] .tool:not(.bg-in)::before,html[data-lazy-bg] .fresh__media:not(.bg-in){background-image:none}
@@ -316,7 +342,7 @@ const tools = [
 
   @media(max-width:820px){
     .fresh{grid-template-columns:1fr}
-    .fresh__media{min-height:160px;order:-1}
+    .fresh__media{min-height:calc(160rem / 18);order:-1}
     .fresh__media::after{background:linear-gradient(0deg,var(--surface),transparent 55%)}
   }
   /* Die frühere Sonderregel padding-top:7.5rem unter 520px entfällt: sie
@@ -366,6 +392,9 @@ const tools = [
   </div>
   <div class="hero__inner">
     <HomeSearch lang="de" />
+    <nav class="hero__areas" aria-label="Bereiche">
+      {leiste.map((b) => <a href={b.href} data-area={b.key}>{b.kurz}</a>)}
+    </nav>
   </div>
   <a class="hero__cue" href="#tools" aria-label="Zu den Werkzeugen">
     {[0, 1, 2, 3, 4].map(() => (
@@ -393,11 +422,8 @@ const tools = [
       ))}
     </div>
     <p class="tools__more">
-      <span>Komplette Datenbank:</span>
-      <a href="/de/items.html">Alle Items nach Kategorie</a>
-      <a href="/de/crafting.html">Blueprints</a>
-      <a href="/de/schiffe.html">Schiffs-Index</a>
-      <a href="/de/missionen.html">Missionen</a>
+      <span>Außerdem:</span>
+      {weitere.map((z) => <a href={z.href}>{z.name}</a>)}
     </p>
   </section>
 

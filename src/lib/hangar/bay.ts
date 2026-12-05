@@ -14,11 +14,14 @@
 
 import { href, type Locale } from '../../i18n/ui';
 import { hangarT, type HangarKey } from '../../i18n/hangarText';
-import { displayName, hasMeaningfulGrade, itemPath, items, num, pageItemIds, type Item, type ItemStats } from '../items';
+import { categorySlug, displayName, hasMeaningfulGrade, itemPath, items, num, pageItemIds, type Item, type ItemStats } from '../items';
 import { statRows } from '../itemStats';
 import { formatStat, percentile, shipData, shipFacts, type ShipId, type StatKey } from './catalog';
 import { vSize, vStatus } from '../../i18n/vehicleText';
 import { shipGeometry, type PortName, type StockItem, type Vec3 } from './ports';
+import { isMiningLaser } from '../shipFacts';
+import { ausfuehrungFuerKlasse } from '../ausfuehrungKlasse';
+import { layoutData } from './layouts';
 
 /** Die eine Tab-Liste. Die Seite rendert daraus die Tab-Knoepfe, ShipBay je Tab ein Panel. */
 export const TABS = ['overview', 'weapons', 'systems', 'cargo'] as const;
@@ -28,12 +31,12 @@ export const SLOT_TABS: readonly SlotTabKey[] = ['weapons', 'systems', 'cargo'];
 
 /** Was eine Zeile IST, abgeleitet aus dem Loadout-Item. Die Tabelle KIND ordnet ihr alles Weitere zu. */
 export type SlotKind =
-  | 'gun' | 'mannedTurret' | 'remoteTurret' | 'pdcTurret' | 'missile' | 'bomb' | 'cm'
+  | 'gun' | 'mannedTurret' | 'remoteTurret' | 'pdcTurret' | 'miningLaser' | 'missile' | 'bomb' | 'cm'
   | 'power' | 'cooler' | 'shield' | 'quantum' | 'radar'
   | 'h2tank' | 'qttank' | 'orepod';
 
 export type GroupKey =
-  | 'pilot' | 'manned' | 'remote' | 'pdc' | 'missile' | 'bomb' | 'cm'
+  | 'pilot' | 'manned' | 'remote' | 'pdc' | 'mining' | 'missile' | 'bomb' | 'cm'
   | 'power' | 'cooler' | 'shield' | 'quantum' | 'radar' | 'fuel' | 'ore';
 
 /**
@@ -65,6 +68,10 @@ const KIND: Readonly<Record<SlotKind, KindRule>> = {
   mannedTurret: { tab: 'weapons', group: 'manned', join: 'item', figure: 'dps', sub: 'maker' },
   remoteTurret: { tab: 'weapons', group: 'remote', join: 'item', figure: 'dps', sub: 'maker' },
   pdcTurret: { tab: 'weapons', group: 'pdc', join: 'item', figure: 'dps', sub: 'maker' },
+  // Bergbaulaser: eigene Gruppe ohne DPS, am Bug wie im Turm (UX-Pruefung P20,
+  // dieselbe Erkennung wie im Datenblatt). Der Katalog fuehrt fuer sie keine
+  // Bergbauwerte, deshalb keine Kennzahl statt einer falschen.
+  miningLaser: { tab: 'weapons', group: 'mining', join: 'item', figure: null, sub: 'maker' },
   missile: { tab: 'weapons', group: 'missile', join: 'item', figure: 'damage', sub: 'maker' },
   bomb: { tab: 'weapons', group: 'bomb', join: 'item', figure: 'damage', sub: 'maker' },
   cm: { tab: 'weapons', group: 'cm', join: 'item', figure: 'magazine', sub: 'maker' },
@@ -79,7 +86,7 @@ const KIND: Readonly<Record<SlotKind, KindRule>> = {
 };
 
 const GROUP_ORDER: Readonly<Record<SlotTabKey, readonly GroupKey[]>> = {
-  weapons: ['pilot', 'manned', 'remote', 'pdc', 'missile', 'bomb', 'cm'],
+  weapons: ['pilot', 'manned', 'remote', 'pdc', 'mining', 'missile', 'bomb', 'cm'],
   systems: ['power', 'cooler', 'shield', 'quantum', 'radar', 'fuel'],
   cargo: ['ore'],
 };
@@ -100,7 +107,7 @@ export const COMPARE: readonly {
   { key: 'specs', text: ['role', 'size'], stats: ['len', 'wid', 'hgt', 'mass', 'cargo', 'crew', 'pledge', 'price'], groups: [] },
   { key: 'flight', text: [], stats: ['scm', 'max', 'boost', 'pitch', 'yaw', 'roll', 'qtSpeed', 'qtRange', 'h2'], groups: [] },
   { key: 'combat', text: [], stats: ['hull', 'shield', 'dps', 'tdps', 'missiles'], groups: [] },
-  { key: 'weapons', text: [], stats: [], groups: ['pilot', 'manned', 'remote', 'pdc', 'missile', 'bomb', 'cm'] },
+  { key: 'weapons', text: [], stats: [], groups: ['pilot', 'manned', 'remote', 'pdc', 'mining', 'missile', 'bomb', 'cm'] },
   { key: 'systems', text: [], stats: [], groups: ['power', 'cooler', 'shield', 'quantum', 'radar'] },
 ];
 
@@ -111,7 +118,9 @@ const TURRET_KIND: Readonly<Record<NonNullable<StockItem['turretKind']>, SlotKin
 
 function kindOf(it: StockItem): SlotKind {
   switch (it.cat) {
-    case 'weapon': return it.carrier === 'turret' ? TURRET_KIND[it.turretKind ?? 'manned'] : 'gun';
+    case 'weapon':
+      if (isMiningLaser({ name: it.name ?? '', cls: it.cls })) return 'miningLaser';
+      return it.carrier === 'turret' ? TURRET_KIND[it.turretKind ?? 'manned'] : 'gun';
     case 'missile': return it.cls.startsWith('BOMB_') ? 'bomb' : 'missile';
     case 'countermeasure': return 'cm';
     case 'h2fueltank': return 'h2tank';
@@ -188,6 +197,8 @@ export interface SlotGroup {
   readonly title: string;
   /** Gruppensumme aus vehicles.json: '1,944.5 DPS', '6', 'H2 1.6 SCU · QT 0.6 SCU'. */
   readonly total: string | null;
+  /** Zusatz zur Summe: beim Schild mit mehr Generatoren, als laufen, '2 von 3 laufen'. */
+  readonly note: string | null;
   readonly rows: readonly SlotRow[];
 }
 
@@ -246,15 +257,32 @@ interface Joined {
   readonly maker: string | null;
 }
 
-function joinItem(name: string, size: number | null): Joined | null {
+function joinItem(name: string, size: number | null, cls: string | null): Joined | null {
   const item = BY_NAME.get(norm(name));
   if (!item) return null;
   const g = item.game;
   if (g?.variants?.length) {
-    const v = g.variants.find((x) => x.size === size);
+    // Die Klasse des Serienteils waehlt die Ausfuehrung (gleich grosse eines
+    // Namens unterscheiden sich auch nur in ihren Werten); sonst die Groesse.
+    const vi = ausfuehrungFuerKlasse(g.variants, cls);
+    const v = vi >= 0 ? g.variants[vi] : g.variants.find((x) => x.size === size);
     return v ? { item, stats: v.stats, grade: v.grade, maker: v.manufacturer } : { item, stats: null, grade: null, maker: null };
   }
   return { item, stats: g?.stats ?? null, grade: g?.grade ?? null, maker: g?.manufacturer ?? null };
+}
+
+/**
+ * Die Ausfuehrung eines Serienteils, ueber seine Record-Klasse; -1, wenn der
+ * Name nur eine hat oder die Klasse keine trifft. Zwei gleich grosse Teile
+ * eines Namens auf einem Schiff koennen verschiedene sein (100i: zwei „Origin
+ * Jumpworks Noise Launcher“, ORIG_CML_Decoy_Small und ORIG_CML_Noise_Small);
+ * sie bekommen je eine Zeile mit ihren eigenen Werten (cubic 4782179414 auf
+ * #518).
+ */
+function ausfuehrungDesTeils(name: string | null, cls: string | null | undefined): number {
+  if (!name) return -1;
+  const vs = BY_NAME.get(norm(name))?.game?.variants;
+  return vs && vs.length > 1 ? ausfuehrungFuerKlasse(vs, cls) : -1;
 }
 
 // FleetYards-Platzhalter wie in ShipDetail.astro realName(): gilt als unbenannt.
@@ -300,6 +328,7 @@ const GROUP_TOTAL: Readonly<Record<GroupKey, (v: Vehicle, lang: Locale) => strin
   manned: (v, lang) => formatStat('dps', pos(turretDps(v, 'Bemannte Türme')), lang),
   remote: (v, lang) => formatStat('dps', pos(turretDps(v, 'Ferngesteuerte Türme')), lang),
   pdc: (v, lang) => formatStat('dps', pos(turretDps(v, 'Punktverteidigung (PDC)')), lang),
+  mining: () => null,
   missile: (v, lang) => countText(v.missileCount, lang),
   bomb: () => null,
   cm: (v, lang) => countText(v.cmLaunchers, lang),
@@ -346,13 +375,15 @@ interface Draft {
   readonly size: number | null;
   /** Loadout-Name, null bei unbenannten Teilen. */
   readonly name: string | null;
+  /** Record-Klasse des ersten Teils dieser Zeile (waehlt die Ausfuehrung). */
+  readonly cls: string | null;
   readonly ports: PortName[];
   count: number;
 }
 
 function slotRow(d: Draft, key: string, lang: Locale, t: T): SlotRow {
   const rule = KIND[d.kind];
-  const joined = d.name ? joinItem(d.name, d.size) : null;
+  const joined = d.name ? joinItem(d.name, d.size, d.cls) : null;
   const numbers = rule.join === 'item' ? joined : null;
   const fig = rule.figure && numbers?.stats ? FIGURE[rule.figure].read(numbers.stats) : null;
   const unit = rule.figure ? FIGURE[rule.figure].unit(t) : '';
@@ -368,7 +399,8 @@ function slotRow(d: Draft, key: string, lang: Locale, t: T): SlotRow {
     details: numbers?.stats ? statRows(numbers.stats, lang) : [],
     links: numbers
       ? {
-          finder: `${href('/item-finder.html', lang)}?item=${encodeURIComponent(numbers.item.id)}`,
+          // Alternativen: die Kategorie des Bauteils auf der Items-Seite (?kat=).
+          finder: `${href('/items.html', lang)}?kat=${encodeURIComponent(categorySlug(numbers.item.category))}`,
           page: pageItemIds.has(numbers.item.id) ? href(itemPath(numbers.item), lang) : null,
         }
       : null,
@@ -414,19 +446,21 @@ export function buildBay(id: ShipId, lang: Locale): Bay {
   const geo = shipGeometry(id);
   const hasLoadout = geo.ports.length > 0;
 
-  // Zeilen sammeln: Schluessel (Art, Name oder Klasse, Groesse). Die Art statt
-  // der Gruppe, weil Wasserstoff- und Quantumtank gleich heissen. Unbenannte
-  // Teile gruppieren nach ihrer Klasse, damit zwei verschiedene namenlose
-  // Werfer nicht zu einer Zeile verschmelzen; die Klasse wird nie angezeigt.
+  // Zeilen sammeln: Schluessel (Art, Name oder Klasse, Groesse, Ausfuehrung).
+  // Die Art statt der Gruppe, weil Wasserstoff- und Quantumtank gleich
+  // heissen. Unbenannte Teile gruppieren nach ihrer Klasse, damit zwei
+  // verschiedene namenlose Werfer nicht zu einer Zeile verschmelzen; die
+  // Klasse wird nie angezeigt. Benannte trennt ihre Ausfuehrung.
   const drafts = new Map<string, Draft>();
   const portDrafts = new Map<PortName, { draft: string; count: number }[]>();
   for (const port of geo.ports) {
     for (const it of port.items) {
       const kind = kindOf(it);
       const name = it.name && !PLACEHOLDER.test(it.name) ? it.name : null;
-      const dk = `${kind}|${name ?? '#' + it.cls}|${it.size ?? ''}`;
+      const vi = ausfuehrungDesTeils(name, it.cls);
+      const dk = `${kind}|${name ?? '#' + it.cls}|${it.size ?? ''}${vi >= 0 ? `|${vi}` : ''}`;
       let d = drafts.get(dk);
-      if (!d) drafts.set(dk, (d = { kind, size: it.size, name, ports: [], count: 0 }));
+      if (!d) drafts.set(dk, (d = { kind, size: it.size, name, cls: it.cls ?? null, ports: [], count: 0 }));
       if (!d.ports.includes(port.name)) d.ports.push(port.name);
       d.count += it.count;
       const list = portDrafts.get(port.name) ?? [];
@@ -447,7 +481,13 @@ export function buildBay(id: ShipId, lang: Locale): Bay {
         rowOf.set(dk, row);
         return row;
       });
-      return [{ key: g, title: t(`grp.${g}`), total: GROUP_TOTAL[g](v, lang), rows }];
+      // Mehr Schildgeneratoren, als laufen: Die Summe ist die der stärksten,
+      // nicht Stückzahl mal HP (UX-Prüfung P19). Wie viele laufen, sagt
+      // dieselbe Zahl, mit der Werkstatt und Loadout rechnen (shieldAct).
+      const act = g === 'shield' ? layoutData().shieldAct[id] ?? 0 : 0;
+      const gens = act ? mine.reduce((a, [, d]) => a + d.count, 0) : 0;
+      const note = gens > act ? t('grp.shield.aktiv', { n: num(act, lang), m: num(gens, lang) }) : null;
+      return [{ key: g, title: t(`grp.${g}`), total: GROUP_TOTAL[g](v, lang), note, rows }];
     });
   };
 

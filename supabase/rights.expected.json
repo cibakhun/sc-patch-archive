@@ -47,7 +47,12 @@
     },
     "function public.checkout_rate_ok(p_ip_key text)": { "warum": "nur Edge Function create-checkout-session (service_role), 20261030160000" },
     "function public.direct_messages_guard()": { "warum": "Triggerfunktion; EXECUTE wird beim Feuern nicht geprueft" },
+    "function public.crew_calls_guard()": { "warum": "Triggerfunktion auf crew_calls; EXECUTE wird beim Feuern nicht geprueft (20261124110000)" },
+    "function public.crew_call_members_guard()": { "warum": "Triggerfunktion auf crew_call_members; EXECUTE wird beim Feuern nicht geprueft (20261124110000)" },
+    "function public.crafting_entries_guard()": { "warum": "Triggerfunktion auf crafting_entries (Obergrenze je Konto); EXECUTE wird beim Feuern nicht geprueft (20261128100000)" },
     "function public.donations_bump_progress()": { "warum": "Triggerfunktion (stripe-webhook, service_role)" },
+    "function public.favorites_guard()": { "warum": "Triggerfunktion auf favorites (Obergrenze je Konto); EXECUTE wird beim Feuern nicht geprueft (20261128100000)" },
+    "function public.friend_requests_guard()": { "warum": "Triggerfunktion auf friend_requests (Takt und offene Anfragen je Absender); EXECUTE wird beim Feuern nicht geprueft (20261128100000)" },
     "function public.gate_verdict()": {
       "authenticated": ["EXECUTE"],
       "warum": "nginx/gate.js ruft rpc/gate_verdict mit dem Nutzer-JWT; ohne Sitzung entscheidet gate.js selbst"
@@ -59,11 +64,16 @@
       "authenticated": ["EXECUTE"],
       "warum": "FriendsDock: Nachrichten als gelesen markieren (security definer, nur eigene)"
     },
+    "function public.menuetest_laeufe_guard()": { "warum": "Triggerfunktion auf menuetest_laeufe (Form der Aufgaben, hoechstens 500 Laeufe); EXECUTE wird beim Feuern nicht geprueft (20261128215836)" },
+    "function public.mining_sig_presets_guard()": { "warum": "Triggerfunktion auf mining_sig_presets (Obergrenze je Konto); EXECUTE wird beim Feuern nicht geprueft (20261128100000)" },
     "function public.notification_settings_stamp()": { "warum": "Triggerfunktion auf notification_settings (Zeitstempel, refinery_discord_since)" },
     "function public.refinery_discord_due(p_limit integer)": { "warum": "nur Edge Function bot-role-sync (service_role), 20261030180000" },
     "function public.refinery_discord_sent(p_ids bigint[])": { "warum": "nur Edge Function bot-role-sync (service_role), 20261030180000" },
+    "function public.chat_discord_due(p_limit integer)": { "warum": "nur Edge Function bot-role-sync (service_role), 20261124100000" },
+    "function public.chat_discord_sent(p_ids bigint[])": { "warum": "nur Edge Function bot-role-sync (service_role), 20261124100000" },
     "function public.presence_none_clears()": { "warum": "Triggerfunktion auf profiles (Sichtbarkeit Niemand leert die Zeitpunkte)" },
     "function public.profiles_guard_times()": { "warum": "Triggerfunktion auf profiles (haelt created_at fest, kappt Praesenzzeiten auf now())" },
+    "function public.refinery_jobs_guard()": { "warum": "Triggerfunktion auf refinery_jobs (Obergrenze je Konto); EXECUTE wird beim Feuern nicht geprueft (20261128100000)" },
     "function public.register_rate_ok(p_ip_hash text)": { "warum": "nur Edge Function register (service_role)" },
     "function public.rsi_challenge_get(p_user uuid, p_handle text)": { "warum": "nur Edge Function verify-rsi (service_role)" },
     "function public.rsi_challenge_issue(p_user uuid, p_handle text)": { "warum": "nur Edge Function verify-rsi (service_role)" },
@@ -98,10 +108,12 @@
     "sequence private.register_attempts_id_seq": { "warum": "identity, nur service_role" },
     "sequence private.rsi_attempts_id_seq": { "warum": "identity, nur service_role" },
     "sequence public.direct_messages_id_seq": { "warum": "identity: Postgres prueft beim Einfuegen kein Sequenzrecht" },
+    "sequence public.crew_calls_id_seq": { "warum": "identity: Postgres prueft beim Einfuegen kein Sequenzrecht" },
     "sequence public.donations_id_seq": { "warum": "identity" },
     "sequence public.favorites_id_seq": { "warum": "identity" },
     "sequence public.refinery_jobs_id_seq": { "warum": "identity" },
 
+    "table private.chat_discord_notified": { "warum": "nur chat_discord_due/chat_discord_sent (security definer), 20261124100000" },
     "table private.checkout_attempts": { "warum": "nur checkout_rate_ok (security definer)" },
     "table private.register_attempts": { "warum": "nur register_rate_ok (security definer)" },
     "table private.rsi_attempts": { "warum": "nur rsi_rate_ok (service_role)" },
@@ -110,6 +122,19 @@
       "authenticated": ["DELETE", "INSERT", "SELECT", "UPDATE"],
       "warum": "crafting-app: lesen, upsert (merge-duplicates), loeschen; RLS: eigene Zeilen"
     },
+    "table public.crew_calls": {
+      "authenticated": ["DELETE", "SELECT"],
+      "warum": "FriendsManager Crew-Aufruf: lesen (RLS: eigene und die von Freunden), absagen (RLS: eigene); anlegen nur ueber die Spaltenrechte darunter (20261124110000)"
+    },
+    "column public.crew_calls.activity": { "authenticated": ["INSERT"], "warum": "Crew-Aufruf anlegen; owner_id setzt der Default auth.uid(), RLS prueft ihn" },
+    "column public.crew_calls.starts_at": { "authenticated": ["INSERT"], "warum": "Crew-Aufruf anlegen; Rahmen prueft crew_calls_guard" },
+    "column public.crew_calls.slots": { "authenticated": ["INSERT"], "warum": "Crew-Aufruf anlegen; 1 bis 8 per check" },
+    "column public.crew_calls.note": { "authenticated": ["INSERT"], "warum": "Crew-Aufruf anlegen; hoechstens 80 Zeichen per check" },
+    "table public.crew_call_members": {
+      "authenticated": ["DELETE", "SELECT"],
+      "warum": "FriendsManager Crew-Aufruf: Zusagen lesen (RLS: wenn der Aufruf sichtbar ist), eigene zuruecknehmen (20261124110000)"
+    },
+    "column public.crew_call_members.call_id": { "authenticated": ["INSERT"], "warum": "zusagen; user_id setzt der Default auth.uid(), RLS: nur sichtbare fremde Aufrufe, Platz prueft crew_call_members_guard" },
     "table public.direct_messages": {
       "authenticated": ["INSERT", "SELECT"],
       "warum": "FriendsDock + Realtime: lesen, senden (RLS: nur an Freunde); gelesen-Markierung ueber mark_messages_read"
@@ -138,6 +163,13 @@
       "authenticated": ["DELETE", "INSERT", "SELECT", "UPDATE"],
       "warum": "hangar-layouts: lesen, upsert (merge-duplicates); DELETE laut Policy delete_own; RLS: eigene Zeilen"
     },
+    "table public.menuetest_laeufe": { "warum": "Menuetest der Testpiloten (staging): kein Lesen, Aendern, Loeschen von der Seite aus; anlegen nur ueber die Spaltenrechte darunter, RLS verlangt eine Anmeldung (20261128215836)" },
+    "column public.menuetest_laeufe.stand": { "authenticated": ["INSERT"], "warum": "Menuetest-Lauf anlegen; Stand von Menue und Aufgaben; 8 Hexzeichen per check" },
+    "column public.menuetest_laeufe.sprache": { "authenticated": ["INSERT"], "warum": "Menuetest-Lauf anlegen; de oder en per check" },
+    "column public.menuetest_laeufe.aufgaben": { "authenticated": ["INSERT"], "warum": "Menuetest-Lauf anlegen; sechs Aufgaben, Form prueft menuetest_laeufe_guard" },
+    "column public.menuetest_laeufe.anmerkung": { "authenticated": ["INSERT"], "warum": "Menuetest-Lauf anlegen; freiwillige Schlussfrage; hoechstens 1000 Zeichen per check" },
+    "column public.menuetest_laeufe.wiederholt": { "authenticated": ["INSERT"], "warum": "Menuetest-Lauf anlegen; zweiter Lauf auf demselben Geraet" },
+    "column public.menuetest_laeufe.probe": { "authenticated": ["INSERT"], "warum": "Menuetest-Lauf anlegen; Probelauf (?probe in der Adresse)" },
     "table public.mining_sig_presets": {
       "authenticated": ["DELETE", "INSERT", "SELECT", "UPDATE"],
       "warum": "mining-workbench: lesen, upsert, umbenennen, loeschen; RLS: eigene Zeilen"
@@ -165,6 +197,10 @@
     "column public.notification_settings.lang": {
       "authenticated": ["INSERT", "UPDATE"],
       "warum": "Sprache der Discord-Nachricht; RLS: eigene Zeile"
+    },
+    "column public.notification_settings.chat_discord": {
+      "authenticated": ["INSERT", "UPDATE"],
+      "warum": "Schalter Discord-Hinweis bei ungelesenen Chat-Nachrichten (FriendsManager); RLS: eigene Zeile (20261124100000)"
     },
     "table public.support_progress": {
       "anon": ["SELECT"],

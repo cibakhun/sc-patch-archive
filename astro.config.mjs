@@ -1,9 +1,9 @@
 // @ts-check
 import { defineConfig } from 'astro/config';
 import { hangarImBau, HANGAR_ROUTES } from './scripts/lib/hangar-switch.mjs';
-import { VORSCHAU_ROUTES } from './scripts/lib/vorschau-seiten.mjs';
 import { zielImBau } from './scripts/lib/supabase-ziel.mjs';
 import { VORSCHAU_PATCH_ROUTES } from './scripts/lib/vorschau-patches.mjs';
+import { MENUETEST_ROUTES } from './scripts/lib/menuetest.mjs';
 
 // All-in-One SC site — static, hand-built.
 // Data is baked at BUILD time (Phase 1+); the live site never calls an API
@@ -122,23 +122,6 @@ export function hangarRoutes(env = process.env) {
   };
 }
 
-// Prototypen nur im Vorschau-Bau (Skizze 016, 09.11.2026: die Crafting-
-// Werkbank, bis Krisz sie abnimmt). Gleiche Regel wie der Hangar, eigene
-// Liste; Begruendung in scripts/lib/vorschau-seiten.mjs.
-/** @returns {import('astro').AstroIntegration} */
-export function vorschauRoutes(env = process.env) {
-  return {
-    name: 'vb-vorschau-routes',
-    hooks: {
-      'astro:config:setup': ({ injectRoute, logger }) => {
-        if (!hangarImBau(env)) return;
-        for (const r of VORSCHAU_ROUTES) injectRoute({ pattern: r.pattern, entrypoint: r.entrypoint, prerender: true });
-        logger.info(`Vorschau-Bau: ${VORSCHAU_ROUTES.length} Prototyp-Routen eingehaengt`);
-      },
-    },
-  };
-}
-
 // Patch-Seiten vor der Abnahme nur im Vorschau-Bau; Begruendung in
 // scripts/lib/vorschau-patches.mjs.
 /** @returns {import('astro').AstroIntegration} */
@@ -150,6 +133,22 @@ export function vorschauPatchRoutes(env = process.env) {
         if (!hangarImBau(env)) return;
         for (const r of VORSCHAU_PATCH_ROUTES) injectRoute({ pattern: r.pattern, entrypoint: r.entrypoint, prerender: true });
         logger.info(`Vorschau-Bau: ${VORSCHAU_PATCH_ROUTES.length} Patch-Seiten vor der Abnahme eingehaengt`);
+      },
+    },
+  };
+}
+
+// Der Menuetest der Testpiloten nur im Vorschau-Bau (staging, hinter dem
+// Tor); Begruendung in scripts/lib/menuetest.mjs.
+/** @returns {import('astro').AstroIntegration} */
+export function menuetestRoutes(env = process.env) {
+  return {
+    name: 'vb-menuetest',
+    hooks: {
+      'astro:config:setup': ({ injectRoute, logger }) => {
+        if (!hangarImBau(env)) return;
+        for (const r of MENUETEST_ROUTES) injectRoute({ pattern: r.pattern, entrypoint: r.entrypoint, prerender: true });
+        logger.info(`Vorschau-Bau: ${MENUETEST_ROUTES.length} Seiten des Menuetests eingehaengt`);
       },
     },
   };
@@ -180,7 +179,7 @@ export default defineConfig({
   server: ({ command }) => ({
     allowedHosts: TUNNEL && command === 'preview' ? TUNNEL_HOSTS : [],
   }),
-  integrations: [hangarRoutes(), vorschauRoutes(), vorschauPatchRoutes()],
+  integrations: [hangarRoutes(), vorschauPatchRoutes(), menuetestRoutes()],
   vite: {
     plugins: [blockOpenInEditor(), devLocalOnly()],
     // Browserseite des Hangar-Schalters (src/lib/hangarFlag.ts) und das

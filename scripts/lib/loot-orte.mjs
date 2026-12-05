@@ -10,8 +10,9 @@
 // die Benennung verbessern, ohne das Spiel erneut auszulesen.
 //
 // wendeFundorteAn() traegt das Ergebnis in assets/universal-items.json ein
-// (Kopf `fundorte`, je Item `fund`). Die Seite und der Item Finder machen daraus
-// Loot-Zeilen mit dem Status „bestätigt" (src/lib/items.ts, assets/item-finder-app.js).
+// (Kopf `fundorte`, je Item `fund`). Die Datenblaetter und die Items-Seite machen
+// daraus Loot-Zeilen mit dem Status „bestätigt" (src/lib/items.ts,
+// assets/items-werkbank.js; bis 26.11.2026 auch der Item Finder).
 //
 // verify:loot-fundorte haelt beides zusammen: jede Belegung der Daten hat hier
 // eine Ortsart oder steht benannt unter VERSTECKT; jeder Name hier kommt in den
@@ -184,7 +185,8 @@ export function ortsartVon(belegung) {
  *   item.fund   = Index in db.fundorte.profile
  *
  * Ein Item der Datenbank kann mehrere Spiel-Items buendeln (game.guid +
- * game.guidAliases): seine Fundorte sind die Vereinigung. Items, die laut Spiel
+ * game.guidAliases, bei mehreren Ausfuehrungen auch variants[].guid und
+ * variants[].guidAliases): seine Fundorte sind die Vereinigung. Items, die laut Spiel
  * nicht als Loot entstehen koennen (game.lootable === false), bekommen keine
  * Zeile — die Exklusiv-Zeile gewinnt.
  */
@@ -202,7 +204,9 @@ export function wendeFundorteAn(db, fd) {
     const g = it.game;
     if (!g?.guid) continue;
     const bel = new Set();
-    for (const id of [g.guid, ...(g.guidAliases ?? [])]) {
+    const ids = new Set([g.guid, ...(g.guidAliases ?? [])]);
+    for (const v of g.variants ?? []) for (const id of [v.guid, ...(v.guidAliases ?? [])]) if (id) ids.add(id);
+    for (const id of ids) {
       const p = fd.items[id];
       if (p == null) continue;
       for (const b of profilBelegungen[p]) bel.add(b);

@@ -64,7 +64,7 @@
   --font-num: 'Teko', 'Rajdhani', sans-serif;
 
   /* — Metrics — */
-  --maxw: 1180px;
+  --maxw: calc(1180rem / 18);
   --pad: clamp(1.1rem, 4vw, 3rem);
   --stick: 4.15rem; /* clearance under the fixed SiteNav; JS remeasures */
 
@@ -144,7 +144,7 @@ ol {
 }
 .skip {
   position: absolute;
-  left: -999px;
+  left: calc(-999rem / 18);
   top: 0;
   z-index: 9300;
   background: var(--accent);
@@ -272,8 +272,8 @@ html:not([data-fx="on"]) .space__stars { display: none; }
   color: var(--accent);
 }
 .mast__pulse {
-  width: 8px;
-  height: 8px;
+  width: calc(8rem / 18);
+  height: calc(8rem / 18);
   flex: none;
   border-radius: 50%;
   background: var(--accent);
@@ -325,6 +325,26 @@ html:not([data-fx="on"]) .space__stars { display: none; }
   font-size: clamp(1.02rem, 1.5vw, 1.18rem);
   color: var(--muted);
 }
+/* Weg in die Evolution (UX-Audit H3, 24.11.2026): bis dahin fuehrte nur
+   ein einziger Inhaltslink dorthin, live zwei Besuche in zwei Wochen. */
+.mast__evo {
+  margin-top: 0.9rem;
+  font-family: var(--font-ui);
+  font-weight: 700;
+  font-size: var(--fs-8);
+  letter-spacing: var(--ls-6);
+}
+.mast__evo a {
+  color: var(--accent);
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  padding-bottom: 0.1rem;
+  transition: color var(--dur-fast) var(--ease-ui), border-color var(--dur-fast) var(--ease-ui);
+}
+.mast__evo a:hover,
+.mast__evo a:focus-visible {
+  color: var(--text);
+  border-bottom-color: currentColor;
+}
 
 /* ── Telemetry readout ────────────────────────────────────────────────────────
    No enclosing box — instrument readouts on a ruled top edge, each punctuated by
@@ -353,7 +373,7 @@ html:not([data-fx="on"]) .space__stars { display: none; }
   position: absolute;
   top: -1px;
   left: 0;
-  width: 24px;
+  width: calc(24rem / 18);
   height: 2px;
   background: var(--accent);
   box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 60%, transparent);
@@ -414,8 +434,8 @@ html:not([data-fx="on"]) .space__stars { display: none; }
    convoy event, a teal alien week) and are mixed most of the way to the cool
    --dim, so the strip reads as one spectral voyage instead of a rainbow. */
 .ribbon {
-  --plot-h: 104px; /* stems + gridlines + the numeral row under the axis */
-  --axis-b: 22px; /* axis height above the plot floor — numerals live below it */
+  --plot-h: calc(104rem / 18); /* stems + gridlines + the numeral row under the axis */
+  --axis-b: calc(22rem / 18); /* axis height above the plot floor — numerals live below it */
   margin-top: clamp(1.8rem, 3.4vw, 2.5rem);
 }
 .ribbon__plot {
@@ -429,7 +449,7 @@ html:not([data-fx="on"]) .space__stars { display: none; }
   position: absolute;
   bottom: var(--axis-b);
   width: 1px;
-  height: 9px;
+  height: calc(9rem / 18);
   background: color-mix(in srgb, var(--muted) 45%, transparent);
 }
 .ribbon__plot::before {
@@ -539,9 +559,9 @@ html:not([data-fx="on"]) .space__stars { display: none; }
   position: absolute;
   bottom: var(--axis-b);
   left: var(--x);
-  width: 22px;
-  margin-left: -11px;
-  height: calc(100% - var(--axis-b) - 18px);
+  width: calc(22rem / 18);
+  margin-left: calc(-11rem / 18);
+  height: calc(100% - var(--axis-b) - 18rem / 18);
 }
 .ribbon__tick.is-major {
   --stem: 62%;
@@ -575,9 +595,9 @@ html:not([data-fx="on"]) .space__stars { display: none; }
   position: absolute;
   left: 50%;
   bottom: var(--stem);
-  width: 5px;
-  height: 5px;
-  margin: 0 0 -2.5px -2.5px;
+  width: calc(5rem / 18);
+  height: calc(5rem / 18);
+  margin: 0 0 calc(-2.5rem / 18) calc(-2.5rem / 18);
   border-radius: 50%;
   background: var(--sc);
   transition: bottom var(--dur-slow) var(--ease-ui), background-color var(--dur-slow) var(--ease-ui), box-shadow var(--dur-slow) var(--ease-ui), border-color var(--dur-slow) var(--ease-ui);
@@ -585,9 +605,9 @@ html:not([data-fx="on"]) .space__stars { display: none; }
 /* majors get the timeline's own diamond marker, so the strip and the flight
    path speak the same language */
 .ribbon__tick.is-major .ribbon__pip {
-  width: 8px;
-  height: 8px;
-  margin: 0 0 -4px -4px;
+  width: calc(8rem / 18);
+  height: calc(8rem / 18);
+  margin: 0 0 calc(-4rem / 18) calc(-4rem / 18);
   border-radius: 0;
   transform: rotate(45deg);
   background: var(--void);
@@ -601,7 +621,7 @@ html:not([data-fx="on"]) .space__stars { display: none; }
 .ribbon__tick.is-latest .ribbon__pip::after {
   content: '';
   position: absolute;
-  inset: -3px;
+  inset: calc(-3rem / 18);
   border: 1px solid var(--c);
   animation: pipRing 2.8s var(--ease-out) infinite;
 }
@@ -614,16 +634,16 @@ html:not([data-fx="on"]) .space__stars { display: none; }
   box-shadow: 0 0 14px var(--c);
 }
 .ribbon__tick:not(.is-major):hover .ribbon__pip {
-  width: 7px;
-  height: 7px;
-  margin: 0 0 -3.5px -3.5px;
+  width: calc(7rem / 18);
+  height: calc(7rem / 18);
+  margin: 0 0 calc(-3.5rem / 18) calc(-3.5rem / 18);
 }
 /* CSS-only tooltip (the label is already in the DOM for screen readers). Dark
    in both modes: it floats over the plot, not the page. */
 .ribbon__tick::after {
   content: attr(data-label);
   position: absolute;
-  bottom: calc(100% + 6px);
+  bottom: calc(100% + 6rem / 18);
   left: 50%;
   transform: translate(-50%, 4px);
   white-space: nowrap;
@@ -698,21 +718,25 @@ html:not([data-fx="on"]) .space__stars { display: none; }
 }
 /* the key swatches ride --era, so they always name the colour on screen */
 .ribbon__k--major::before {
-  width: 7px;
-  height: 7px;
+  width: calc(7rem / 18);
+  height: calc(7rem / 18);
   border: 1.5px solid var(--era);
   transform: rotate(45deg);
   transition: border-color var(--era-morph) var(--ease), --era var(--era-morph) var(--ease);
 }
 .ribbon__k--point::before {
-  width: 5px;
-  height: 5px;
+  width: calc(5rem / 18);
+  height: calc(5rem / 18);
   border-radius: 50%;
   background: var(--dim);
 }
 .ribbon__hint {
   /* Volltonfarbe statt 72-%-Transparenz: die Durchsichtigkeit stapelte sich
      mit dem Sternenfeld darunter zu einem unvorhersehbaren Kontrast. */
+  color: var(--dim);
+}
+.ribbon__wisch {
+  display: none;
   color: var(--dim);
 }
 @media (max-width: 760px) {
@@ -722,17 +746,64 @@ html:not([data-fx="on"]) .space__stars { display: none; }
 }
 @media (max-width: 620px) {
   .ribbon {
-    --plot-h: 82px;
-    --axis-b: 18px;
+    --plot-h: calc(82rem / 18);
+    --axis-b: calc(18rem / 18);
   }
-  /* nineteen releases in ~350px: narrower hit areas so neighbouring targets
-     overlap less and a tap lands on the marker under the finger */
+  /* Zeitstrahl am Handy (UX-Audit H8): 22 Marken auf 350 px lagen bis zu
+     7 px auseinander, jede Marke war 16 px breit und ueberdeckte ihre
+     Nachbarn. Jetzt ist der Streifen so breit, dass die dichtesten Marken
+     25 px auseinander liegen (--plot-min rechnet PatchArchive.astro aus den
+     Daten), wird seitlich gewischt und startet beim neuesten Patch
+     (archive.js). Jede Marke ist 24 px breit.
+     Oben bekommt der Streifen Luft fuer die Jahreszahlen, die sonst am Rand
+     des Scrollkastens abgeschnitten wuerden; der negative Rand nimmt sie im
+     Fluss wieder zurueck. Seitlich haelt ein durchsichtiger Rand am Plot die
+     halbe Marke ganz links und ganz rechts frei: ein Innenabstand des
+     Scrollkastens zaehlt am rechten Ende nicht zuverlaessig mit. */
+  .ribbon__scroll {
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    padding-top: 1.6rem;
+    margin: -1.6rem calc(-14rem / 18) 0;
+  }
+  .ribbon__scroll::-webkit-scrollbar {
+    display: none;
+  }
+  .ribbon__plot {
+    box-sizing: content-box;
+    width: max(100% - 28rem / 18, var(--plot-min, 100%));
+    border-inline: 14px solid transparent;
+  }
   .ribbon__tick {
-    width: 16px;
-    margin-left: -8px;
+    width: calc(24rem / 18);
+    margin-left: calc(-12rem / 18);
+  }
+  /* Das Etikett erscheint nur bei Hover und Tastaturfokus; am Handy gibt es
+     beides praktisch nicht, unsichtbar verlaengerte es aber den Streifen um
+     60 px Leere hinter dem neuesten Patch. */
+  .ribbon__tick::after {
+    display: none;
+  }
+  /* Rand blendet aus, solange dort noch Marken liegen */
+  .ribbon__scroll.mehr-links {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 36px);
+    mask-image: linear-gradient(to right, transparent, #000 36px);
+  }
+  .ribbon__scroll.mehr-rechts {
+    -webkit-mask-image: linear-gradient(to left, transparent, #000 36px);
+    mask-image: linear-gradient(to left, transparent, #000 36px);
+  }
+  .ribbon__scroll.mehr-links.mehr-rechts {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 36px, #000 calc(100% - 36px), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 36px, #000 calc(100% - 36px), transparent);
   }
   .ribbon__legend {
     display: none;
+  }
+  .ribbon__wisch {
+    display: inline;
   }
 }
 
@@ -774,8 +845,8 @@ html:not([data-fx="on"]) .space__stars { display: none; }
   min-width: 0;
 }
 .cbar__dot {
-  width: 9px;
-  height: 9px;
+  width: calc(9rem / 18);
+  height: calc(9rem / 18);
   flex: none;
   border-radius: 50%;
   background: var(--era);
@@ -800,8 +871,8 @@ html:not([data-fx="on"]) .space__stars { display: none; }
 }
 .cbar__search svg {
   flex: none;
-  width: 15px;
-  height: 15px;
+  width: calc(15rem / 18);
+  height: calc(15rem / 18);
   stroke: var(--dim);
   fill: none;
   stroke-width: 2;
@@ -832,8 +903,8 @@ html:not([data-fx="on"]) .space__stars { display: none; }
   flex: none;
   display: grid;
   place-items: center;
-  width: 20px;
-  height: 20px;
+  width: calc(20rem / 18);
+  height: calc(20rem / 18);
   border: 1px solid var(--line-2);
   background: none;
   color: var(--muted);
@@ -1094,9 +1165,9 @@ html:not([data-fx="on"]) .space__stars { display: none; }
   position: absolute;
   top: 2.2rem;
   right: 0.65rem;
-  width: 12px;
-  height: 12px;
-  margin: -6px 1px 0 0;
+  width: calc(12rem / 18);
+  height: calc(12rem / 18);
+  margin: calc(-6rem / 18) 1px 0 0;
   transform: translateX(50%) rotate(45deg) scale(0.6);
   background: var(--void);
   border: 1px solid color-mix(in srgb, var(--c) 60%, transparent);
@@ -1110,9 +1181,9 @@ html:not([data-fx="on"]) .space__stars { display: none; }
   box-shadow: 0 0 14px color-mix(in srgb, var(--c) 70%, transparent);
 }
 .node--major .node__mark {
-  width: 15px;
-  height: 15px;
-  margin-top: -7.5px;
+  width: calc(15rem / 18);
+  height: calc(15rem / 18);
+  margin-top: calc(-7.5rem / 18);
 }
 .node__mark i {
   position: absolute;
@@ -1333,7 +1404,7 @@ html:not([data-fx="on"]) .space__stars { display: none; }
 
 /* — Major: a cinematic waypoint panel — art full-bleed, body overlaid — */
 .node--major .node__card {
-  min-height: clamp(300px, 42vw, 420px);
+  min-height: clamp(300rem / 18, 42vw, 420rem / 18);
 }
 .node--major .node__art {
   position: absolute;
@@ -1491,7 +1562,7 @@ mark {
    Featured deep dives as holo-cards, each tinted by its own patch accent. */
 .intel {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320rem / 18), 1fr));
   gap: clamp(0.8rem, 1.6vw, 1.1rem);
 }
 /* The curated list is seven, so the last row is always one card short of full —
@@ -1646,7 +1717,7 @@ mark {
    entries is not a register. */
 .trows {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300rem / 18), 1fr));
   gap: 0 1.8rem;
 }
 /* One line per entry, always: a long topic title used to wrap to three lines and
@@ -1704,8 +1775,8 @@ mark {
   z-index: 70;
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: calc(44rem / 18);
+  height: calc(44rem / 18);
   border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
   background: color-mix(in srgb, var(--void) 82%, transparent);
   backdrop-filter: blur(8px);
@@ -1778,7 +1849,7 @@ mark {
     display: none;
   }
   .node--major .node__card {
-    min-height: clamp(240px, 60vw, 340px);
+    min-height: clamp(240rem / 18, 60vw, 340rem / 18);
   }
 }
 
@@ -1808,24 +1879,24 @@ mark {
 #intel,
 #themen {
   content-visibility: auto;
-  contain-intrinsic-size: auto 1350px;
+  contain-intrinsic-size: auto calc(1350rem / 18);
   overflow-clip-margin: 48px;
 }
 .mast {
-  contain-intrinsic-size: auto 640px;
+  contain-intrinsic-size: auto calc(640rem / 18);
 }
 #intel {
-  contain-intrinsic-size: auto 1250px;
+  contain-intrinsic-size: auto calc(1250rem / 18);
 }
 #themen {
-  contain-intrinsic-size: auto 1770px;
+  contain-intrinsic-size: auto calc(1770rem / 18);
 }
 @media (min-width: 760px) {
   #intel {
-    contain-intrinsic-size: auto 640px;
+    contain-intrinsic-size: auto calc(640rem / 18);
   }
   #themen {
-    contain-intrinsic-size: auto 1250px;
+    contain-intrinsic-size: auto calc(1250rem / 18);
   }
 }
 /* Leichtgang (assets/perf.js): harter Farbwechsel statt Ueberblendung. */

@@ -15,6 +15,13 @@
    ========================================================================== */
 (function () {
   'use strict';
+  // Eine Stilvariable in px. Maße stehen als calc(Nrem / 18) da: N px bei
+  // 18-px-Wurzel, auf großen Schirmen wachsen sie mit (verify:skala).
+  // parseFloat las daraus NaN.
+  function cssPx(v) {
+    var m = /^\s*calc\(\s*(-?[\d.]+)rem\s*\/\s*18\s*\)\s*$/.exec(v);
+    return m ? m[1] * parseFloat(getComputedStyle(document.documentElement).fontSize) / 18 : parseFloat(v);
+  }
 
   var node = document.getElementById('wb-data');
   if (!node) return;
@@ -37,7 +44,7 @@
      Wahrheit; pctSub()/pctRight()/locSub() arbeiten unveraendert auf diesen
      Objekten. */
   /* Object.create(null), nicht {} (Code-Review 12-REVIEW.md, WR-01): der
-     Schluessel ist ein Fundortname aus den Spieldaten. Hiesse ein Fundort je
+     Schluessel ist ein Fundortname aus den Mining-Daten. Hiesse ein Fundort je
      "__proto__" oder "constructor", traefe `locIndex[name]` bei einem
      Objekt-Literal das Prototyp-Objekt statt eines eigenen Eintrags — der Ort
      bekaeme keine Liste, und jede spaetere for...in-Schleife der Seite waere
@@ -102,7 +109,7 @@
      bleiben ABSICHTLICH aussen vor bei save()/localStorage -- ein Neuladen
      ohne Adressparameter zeigt wieder das Erz, deckungsgleich mit dem
      heutigen ?mineral=-Verhalten (Claudes Ermessen, CONTEXT.md). */
-  var S = { sel: D.minerals[0].name, pins: [], locPins: [], ref: 0, q: '', sys: null, view: 'ore', selLoc: null };
+  var S = { sel: D.minerals[0].name, pins: [], locPins: [], ref: 0, q: '', sys: null, view: 'ore', selLoc: null, locSort: 'ef' };
   /* Ein alter Speicherstand traegt noch laser/mods/gadget/mass. Die Felder
      werden schlicht nicht mehr gelesen und beim naechsten Schreiben fallen
      sie weg — kein Grund, gespeicherte Auswahl und Signaturen wegzuwerfen.
@@ -115,11 +122,12 @@
       if (Array.isArray(saved.pins)) S.pins = saved.pins.filter(function (n) { return !!byName[n]; });
       if (Array.isArray(saved.locPins)) S.locPins = saved.locPins.filter(locPinValid);
       if (typeof saved.ref === 'number' && D.refineries[saved.ref]) S.ref = saved.ref;
+      if (saved.locSort === 'ch') S.locSort = 'ch';
     }
   } catch (e) { /* kaputter Speicher ist kein Grund, das Werkzeug zu verweigern */ }
   function save() {
     try {
-      localStorage.setItem(LS, JSON.stringify({ sel: S.sel, pins: S.pins, locPins: S.locPins, ref: S.ref }));
+      localStorage.setItem(LS, JSON.stringify({ sel: S.sel, pins: S.pins, locPins: S.locPins, ref: S.ref, locSort: S.locSort }));
     } catch (e) { /* privater Modus */ }
   }
 
@@ -177,11 +185,21 @@ function nPct(v) { var s = (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, 
      die Chance steht in der Fundort-Ansicht bereits rechts (pctRight()) --
      hier faellt der Chance-Teil deshalb weg, nur der Hoechstanteil bleibt. */
   function pctSub(l, byChance) {
-    if (byChance) return l.ms != null ? T.upTo + ' ' + nPct(l.ms) + ' %' : '';
+    if (byChance) return l.ms != null ? T.upTo.replace('%p', nPct(l.ms) + ' %') : '';
     var t = [];
-    if (l.ch != null) t.push(nPct(l.ch) + ' % ' + T.chance);
-    if (l.ms != null) t.push(T.upTo + ' ' + nPct(l.ms) + ' %');
+    if (l.ch != null) t.push(T.chance.replace('%p', nPct(l.ch) + ' %'));
+    if (l.ms != null) t.push(T.upTo.replace('%p', nPct(l.ms) + ' %'));
     return t.join(' · ');
+  }
+  /* Tragen alle Fundorte eines Erzes dieselben Zahlen (Chance, Hoechst-
+     anteil, Erwartungswert)? Dann sortiert keine Spalte etwas, und die
+     Liste sagt das einmal statt in jeder Zeile (F01). Ab zwei Orten. */
+  function locsGleich(ls) {
+    if (!ls || ls.length < 2) return false;
+    for (var i = 1; i < ls.length; i++) {
+      if (ls[i].ch !== ls[0].ch || ls[i].ms !== ls[0].ms || ls[i].ef !== ls[0].ef) return false;
+    }
+    return true;
   }
   var TYPE_LBL = {
     planet: 'tPlanet', moon: 'tMoon', belt: 'tBelt', lagrange: 'tLagrange',
@@ -243,6 +261,52 @@ function nPct(v) { var s = (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, 
   var MAXCLUSTER = { common: 6, uncommon: 5, rare: 4, epic: 3, legendary: 2 };
   var listEl = $('wb-list');
 
+  /* Erzsuche (UX-Audit 24.11.2026, P42): deutsche Namen aus der Nutzlast
+     zaehlen wie der Spielname, und eine leere Liste sagt, warum sie leer
+     ist -- mit dem naechstliegenden Erznamen als Vorschlag, wenn der
+     Suchtext nur um einen Tippfehler (ab 7 Zeichen zwei) daneben liegt.
+     Verglichen wird auch mit dem Namensanfang gleicher Laenge, damit
+     „Quantan" schon auf Quantainium zeigt. */
+  var ALIAS = D.alias || {};
+  function abstand(a, b) {
+    var prev = [], cur = [], i, j;
+    for (j = 0; j <= b.length; j++) prev[j] = j;
+    for (i = 1; i <= a.length; i++) {
+      cur = [i];
+      for (j = 1; j <= b.length; j++) {
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1));
+      }
+      prev = cur;
+    }
+    return prev[b.length];
+  }
+  function vorschlag(q) {
+    if (q.length < 4) return null;
+    var grenze = q.length >= 7 ? 2 : 1, best = null, bestD = grenze + 1;
+    for (var n in byName) {
+      var namen = [n.toLowerCase()];
+      if (ALIAS[n]) namen.push(String(ALIAS[n]).toLowerCase());
+      for (var k = 0; k < namen.length; k++) {
+        var d = Math.min(abstand(q, namen[k]), abstand(q, namen[k].slice(0, q.length)));
+        if (d < bestD || (d === bestD && best !== null && n < best)) { bestD = d; best = n; }
+      }
+    }
+    return best;
+  }
+  function renderNoHit(q, shown) {
+    var box = $('wb-nohit');
+    if (!box) return;
+    if (!q || shown > 0) { box.hidden = true; box.innerHTML = ''; return; }
+    var roh = S.q.trim();
+    var html = esc(T.noHit.replace('%q', roh));
+    if (S.sys) html += ' ' + esc(T.noHitSys.replace('%s', S.sys));
+    var v = vorschlag(q);
+    if (v) html += ' ' + esc(T.didYou) + ' <button type="button" class="wb__sugg" data-sugg="' + esc(v) + '">' + esc(v) + '</button>?';
+    html += '<small>' + esc(T.noHitHelp) + '</small>';
+    box.innerHTML = html;
+    box.hidden = false;
+  }
+
   function renderList() {
     var q = S.q.trim().toLowerCase(), shown = 0;
     var tiles = listEl.querySelectorAll('.wb__tile');
@@ -273,6 +337,7 @@ function nPct(v) { var s = (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, 
       var el = tiles[i], m = byName[el.getAttribute('data-min')];
       if (!m) continue;
       var hit = !q || m.name.toLowerCase().indexOf(q) >= 0 ||
+        (ALIAS[m.name] && String(ALIAS[m.name]).toLowerCase().indexOf(q) >= 0) ||
         m.locs.some(function (l) { return (l.p || '').toLowerCase().indexOf(q) >= 0; });
       if (hit && S.sys) hit = m.systems.indexOf(S.sys) >= 0;
       el.style.display = hit ? '' : 'none';
@@ -305,6 +370,7 @@ function nPct(v) { var s = (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, 
       grps[gi].hidden = !gOn;
     }
     $('wb-count').textContent = shown === D.minerals.length ? String(shown) : shown + '/' + D.minerals.length;
+    renderNoHit(q, shown);
   }
 
   /* Siebter Parameter pinKey (optional): NUR der Fundort-Aufruf uebergibt
@@ -384,18 +450,46 @@ function nPct(v) { var s = (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, 
        besten Fundort DIESES Erzes — so stimmen Balkenlaenge und Reihenfolge ueberein.
        Vorher lief die Sortierung ueber ch, der Balken aber ueber den Massenanteil:
        die Liste sah dadurch unsortiert aus. */
-    var locs = m.locs.slice().sort(function (a, b) { return (b.ef || 0) - (a.ef || 0); });
-    var maxEf = 0;
-    for (var li = 0; li < locs.length; li++) if ((locs[li].ef || 0) > maxEf) maxEf = locs[li].ef || 0;
+    /* UX-Audit 24.11.2026 (Task-Flow F01): wahlweise nach Chance (S.locSort
+       'ch'). Rechts steht dann die Chance und der Balken folgt ihr, die
+       Unterzeile behaelt nur den Hoechstanteil — dieselbe Aufteilung, die
+       pctRight()/pctSub() fuer die Fundort-Ansicht schon kennen.
+       Bei 8 von 33 Erzen mit mehreren Fundorten (Quantainium: 17) tragen ALLE
+       Orte dieselben drei Zahlen. Dort hiess die Liste bisher 17-mal dieselbe
+       Zeile und beantwortete „wo lohnt es am meisten" nicht: jetzt steht die
+       Antwort einmal oben (ueberall gleich), die Orte nach System geordnet,
+       und der Umschalter entfaellt, weil er nichts umsortieren koennte. */
+    var gleich = locsGleich(m.locs);
+    var nachCh = !gleich && S.locSort === 'ch';
+    var rang = function (l) { return (nachCh ? l.ch : l.ef) || 0; };
+    var locs = m.locs.slice().sort(gleich
+      ? function (a, b) { return String(a.s || '').localeCompare(String(b.s || '')) || locName(a).localeCompare(locName(b)); }
+      : function (a, b) { return rang(b) - rang(a) || (b.ef || 0) - (a.ef || 0); });
+    var maxRang = 0;
+    for (var li = 0; li < locs.length; li++) if (rang(locs[li]) > maxRang) maxRang = rang(locs[li]);
     $('wb-loch').textContent = T.locations + (locs.length ? ' · ' + locs.length : '');
+    var sortBox = $('wb-locsort');
+    if (sortBox) {
+      sortBox.hidden = gleich || locs.length < 2;
+      var sortBtns = sortBox.querySelectorAll('button');
+      for (var sb = 0; sb < sortBtns.length; sb++) {
+        sortBtns[sb].setAttribute('aria-pressed', String(sortBtns[sb].getAttribute('data-locsort') === (nachCh ? 'ch' : 'ef')));
+      }
+    }
+    var keyEl = $('wb-lockey');
+    if (keyEl) {
+      keyEl.textContent = gleich
+        ? T.locSame.replace('%n', String(locs.length)).replace('%w', pctSub(locs[0]) + ' · ' + T.yieldAvg + ' ' + pctRight(locs[0]))
+        : (nachCh ? T.locKeyCh : T.locKey);
+    }
     $('wb-locs').innerHTML = locs.length
       ? locs.map(function (l) {
-          var bar = maxEf > 0 ? Math.round((l.ef || 0) / maxEf * 100) : 0;
-          var sub = pctSub(l), ort = locSub(l);
+          var bar = gleich ? null : (maxRang > 0 ? Math.round(rang(l) / maxRang * 100) : 0);
+          var sub = gleich ? '' : pctSub(l, nachCh), ort = locSub(l);
           /* Achter Parameter opts (Phase 12, D-01): NUR der Fundort-Aufruf
              bekommt data-loc -- dieselbe Abgrenzung, die pinKey hier schon
              traegt. Die drei Stations-Aufrufe unten bleiben ohne opts. */
-          return row2(locName(l), sub ? ort + ' · ' + sub : ort, bar, pctRight(l), false, false, m.name + '||' + l.p,
+          return row2(locName(l), sub ? ort + ' · ' + sub : ort, bar, gleich ? '' : pctRight(l, nachCh), false, false, m.name + '||' + l.p,
             { attrs: 'data-loc="' + esc(l.p) + '" role="button" tabindex="0"' });
         }).join('')
       : '<p class="wb__empty">' + esc(T.noLocs) + '</p>';
@@ -441,6 +535,20 @@ function nPct(v) { var s = (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, 
       $('wb-refs').innerHTML = html;
     }
 
+    /* Verkauf nach dem Raffinieren (UX-Audit 24.11.2026, G7): bester Ort mit
+       seinem Preis, darunter der Durchschnitt. Erze ohne Preis (Handerze,
+       Eis) lassen den Abschnitt zu, statt eine leere Zeile zu zeigen. */
+    var sell = (D.sell || {})[m.name], sellSec = $('wb-sellsec');
+    if (sellSec) {
+      sellSec.hidden = !sell;
+      if (sell) {
+        var sh = '';
+        if (sell.m && sell.l) sh += row2(sell.l, T.sellBest, null, NF.format(sell.m) + ' aUEC/SCU', false, false, null, { cls: 'is-sell' });
+        if (sell.a) sh += row2(T.sellAvg, '', null, NF.format(sell.a) + ' aUEC/SCU', false, false, null, { cls: 'is-sell' });
+        $('wb-sell').innerHTML = sh;
+      }
+    }
+
     /* Bezuege nach draussen: Crafting und Schiffe — in der ersten Fassung
        ersatzlos weggefallen, hier wieder angebunden. */
     var links = '';
@@ -456,6 +564,11 @@ function nPct(v) { var s = (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, 
       links += '<a class="wb__link" href="' + esc(s.h) + '">' + esc(s.n) +
         (s.ore ? ' <b>' + esc(s.ore) + '</b>' : '') + '</a>';
     });
+    /* Querweg zum Routenrechner (UX-Audit 24.11.2026, G3): Precision Jump
+       hatte 178 Einstiege und keinen einzigen Inhaltslink, und wer hier
+       ein Halo-Erz sucht, braucht als Naechstes die Austrittsstelle. Nur
+       an Erzen, die im Halo tatsaechlich vorkommen. */
+    if (D.pjPath && m.locs.some(function (l) { return l.p === HALO; })) links += haloLink();
     $('wb-links').innerHTML = links;
 
     /* Der Weg zum Fracturing-Rechner nimmt das gewaehlte Erz mit — sonst
@@ -465,6 +578,14 @@ function nPct(v) { var s = (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, 
       frac.href = D.fracturingPath + '?mineral=' + encodeURIComponent(m.name) + '#calc';
       $('wb-frac-ore').textContent = m.name;
     }
+  }
+
+  /* Der Fundortschluessel des Halos und der Verweis darauf — eine Stelle fuer
+     die Erz- und die Fundort-Ansicht. Der Ortsname ist ein Spielname und
+     steht in beiden Sprachen gleich, ebenso der Werkzeugname. */
+  var HALO = 'Aaron Halo';
+  function haloLink() {
+    return '<a class="wb__link" href="' + esc(D.pjPath) + '">Precision Jump <b>' + esc(HALO) + '</b></a>';
   }
 
   /* Fundort-Ansicht (Phase 12, Tracer): der EINZIGE Ort, der die Sichtbarkeit
@@ -543,6 +664,9 @@ function nPct(v) { var s = (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, 
         }).join('') +
         '</div></div>';
     }
+    /* Lesehilfe (P43): rechts steht hier die Chance, nicht der Ertrag. */
+    if (html) html = '<div class="wb__sec"><p class="wb__key">' + esc(T.locKeyCh) + '</p></div>' + html;
+    if (D.pjPath && S.selLoc === HALO) html = '<div class="wb__sec"><div class="wb__links">' + haloLink() + '</div></div>' + html;
     if (locView) locView.innerHTML = html;
   }
 
@@ -632,7 +756,28 @@ function nPct(v) { var s = (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, 
      gewaehlten Erz stehen, und der Rueckweg ist ohne Neuaufbau sofort da.
      renderLocation() laeuft NACH renderDetail() und ist die einzige Stelle,
      die zwischen beiden Ansichten umschaltet. */
-  function renderAll() { renderList(); renderDetail(); renderLocation(); renderPins(); renderLocPins(); renderPresetList(); save(); }
+  function renderAll() { renderList(); renderDetail(); renderLocation(); renderPins(); renderLocPins(); renderPresetList(); save(); adresse(); }
+
+  /* UX-Audit 24.11.2026 (Task-Flow F01, V3): die Adresse traegt das gewaehlte
+     Erz (?mineral=) und in der Fundort-Ansicht den Ort (?fundort=) — dieselben
+     zwei Parameter, die die Seite schon beim Laden liest (fromQuery*,
+     unten). Wer den Link der Crew schickt, schickt damit seine Ansicht und
+     nicht die Vorgabe. Per replaceState: kein Verlaufseintrag je Klick, und
+     der Zaehler wertet nur den Pfad (Adress-Hygiene im Layout).
+     Erst NACH dem ersten Zeichnen scharf: ein Besuch ohne Parameter soll
+     seine Adresse nicht schon beim Laden geaendert bekommen. */
+  var adresseAn = false;
+  function adresse() {
+    if (!adresseAn || !window.history || !history.replaceState) return;
+    try {
+      var q = new URLSearchParams(location.search);
+      if (S.sel) q.set('mineral', S.sel); else q['delete']('mineral');
+      if (S.view === 'loc' && S.selLoc) q.set('fundort', S.selLoc); else q['delete']('fundort');
+      var qs = q.toString();
+      var ziel = location.pathname + (qs ? '?' + qs : '') + location.hash;
+      if (ziel !== location.pathname + location.search + location.hash) history.replaceState(history.state, '', ziel);
+    } catch (e) { /* ohne Verlauf bleibt die Adresse, wie sie war */ }
+  }
 
   /* ==========================================================
      PRESETS — benannte Zusammenstellungen der Signaturenliste
@@ -647,7 +792,7 @@ function nPct(v) { var s = (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, 
      bauen waere eine zweite Wahrheit.
 
      ⚠ Schluessel der Eintraege ist der MINERALNAME, nicht der Index in
-     mining-db.json: der verschiebt sich mit jedem Datamine-Lauf. Genau dieser
+     mining-db.json: der verschiebt sich mit jedem Datenlauf. Genau dieser
      Fehler ist bei Crafting einmal bezahlt worden. Beim Laden wird gegen
      `byName` gefiltert — ein Erz, das ein Patch entfernt, faellt still raus
      statt die Liste zu vergiften.
@@ -706,6 +851,144 @@ function nPct(v) { var s = (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, 
      werden, nie preAsk allein. */
   var preAskWhat = null; // 'del' oder 'upd', nur gueltig solange preAsk gesetzt ist
   var preOpen = null; // Name der aufgeklappten Zeile (D-02 Form 3), sonst null
+
+  /* GAST-VORLAGEN (UX-Audit Task-Flow 9.3, 24.11.2026). Ohne Konto liegen
+     die Vorlagen in diesem Browser, so wie der Crafting-Planer seinen Stand.
+     Bis dahin brauchten sie ein Konto, waehrend der Planer keines kannte:
+     dieselbe Frage („meine Zusammenstellung behalten") gegensaetzlich
+     beantwortet. gastRest() beantwortet genau die vier Anfragen, die
+     preLoad/preSave/preRemoveEntry/preDrop/preRename an die Tabelle stellen,
+     mit derselben Antwortform (ok, status, json(); Treffer-Check ueber leere
+     Liste, 409 bei vergebenem Namen) und denselben Grenzen wie die Tabelle
+     (Name 1-60 Zeichen, 64 Erze, 128 Fundort-Paare). So bleibt EIN Pfad fuer
+     beide Faelle statt eines zweiten Werkzeugs im Werkzeug. Beim Anmelden
+     wandern die Vorlagen einmal ins Konto (preMerge unten). */
+  var GAST_PRE = 'vb.mining.presets.v1';
+  var GAST_PRE_MAX = 100;
+  function gastLesen() {
+    try {
+      var d = JSON.parse(localStorage.getItem(GAST_PRE) || 'null');
+      if (!d || !Array.isArray(d.presets)) return [];
+      return d.presets.filter(function (p) { return p && typeof p.name === 'string' && preGueltig(p); }).map(function (p) {
+        return { name: p.name, minerals: Array.isArray(p.minerals) ? p.minerals : [], locations: Array.isArray(p.locations) ? p.locations : [] };
+      });
+    } catch (e) { return []; }
+  }
+  function gastSchreiben(list) {
+    try {
+      if (list.length) localStorage.setItem(GAST_PRE, JSON.stringify({ v: 1, presets: list }));
+      else localStorage.removeItem(GAST_PRE);
+      return true;
+    } catch (e) { return false; }
+  }
+  function preGueltig(p) {
+    var n = String(p.name || '').trim();
+    return n.length >= 1 && n.length <= 60 &&
+      (!p.minerals || (Array.isArray(p.minerals) && p.minerals.length <= 64)) &&
+      (!p.locations || (Array.isArray(p.locations) && p.locations.length <= 128));
+  }
+  function gastAntwort(status, rows) {
+    return Promise.resolve({ ok: status >= 200 && status < 300, status: status, json: function () { return Promise.resolve(rows); } });
+  }
+  function gastRest(method, path, body) {
+    var list = gastLesen();
+    var m = /[?&]name=eq\.([^&]*)/.exec(path);
+    var ziel = m ? decodeURIComponent(m[1]) : null;
+    var at = -1;
+    if (ziel != null) for (var i = 0; i < list.length; i++) if (list[i].name === ziel) { at = i; break; }
+    var kopie = function (p) { return { name: p.name, minerals: p.minerals.slice(), locations: p.locations.slice() }; };
+    if (method === 'GET') {
+      return gastAntwort(200, list.map(kopie).sort(function (a, b) { return a.name.localeCompare(b.name); }));
+    }
+    if (method === 'POST') {
+      var rows = Array.isArray(body) ? body : [];
+      for (var r = 0; r < rows.length; r++) {
+        var e = { name: String(rows[r].name || ''), minerals: (rows[r].minerals || []).slice(), locations: (rows[r].locations || []).slice() };
+        if (!preGueltig(e)) return gastAntwort(400, null);
+        var da = -1;
+        for (var j = 0; j < list.length; j++) if (list[j].name === e.name) { da = j; break; }
+        if (da >= 0) list[da] = e;
+        else if (list.length >= GAST_PRE_MAX) return gastAntwort(400, null);
+        else list.push(e);
+      }
+      return gastAntwort(gastSchreiben(list) ? 201 : 500, null);
+    }
+    if (method === 'PATCH' || method === 'DELETE') {
+      if (at < 0) return gastAntwort(200, []);
+      var alt = list[at];
+      if (method === 'DELETE') {
+        list.splice(at, 1);
+        return gastAntwort(gastSchreiben(list) ? 200 : 500, [kopie(alt)]);
+      }
+      var neu = kopie(alt);
+      if (body && typeof body.name === 'string') {
+        for (var k = 0; k < list.length; k++) if (k !== at && list[k].name === body.name) return gastAntwort(409, null);
+        neu.name = body.name;
+      }
+      if (body && Array.isArray(body.minerals)) neu.minerals = body.minerals.slice();
+      if (body && Array.isArray(body.locations)) neu.locations = body.locations.slice();
+      if (!preGueltig(neu)) return gastAntwort(400, null);
+      list[at] = neu;
+      return gastAntwort(gastSchreiben(list) ? 200 : 500, [kopie(neu)]);
+    }
+    return gastAntwort(400, null);
+  }
+  /* Ein Weg fuer beide: mit Sitzung die Tabelle, ohne den Browser. */
+  function preRest(method, path, body, prefer) {
+    return preSess ? window.VBAccount.rest(preSess, method, path, body, prefer) : gastRest(method, path, body);
+  }
+  /* Einmal beim Anmelden: Gast-Vorlagen ins Konto. Erst aus dem Browser
+     nehmen, dann schreiben (ein zweiter Tab findet nichts mehr vor und
+     schreibt nichts doppelt); scheitert das Schreiben, kommen sie zurueck.
+     Eine gleichnamige Kontovorlage wird nicht ueberschrieben: die Gast-
+     Vorlage heisst dann „Name (2)". */
+  function freierName(name, belegt) {
+    if (!belegt[name]) return name;
+    for (var k = 2; k < 1000; k++) {
+      var zus = ' (' + k + ')';
+      var n = name.slice(0, 60 - zus.length).replace(/\s+$/, '') + zus;
+      if (!belegt[n]) return n;
+    }
+    return name;
+  }
+  function preMerge() {
+    var gast = gastLesen();
+    if (!gast.length || !preSess) return Promise.resolve();
+    /* Erst aus dem Browser nehmen, dann schreiben (ein zweiter Tab findet
+       nichts mehr). Laesst der Browser sich nichts nehmen, bleibt alles, wie
+       es ist: sonst kaeme dieselbe Vorlage beim naechsten Laden noch einmal. */
+    if (!gastSchreiben([])) return Promise.resolve();
+    var zurueck = function () {
+      var jetzt = gastLesen(), da = Object.create(null);
+      jetzt.forEach(function (p) { da[p.name] = 1; });
+      var ok = gastSchreiben(jetzt.concat(gast.filter(function (p) { return !da[p.name]; })));
+      preSay(ok ? T.presetSyncFail : T.presetSyncLost, ok ? 6000 : 0);
+    };
+    /* Einfuegen, nie ueberschreiben: legt ein anderes Geraet zwischen GET und
+       POST eine gleichnamige Vorlage an, lehnt die Tabelle den ganzen POST mit
+       409 ab, und es gibt genau einen neuen Versuch mit frischen Namen. */
+    var versuch = function (nochmal) {
+      return preRest('GET', TBL + '?select=name,minerals,locations&order=name.asc')
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (rows) {
+          if (!rows) { zurueck(); return; }
+          var belegt = Object.create(null);
+          rows.forEach(function (r) { belegt[r.name] = 1; });
+          var body = gast.map(function (p) {
+            var n = freierName(p.name, belegt);
+            belegt[n] = 1;
+            return { name: n, minerals: p.minerals, locations: p.locations };
+          });
+          return preRest('POST', TBL, body, 'return=minimal')
+            .then(function (r) {
+              if (r.status === 409 && nochmal) return versuch(false);
+              if (!r.ok) { zurueck(); return; }
+              preSay(body.length === 1 ? T.presetSynced1 : T.presetSynced.replace('%n', String(body.length)), 6000);
+            });
+        });
+    };
+    return versuch(true).catch(zurueck);
+  }
 
   function preSay(text, ms) {
     if (!preMsg) return;
@@ -788,7 +1071,7 @@ function nPct(v) { var s = (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, 
     }).join('');
   }
   function preLoad() {
-    return window.VBAccount.rest(preSess, 'GET', TBL + '?select=name,minerals,locations&order=name.asc')
+    return preRest('GET', TBL + '?select=name,minerals,locations&order=name.asc')
       .then(function (r) { return r.ok ? r.json() : []; })
       .then(function (rows) {
         presets = (rows || []).map(function (r) {
@@ -815,7 +1098,7 @@ function nPct(v) { var s = (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, 
        ab (Pruefklausel der Migration) — der Nutzer sieht T.presetFail. Der
        geschmeidige Weg (eigene Meldung, Sperre beim Anheften) kommt in 09-02;
        bis dahin scheitert es laut statt still (T-09-03). */
-    return window.VBAccount.rest(preSess, 'POST', TBL + '?on_conflict=user_id,name', body,
+    return preRest('POST', TBL + '?on_conflict=user_id,name', body,
       'resolution=merge-duplicates,return=minimal')
       .then(function (r) {
         if (!r.ok) { preSay(T.presetFail, 4000); return; }
@@ -863,7 +1146,7 @@ function nPct(v) { var s = (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, 
        mit 200/kein Fehler (Cross-Device-Race: ein anderer Tab hat dieses
        Preset bereits geloescht). Ein leeres Array heisst "nichts getroffen"
        und wird als Fehlschlag gemeldet statt als Erfolg. */
-    return window.VBAccount.rest(preSess, 'PATCH', TBL + '?name=eq.' + encodeURIComponent(name), body, 'return=representation')
+    return preRest('PATCH', TBL + '?name=eq.' + encodeURIComponent(name), body, 'return=representation')
       .then(function (r) {
         delete preRmBusy[key];
         if (!r.ok) { preSay(T.presetFail, 4000); return; }
@@ -877,7 +1160,7 @@ function nPct(v) { var s = (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, 
   }
   function preDrop(name) {
     /* Treffer-Check wie oben bei preRemoveEntry() — siehe dort. */
-    return window.VBAccount.rest(preSess, 'DELETE', TBL + '?name=eq.' + encodeURIComponent(name), null, 'return=representation')
+    return preRest('DELETE', TBL + '?name=eq.' + encodeURIComponent(name), null, 'return=representation')
       .then(function (r) {
         if (!r.ok) { preSay(T.presetFail, 4000); return; }
         return r.json().then(function (rows) {
@@ -902,7 +1185,7 @@ function nPct(v) { var s = (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, 
        409-Kollisionsbehandlung bleibt ZUERST: ein Namenskonflikt ist kein
        "null Zeilen getroffen", sondern ein expliziter Fehlercode, den
        PostgREST vor jeder Repraesentation meldet. */
-    return window.VBAccount.rest(preSess, 'PATCH',
+    return preRest('PATCH',
       TBL + '?name=eq.' + encodeURIComponent(oldName), { name: newName }, 'return=representation')
       .then(function (r) {
         if (r.status === 409) { preSay(T.presetNameTaken, 4000); return; }
@@ -947,16 +1230,19 @@ function nPct(v) { var s = (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, 
       preEditFor = null;
     }
   }
+  /* Seit 9.3 sehen auch Gaeste die Vorlagen-Liste; der Hinweis darunter
+     sagt nur noch, wo sie liegen, und fuehrt zur Anmeldung. Mit Sitzung
+     wandern Gast-Vorlagen zuerst ins Konto, dann laedt die Liste. */
   function preBoot() {
     if (!prePick || !window.VBAccount) return;
     if (preLogin) preLogin.href = window.VBAccount.loginHref();
-    window.VBAccount.session().then(function (s) {
-      preSess = s;
-      var on = !!s;
-      prePick.hidden = !on;
-      preGuest.hidden = on;
-      if (on) preLoad();
-    }).catch(function () { /* Gast-Ansicht bleibt stehen */ });
+    var los = function (s) {
+      preSess = s || null;
+      prePick.hidden = false;
+      preGuest.hidden = !!preSess;
+      return (preSess ? preMerge() : Promise.resolve()).then(preLoad);
+    };
+    window.VBAccount.session().then(los, function () { return los(null); });
   }
   if (window.VBAccount) preBoot();
   else addEventListener('vb-account-ready', preBoot, { once: true });
@@ -1002,6 +1288,53 @@ function nPct(v) { var s = (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, 
   }
   mountSeg();
 
+  /* Reiterwechsel am Handy (bis 760 px stehen die drei Spalten als Reiter
+     „Minerale", „Ansicht", „Signaturen"). Eine Stelle fuer Knopf und
+     Erzwahl, damit Klasse am Raster und aria-selected nie auseinanderlaufen. */
+  function setSeg(k) {
+    if (!grid) return;
+    grid.classList.remove('seg-list', 'seg-view', 'seg-sig');
+    grid.classList.add('seg-' + k);
+    var tabs = document.querySelectorAll('[data-seg]');
+    for (var i3 = 0; i3 < tabs.length; i3++) {
+      var on = tabs[i3].getAttribute('data-seg') === k;
+      tabs[i3].classList.toggle('is-on', on);
+      tabs[i3].setAttribute('aria-selected', String(on));
+    }
+  }
+  /* UX-Audit 24.11.2026 (Task-Flow F01, Befund M2): am Handy blieb man nach
+     dem Antippen eines Erzes im Reiter „Minerale" stehen; Fundorte und beste
+     Stationen lagen im Reiter „Ansicht", den man erst selbst finden musste.
+     Eine Erzwahl wechselt dort jetzt dorthin und holt die Reiterleiste ins
+     Bild — sonst stuende man mitten in einer Liste, die es nicht mehr gibt.
+     Gefragt wird die Medienabfrage, nicht die Breite: dieselbe Grenze
+     (760 px) wie im Stilblock, an der die Reiter erscheinen.
+     Die Reiterleiste ruht danach UNTER der festen Kopfleiste, nicht an der
+     Fensterkante: deren Hoehe steht in --nav-h und waechst mit jeder Zeile,
+     die sie traegt (Zurueck-Marke, lokale Leiste). Mit `wie.tastatur` geht
+     auch der Fokus auf den Reiter „Ansicht" -- sonst stuende er auf einer
+     Kachel, deren Spalte gerade verschwunden ist. Beim Laden (`wie.laden`)
+     wird weder gerollt noch fokussiert: die Seite steht dann noch oben, und
+     ein Fokus ohne Anlass zoege den Vorleser vom Seitenanfang weg. */
+  function zurAnsichtAmHandy(wie) {
+    wie = wie || {};
+    if (!grid || !grid.classList.contains('has-seg')) return;
+    var mm = window.matchMedia && window.matchMedia('(max-width:760px)');
+    if (!mm || !mm.matches) return;
+    setSeg('view');
+    if (wie.laden) return;
+    var bar = document.querySelector('.wb__seg');
+    if (!bar) return;
+    var kopf = 0;
+    try { kopf = cssPx(getComputedStyle(document.documentElement).getPropertyValue('--nav-h')) || 0; } catch (e) { kopf = 0; }
+    var oben = bar.getBoundingClientRect().top;
+    if (oben < kopf && window.scrollBy) window.scrollBy(0, oben - kopf - 8);
+    if (wie.tastatur) {
+      var reiter = bar.querySelector('[data-seg="view"]');
+      if (reiter && reiter.focus) reiter.focus({ preventScroll: true });
+    }
+  }
+
   /* Die Handler haengen am document und sehen JEDEN Klick der Seite — auch
      die im Refinery-Finder darunter. Ohne diesen Riegel koennte `closest`
      dort werfen oder ein gleichnamiges data-Attribut treffen. */
@@ -1020,6 +1353,13 @@ function nPct(v) { var s = (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, 
   onDoc('click', function (e) {
     var t = e.target;
     if (!inWb(t)) return;
+    /* Fundorte nach Ertrag oder Chance (F01). Eigener Zweig vor allen
+       anderen: der Umschalter liegt ausserhalb jeder Zeile. */
+    var srt = t.closest('[data-locsort]');
+    if (srt) {
+      S.locSort = srt.getAttribute('data-locsort') === 'ch' ? 'ch' : 'ef';
+      renderAll(); return;
+    }
     /* Rueckfragen (D-01 Loeschen, Betreiber-Befund 15.08.2026 Ueberschreiben)
        zuerst, noch vor Umbenennen/Auswahl: der zweite, bestaetigende Klick
        fuehrt die Aktion aus; der erste verwandelt den Knopf nur in eine
@@ -1129,6 +1469,8 @@ function nPct(v) { var s = (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, 
            definiert und dadurch hier bereits sichtbar (hoisting). */
         if (S.locPins.length >= LOCPIN_MAX) { preSay(T.locPinsFull); return; }
         S.locPins.push(lk);
+        /* Messung (UX-Audit K6): nur das Anheften, nie welcher Fundort. */
+        if (e.isTrusted && window.vbEreignis) window.vbEreignis('merken', { was: 'fundort' });
       }
       renderAll(); return;
     }
@@ -1158,14 +1500,41 @@ function nPct(v) { var s = (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, 
     var pin = t.closest('[data-pin]');
     if (pin) {
       var pn = pin.getAttribute('data-pin'), at = S.pins.indexOf(pn);
-      if (at >= 0) S.pins.splice(at, 1); else S.pins.push(pn);
+      if (at >= 0) S.pins.splice(at, 1);
+      else {
+        S.pins.push(pn);
+        /* Messung (UX-Audit K6): nur das Anheften, nie welches Erz; das
+           Loesen zaehlt nicht. Kachelnadel und grosser Knopf gehen beide
+           hier durch. */
+        if (e.isTrusted && window.vbEreignis) window.vbEreignis('merken', { was: 'erz' });
+      }
       renderAll(); return;
+    }
+    /* Vorschlag der Leermeldung (P42): ein Tipp korrigiert die Suche UND
+       waehlt das Erz -- wer „Quantanium" tippt, will Quantainium sehen. */
+    var sugg = t.closest('[data-sugg]');
+    if (sugg) {
+      var sv0 = sugg.getAttribute('data-sugg');
+      if (byName[sv0]) {
+        S.q = sv0;
+        if ($('wb-q')) $('wb-q').value = sv0;
+        S.sel = sv0; S.view = 'ore';
+        renderAll(); zurAnsichtAmHandy();
+      }
+      return;
     }
     var tile = t.closest('.wb__tile');
     /* Eine Erz-Auswahl bedeutet immer Erz-Ansicht (Claudes Ermessen, in
        CONTEXT.md festgelegt) -- sonst zeigte der Kopf weiter einen Ort,
        waehrend der zugehoerige Koerper verborgen ist. */
-    if (tile) { S.sel = tile.getAttribute('data-min'); S.view = 'ore'; renderAll(); return; }
+    if (tile) {
+      S.sel = tile.getAttribute('data-min'); S.view = 'ore'; renderAll(); zurAnsichtAmHandy();
+      /* Messung (UX-Audit K6): ein Erz aus der Liste geoeffnet, ohne Namen.
+         Die Kachel ist ein div mit role="button", kein Link: deshalb ein
+         Aufruf statt data-ev-treffer, der auch Enter und Leertaste zaehlt. */
+      if (e.isTrusted && window.vbEreignis) window.vbEreignis('treffer-offen');
+      return;
+    }
     var sys = t.closest('[data-sys]');
     if (sys) {
       var sv = sys.getAttribute('data-sys');
@@ -1175,39 +1544,32 @@ function nPct(v) { var s = (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, 
       renderList(); return;
     }
     var seg = t.closest('[data-seg]');
-    if (seg && grid) {
-      var k = seg.getAttribute('data-seg');
-      grid.classList.remove('seg-list', 'seg-view', 'seg-sig');
-      grid.classList.add('seg-' + k);
-      var tabs = document.querySelectorAll('[data-seg]');
-      for (var i3 = 0; i3 < tabs.length; i3++) {
-        var on = tabs[i3] === seg;
-        tabs[i3].classList.toggle('is-on', on);
-        tabs[i3].setAttribute('aria-selected', String(on));
-      }
-      return;
-    }
+    if (seg && grid) { setSeg(seg.getAttribute('data-seg')); return; }
   });
 
   onDoc('keydown', function (e) {
     if (e.key !== 'Enter' && e.key !== ' ') return;
     if (!inWb(e.target)) return;
+    /* Liegt das Ziel in einem ECHTEN <button> (Nadel in der Kachel oder in
+       der Fundort-Zeile, Zurueck-Knopf), loest der Browser dort von sich aus
+       einen Klick aus. Diese Pruefung steht VOR dem Kachel-Zweig: stand sie
+       dahinter, fing die Kachel Enter und Leertaste der Kachelnadel ab
+       (preventDefault), waehlte das Erz statt es anzuheften und zaehlte das
+       als geoeffnete Kachel (CodeRabbit auf #473). */
+    if (e.target.closest('button')) return;
     var tile = e.target.closest('.wb__tile');
     if (tile) {
       e.preventDefault();
       S.sel = tile.getAttribute('data-min');
       S.view = 'ore';
       renderAll();
+      zurAnsichtAmHandy({ tastatur: true });
+      if (e.isTrusted && window.vbEreignis) window.vbEreignis('treffer-offen');
       return;
     }
-    /* Fundort-Ansicht (Phase 12): liegt das Ziel innerhalb eines ECHTEN
-       <button> (die Nadel in der Zeile, der Zurueck-Knopf), loest der
-       Browser dort bereits von sich aus einen Klick aus -- die neuen Zweige
-       bleiben dafuer aus, sonst zeichnete Enter/Space doppelt. Die Erzzeile
-       traegt keinen verschachtelten Knopf (kein pinKey), der Fall tritt
-       dort also nie ein -- der Vorbehalt bleibt trotzdem die eine
-       gemeinsame Stelle, an der das entschieden wird, statt je Zweig neu. */
-    if (e.target.closest('button')) return;
+    /* Fundort-Ansicht (Phase 12): echte <button> sind oben schon
+       ausgeschieden (der Browser klickt sie selbst, sonst zeichnete
+       Enter/Space doppelt) -- die eine gemeinsame Stelle dafuer. */
     var locRow = e.target.closest('[data-loc]');
     if (locRow) {
       e.preventDefault();
@@ -1412,12 +1774,16 @@ function nPct(v) { var s = (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, 
       mount(w);
     }
 
-    function openPop() {
+    function openPop(ev) {
       if (win && !win.closed) { try { win.focus(); } catch (e) { /* egal */ } return; }
       /* Fenster weg, ohne dass pagehide durchkam — Zustand nachziehen, sonst
          zeigte die Spalte weiter den Platzhalter fuer ein Fenster, das es
          nicht mehr gibt. */
       if (win) takeBack();
+      /* Messung (UX-Audit K6): das Fenster wird geoeffnet, nicht nur nach
+         vorn geholt. Ob der Browser es dann zulaesst, weiss hier noch
+         niemand; gezaehlt wird der Wunsch. */
+      if (ev && ev.isTrusted && window.vbEreignis) window.vbEreignis('eigenes-fenster');
       var p = null;
       try {
         if (window.documentPictureInPicture && window.documentPictureInPicture.requestWindow) {
@@ -1470,16 +1836,22 @@ function nPct(v) { var s = (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, 
      ersten renderAll() (unten) -- sonst gewinnt der gespeicherte Zustand.
      Beide Parameter vertragen sich: der Mineral-Zweig bestimmt weiterhin das
      gewaehlte Erz (Fusszeile), dieser Zweig nur die ANSICHT. */
+  var locLinked = false;
   (function fromQueryLoc() {
     var want;
     try { want = new URLSearchParams(location.search).get('fundort'); } catch (e) { return; }
     if (!want) return;
     var key = want.trim().toLowerCase();
-    for (var p in locIndex) if (p.toLowerCase() === key) { S.selLoc = p; S.view = 'loc'; return; }
+    for (var p in locIndex) if (p.toLowerCase() === key) { S.selLoc = p; S.view = 'loc'; locLinked = true; return; }
   })();
 
   if ($('wb-ref')) $('wb-ref').value = String(S.ref);
   renderAll();
+  adresseAn = true;
+  /* Wer per Tieflink kommt, will das verlinkte Erz oder den Fundort sehen,
+     und der steht am Handy im Reiter „Ansicht" (Review PR #429). Ohne
+     Tieflink bleibt der Start in „Minerale". */
+  if (deepLinked || locLinked) zurAnsichtAmHandy({ laden: true });
 
   /* Angesprungene Kachel ins Bild holen. Zwei Fallen: nicht ueber offsetTop
      rechnen (misst gegen das naechste positionierte Elternelement), und EIN

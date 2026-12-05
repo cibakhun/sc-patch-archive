@@ -7,16 +7,105 @@
 // nicht Fliesstext simulieren.
 
 import type { Locale } from '../i18n/ui';
-import { itemT, categoryLabel } from '../i18n/itemText';
+import { fill, itemT, categoryLabel } from '../i18n/itemText';
 import {
-  ITEM_PATCH, auec, clip, db, displayName, leafCategory, minPrice, maxPrice,
-  num, rootCategory, sortedObtain, type Item,
+  ITEM_PATCH, auec, clip, db, displayName, minPrice, maxPrice,
+  num, pageItems, rootCategory, sortedObtain, type Item,
 } from './items';
 import { primaryStat } from './itemStats';
 import { lesbarerBezeichner } from './lesbar';
 import type { BlueprintEntry } from './crafting';
-import { craftTime, resourceNames } from './crafting';
+import { blueprints, craftTime, itemForBlueprint, resourceNames } from './crafting';
+import { bwT } from '../i18n/bezugswegeText';
 import { datumLang } from './datenstand';
+import { kategorieTitel } from './itemKategorien';
+
+/* ---------- Gleichnamige Seiten (UX-Audit D7) ---------- */
+
+// Zwei Seiten, ein Name: in der Suche, im Browser-Tab und im Suchergebnis
+// sah man nicht, welche welche ist. Gemessen 24.11.2026: 11 Bauplan-Namen
+// doppelt (Adresse „-2"), 4 deutsche Item-Namen doppelt (bis Paket C4; seitdem
+// heissen Items auch auf /de/ englisch), dazu Item-Paare, bei
+// denen eines die Preise und das andere die Spielwerte traegt. Die Adressen
+// bleiben (keine Weiterleitung ohne Krisz' Ja); jede Seite bekommt einen
+// Zusatz, der sie unterscheidet, und verlinkt ihren Zwilling.
+const namensSchluessel = (s: string) => s.toLowerCase().replace(/["'`„“”‚‘’]/g, '').replace(/\s+/g, ' ').trim();
+
+function gruppiere<T>(liste: readonly T[], name: (x: T) => string): Map<string, T[]> {
+  const m = new Map<string, T[]>();
+  for (const x of liste) {
+    const k = namensSchluessel(name(x));
+    const g = m.get(k);
+    if (g) g.push(x);
+    else m.set(k, [x]);
+  }
+  return m;
+}
+
+const itemGruppen = new Map<Locale, Map<string, Item[]>>();
+const itemGruppe = (i: Item, lang: Locale): Item[] => {
+  let m = itemGruppen.get(lang);
+  if (!m) itemGruppen.set(lang, (m = gruppiere(pageItems, (x) => displayName(x, lang))));
+  return m.get(namensSchluessel(displayName(i, lang))) ?? [i];
+};
+
+const hatWerte = (i: Item) => !!i.game && (!!i.game.stats && Object.keys(i.game.stats).length > 0 || !!i.game.variants?.some((v) => v.stats && Object.keys(v.stats).length > 0));
+const hatPreise = (i: Item) => minPrice(i) != null;
+
+/** Was dieses Item von seinen gleichnamigen unterscheidet — oder null. */
+export function itemZusatz(i: Item, lang: Locale): string | null {
+  const g = itemGruppe(i, lang);
+  if (g.length < 2) return null;
+  const t = bwT(lang);
+  // Die Gruppe haengt am Anzeigenamen, und der ist seit Paket C4 in beiden
+  // Sprachen der englische (displayName). Ein Fall „deutscher Name doppelt,
+  // englischer verschieden" kann darum nicht mehr entstehen.
+  // Katalogpaare: eines traegt Preise, das andere die Spielwerte.
+  const art = (x: Item) => (hatPreise(x) && !hatWerte(x) ? 'preise' : hatWerte(x) && !hatPreise(x) ? 'werte' : '');
+  const arten = g.map(art);
+  if (arten.every(Boolean) && new Set(arten).size === g.length) return t(art(i) === 'preise' ? 'twinPrices' : 'twinStats');
+  return fill(t('twinVariant'), { n: String(g.indexOf(i) + 1) });
+}
+
+/** Anzeigename mit Zusatz: „Lynx Legs (mit Preisen)". */
+export function itemNameMitZusatz(i: Item, lang: Locale): string {
+  const name = displayName(i, lang);
+  const zusatz = itemZusatz(i, lang);
+  return zusatz ? `${name} (${zusatz})` : name;
+}
+
+/** Die anderen Item-Seiten mit demselben Namen, je mit Namen samt Zusatz. */
+export function itemZwillinge(i: Item, lang: Locale): { item: Item; label: string }[] {
+  return itemGruppe(i, lang).filter((x) => x !== i).map((x) => ({ item: x, label: itemNameMitZusatz(x, lang) }));
+}
+
+const bauplanGruppen = gruppiere(blueprints, (b) => b.name);
+const bauplanGruppe = (b: BlueprintEntry) => bauplanGruppen.get(namensSchluessel(b.name)) ?? [b];
+
+/** Was diesen Bauplan von seinen gleichnamigen unterscheidet — oder null. */
+export function bauplanZusatz(b: BlueprintEntry, lang: Locale): string | null {
+  const g = bauplanGruppe(b);
+  if (g.length < 2) return null;
+  // 1. Groesse der Ausfuehrung, die er herstellt (BroadSpec S2 / S3).
+  const groesse = (x: BlueprintEntry) => itemForBlueprint(x)?.game?.variants?.find((v) => v.guid === x.entity_guid)?.size ?? null;
+  const gs = g.map(groesse);
+  if (gs.every((n) => n != null) && new Set(gs).size === g.length) return `S${groesse(b)}`;
+  // 2. Masse des Ergebnisses (Serac 10.000 kg / 14.000 kg). Verglichen wird
+  //    die angezeigte Beschriftung: num() rundet auf drei Nachkommastellen,
+  //    1,0001 und 1,0002 kg hiessen sonst beide „1 kg“ (Review #434).
+  const ms = g.map((x) => x.item_stats?.mass_kg ?? null);
+  if (ms.every((n) => n != null)) {
+    const labels = ms.map((n) => `${num(n!, lang)} kg`);
+    if (new Set(labels).size === g.length) return labels[g.indexOf(b)];
+  }
+  // 3. Die Spieldaten unterscheiden sie nur intern.
+  return fill(bwT(lang)('twinVariant'), { n: String(g.indexOf(b) + 1) });
+}
+
+/** Die anderen Bauplaene mit demselben Namen, je mit ihrem Zusatz. */
+export function bauplanZwillinge(b: BlueprintEntry, lang: Locale): { bp: BlueprintEntry; zusatz: string }[] {
+  return bauplanGruppe(b).filter((x) => x !== b).map((x) => ({ bp: x, zusatz: bauplanZusatz(x, lang) ?? '' }));
+}
 
 /* ---------- Items ---------- */
 
@@ -38,14 +127,28 @@ export function acquisition(i: Item): 'buy' | 'loot' | 'exclusive' | 'none' {
   return 'none';
 }
 
-/** Traegt das Item einen lesbaren Spieltyp (Weapon, Cooler …)? Sonst gilt die Kategorie. */
-const ausSpieltyp = (i: Item) => !!i.game?.gameType && !/^Char_/.test(i.game.gameType);
+/**
+ * Wurfgegenstaende: das Spiel fuehrt die Mine als Typ „Grenade“ und die
+ * Leuchtstaebe mit Untertyp „Grenade“ (04.12.2026: „ADO-5 Laser Mine — Small
+ * Grenade“, „Grenade Personal Weapon“ ueber einem Leuchtstab). Ihre Art steht
+ * erst im Beleg (scripts/lib/waffen-klasse.mjs, wurfArt) und damit in der
+ * Kategorie — also nennt der Satz die Kategorie.
+ */
+const wurfTyp = (g: NonNullable<Item['game']>) => g.gameType === 'Grenade' || g.subType === 'Grenade';
 
-/** "Ballistic Cannon" — die Gattung laut Spieldaten, sonst die Kategorie. */
-function kindOf(i: Item): string {
+/** Traegt das Item einen lesbaren Spieltyp (Weapon, Cooler …)? Sonst gilt die Kategorie. */
+const ausSpieltyp = (i: Item) => !!i.game?.gameType && !/^Char_/.test(i.game.gameType) && !wurfTyp(i.game);
+
+/**
+ * "Ballistic Cannon" — die Gattung laut Spieldaten, sonst die Kategorie mit
+ * ihrem lesbaren Namen in der Sprache der Seite („Helme“, „Underbarrel“), wie
+ * in Liste und Krumen; bis 24.11.2026 stand hier der Datenschluessel
+ * („Helmets“ auf /de/, „BottomAttachment“).
+ */
+function kindOf(i: Item, lang: Locale): string {
   const g = i.game;
   // `Char_Armor_Torso` & Co. sind INTERNE Typnamen und gehoeren nicht in eine
-  // Meta-Description. Fuer sie steht die lesbare Blatt-Kategorie ("Core") da.
+  // Meta-Description. Fuer sie steht die lesbare Kategorie („Oberkörper“/„Core“) da.
   if (g?.gameType && ausSpieltyp(i)) {
     const typ = lesbarerBezeichner(g.gameType);
     const unter = g.subType && g.subType !== g.gameType ? lesbarerBezeichner(g.subType) : '';
@@ -55,7 +158,7 @@ function kindOf(i: Item): string {
     if (unter && typ.split(' ').every((w) => unter.includes(w))) return unter;
     return unter ? `${unter} ${typ}` : typ;
   }
-  return leafCategory(i.category);
+  return kategorieTitel(i.category, lang);
 }
 
 /**
@@ -77,7 +180,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
  * das steht in den Spieldaten nicht — geraten wird hier nichts.
  */
 function classification(i: Item, lang: Locale, patch: string): string {
-  const kind = kindOf(i);
+  const kind = kindOf(i, lang);
   const mfr = i.game?.manufacturer;
   const name = displayName(i, lang);
   if (lang === 'de') {
@@ -104,6 +207,8 @@ function classification(i: Item, lang: Locale, patch: string): string {
 export function itemSeo(i: Item, lang: Locale): ItemSeo {
   const t = itemT(lang);
   const name = displayName(i, lang);
+  // Im Titel steht der Zusatz, damit gleichnamige Seiten unterscheidbar sind (D7).
+  const titelName = itemNameMitZusatz(i, lang);
   const mode = acquisition(i);
   const lo = minPrice(i);
   const hi = maxPrice(i);
@@ -114,15 +219,15 @@ export function itemSeo(i: Item, lang: Locale): ItemSeo {
   const title =
     lang === 'de'
       ? mode === 'buy'
-        ? `${name} — Preis & Kauforte | Star Citizen ${ITEM_PATCH} | VerseBase`
+        ? `${titelName} — Preis & Kauforte | Star Citizen ${ITEM_PATCH} | VerseBase`
         : mode === 'loot'
-          ? `${name} — Fundorte & Werte | Star Citizen ${ITEM_PATCH} | VerseBase`
-          : `${name} — Werte & Daten | Star Citizen ${ITEM_PATCH} | VerseBase`
+          ? `${titelName} — Fundorte & Werte | Star Citizen ${ITEM_PATCH} | VerseBase`
+          : `${titelName} — Werte & Daten | Star Citizen ${ITEM_PATCH} | VerseBase`
       : mode === 'buy'
-        ? `${name} — Price & Where to Buy | Star Citizen ${ITEM_PATCH} | VerseBase`
+        ? `${titelName} — Price & Where to Buy | Star Citizen ${ITEM_PATCH} | VerseBase`
         : mode === 'loot'
-          ? `${name} — Where to Find It & Stats | Star Citizen ${ITEM_PATCH} | VerseBase`
-          : `${name} — Stats & Data | Star Citizen ${ITEM_PATCH} | VerseBase`;
+          ? `${titelName} — Where to Find It & Stats | Star Citizen ${ITEM_PATCH} | VerseBase`
+          : `${titelName} — Stats & Data | Star Citizen ${ITEM_PATCH} | VerseBase`;
 
   const parts: string[] = [];
   if (lang === 'de') {
@@ -134,7 +239,7 @@ export function itemSeo(i: Item, lang: Locale): ItemSeo {
       parts.push(
         `${name}: ${plural(i.obtain.length, 'bekannter Fundort', 'bekannte Fundorte')} in Star Citizen ${ITEM_PATCH}.`
       );
-    else parts.push(`${name} — ${kindOf(i)} in Star Citizen ${ITEM_PATCH}.`);
+    else parts.push(`${name} — ${kindOf(i, lang)} in Star Citizen ${ITEM_PATCH}.`);
     if (vendors > 1) parts.push(`${vendors} Verkaufsstellen im Vergleich.`);
     if (stat) parts.push(`${stat[0]}: ${stat[1]}.`);
     parts.push(`Stand ${datumLang(db.pricesAsOf, lang)}.`);
@@ -147,7 +252,7 @@ export function itemSeo(i: Item, lang: Locale): ItemSeo {
       parts.push(
         `${name}: ${plural(i.obtain.length, 'known location', 'known locations')} in Star Citizen ${ITEM_PATCH}.`
       );
-    else parts.push(`${name} — ${kindOf(i)} in Star Citizen ${ITEM_PATCH}.`);
+    else parts.push(`${name} — ${kindOf(i, lang)} in Star Citizen ${ITEM_PATCH}.`);
     if (vendors > 1) parts.push(`${vendors} vendors compared.`);
     if (stat) parts.push(`${stat[0]}: ${stat[1]}.`);
     parts.push(`As of ${datumLang(db.pricesAsOf, lang)}.`);
@@ -203,25 +308,29 @@ export function categorySeo(
   pages: number,
   lang: Locale
 ): { title: string; description: string } {
-  const leaf = leafCategory(cat);
+  // Lesbarer Name wie auf der Seite („Helme (Rüstung)“), nicht der
+  // Datenschluessel; die Adresse bleibt der Schluessel.
   const root = rootCategory(cat);
-  const label = leaf === root ? leaf : `${leaf} (${categoryLabel(root, lang)})`;
+  const leaf = kategorieTitel(cat, lang);
+  const label = cat === root ? leaf : `${leaf} (${categoryLabel(root, lang)})`;
   // Ab Seite 2 traegt der Titel die Seitenzahl STATT der Gesamtzahl: sonst
   // behaupten zehn URLs dieselbe Menge und sehen in der Trefferliste gleich aus.
   const pageSuffix = page > 1 ? (lang === 'de' ? ` — Seite ${page}/${pages}` : ` — page ${page}/${pages}`) : '';
-  const countPart = page > 1 ? '' : lang === 'de' ? ` — alle ${num(count, lang)} Items` : ` — all ${num(count, lang)} items`;
+  // Ein einzelnes Item heisst nicht „alle 1 Items“ (Minen, Rucksaecke …).
+  const eins = count === 1;
+  const countPart = page > 1 ? '' : eins ? (lang === 'de' ? ' — 1 Item' : ' — 1 item') : lang === 'de' ? ` — alle ${num(count, lang)} Items` : ` — all ${num(count, lang)} items`;
   return lang === 'de'
     ? {
         title: `${label}${countPart}${pageSuffix} | Star Citizen ${ITEM_PATCH} | VerseBase`,
         description: clip(
-          `Alle ${num(count, lang)} ${leaf}-Items in Star Citizen ${ITEM_PATCH} mit Kaufpreis, Verkaufsstelle und Spielwerten. Stand ${datumLang(db.pricesAsOf, lang)}.`,
+          `${eins ? 'Das Item' : `Alle ${num(count, lang)} Items`} der Kategorie ${leaf} in Star Citizen ${ITEM_PATCH} mit Kaufpreis, Verkaufsstelle und Spielwerten. Stand ${datumLang(db.pricesAsOf, lang)}.`,
           158
         ),
       }
     : {
         title: `${label}${countPart}${pageSuffix} | Star Citizen ${ITEM_PATCH} | VerseBase`,
         description: clip(
-          `All ${num(count, lang)} ${leaf} items in Star Citizen ${ITEM_PATCH} with buy price, vendor location and game stats. As of ${datumLang(db.pricesAsOf, lang)}.`,
+          `${eins ? 'The item' : `All ${num(count, lang)} items`} in ${leaf} in Star Citizen ${ITEM_PATCH} with buy price, vendor location and game stats. As of ${datumLang(db.pricesAsOf, lang)}.`,
           158
         ),
       };
@@ -239,10 +348,12 @@ export function blueprintSeo(
   const time = craftTime(b.craft_time_seconds, lang);
   const mis = b.missions?.length ?? 0;
 
+  const zusatz = bauplanZusatz(b, lang);
+  const titelName = zusatz ? `${b.name} (${zusatz})` : b.name;
   const title =
     lang === 'de'
-      ? `${b.name} — Blueprint, Zutaten & Craft-Zeit | Star Citizen ${patch} | VerseBase`
-      : `${b.name} — Blueprint, Ingredients & Craft Time | Star Citizen ${patch} | VerseBase`;
+      ? `${titelName} — Blueprint, Zutaten & Craft-Zeit | Star Citizen ${patch} | VerseBase`
+      : `${titelName} — Blueprint, Ingredients & Craft Time | Star Citizen ${patch} | VerseBase`;
 
   const description =
     lang === 'de'

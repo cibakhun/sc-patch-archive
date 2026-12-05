@@ -1,0 +1,82 @@
+// Items in 3D (Krisz 22.11.2026): Rüstungsteile als drehbares Modell auf der
+// Item-Seite und am Blueprint. Nur im Vorschau-Bau (HAS_HANGAR), aus demselben
+// Grund wie der Hangar: es sind echte Spielmodelle, und ob die öffentlich
+// ausgeliefert werden dürfen, ist offen (scripts/lib/hangar-switch.mjs).
+//
+// Die Modelle liegen NICHT im Repo und nicht in dist/, sondern im eigenen
+// Speicher bei Cloudflare (R2, Domain items.verse-base.com; Krisz' Wahl vom
+// 22.11.2026: ein Patch baut alles neu, und jede Neuauflage ließe die
+// Git-Geschichte um Gigabytes wachsen). src/data/item-3d.json nennt je Item
+// die Modelldatei; ihr Name trägt den Inhalt als Kennung, darum darf der
+// Browser sie für immer zwischenspeichern. Texturen liegen daneben unter t/
+// und werden von Farbvarianten geteilt.
+//
+// ITEM3D_BASE (nur Bauzeit) zeigt die Seiten zum Ausprobieren auf eine andere
+// Ablage, etwa einen lokalen Ordner unter dist/.
+import { createHash } from 'node:crypto';
+import DATA from '../data/item-3d.json';
+import BILD from '../data/item-bild.json';
+import { HAS_HANGAR } from './seo';
+
+// Je Item [Datei, KB]. JSON-Importe kennen keine Tupel, darum ohne Umwandlung
+// gelesen und beim Zugriff in die erwarteten Typen gebracht; die Form selbst
+// prueft verify:item3d [2] am gebauten Stand.
+const items: Record<string, readonly (string | number)[]> = DATA.items;
+
+const basisRoh =
+  (typeof process !== 'undefined' && process.env?.ITEM3D_BASE) || DATA.base;
+/** Wurzel der Ablage, immer mit / am Ende. */
+export const ITEM3D_BASE = basisRoh.endsWith('/') ? basisRoh : `${basisRoh}/`;
+
+export interface Item3d {
+  /** Volle Adresse der .glb-Datei. */
+  url: string;
+  /** Größe der Modelldatei samt eigener Texturen in KB (geteilte mitgezählt). */
+  kb: number;
+}
+
+/** Das 3D-Modell eines Items, oder null (kein Modell, oder Live-Bau). */
+export function item3dFor(id: string | null | undefined): Item3d | null {
+  if (!HAS_HANGAR || !id) return null;
+  const e = items[id];
+  return e ? { url: ITEM3D_BASE + String(e[0]), kb: Number(e[1]) } : null;
+}
+
+/** Wie viele Items ein Modell haben (für Selbstauskünfte). */
+export const ITEM3D_ANZAHL = Object.keys(items).length;
+
+// Vorschaubilder der Item-Karten (Krisz 03.12.2026: „ein kleines bildchen …
+// damit man die items gleich aus der liste erkennt“): je Modell ein
+// Standbild unter ITEM3D_BASE + ordner + <stamm>.webp, stamm = Modelldatei
+// ohne m/ und .glb. src/data/item-bild.json nennt die Stämme, deren Bild
+// hochgeladen ist (scripts/item3d/bilder.mjs). Die Werkbank bekommt nur den
+// Ordner und die Ausnahmen: Items mit Modell, aber ohne Bild (etwa nach
+// einem neuen Backlauf, bevor die Bilder nachgerendert sind). Die zeigen
+// weiter ihr Kategorie-Zeichen.
+const STAMM = /^m\/(.+)\.glb$/;
+/** Stamm einer Modelldatei (m/<stamm>.glb) oder null. */
+export function stammVon(datei: string): string | null {
+  return STAMM.exec(datei)?.[1] ?? null;
+}
+const mitBild = new Set<string>(BILD.stamme);
+/** Items mit Modell, aber ohne Vorschaubild (sortiert). */
+export const ITEM3D_OHNE_BILD: string[] = Object.keys(items)
+  .filter((id) => !mitBild.has(stammVon(String(items[id][0])) ?? ''))
+  .sort();
+/** Wie viele Items ein Vorschaubild haben (für Selbstauskünfte). */
+export const ITEM3D_BILDER = Object.keys(items).length - ITEM3D_OHNE_BILD.length;
+const bilder = ITEM3D_BILDER > 0 ? { ordner: BILD.ordner, ohne: ITEM3D_OHNE_BILD } : null;
+
+/** Die ganze Liste für die Items-Werkbank, die ihr Modell erst kennt, wenn
+ *  man ein Item wählt: Ablage dieses Baus und je Item [Datei, KB], wie in
+ *  src/data/item-3d.json, dazu die Vorschaubilder der Karten (bilder: Ordner
+ *  und Items ohne Bild; fehlt, solange es keine gibt). Ausgeliefert als
+ *  /hangar-item3d.json, nur im Vorschau-Bau (src/hangar-routes/,
+ *  scripts/lib/hangar-switch.mjs). */
+export const ITEM3D_LISTE_JSON = JSON.stringify(bilder ? { base: ITEM3D_BASE, items, bilder } : { base: ITEM3D_BASE, items });
+
+/** Adresse der Liste mit Inhaltskennung (darf lange im Zwischenspeicher
+ *  bleiben), oder null im Live-Bau: dort gibt es keine Liste. */
+export const ITEM3D_LISTE_URL: string | null = HAS_HANGAR
+  ? `/hangar-item3d.json?v=${createHash('sha1').update(ITEM3D_LISTE_JSON).digest('hex').slice(0, 8)}`
+  : null;

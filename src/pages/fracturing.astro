@@ -27,15 +27,18 @@ const verShort = DB.game_version.split('-')[0];
 >
 <link slot="head" rel="stylesheet" href={versioned('assets/detail.css', '/assets/detail.css')} />
 <style is:inline>
-:root{--bg:#14181a;--bg-2:#181d1f;--surface:#1e2427;--surface-2:#252c30;--accent:#2FBFA4;--accent-2:#E0A526;--hot:#A970FF;--text:#eaf2f1;--muted:#8fa3a0;--line:rgba(47,191,164,.22);--line-soft:rgba(234,242,241,.10);--glow:0 0 44px rgba(47,191,164,.26);--ink:#0e1214;--maxw:1240px;}
+:root{--bg:#14181a;--bg-2:#181d1f;--surface:#1e2427;--surface-2:#252c30;--accent:#2FBFA4;--accent-2:#E0A526;--hot:#A970FF;--text:#eaf2f1;--muted:#8fa3a0;--line:rgba(47,191,164,.22);--line-soft:rgba(234,242,241,.10);--glow:0 0 44px rgba(47,191,164,.26);--ink:#0e1214;--maxw:calc(1240rem / 18);}
 
 
 /* ⚠ Der `.hero`-Block ist am 15.08.2026 ersatzlos entfallen — das Gehaeuse des
    Rechners traegt den Titel jetzt in seinem Kopfband. Geblieben ist allein die
    Polsterung, die vorher am Hero hing: die Navigationsleiste ist fest
    positioniert, sonst stuende der Rechner darunter. */
-main > .fc{padding-top:4.4rem}
-@media(max-width:1180px){main > .fc{padding-top:calc(var(--nav-h,116px) + .6rem)}}</style>
+/* Seit UX-Audit A6 (24.11.2026) steht unter der Kopfleiste die lokale
+   Mining-Leiste; die Polsterung folgt deshalb --nav-h (68 px ohne, 104 px
+   mit Zeile) statt fester 4,4rem. Ohne Zeile ergibt das dieselben 79 px. */
+main > .fc{padding-top:calc(var(--nav-h,calc(68rem / 18)) + .6rem)}
+@media(max-width:1180px){main > .fc{padding-top:calc(var(--nav-h,calc(116rem / 18)) + .6rem)}}</style>
 <a class="skip" href="#main">Skip to content</a>
 
 <SiteNav crumbs={[{ label: 'Mining', href: '/topics/mining.html' }, { label: 'Fracturing' }]} />

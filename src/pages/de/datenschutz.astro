@@ -23,7 +23,7 @@ import { IS_STAGING } from '../../lib/seo';
 ---
 <Layout title={"Datenschutzerklärung | VerseBase"} description={"Datenschutzerklärung von VerseBase: Hosting und Cloudflare, cookiefreie Reichweitenmessung mit Widerspruch per Klick, externe Bilder, YouTube erst nach Klick, Feedback-Formular, Benutzerkonto mit Discord, Profil, Freunden und Online-Status sowie Spenden über Stripe und PayPal."} themeColor="#05070d" translated={true}>
 <style is:inline>
-:root{--bg:#05070d;--bg-2:#0a0e18;--surface:#0f1524;--surface-2:#141c30;--accent:#2dd4ff;--accent-2:#6ea8ff;--text:#e8eefc;--muted:#8a99b8;--line:rgba(110,168,255,.16);--line-soft:rgba(232,238,252,.10);--ink:#05070d;--maxw:840px;}
+:root{--bg:#05070d;--bg-2:#0a0e18;--surface:#0f1524;--surface-2:#141c30;--accent:#2dd4ff;--accent-2:#6ea8ff;--text:#e8eefc;--muted:#8a99b8;--line:rgba(110,168,255,.16);--line-soft:rgba(232,238,252,.10);--ink:#05070d;--maxw:calc(840rem / 18);}
 /* ⚠⚠ GESEHEN 30.08.2026 im Kontaktbogen: diese Seite rendert komplett in
    TIMES NEW ROMAN — Ueberschrift, Fliesstext, alles. Nachgemessen:
    getComputedStyle(body).fontFamily = "Times New Roman" auf
@@ -38,6 +38,14 @@ import { IS_STAGING } from '../../lib/seo';
    Dieselbe Zeile wie in 404.astro, damit beide dasselbe meinen. */
 :root{--font-display:'Orbitron',sans-serif;--font-ui:'Rajdhani',sans-serif;--font-body:'Barlow',system-ui,sans-serif;--font-mono:'Share Tech Mono',monospace}
 body{font-family:var(--font-body)}
+/* Rahmen wie auf den anderen Seiten (Heuristik P79, 24.11.2026): diese Seite
+   laedt kein Seiten-Stylesheet. Der Browser liess deshalb seinen Rand von
+   8 px um den Inhalt stehen, den Hintergrund durchsichtig und jeden Link
+   unterstrichen, auch in Kopf- und Fussleiste. Links im Text bleiben als
+   Links erkennbar. */
+body{margin:0;background:var(--bg);color:var(--text)}
+a{color:inherit;text-decoration:none}
+.lg-wrap a{color:var(--accent);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.2em}
 
 
 
@@ -47,7 +55,7 @@ body{font-family:var(--font-body)}
    86 px bei 768 px Breite hoch — mit Zurück-Zeile. Die Überschrift stand
    dadurch bei 768×1024 zwanzig Pixel HINTER der Leiste. --nav-h veröffentlicht
    SiteNav; der Rückfallwert deckt den Fall ohne SiteNav ab. */
-.lg-wrap{max-width:var(--maxw);margin:0 auto;padding:calc(var(--nav-h, 69px) + 2.4rem) 1.25rem 4rem}
+.lg-wrap{max-width:var(--maxw);margin:0 auto;padding:calc(var(--nav-h, calc(69rem / 18)) + 2.4rem) 1.25rem 4rem}
 /* ⚠ GEMESSEN 31.08.2026: „Datenschutzerklärung" braucht bei dieser Größe
    456 px und hatte auf einem 360-px-Gerät 299 — der Browser brach mitten
    im Wort um („Datenschutze / rklärung"). Silbentrennung statt harter
@@ -156,7 +164,11 @@ body{font-family:var(--font-body)}
       Wechsel von einer Detailseite in ein Werkzeug oder auf eine andere Detailseite, erster Filter
       und erste Berechnung in einem Werkzeug, ein Eintrag aus der Trefferliste eines Werkzeugs
       geöffnet, ein Schiff zur Flotte, ein Bauplan in den Planer oder ein Raffinerie-Auftrag
-      hinzugefügt (nur welche dieser drei Arten), ein Video gestartet, Bilder oder die Hilfe eines
+      hinzugefügt, ein Bauplan als „Im Besitz“ markiert oder im Mining-Werkzeug ein Erz oder ein
+      Fundort angeheftet (nur welche dieser sechs Arten), die Listen des Mining-Werkzeugs in ein
+      eigenes Fenster geholt, im Crafting-Planer eine Menge geändert, der Planer geleert oder von seiner Einkaufsliste zu den
+      Fundorten gewechselt, eine Datei von der Downloads-Seite geladen (nur ob Onepager oder Bild),
+      ein Video gestartet, Bilder oder die Hilfe eines
       Werkzeugs geöffnet, Kopieren, der Klick auf „Falschen Wert melden“, der
       Klick auf Anmelden oder Registrieren sowie der Klick auf einen Link zu einer anderen Website
       oder auf den Knopf zur Bezahlseite (nur die Art des Ziels, etwa Discord, Spende, Wiki oder
@@ -225,7 +237,8 @@ body{font-family:var(--font-body)}
     <p>
       Werkzeuge und Einstellungen dieser Website legen Daten <strong>lokal in deinem
       Browser</strong> ab: Arbeitsstände (Crafting-Plan und „Im Besitz“-Markierungen, Flotte,
-      Hangar-Layouts, Mining-Werkbank, Rechner-Eingaben wie die Precision-Jump-Route) und
+      Hangar-Layouts, Mining-Werkbank und Mining-Vorlagen, Refinery-Aufträge, Rechner-Eingaben wie die
+      Precision-Jump-Route) und
       Einstellungen (Darstellung, Leistungsmodus, Hangar-Optionen, ob du einen Hinweis schon
       gesehen hast). Nur für die Dauer eines Tabs (sessionStorage) kommen kleine Merker dazu, etwa
       die Angabe für den Zurück-Link zur vorigen Seite. Ohne Anmeldung schickt kein Skript diese
@@ -246,8 +259,8 @@ body{font-family:var(--font-body)}
       Flotte und Hangar-Layouts speichern ihre Inhalte dann zusätzlich in deinem
       <a href="#accounts">Benutzerkonto</a>, damit sie auf allen Geräten bereitstehen, und dieser
       Browser behält eine Kopie. Was du ohne Anmeldung in diesem Browser angelegt hattest, wandert
-      beim ersten Abgleich ins Konto; die Flotte wird dort zu Favoriten. Mining-Vorlagen und
-      Refinery-Aufträge liegen nur im Konto. Meldest du dich im Konto-Dashboard ab (auch mit
+      beim ersten Abgleich ins Konto; die Flotte wird dort zu Favoriten. Refinery-Aufträge und
+      Mining-Vorlagen liegen nach geglückter Übernahme nur im Konto, ohne Kopie im Browser. Scheitert die Übernahme, legt die Seite sie in den Browser zurück; klappt auch das nicht, sagt sie es dir, und du musst die Einträge neu anlegen. Meldest du dich im Konto-Dashboard ab (auch mit
       „Überall abmelden“) oder löschst das Konto, entfernt die Seite Sitzung, Konto-Rolle, Profilkopie, RSI-Code und die Konto-Kopien
       der Werkzeuge aus diesem Browser.
     </p>
@@ -325,9 +338,9 @@ body{font-family:var(--font-body)}
       <li><strong>Bewertung</strong> (1–5 Sterne, optional)</li>
       <li><strong>E-Mail-Adresse</strong> (optional, nur wenn du eine Antwort möchtest; sie wird als
         Antwortadresse gesetzt)</li>
-      <li><strong>die Seite, deren Wert du meldest</strong> (nur ihr Pfad, etwa
-        /de/items/…; nur wenn du über „Falschen Wert melden“ kommst, und du kannst sie vor dem
-        Absenden entfernen)</li>
+      <li><strong>die Seite, von der du kommst oder deren Wert du meldest</strong> (nur ihr Pfad,
+        etwa /de/items/…; nur wenn du über „Falschen Wert melden“ oder über den Feedback-Link im
+        Menü oder Fuß einer Seite kommst, und du kannst sie vor dem Absenden entfernen)</li>
       <li>feste Formularangaben (Formularschlüssel, Betreff, Absendername, ein Feld zur Spam-Abwehr)</li>
       <li>technisch bedingt deine IP-Adresse, Browserkennung und Spracheinstellung, die Herkunft
         verse-base.com und der Absendezeitpunkt</li>
@@ -583,6 +596,35 @@ body{font-family:var(--font-body)}
       gelesen hast. Dafür fragt dein Browser beim Laden einer Seite, danach jede Minute, solange
       der Tab sichtbar ist, und bei der Rückkehr auf den Tab bei Supabase nach. Die Zahlen
       speichert die Website nicht, und Nachrichten gelten dadurch nicht als gelesen. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO.
+    </p>
+
+    <p>
+      Unter „Freunde &amp; Social“ im Konto-Dashboard kannst du den <strong>Discord-Hinweis bei
+      neuen Nachrichten</strong> anschalten (nur mit verbundenem Discord, siehe
+      <a href="#discord">Discord</a>). Bleibt dann eine Nachricht an dich 5 Minuten ungelesen,
+      während die Website seit 3 Minuten kein Lebenszeichen von dir hat (siehe
+      <a href="#presence">Online-Status</a>), schickt dir unser
+      <a href="#discord-server">Discord-Bot</a> eine Privatnachricht: wer dir geschrieben hat
+      (Anzeigename und Handle) und wie viele Nachrichten, mit einem Link zum Chat, je Freund
+      höchstens einmal in 30 Minuten. Dafür gibt das Konto-System dem Bot deine Discord-ID, die
+      Sprache der Website, auf der du den Hinweis angeschaltet hast, Anzeigename und Handle des
+      Absenders und die Zahl der Nachrichten; den Text einer Nachricht und Konto-IDs bekommt er
+      nicht. Gespeichert werden der Schalter, wann du ihn angeschaltet hast, und je Absender, bis
+      zu welcher Nachricht und wann du zuletzt einen Hinweis bekommen hast; das wird gelöscht,
+      sobald du oder der Absender sein Konto löscht. Die Privatnachricht selbst liegt danach bei
+      Discord. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO.
+    </p>
+
+    <p>
+      Mit einem <strong>Crew-Aufruf</strong> („Crew suchen“ unter „Freunde &amp; Social“) lädst du
+      deine Freunde zu einer Runde ein. Gespeichert werden die Tätigkeit, der Beginn, die Zahl der
+      Plätze, eine freiwillige Notiz von höchstens 80 Zeichen, wer den Aufruf gestellt hat und
+      wann, und für jeden Piloten, der zusagt, sein Konto und der Zeitpunkt. Den Aufruf und wer
+      zugesagt hat, sehen nur der Rufende und seine Freunde; wer zusagt, ist damit auch für
+      Freunde des Rufenden sichtbar, die nicht seine eigenen Freunde sind (Anzeigename, Handle und
+      Profilbild). Eine Stunde nach Beginn blendet die Webseite den Aufruf aus. Absagen löscht den
+      Aufruf mit allen Zusagen, „Doch nicht“ löscht die eigene Zusage; alles wird gelöscht, sobald
+      das betroffene Konto gelöscht wird. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO.
     </p>
 
     <h2 id="presence">Online-Status (nur mit Konto)</h2>

@@ -23,11 +23,14 @@
 //    `.fc__scroll` steht dort.
 import MODEL from '../../assets/mining-model.json';
 import DB from '../../assets/mining-db.json';
+import { REFINERY } from '../lib/refinery';
 import ToolHelp from './ToolHelp.astro';
 import { versioned } from '../lib/assetVersion';
 import { href } from '../i18n/ui';
 import { useHelp, type HelpKey } from '../i18n/help';
 import { jsonForScript } from '../lib/safeJson';
+import { items, pageItemIds, itemPath } from '../lib/items';
+import { imBruchrechner } from '../lib/itemLinks';
 
 /* Titel ins Gehaeuse (15.08.2026), wie bei der Mining-Werkbank: das Kopfband
    der Grafik traegt ihn, der separate `.hero` der Seite faellt dafuer weg. */
@@ -78,9 +81,21 @@ const minerals = (DB.minerals as any[])
    Namen lieferte in der Werkbank fuer ALLE 14 Laser null Modulplaetze —
    drei Knoepfe dauerhaft gesperrt, 26 Module unerreichbar, die Rechnung
    ignorierte Module vollstaendig. Nicht wieder umbenennen. */
+/* Datenblatt je Laser (UX-Audit 24.11.2026, G8): der gewaehlte Laser und
+   jede Zeile im Vergleich verlinken ihr Item-Blatt — nur, wenn es das Blatt
+   wirklich gibt (pageItemIds), sonst bleibt der Name ohne Verweis. */
+const itemIdByName = new Map(items.map((i) => [i.name, i.id]));
+const sheetOf = (name: string) => {
+  const id = itemIdByName.get(name);
+  return id && pageItemIds.has(id) ? href(itemPath(id), lang) : null;
+};
+// Auswahl: imBruchrechner (src/lib/itemLinks.ts), dieselbe Regel, nach der
+// die Item-Blaetter hierher verlinken. Laser der Groesse 0 (Bodenfahrzeuge)
+// fehlen seit 24.11.2026; sie standen mit der kleinsten Kraft am Ende der
+// Liste, ein gespeicherter Index auf sie faellt auf den Vorgabe-Laser zurueck.
 const lasers = (MODEL.lasers as any[])
-  .filter((l) => !l.builtIn && l.mining && l.mining.dps)
-  .map((l) => ({ n: l.name, size: l.size, slots: l.moduleSlots || 0, dps: Math.round(l.mining.dps), mods: l.mods || {} }))
+  .filter(imBruchrechner)
+  .map((l) => ({ n: l.name, size: l.size, slots: l.moduleSlots || 0, dps: Math.round(l.mining.dps), mods: l.mods || {}, sheet: sheetOf(l.name) }))
   .sort((a, b) => b.dps - a.dps);
 const modules = (MODEL.modules as any[])
   .map((m) => ({ n: m.name, type: m.type, mult: m.miningMult || 1, mods: m.mods || {} }))
@@ -117,6 +132,11 @@ const RAR_LBL: Record<string, { de: string; en: string }> = {
 
 const sel = minerals[0];
 const miningPath = href('/topics/mining.html', lang);
+// Querweg zur Refinery (UX-Audit 24.11.2026, G3): nach dem Brechen kommt das
+// Raffinieren. Nur fuer Erze, die die Refinery-Seite kennt — sonst fuehrte der
+// Link auf eine Tafel ohne Vorauswahl.
+const refineryPath = href('/refinery.html', lang);
+const refOres = REFINERY.ores.map((o) => o.name);
 
 const S = de ? {
   ores: 'Erze', search: 'Erz suchen', onlyBreakable: 'nur brechbar',
@@ -130,6 +150,12 @@ const S = de ? {
   mCharge: 'Wirksamer Schaden', mMass: 'Nötiger Schaden', mRatio: 'Verhältnis',
   laserDps: 'Laser-DPS', guteZone: 'gut ab 1,30', grenzZone: 'grenzwertig ab 1,00',
   backLead: 'Fundorte, Ertrag und Steine zu', backGo: 'Im Mining ansehen →',
+  refLead: 'Ertrag je Station für', refGo: 'In der Refinery ansehen →',
+  sheet: 'Datenblatt →', scanH: 'Laut Scanner', massNum: 'Masse', resNum: 'Widerstand in %',
+  resPh: 'vom Erz', resScan: 'Widerstand laut Scanner', scanTag: 'Scannerwert',
+  cmpTitle: 'Laser vergleichen', cmpLead: 'Verhältnis für das gewählte Erz mit der eingestellten Masse und dem Gadget, ohne Module. Spaltenköpfe sortieren. Laser der Größe 0 für Bodenfahrzeuge wie den ROC fehlen: der Rechner gilt für Schiffslaser.',
+  thLaser: 'Laser', thSize: 'Größe', thDps: 'Leistung', thRes: 'Widerstand', thInst: 'Instabilität', thWin: 'Ladefenster', thSlots: 'Module', thRatio: 'Verhältnis',
+  pick: 'Wählen', picked: 'gewählt',
 } : {
   ores: 'Ores', search: 'Search ore', onlyBreakable: 'breakable only',
   gear: 'Gear', laser: 'Laser', modules: 'Modules', gadget: 'Gadget',
@@ -142,15 +168,35 @@ const S = de ? {
   mCharge: 'Effective damage', mMass: 'Damage needed', mRatio: 'Ratio',
   laserDps: 'Laser DPS', guteZone: 'good from 1.30', grenzZone: 'marginal from 1.00',
   backLead: 'Locations, yield and rocks for', backGo: 'Open in Mining →',
+  refLead: 'Yield per station for', refGo: 'Open in Refinery →',
+  sheet: 'Data sheet →', scanH: 'From your scanner', massNum: 'Mass', resNum: 'Resistance in %',
+  resPh: 'from ore', resScan: 'Resistance from scanner', scanTag: 'scanner value',
+  cmpTitle: 'Compare lasers', cmpLead: 'Ratio for the selected ore with the mass and gadget you set, without modules. Click a heading to sort. Size 0 lasers for ground vehicles such as the ROC are left out: the calculator covers ship lasers.',
+  thLaser: 'Laser', thSize: 'Size', thDps: 'Power', thRes: 'Resistance', thInst: 'Instability', thWin: 'Charge window', thSlots: 'Modules', thRatio: 'Ratio',
+  pick: 'Pick', picked: 'picked',
 };
 
 const payload = {
   lang, minerals, lasers, modules, gadgets,
   params: { decayPerMass: P.decayPerMass || 0.2 },
-  defaultMass: DEFAULT_MASS, t: S, miningPath,
+  // Die Pfade der beiden Querwege stehen im ausgelieferten href, das Skript
+  // setzt nur Abfrage und Sprungmarke (siehe fracturing-calc.js).
+  defaultMass: DEFAULT_MASS, t: S, refOres,
   rar: Object.fromEntries(Object.entries(RAR_LBL).map(([k, v]) => [k, v[lang]])),
 };
 const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
+/* Vorzeichen-Prozent fuer die Lasermodifikatoren: −30 %, +60 %, ±0. */
+const sgnPct = (v: number) => (v === 0 ? '±0' : `${v > 0 ? '+' : '−'}${Math.abs(v)} %`);
+const nf0 = new Intl.NumberFormat(de ? 'de-DE' : 'en-GB');
+/* Name, Verhaeltnis und Waehlen vorn: am Telefon (358 px Ausschnitt) ist das
+   genau, was ohne Wischen sichtbar bleibt — die Antwort und der Knopf dazu.
+   Die Kennwerte folgen dahinter. */
+const CMP_HEAD = [{ k: 'n', t: S.thLaser }, { k: 'ratio', t: S.thRatio, num: true }];
+const CMP_TAIL = [
+  { k: 'size', t: S.thSize, num: true }, { k: 'dps', t: S.thDps, num: true },
+  { k: 'res', t: S.thRes, num: true }, { k: 'inst', t: S.thInst, num: true }, { k: 'win', t: S.thWin, num: true },
+  { k: 'slots', t: S.thSlots, num: true },
+];
 ---
 
 {/* Das Stilblatt steht VOR dem Markup (27.10.2026): dahinter malte der Browser
@@ -159,14 +205,14 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
     Reihenfolge der Stilblaetter untereinander bleibt dieselbe. */}
 <style is:inline>
 .fc{width:100vw;margin-left:calc(50% - 50vw);margin-right:calc(50% - 50vw);
-  padding:0 clamp(16px,2.6vw,56px) 1.4rem;
+  padding:0 clamp(16rem / 18,2.6vw,56rem / 18) 1.4rem;
   /* Lichtsaum hinter dem Gehaeuse — gibt der Aussenkante etwas, wogegen sie
      ausklingt. Als ackground, nicht als ::before (verify:layers). */
   /* ⚠ Der Lichtsaum von 6 % ist am 16.08.2026 in `.fc__wall` aufgegangen: als
      Hintergrund der Sektion konnte er nicht ueber deren Kasten hinausreichen,
      und die Wand muss oben und unten AUSLAUFEN — sonst steht der Raum in einem
      sichtbaren Rechteck mitten auf der Seite. */
-  display:flex;flex-direction:column;gap:10px;font-family:var(--font-ui,system-ui);
+  display:flex;flex-direction:column;gap:calc(10rem / 18);font-family:var(--font-ui,system-ui);
   line-height:1.3;position:relative;isolation:isolate;
   /* Titelstreifen plus Abstaende. Anders als in der Mining-Werkbank haengt
      hier KEINE Bedienleiste unter dem Raster — der Wert ist deshalb kleiner.
@@ -175,7 +221,7 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
      Scrollen, waehrend unter der Werkbank 8 px Falzluft ungenutzt lagen.
      178 gibt sie dem Raster. Wer die Zahl anfasst, misst beides nach:
      `#fc-list` darf nicht scrollen UND `.fc` nicht unter die Falz laufen. */
-  --fc-chrome:132px}
+  --fc-chrome:calc(132rem / 18)}
 
 /* ══════════════════════ DIE WAND HINTER DEM GERAET ══════════════════════
    Baugleich mit der Mining-Werkbank; die vollstaendige Begruendung samt der
@@ -190,7 +236,7 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
      · Die Wand reicht ueber die Sektion hinaus und laeuft per Maske aus.
    ⚠ Beide Seiten sind ein Paar — der Rechner hat Gehaeuse-Aenderungen schon
    zweimal nicht mitbekommen und stand mit nacktem Blech neben der Werkbank. */
-.fc__wall{position:absolute;left:0;right:0;top:-46px;bottom:-190px;
+.fc__wall{position:absolute;left:0;right:0;top:calc(-46rem / 18);bottom:calc(-190rem / 18);
   z-index:0;pointer-events:none;
   background:
     radial-gradient(54% 62% at 50% 46%,
@@ -213,15 +259,15 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
    ⚠ `border-image-width` und `border-width` muessen uebereinstimmen.
    ⚠ `fill` ist Pflicht. */
 /* Staerke wie in der Werkbank — 34-62 px statt der zu duennen 15-32. */
-.fc__chassis{--rahmen:clamp(34px,3.1vw,62px);
+.fc__chassis{--rahmen:clamp(34rem / 18,3.1vw,62rem / 18);
   position:relative;display:flex;flex-direction:column;min-height:0;
   border-style:solid;border-color:transparent;
   border-image-source:var(--fc-frame);
   border-image-slice:81 138 66 140 fill;
   border-image-width:calc(var(--rahmen)*.579) calc(var(--rahmen)*.986) calc(var(--rahmen)*.471) var(--rahmen);
   border-width:calc(var(--rahmen)*.579) calc(var(--rahmen)*.986) calc(var(--rahmen)*.471) var(--rahmen);
-  height:clamp(430px,calc(100vh - var(--fc-chrome)),1180px);
-  height:clamp(430px,calc(100dvh - var(--fc-chrome)),1180px);
+  height:clamp(430rem / 18,calc(100vh - var(--fc-chrome)),1180rem / 18);
+  height:clamp(430rem / 18,calc(100dvh - var(--fc-chrome)),1180rem / 18);
   /* Ueber der Wand liegen — sie steht mit z-index 0 dahinter. */
   z-index:1;
   /* Lichtwurf und Schlagschatten entlang der ALPHAKANTE der Rahmengrafik.
@@ -261,7 +307,7 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
        und ERSATZLOS entfernt. Der Schirm steht damit bewusst still.
    ⚠ Beide Seiten sind ein Paar: der Rechner hatte den Umbau beim letzten Mal
    NICHT mitbekommen und stand mit nacktem Blech neben der Werkbank. */
-.fc__cscreen{position:relative;display:flex;flex-direction:column;gap:8px;min-height:0;flex:1;
+.fc__cscreen{position:relative;display:flex;flex-direction:column;gap:calc(8rem / 18);min-height:0;flex:1;
   background:
     repeating-linear-gradient(0deg,
       color-mix(in srgb,var(--ink) 58%,transparent) 0 1px, transparent 1px 3px),
@@ -314,72 +360,77 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
   display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden;position:relative}
 /* Angeschraegte Ecke OHNE clip-path — die Paarung mit backdrop-filter kostete
    an anderer Stelle schon einmal 520 ms Eintrittsanimation. */
-.chamf::after{content:'';position:absolute;top:-1px;right:-1px;width:14px;height:14px;
+.chamf::after{content:'';position:absolute;top:-1px;right:-1px;width:calc(14rem / 18);height:calc(14rem / 18);
   pointer-events:none;z-index:3;
   background:linear-gradient(45deg,transparent 0 calc(50% - .5px),
     color-mix(in srgb,var(--accent) 40%,transparent) calc(50% - .5px) calc(50% + .5px),
     var(--bg) calc(50% + .5px) 100%)}
 
-.fc__grid{display:grid;grid-template-columns:404px 1fr 268px;gap:10px;min-height:0;
+.fc__grid{display:grid;grid-template-columns:calc(404rem / 18) 1fr calc(268rem / 18);gap:calc(10rem / 18);min-height:0;
   flex:1}
 .fc__scroll{flex:1;overflow-y:auto;overflow-x:hidden;min-height:0}
 
 /* ---------------- Spalte 1 ---------------- */
-.fc__filters{flex:0 0 auto;padding:9px 10px;display:flex;flex-direction:column;gap:7px;position:relative}
-.fc__filters .tool-help__summary{padding:6px 10px;font-size:var(--fs-5);line-height:1.3}
-.fc__filters .tool-help[open] .tool-help__body{position:absolute;top:calc(100% - 4px);left:0;right:0;
+.fc__filters{flex:0 0 auto;padding:calc(9rem / 18) calc(10rem / 18);display:flex;flex-direction:column;gap:calc(7rem / 18);position:relative}
+.fc__filters .tool-help__summary{padding:calc(6rem / 18) calc(10rem / 18);font-size:var(--fs-5);line-height:1.3}
+.fc__filters .tool-help[open] .tool-help__body{position:absolute;top:calc(100% - 4rem / 18);left:0;right:0;
   z-index:14;background:var(--surface);border-radius:12px;line-height:1.45;
   box-shadow:0 10px 30px color-mix(in srgb,var(--ink) 60%,transparent);
-  max-height:min(38vh,244px);overflow-y:auto;padding:10px 12px 12px}
-.fc__frow{display:flex;align-items:center;gap:8px}
+  max-height:min(38vh,244rem / 18);overflow-y:auto;padding:calc(10rem / 18) calc(12rem / 18) calc(12rem / 18)}
+.fc__frow{display:flex;align-items:center;gap:calc(8rem / 18)}
 .fc__search{flex:1;min-width:0;background:color-mix(in srgb,var(--ink) 34%,transparent);border:0;
-  color:var(--text);padding:7px 10px;font-size:var(--fs-6);border-radius:7px;font-family:inherit}
+  color:var(--text);padding:calc(7rem / 18) calc(10rem / 18);font-size:var(--fs-6);border-radius:7px;font-family:inherit}
 .fc__c{font-size:var(--fs-4);color:color-mix(in srgb,var(--muted) 88%,transparent);font-family:var(--font-mono,ui-monospace)}
-.fc__chips{display:flex;gap:5px;flex-wrap:wrap}
-.fc__chip{font-size:var(--fs-4);font-weight:500;padding:4px 9px;
+.fc__chips{display:flex;gap:calc(5rem / 18);flex-wrap:wrap}
+.fc__chip{font-size:var(--fs-4);font-weight:500;padding:calc(4rem / 18) calc(9rem / 18);
   background:color-mix(in srgb,var(--ink) 30%,transparent);border:0;color:var(--muted);
   border-radius:999px;cursor:pointer;font-family:inherit;
   transition:background var(--dur-fast,.15s) var(--ease-ui,ease),color var(--dur-fast,.15s) var(--ease-ui,ease)}
 .fc__chip:hover{background:color-mix(in srgb,var(--surface-2) 90%,var(--text));color:var(--text)}
 .fc__chip.is-on{background:var(--accent-2);color:var(--ink);font-weight:600}
-.fc__tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(88px,100%),1fr));gap:3px;padding:0 8px 8px}
-.fc__tile{position:relative;display:grid;grid-template-columns:7px 1fr;grid-template-rows:auto auto;
-  gap:0 6px;align-content:center;padding:3px 6px;border-radius:6px;cursor:pointer;
+.fc__tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(88rem / 18,100%),1fr));gap:calc(3rem / 18);padding:0 calc(8rem / 18) calc(8rem / 18)}
+.fc__tile{position:relative;display:grid;grid-template-columns:calc(7rem / 18) 1fr;grid-template-rows:auto auto;
+  gap:0 calc(6rem / 18);align-content:center;padding:calc(3rem / 18) calc(6rem / 18);border-radius:6px;cursor:pointer;
   background:color-mix(in srgb,var(--ink) 26%,transparent);
   box-shadow:inset 0 1px 0 color-mix(in srgb,var(--text) 5%,transparent);
   transition:background var(--dur-fast,.15s) var(--ease-ui,ease)}
 .fc__tile:hover{background:color-mix(in srgb,var(--surface-2) 88%,var(--text))}
 .fc__tile.is-sel{background:color-mix(in srgb,var(--accent-2) 20%,transparent);
   box-shadow:inset 0 0 0 1px var(--accent-2)}
-.fc__tn{grid-column:2;font-size:var(--fs-4);font-weight:500;color:var(--text);
+/* Der Name nutzt die volle Kachelbreite, der Urteilspunkt steht vor der
+   Zahl darunter (UX-Audit 24.11.2026, P75): neben dem Punkt fehlten
+   „Hephaestanite" 5 px am Schreibtisch und 10 px am Handy, die Ellipse
+   schnitt ihn ab. Der Punkt gehoert ohnehin zur Zahl — beide sind das Urteil. */
+.fc__tn{grid-column:1/-1;font-size:var(--fs-4);font-weight:500;color:var(--text);
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fc__tile .fc__dot{grid-row:2;grid-column:1}
 .fc__tr{grid-column:2;font-size:var(--fs-2);color:var(--accent)}
-.fc__dot{grid-row:1/3;align-self:center;width:7px;height:7px;border-radius:999px;background:currentColor;
+.fc__dot{grid-row:1/3;align-self:center;width:calc(7rem / 18);height:calc(7rem / 18);border-radius:999px;background:currentColor;
   color:color-mix(in srgb,var(--surface-2) 84%,var(--text))}
 .fc__dot.is-ok{color:#6FBE7A}
 .fc__dot.is-warn{color:var(--accent-2)}
 .fc__dot.is-bad{color:#D2705A}
 
 /* ---------------- Spalte 2 ---------------- */
-.fc__head{padding:11px 14px 9px;flex:0 0 auto}
+.fc__head{padding:calc(11rem / 18) calc(14rem / 18) calc(9rem / 18);flex:0 0 auto}
 .fc__head h2{font-size:var(--fs-13);font-weight:600;line-height:1.05;margin:0;color:var(--text);letter-spacing:var(--ls-1)}
-.fc__tags{display:flex;gap:4px;margin-top:6px;flex-wrap:wrap}
-.fc__tag{font-size:var(--fs-3);padding:2px 7px;border-radius:999px;
+.fc__tags{display:flex;gap:calc(4rem / 18);margin-top:calc(6rem / 18);flex-wrap:wrap}
+.fc__tag{font-size:var(--fs-3);padding:2px calc(7rem / 18);border-radius:999px;
   background:color-mix(in srgb,var(--ink) 30%,transparent);color:var(--muted)}
 .fc__tag.is-rar{background:color-mix(in srgb,var(--accent-2) 18%,transparent);color:var(--accent-2)}
 
 /* Messgeraet — hier die Hauptsache der Seite und deshalb wieder gross.
    Zustandsfarbe ueber `color`, alles Farbige darin per currentColor. */
-.fc__gauge{margin:0 14px 12px;padding:11px 13px 9px;border-radius:10px;position:relative;
+.fc__gauge{margin:0 calc(14rem / 18) calc(12rem / 18);padding:calc(11rem / 18) calc(13rem / 18) calc(9rem / 18);border-radius:10px;position:relative;
   background:color-mix(in srgb,var(--ink) 30%,transparent);
   box-shadow:inset 0 1px 0 color-mix(in srgb,var(--text) 6%,transparent)}
-.fc__gauge::before{content:'';position:absolute;left:5px;top:5px;width:10px;height:10px;
+.fc__gauge::before{content:'';position:absolute;left:calc(5rem / 18);top:calc(5rem / 18);width:calc(10rem / 18);height:calc(10rem / 18);
   border-left:1px solid currentColor;border-top:1px solid currentColor;opacity:.5}
 .fc__gauge.is-ok{color:#6FBE7A}.fc__gauge.is-warn{color:var(--accent-2)}.fc__gauge.is-bad{color:#D2705A}
-.fc__gtop{display:flex;align-items:center;gap:10px;margin-bottom:9px}
-.fc__gst{display:flex;align-items:center;gap:8px;font-size:var(--fs-10);font-weight:600;color:currentColor}
+.fc__gtop{display:flex;align-items:center;gap:calc(10rem / 18);margin-bottom:calc(9rem / 18)}
+.fc__gst{display:flex;align-items:center;gap:calc(8rem / 18);font-size:var(--fs-10);font-weight:600;color:currentColor}
 .fc__gtop b{margin-left:auto;font-size:var(--fs-15);font-weight:600;line-height:1;color:currentColor}
-.fc__scale{position:relative;height:26px;border-radius:5px;overflow:hidden;
+.fc__scale{position:relative;height:calc(26rem / 18);border-radius:5px;overflow:hidden;
   background:color-mix(in srgb,var(--ink) 62%,transparent);
   box-shadow:inset 0 2px 4px color-mix(in srgb,var(--ink) 70%,transparent)}
 .fc__scale i.tick{position:absolute;top:0;bottom:0;width:1px;background:color-mix(in srgb,var(--text) 9%,transparent)}
@@ -387,40 +438,40 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
 .fc__scale i.zone{position:absolute;top:0;bottom:0}
 .fc__scale i.zone.w{background:repeating-linear-gradient(45deg,color-mix(in srgb,var(--accent-2) 18%,transparent) 0 4px,transparent 4px 8px)}
 .fc__scale i.zone.g{background:repeating-linear-gradient(45deg,color-mix(in srgb,#6FBE7A 20%,transparent) 0 4px,transparent 4px 8px)}
-.fc__scale i.fill{position:absolute;left:0;top:4px;bottom:4px;border-radius:2px;
+.fc__scale i.fill{position:absolute;left:0;top:calc(4rem / 18);bottom:calc(4rem / 18);border-radius:2px;
   background:repeating-linear-gradient(90deg,currentColor 0 4px,transparent 4px 6px)}
 .fc__scale i.mark{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--text)}
-.fc__gfoot{display:flex;justify-content:space-between;margin-top:5px;gap:6px}
+.fc__gfoot{display:flex;justify-content:space-between;margin-top:calc(5rem / 18);gap:calc(6rem / 18)}
 
-.fc__sec{padding:0 14px 12px}
+.fc__sec{padding:0 calc(14rem / 18) calc(12rem / 18)}
 .fc__sec h4{font-size:var(--fs-4);font-weight:600;color:color-mix(in srgb,var(--muted) 88%,transparent);
-  margin:0 0 7px;padding-bottom:5px;position:relative}
-.fc__sec h4::after{content:'';position:absolute;left:0;right:0;bottom:0;height:3px;
+  margin:0 0 calc(7rem / 18);padding-bottom:calc(5rem / 18);position:relative}
+.fc__sec h4::after{content:'';position:absolute;left:0;right:0;bottom:0;height:calc(3rem / 18);
   background:repeating-linear-gradient(90deg,color-mix(in srgb,var(--text) 14%,transparent) 0 1px,transparent 1px 7px)}
 
 /* Rechenweg: vier Zeilen und eine Summe. Jede Zeile nennt links den Schritt,
    in der Mitte die eingesetzten Zahlen und rechts das Zwischenergebnis —
    damit sichtbar ist, an welcher Schraube ein „nicht brechbar" haengt. */
-.fc__math{display:flex;flex-direction:column;gap:3px}
-.fc__mrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:baseline;gap:10px;
-  padding:6px 10px;border-radius:7px;background:color-mix(in srgb,var(--ink) 22%,transparent)}
+.fc__math{display:flex;flex-direction:column;gap:calc(3rem / 18)}
+.fc__mrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:baseline;gap:calc(10rem / 18);
+  padding:calc(6rem / 18) calc(10rem / 18);border-radius:7px;background:color-mix(in srgb,var(--ink) 22%,transparent)}
 .fc__mrow .p{font-size:var(--fs-5);color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fc__mrow .s{font-size:var(--fs-3);color:color-mix(in srgb,var(--muted) 88%,transparent);white-space:nowrap}
-.fc__mrow b{font-size:var(--fs-8);font-weight:600;color:var(--text);min-width:72px;text-align:right}
+.fc__mrow b{font-size:var(--fs-8);font-weight:600;color:var(--text);min-width:calc(72rem / 18);text-align:right}
 .fc__mrow.is-sum{background:color-mix(in srgb,var(--accent-2) 14%,transparent)}
 .fc__mrow.is-sum b{color:var(--accent-2)}
 
-.fc__stats{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
-.fc__stat{padding:7px 10px;border-radius:7px;
+.fc__stats{display:grid;grid-template-columns:repeat(2,1fr);gap:calc(6rem / 18)}
+.fc__stat{padding:calc(7rem / 18) calc(10rem / 18);border-radius:7px;
   background:color-mix(in srgb,var(--ink) 40%,transparent);
   box-shadow:inset 0 1px 3px color-mix(in srgb,var(--ink) 60%,transparent),
     inset 0 -1px 0 color-mix(in srgb,var(--text) 6%,transparent)}
 .fc__stat b{display:block;font-size:var(--fs-9);font-weight:600;margin-top:2px;color:var(--text)}
 .fc__stat.is-hot b{color:var(--accent-2)}
-.fc__empty{padding:16px 12px;text-align:center;color:color-mix(in srgb,var(--muted) 88%,transparent);
+.fc__empty{padding:calc(16rem / 18) calc(12rem / 18);text-align:center;color:color-mix(in srgb,var(--muted) 88%,transparent);
   font-size:var(--fs-4);line-height:1.55;margin:0}
 
-.fc__back{display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:8px;
+.fc__back{display:flex;align-items:center;gap:calc(12rem / 18);padding:calc(9rem / 18) calc(12rem / 18);border-radius:8px;
   text-decoration:none;background:color-mix(in srgb,var(--ink) 24%,transparent);
   box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 26%,transparent);
   transition:background var(--dur-fast,.15s) var(--ease-ui,ease)}
@@ -428,19 +479,59 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
 .fc__back__t{flex:1;min-width:0;font-size:var(--fs-5);color:var(--muted)}
 .fc__back__t b{color:var(--text);font-weight:600}
 .fc__back__go{flex:0 0 auto;font-size:var(--fs-4);font-weight:600;color:var(--accent);white-space:nowrap}
+.fc__back--ref{margin-top:calc(6rem / 18)}
 
 /* ---------------- Spalte 3 ---------------- */
-.fc__rig{padding:11px 12px;display:flex;flex-direction:column;gap:12px}
-.fc__rgrp{display:flex;flex-direction:column;gap:4px}
+.fc__rig{padding:calc(11rem / 18) calc(12rem / 18);display:flex;flex-direction:column;gap:calc(12rem / 18)}
+.fc__rgrp{display:flex;flex-direction:column;gap:calc(4rem / 18)}
 /* ⚠ Der Grund MUSS deckend sein: mit `…,transparent)` steht das Feld auf
    Alpha 0,34, und Chrome vererbt den Grund an die aufgeklappte Liste — die
    rechnet ihn ueber Weiss und wird unleserlich. Ueber Variablen gemischt,
    damit er der Palette folgt. */
 .fc__sel{background:color-mix(in srgb,var(--ink) 34%,var(--surface));border:0;color:var(--text);
-  font-size:var(--fs-5);padding:7px 9px;cursor:pointer;width:100%;border-radius:7px;font-family:inherit}
+  font-size:var(--fs-5);padding:calc(7rem / 18) calc(9rem / 18);cursor:pointer;width:100%;border-radius:7px;font-family:inherit}
 .fc__sel option,.fc__slot option{background:var(--surface);color:var(--text)}
-.fc__slots{display:flex;flex-direction:column;gap:4px}
-.fc__slot{height:30px;border:0;padding:0 7px;font-size:var(--fs-4);width:100%;
+.fc__slots{display:flex;flex-direction:column;gap:calc(4rem / 18)}
+/* Datenblatt des gewaehlten Lasers, Scannerwerte (UX-Audit 24.11.2026, G8/G9) */
+.fc__sheet{align-self:flex-start;margin-top:calc(-6rem / 18);font-size:var(--fs-4);font-weight:600;color:var(--accent);text-decoration:none}
+.fc__sheet:hover{text-decoration:underline}
+.fc__nums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:calc(8rem / 18)}
+.fc__num{display:flex;flex-direction:column;gap:calc(3rem / 18);min-width:0}
+.fc__numw{position:relative;display:block}
+.fc__numin{width:100%;box-sizing:border-box;background:color-mix(in srgb,var(--ink) 34%,var(--surface));border:0;color:var(--text);
+  font-size:var(--fs-5);padding:calc(6rem / 18) calc(8rem / 18);border-radius:7px;-moz-appearance:textfield;appearance:textfield}
+.fc__numin::-webkit-inner-spin-button,.fc__numin::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.fc__numin::placeholder{color:color-mix(in srgb,var(--muted) 80%,transparent);font-family:var(--font-ui,system-ui)}
+#fc-resnum{padding-right:calc(22rem / 18)}
+.fc__unit{position:absolute;right:calc(8rem / 18);top:50%;transform:translateY(-50%);font-size:var(--fs-4);color:var(--muted);pointer-events:none}
+.fc__tag.is-scan{color:var(--accent-2)}
+
+/* ---------------- Laser vergleichen (unter dem Geraet) ---------------- */
+.fc__cmp{position:relative;z-index:1;background:color-mix(in srgb,var(--ink) 90%,var(--surface));border-radius:12px;
+  padding:calc(14rem / 18) 0 calc(6rem / 18);box-shadow:inset 0 1px 0 color-mix(in srgb,var(--text) 8%,transparent)}
+.fc__cmph{margin:0 calc(16rem / 18);font-size:var(--fs-7);font-weight:700;letter-spacing:var(--ls-10);text-transform:uppercase;color:var(--text);display:flex;align-items:baseline;gap:calc(10rem / 18)}
+.fc__cmpl{margin:calc(6rem / 18) calc(16rem / 18) calc(10rem / 18);font-size:var(--fs-5);color:var(--muted);max-width:70ch}
+.fc__cmps{overflow-x:auto;scrollbar-width:thin}
+.fc__cmpt{width:100%;border-collapse:collapse;font-size:var(--fs-6)}
+.fc__cmpt th,.fc__cmpt td{padding:calc(7rem / 18) calc(12rem / 18);text-align:left;border-bottom:1px solid color-mix(in srgb,var(--text) 8%,transparent);white-space:nowrap}
+.fc__cmpt .num{text-align:right}
+.fc__cmpt thead th{font-size:var(--fs-4);font-weight:600;color:var(--muted)}
+.fc__cmpt tbody th{font-weight:600}
+.fc__cmpt tbody th,.fc__cmpt thead th:first-child{position:sticky;left:0;z-index:1;background:color-mix(in srgb,var(--ink) 90%,var(--surface))}
+.fc__cmpt tbody th a{color:var(--text);text-decoration:none;border-bottom:1px solid var(--line)}
+.fc__cmpt tbody th a:hover{color:var(--accent);border-color:var(--accent)}
+.fc__cmpt tbody tr.is-on th,.fc__cmpt tbody tr.is-on td{background:color-mix(in srgb,var(--accent-2) 12%,color-mix(in srgb,var(--ink) 90%,var(--surface)))}
+.fc__sort{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer}
+.fc__sort:hover{color:var(--text)}
+th[aria-sort="ascending"] .fc__sort::after{content:' ▲';font-size:.8em}
+th[aria-sort="descending"] .fc__sort::after{content:' ▼';font-size:.8em}
+.fc__cr.is-ok{color:#6FBE7A} .fc__cr.is-warn{color:var(--accent-2)} .fc__cr.is-bad{color:#D2705A}
+.fc__pick{font-size:var(--fs-4);font-weight:600;padding:calc(3rem / 18) calc(10rem / 18);border-radius:999px;border:1px solid var(--line);
+  background:none;color:var(--text);cursor:pointer;font-family:inherit}
+.fc__pick:hover{border-color:var(--accent)}
+.fc__pick[aria-pressed="true"]{background:var(--accent-2);border-color:var(--accent-2);color:var(--ink)}
+.fc__sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.fc__slot{height:calc(30rem / 18);border:0;padding:0 calc(7rem / 18);font-size:var(--fs-4);width:100%;
   color:var(--text);cursor:pointer;border-radius:6px;font-family:inherit;
   background:color-mix(in srgb,var(--ink) 34%,var(--surface))}
 .fc__slot.is-full{color:#6FBE7A;background:color-mix(in srgb,currentColor 18%,transparent)}
@@ -457,15 +548,16 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
    breit und faellt sonst durch jede Breitengrenze. */
 @media (max-width:820px), (max-height:600px) {
   .fc__sel, .fc__slot { font-size: var(--fs-8); }
-  .fc__slot { height: auto; min-height: 34px; }
+  .fc__slot { height: auto; min-height: calc(34rem / 18); }
 }
-.fc__rstat{margin-top:2px;display:flex;gap:14px;padding-top:11px;
+.fc__rstat{margin-top:2px;display:flex;gap:calc(14rem / 18);padding-top:calc(11rem / 18);
   border-top:1px solid color-mix(in srgb,var(--text) 10%,transparent)}
 .fc__kv{flex:1}
 .fc__kv b{display:block;font-size:var(--fs-9);font-weight:600;margin-top:2px;color:var(--accent-2)}
 
 .fc__search:focus-visible,.fc__sel:focus-visible,.fc__chip:focus-visible,
-.fc__slot:focus-visible,.fc__tile:focus-visible,.fc__back:focus-visible{outline:2px solid var(--accent-2);outline-offset:2px}
+.fc__slot:focus-visible,.fc__tile:focus-visible,.fc__back:focus-visible,.fc__numin:focus-visible,
+.fc__sort:focus-visible,.fc__pick:focus-visible,.fc__sheet:focus-visible{outline:2px solid var(--accent-2);outline-offset:2px}
 
 @media(max-width:1180px){
   /* ⚠ Gleiche Lehre wie in MiningWorkbench.astro (dort ausfuehrlich): das
@@ -475,7 +567,7 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
   .fc__chassis{height:auto}
   .fc__grid{grid-template-columns:1fr;height:auto;flex:none}
   .fc__pane{height:auto}
-  .fc__pane--list{height:min(62vh,560px)}
+  .fc__pane--list{height:min(62vh,560rem / 18)}
   .fc__scroll{max-height:none}
   /* ⚠ Fruehere Fassung schaltete das Gehaeuse hier AUS — bei festem
      Seitenverhaeltnis schrumpfte seine Bildflaeche auf schmalen Fenstern auf
@@ -573,6 +665,10 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
             <span class="fc__back__t"><span set:text={S.backLead} /> <b id="fc-back-ore" set:text={sel.name} /></span>
             <span class="fc__back__go" set:text={S.backGo} />
           </a>
+          <a class="fc__back fc__back--ref" id="fc-ref" href={`${refineryPath}?erz=${encodeURIComponent(sel.name)}#ertrag`} hidden={!refOres.includes(sel.name)}>
+            <span class="fc__back__t"><span set:text={S.refLead} /> <b id="fc-ref-ore" set:text={sel.name} /></span>
+            <span class="fc__back__go" set:text={S.refGo} />
+          </a>
         </div>
       </div>
     </div>
@@ -583,6 +679,7 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
         <label class="fc__rgrp"><span class="fc__lbl" set:text={S.laser} />
           <select class="fc__sel" id="fc-laser" data-help={hlp('laser')}>{lasers.map((l, i) => (<option value={String(i)} set:text={`${l.n.replace(' Mining Laser', '')} · S${l.size}`} />))}</select>
         </label>
+        <a class="fc__sheet" id="fc-sheet" href={L0.sheet || '#'} hidden={!L0.sheet} set:text={S.sheet} />
         <div class="fc__rgrp">
           <span class="fc__lbl"><span set:text={S.modules} /> · <span id="fc-slotcount">0</span> <span set:text={S.slots} /></span>
           <div class="fc__slots" id="fc-slots" data-help={hlp('modules')}></div>
@@ -593,6 +690,20 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
         <div class="fc__rgrp"><span class="fc__lbl" set:text={S.rock} />
           <div class="fc__chips" id="fc-mass" data-help={hlp('mass')}>{MASS_PRESETS.map((p) => (<button type="button" class={`fc__chip${p.m === DEFAULT_MASS ? ' is-on' : ''}`} data-mass={String(p.m)} set:text={p[lang]} />))}</div>
         </div>
+        {/* Scannerwerte als Zahl (UX-Audit 24.11.2026, G9): die vier Stufen
+            darueber bleiben als Abkuerzung, die Zahl ist das, was das Spiel
+            zeigt. Nebeneinander, weil die Ruestspalte bei 1280 x 720 keine
+            zwei weiteren Zeilen hergibt. */}
+        <div class="fc__rgrp"><span class="fc__lbl" set:text={S.scanH} />
+          <div class="fc__nums">
+            <label class="fc__num"><span class="fc__lbl" set:text={S.massNum} />
+              <input class="fc__numin num" id="fc-massnum" type="number" inputmode="numeric" min="1" max="10000000" step="1" value={String(DEFAULT_MASS)} data-help={hlp('massnum')} />
+            </label>
+            <label class="fc__num"><span class="fc__lbl" set:text={S.resNum} />
+              <span class="fc__numw"><input class="fc__numin num" id="fc-resnum" type="number" inputmode="decimal" min="0" max="100" step="any" placeholder={S.resPh} data-help={hlp('resnum')} /><span class="fc__unit" aria-hidden="true">%</span></span>
+            </label>
+          </div>
+        </div>
         <div class="fc__rstat">
           <span class="fc__kv"><span class="fc__lbl" set:text={S.laserDps} /><b class="num" id="fc-dps">—</b></span>
           <span class="fc__kv"><span class="fc__lbl">Res-Mod</span><b class="num" id="fc-resmod">—</b></span>
@@ -602,6 +713,43 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
   </div>
     </div>{/* .fc__cscreen */}
   </div>{/* .fc__chassis */}
+
+  {/* Laser vergleichen (UX-Audit 24.11.2026, G8). Steht unter dem Geraet,
+      weil die Ruestspalte fuer eine Tafel mit acht Spalten zu schmal ist.
+      Serverseitig nach Leistung sortiert und ohne Verhaeltnis; das Skript
+      fuellt die Verhaeltnisspalte und sortiert auf Klick um. Nur hier, nicht in
+      der Mining-Werkbank: die kennt seit 12.08.2026 bewusst keine Laser. */}
+  <div class="fc__cmp chamf" id="laser-vergleich" data-help={hlp('compare')}>
+    <h2 class="fc__cmph"><span set:text={S.cmpTitle} /> <span class="fc__c" set:text={String(lasers.length)} /></h2>
+    <p class="fc__cmpl" set:text={S.cmpLead} />
+    <div class="fc__cmps">
+      <table class="fc__cmpt">
+        <thead><tr>
+          {CMP_HEAD.map((c) => (<th scope="col" class={c.num ? 'num' : ''} aria-sort="none"><button type="button" class="fc__sort" data-sort={c.k} set:text={c.t} /></th>))}
+          <th scope="col"><span class="fc__sr" set:text={S.pick} /></th>
+          {CMP_TAIL.map((c) => (<th scope="col" class={c.num ? 'num' : ''} aria-sort={c.k === 'dps' ? 'descending' : 'none'}><button type="button" class="fc__sort" data-sort={c.k} set:text={c.t} /></th>))}
+        </tr></thead>
+        <tbody id="fc-cmp">
+          {lasers.map((l, i) => (
+            <tr data-laser={String(i)} data-n={l.n} data-size={String(l.size)} data-dps={String(l.dps)}
+                data-res={String(l.mods.resistance || 0)} data-inst={String(l.mods.instability || 0)}
+                data-win={String(l.mods.optimalChargeWindowSize || 0)} data-slots={String(l.slots)} data-ratio="0"
+                class={i === 0 ? 'is-on' : ''}>
+              <th scope="row">{l.sheet ? <a href={l.sheet} set:text={l.n.replace(' Mining Laser', '')} /> : <span set:text={l.n.replace(' Mining Laser', '')} />}</th>
+              <td class="num fc__cr">—</td>
+              <td><button type="button" class="fc__pick" data-pick={String(i)} aria-pressed={i === 0 ? 'true' : 'false'} set:text={i === 0 ? S.picked : S.pick} /></td>
+              <td class="num" set:text={`S${l.size}`} />
+              <td class="num" set:text={nf0.format(l.dps)} />
+              <td class="num" set:text={sgnPct(l.mods.resistance || 0)} />
+              <td class="num" set:text={sgnPct(l.mods.instability || 0)} />
+              <td class="num" set:text={sgnPct(l.mods.optimalChargeWindowSize || 0)} />
+              <td class="num" set:text={String(l.slots)} />
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  </div>
 </section>
 
 <script type="application/json" id="fc-data" set:html={jsonForScript(payload)}></script>

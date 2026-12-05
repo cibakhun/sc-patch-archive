@@ -1,0 +1,180 @@
+---
+// Items-Werkbank — EIN Koerper fuer DE und EN (Huellen: src/pages/items/
+// index.astro und src/pages/de/items/index.astro, also /items.html).
+//
+// Aufbau wie die Crafting-Seite (components/topics/crafting.astro): kein
+// Kopfband, das Werkzeug ist die Seite. Die Ueberschrift bleibt fuer
+// Vorleser und Suchmaschinen im Dokument; was man zum Bedienen nicht
+// braucht (Einleitung, Kennzahlen, Hinweise, Verzeichnisse, Datenstand),
+// steht darunter, als sichtbarer Text und echte Links. In grossen Fenstern
+// am Schreibtisch steht die Seite (seit 28.11.2026) und dieser Teil liegt im
+// Feld „Über diese Seite“ der schmalen Fusszeile, siehe .wz-fuss.
+// Ein Element auf OBERSTER Ebene darf keinen {ausdruck} als Kind haben —
+// Astro 5.18 verschluckt sonst dessen schliessendes Tag (siehe Sprungmarke).
+import SiteNav from '../SiteNav.astro';
+import Attribution from '../Attribution.astro';
+import Datenstand from '../Datenstand.astro';
+import ItemsWerkbank from './ItemsWerkbank.astro';
+import { standItems, datumLang } from '../../lib/datenstand';
+import { localeFromPath, href, useTranslations } from '../../i18n/ui';
+import { feedbackHref } from '../../lib/bereiche';
+import { versioned } from '../../lib/assetVersion';
+import { ITEM_KENNUNG, db, num, roots } from '../../lib/items';
+import { patchLinkFromKennung } from '../../lib/patchPages';
+import { MARKT_ITEMS } from '../../lib/uexMarkt';
+
+const lang = localeFromPath(Astro.url.pathname);
+const de = lang === 'de';
+const n = (x: number) => num(x, lang);
+const t = useTranslations(lang);
+const hinweis = de ? 'Inoffizielles Fan-Projekt, nicht mit Cloud Imperium Games verbunden' : 'Unofficial fan project, not affiliated with Cloud Imperium Games';
+const total = db.counts.items;
+const sourced = db.counts.withObtain;
+const unsourced = total - sourced;
+const unsourcedPct = Math.round((unsourced / total) * 100);
+const nKat = roots.reduce((s, r) => s + r.nodes.length, 0);
+const patchLink = patchLinkFromKennung(ITEM_KENNUNG, lang);
+const patchHref = patchLink.href;
+const crumbPatch = patchHref ? [{ label: patchLink.label, href: patchHref }] : [];
+// Dieselben Wertegruppen wie im bisherigen Finder (bis 26.11.2026).
+const mitSchnappschuss = db.items.some((i) => i.obtain.some((o) => o.src === 'schnappschuss'));
+const mitFundortSpiel = db.items.some((i) => i.fund != null);
+---
+<style is:inline>
+/* Seitenfarben wie bisher der Finder: Violett und Bernstein. */
+:root{--bg:#0d0c14;--bg-2:#14121c;--surface:#17151f;--surface-2:#1e1b29;--accent:#A78BFA;--accent-2:#FFB84D;--hot:#A78BFA;--text:#eef1f5;--muted:#9d9cb0;--line:rgba(167,139,250,.22);--line-soft:rgba(238,241,245,.10);--glow:0 0 44px rgba(167,139,250,.28);--ink:#0d0c14;--maxw:calc(1240rem / 18);}
+body{background:var(--bg)}
+/* Das Werkzeug ist die Seite: Freiraum unter der festen Kopfleiste an <main>. */
+.wz-seite{padding-top:calc(var(--nav-h,calc(68rem / 18)) + .5rem)}
+.hero.wz-sr{position:absolute;width:1px;height:1px;min-height:0;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+/* Unter dem Werkzeug, auf dessen Kanten. Ab 900 px zwei Spalten: links
+   Zeile, Kennzahlen und Verzeichnisse, rechts die Hinweise; der Datenstand
+   darunter ueber die ganze Breite. */
+.wz-about{margin:1.6rem 0 0;padding:1.4rem clamp(.75rem,1.6vw,1.5rem) 0;border-top:1px solid var(--line-soft);display:flex;flex-direction:column;gap:.9rem}
+.wz-about__lead{margin:0;max-width:74ch;color:var(--muted);font-size:var(--fs-9);line-height:1.55}
+.wz-about .qbar{display:flex;flex-wrap:wrap;gap:.5rem 1.4rem;font-family:var(--font-ui);font-weight:700;letter-spacing:var(--ls-12);text-transform:uppercase;font-size:var(--fs-5);color:var(--muted)}
+.wz-about .qbar b{color:var(--accent-2)}
+.wz-about .qbar a{color:inherit;text-decoration:none;border-bottom:1px solid var(--line)}
+.wz-about .qbar a:hover{border-color:var(--accent-2)}
+.wz-about__hinweise{display:flex;flex-direction:column;gap:.6rem}
+.wz-about__note{margin:0;padding-left:.7rem;border-left:2px solid var(--accent-2);color:var(--muted);font-size:var(--fs-7);line-height:1.5}
+.wz-about__note b{color:var(--text)}
+.wz-about__links{margin:0;display:flex;flex-wrap:wrap;gap:.4rem 1.4rem;font-weight:700;font-size:var(--fs-8)}
+.wz-about__links a{color:var(--accent);text-decoration:none;border-bottom:1px solid var(--line)}
+.wz-about__links a:hover{color:var(--accent-2);border-color:var(--accent-2)}
+.wz-about .vb-stand.vb-stand--innen{margin-bottom:2.4rem}
+@media (min-width:900px){
+  .wz-about{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,34rem);gap:.9rem 2.4rem;align-items:start}
+  .wz-about > *{grid-column:1}
+  .wz-about > .wz-about__hinweise{grid-column:2;grid-row:1 / span 3}
+  .wz-about > .vb-stand{grid-column:1 / -1}
+}
+/* Grosse Fenster am Schreibtisch (Krisz 28.11.2026: „dass man auf der
+   items seite nicht nach unten scrollen kann nur in den listen halt“): die
+   Seite steht, nur Liste, Leiste und Blatt rollen. Unter den Spalten eine
+   schmale Fusszeile (<footer>: ihre Links zaehlen wie jeder Fuss, nicht als
+   Inhaltslinks) mit Impressum und Datenschutz; Einleitung, Hinweise,
+   Datenstand und der volle Fuss liegen dort in einem Feld zum Aufklappen.
+   Am Telefon und in niedrigen Fenstern bleibt alles, wie es war: das Feld
+   steht als gewoehnlicher Block unter dem Werkzeug. */
+.wz-fuss{display:none}
+.wz-info{display:block;position:static;inset:auto;width:auto;height:auto;max-width:none;max-height:none;margin:0;padding:0;border:0;overflow:visible;color:inherit;background:none}
+.wz-info__kopf{display:none}
+/* Offen (nur ueber den Knopf der Fusszeile) ist es ein Feld ueber dem
+   Werkzeug, auch wenn das Fenster danach kleiner wird oder sich dreht. */
+.wz-info:popover-open{position:fixed;inset:0;width:min(64rem,calc(100vw - 2rem));height:fit-content;max-height:calc(100dvh - 2rem);margin:auto;padding:0 0 .4rem;overflow:auto;overscroll-behavior:contain;border:1px solid var(--line-soft);border-radius:14px;background:var(--bg-2);box-shadow:0 24px 80px rgba(0,0,0,.55)}
+.wz-info::backdrop{background:rgba(6,5,10,.6)}
+.wz-info:popover-open .wz-info__kopf{display:flex;justify-content:flex-end;position:sticky;top:0;z-index:1;padding:.6rem .7rem 0}
+.wz-info__zu{min-height:2.2rem;padding:.3rem .9rem;border:1px solid var(--line-soft);border-radius:999px;background:var(--bg-2);color:var(--text);font:inherit;font-size:var(--fs-5);cursor:pointer}
+.wz-info__zu:hover{border-color:var(--accent)}
+.wz-info__zu:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wz-info:popover-open .wz-about{margin-top:0;border-top:0;padding-top:.2rem}
+/* Die Seite steht erst, wenn das Skript der Werkbank laeuft (es setzt
+   .wz-seite--fest) und der Browser das Feld kann: ohne beides rollt sie
+   wie bisher, und Fuss und Hinweise stehen darunter. Gestalt und Hoehe
+   der Fusszeile gelten immer, zu sehen ist sie nur, wo die Seite steht. */
+.wz-fuss{align-items:center;justify-content:flex-end;gap:.3rem 1.1rem;height:var(--wz-fuss-h);padding:0 clamp(.75rem,1.6vw,1.5rem);border:0;background:none;font-size:var(--fs-4);color:var(--muted)}
+.wz-fuss button{margin-right:auto;padding:0;border:0;background:none;color:var(--muted);font:inherit;cursor:pointer}
+.wz-fuss__hinweis{flex:1;min-width:0;overflow:hidden;text-align:center;white-space:nowrap;text-overflow:ellipsis}
+.wz-fuss a{color:var(--muted);text-decoration:none}
+.wz-fuss button:hover,.wz-fuss a:hover{color:var(--text);text-decoration:underline;text-underline-offset:2px}
+.wz-fuss button:focus-visible,.wz-fuss a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+:root{--wz-fuss-h:2.2rem}
+.wz-seite--fest .wz.wz--items{--wz-h:calc(100dvh - var(--wz-y,11rem) - .9rem - var(--wz-fuss-h))}
+@supports selector(:popover-open){
+  @media (min-width:821px) and (min-height:720px){
+    html:has(.wz-seite--fest){overflow:hidden}
+    .wz-seite--fest ~ .wz-fuss{display:flex}
+    .wz-seite--fest ~ .wz-info:not(:popover-open){display:none}
+  }
+  /* Im Leitstand der Halle (Krisz 03.12.2026: „in der halle im control
+     room, auf der items seite die seite an sich nicht scrollen kann nur die
+     einzelne listen“) steht die Seite im Fenster des Terminals
+     (assets/hangar-terminal.js setzt html[data-vb-terminal]). Dieses
+     Fenster ist fast nie 720 px hoch: 1426 x 667 px bei 1920 x 911, 1184 x
+     546 bei 1600 x 789, 840 bis 1157 x 490 bis 533 in den kleinsten
+     Fenstern (leitFit und termFrame, alle fuenf Hallen gleich). Dort steht
+     sie deshalb in jeder Hoehe, und die Spalten bekommen die Regeln hoher
+     Fenster aus WZ_CSS (src/lib/werkzeugStandard.ts) und .vb-scrollbox
+     (assets/mobile-ux.css) hier noch einmal: Liste, Leiste und Blatt
+     reichen bis an die Fusszeile und rollen jede fuer sich. */
+  @media (min-width:821px){
+    html[data-vb-terminal]:has(.wz-seite--fest){overflow:hidden}
+    html[data-vb-terminal] .wz-seite--fest ~ .wz-fuss{display:flex}
+    html[data-vb-terminal] .wz-seite--fest ~ .wz-info:not(:popover-open){display:none}
+    html[data-vb-terminal] .wz-seite--fest :is(.wz-blatt,.wz-rail){position:relative;top:auto}
+    html[data-vb-terminal] .wz-seite--fest :is(.wz-blatt__box,.wz-rail){height:var(--wz-h);max-height:none}
+    html[data-vb-terminal] .wz-seite--fest .wz-gitter.vb-scrollbox{max-height:calc(var(--wz-h) - var(--wz-zahl,2.6rem));overflow-y:auto;scrollbar-gutter:stable}
+  }
+}
+@media (max-width:640px){
+  .wz-about{margin-top:1.2rem;padding-top:1rem;gap:.6rem}
+  .wz-about__lead{font-size:var(--fs-8);line-height:1.45}
+  .wz-about__note{font-size:var(--fs-6);line-height:1.45}
+  .wz-about__links{font-size:var(--fs-7);gap:.3rem 1.1rem}
+  .wz-about .qbar{gap:.3rem 1rem;font-size:var(--fs-4)}
+}
+</style>
+<a class="skip" href="#main" set:text={de ? 'Zum Inhalt springen' : 'Skip to content'} />
+
+<SiteNav backMark={false} crumbs={[{ label: de ? 'Archiv' : 'Archive', href: de ? '/de/archiv.html' : '/archiv.html' }, ...crumbPatch, { label: 'Items' }]} />
+
+<main id="main" class="wz-seite">
+  <section class="hero wz-sr">
+    <div class="hero__in">
+      <h1><span class="thin">Star Citizen</span> Items</h1>
+    </div>
+  </section>
+
+  <ItemsWerkbank lang={lang} />
+</main>
+
+<footer class="wz-fuss">
+  <button type="button" popovertarget="wz-info" set:text={de ? 'Über diese Seite und Datenstand' : 'About this page and data status'} />
+  <span class="wz-fuss__hinweis" title={hinweis} set:text={hinweis} />
+  <a href={href('/impressum.html', lang)} set:text={t('footer.imprint')} />
+  <a href={href('/datenschutz.html', lang)} set:text={t('footer.privacy')} />
+  <a href={feedbackHref(Astro.url.pathname, lang)} set:text={t('footer.feedback')} />
+</footer>
+
+<div id="wz-info" class="wz-info" popover data-name={de ? 'Über diese Seite und Datenstand' : 'About this page and data status'}>
+  <div class="wz-info__kopf"><button type="button" class="wz-info__zu" popovertarget="wz-info" popovertargetaction="hide" set:text={de ? 'Schließen' : 'Close'} /></div>
+  <aside class="wz-about">
+    <p class="wz-about__lead">{de ? 'Jedes Item in Star Citizen an einem Ort: Spielwerte, Kaufpreise, Shop-Orte und Loot-Fundorte.' : 'Every item in Star Citizen in one place: stats, buy prices, shop locations and loot spots.'}</p>
+    <div class="qbar"><span>Items <b>{n(total)}</b></span><span>{de ? 'Mit Quellen' : 'With sources'} <b>{n(sourced)}</b></span><span>{de ? 'Kategorien' : 'Categories'} <b>{n(nKat)}</b></span><span>Patch {patchHref ? <a href={patchHref}><b>{patchLink.version}</b></a> : <b>{patchLink.version}</b>}</span></div>
+    <p class="wz-about__links">
+      <a href={href('/armor-sets.html', lang)}>{de ? 'Rüstungssets →' : 'Armor sets →'}</a>
+      <a href={href('/topics/crafting.html', lang)}>Crafting →</a>
+    </p>
+    <div class="wz-about__hinweise">
+      <p class="wz-about__note">{de
+        ? <><b>{n(unsourced)} von {n(total)} Items ({unsourcedPct} %)</b> haben noch keine verifizierte Shop- oder Loot-Quelle. Ihr Blatt sagt das offen, statt einen Fundort zu raten; der Filter „Nur Katalog" listet sie.</>
+        : <><b>{n(unsourced)} of {n(total)} items ({unsourcedPct}%)</b> have no verified shop or loot source yet. Their sheet says so instead of guessing a location; the "Catalog only" filter lists them.</>}</p>
+      <p class="wz-about__note">{de ? 'Preise und Fundorte sind ' : 'Prices and locations are '}<b>{de ? 'Patch-volatil, ingame prüfen' : 'patch-volatile, verify in game'}</b> {de ? `(Preisstand: ${datumLang(db.pricesAsOf, lang)}).` : `(prices as of ${datumLang(db.pricesAsOf, lang)}).`}</p>
+    </div>
+    <Datenstand lang={lang} innen zeilen={standItems(lang, { preise: true, schnappschuss: mitSchnappschuss, fundorte: true, fundorteSpiel: mitFundortSpiel, markt: MARKT_ITEMS > 0 })} />
+  </aside>
+  <Attribution sources={[]} />
+</div>
+
+<script is:inline defer src={versioned('assets/detail.js', '/assets/detail.js')}></script>

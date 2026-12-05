@@ -54,6 +54,8 @@ import { href } from '../i18n/ui';
 import { useHelp, type HelpKey } from '../i18n/help';
 import { jsonForScript } from '../lib/safeJson';
 import { ausbeuteStand } from '../lib/refineryStand';
+import { REFINERY } from '../lib/refinery';
+import { datumLang } from '../lib/datenstand';
 
 /* Titelstreifen der Seite ist ins Gehaeuse gewandert (15.08.2026): das Kopfband
    der Grafik traegt ihn, und dadurch faellt der separate `.hero` weg — genau
@@ -246,7 +248,10 @@ const S_DE = {
   presetUpdate: 'Mit der aktuellen Auswahl überschreiben', presetUpdated: 'Überschrieben.',
   presetShow: 'Inhalt anzeigen', presetHide: 'Inhalt ausblenden',
   presetRemoveEntry: 'Aus dem Preset entfernen', presetNoEntries: 'Dieses Preset ist leer.',
-  presetGuest: 'Zusammenstellungen speichern:', presetLogin: 'anmelden',
+  presetGuest: 'Vorlagen liegen in diesem Browser.', presetLogin: 'Mit Konto überall dabei',
+  presetSynced: '%n Vorlagen aus diesem Browser liegen jetzt in deinem Konto.', presetSynced1: 'Die Vorlage aus diesem Browser liegt jetzt in deinem Konto.',
+  presetSyncFail: 'Die Vorlagen aus diesem Browser konnten nicht ins Konto. Sie bleiben hier, nächster Versuch beim nächsten Laden.',
+  presetSyncLost: 'Die Vorlagen aus diesem Browser ließen sich weder ins Konto übernehmen noch hier zurücklegen. Speichere sie bitte neu.',
   /* Eigenes Fenster (16.08.2026). „Popout" bleibt unuebersetzt stehen, weil
      es im Deutschen keinen kuerzeren Begriff gibt, der dasselbe meint —
      „Abdocken" waere geraten, „Eigenes Fenster" passt in keinen Knopf. */
@@ -264,9 +269,19 @@ const S_DE = {
   ship: 'Schiff', hand: 'Hand', roc: 'ROC', refinable: 'raffinierbar',
   // Kachel-Abzeichen für ein Erz, das zwei Abbauarten trägt (nur Carinite).
   also: 'auch', tier: 'Stufe',
-  chance: 'Chance', upTo: 'bis', yieldAvg: 'Ø-Anteil',
+  // UX-Audit 24.11.2026 (P43): „6 % Chance · bis 100 %" war ohne Erklaerung
+  // nicht lesbar. Jetzt sagt der Text selbst, worauf sich die Zahl bezieht.
+  chance: 'in %p der Brocken', upTo: 'bis %p Anteil', yieldAvg: 'Ø-Anteil',
+  locKey: 'Rechts der zu erwartende Anteil des Erzes am Gestein. Darunter: wie oft ein Brocken das Erz enthält und wie viel höchstens.',
+  locKeyCh: 'Rechts: wie oft ein Brocken hier das Erz enthält.',
+  locSortLbl: 'Fundorte sortieren', sortEf: 'Ertrag', sortCh: 'Chance',
+  locSame: 'An allen %n Orten gleich: %w. Nimm den, der am nächsten liegt.',
+  // UX-Audit 24.11.2026 (P42): eine leere Liste ohne Meldung sah aus wie ein Fehler.
+  noHit: 'Kein Erz und kein Fundort passt zu „%q“.', noHitSys: 'Gefiltert auf %s.',
+  didYou: 'Meintest du', noHitHelp: 'Gesucht wird im Erznamen (englisch oder deutsch) und in den Fundorten.',
   tPlanet: 'Planet', tMoon: 'Mond', tBelt: 'Gürtel', tLagrange: 'Lagrange', tCluster: 'Cluster',
   tCave: 'Höhle', tEvent: 'Event', tSpecial: 'Sonderort',
+  sellH: 'Verkauf raffiniert', sellStand: 'Stand %d', sellBest: 'bester Ort', sellAvg: 'Durchschnitt der Terminals',
   bestRef: 'Beste Stationen', bestRefStand: 'Stand %v, von Hand', yieldMod: 'Ertrag', worst: 'schlechteste', yourPick: 'deine Wahl', allRefs: 'Alle Raffinerien vergleichen',
   usedIn: 'Blueprints', ships: 'Schiffe', openCrafting: 'Crafting öffnen',
   // Phase 12: Fundort-Ansicht (D-01/D-11) — Zurueck-Knopf-Beschriftung und
@@ -285,7 +300,10 @@ const S_EN = {
   presetUpdate: 'Overwrite with the current selection', presetUpdated: 'Overwritten.',
   presetShow: 'Show contents', presetHide: 'Hide contents',
   presetRemoveEntry: 'Remove from preset', presetNoEntries: 'This preset is empty.',
-  presetGuest: 'Save your sets:', presetLogin: 'sign in',
+  presetGuest: 'Presets are kept in this browser.', presetLogin: 'Sign in to have them everywhere',
+  presetSynced: '%n presets from this browser are now in your account.', presetSynced1: 'The preset from this browser is now in your account.',
+  presetSyncFail: 'The presets from this browser could not move to your account. They stay here; next try on the next load.',
+  presetSyncLost: 'The presets from this browser could neither move to your account nor be put back here. Please save them again.',
   popout: 'Own window', popoutBack: 'Back into the column',
   popoutOut: 'The lists are in their own window.',
   popoutTitle: 'Signatures & locations — verse-base',
@@ -300,9 +318,16 @@ const S_EN = {
   ship: 'Ship', hand: 'Hand', roc: 'ROC', refinable: 'refinable',
   // Tile badge for an ore that carries two mining methods (Carinite only).
   also: 'also', tier: 'Tier',
-  chance: 'chance', upTo: 'up to', yieldAvg: 'avg share',
+  chance: 'in %p of rocks', upTo: 'up to %p share', yieldAvg: 'avg share',
+  locKey: 'Right: the expected share of the ore in the rock. Below: how often a rock contains it and the most it can hold.',
+  locKeyCh: 'Right: how often a rock here contains the ore.',
+  locSortLbl: 'Sort locations', sortEf: 'Yield', sortCh: 'Chance',
+  locSame: 'The same at all %n places: %w. Pick the closest one.',
+  noHit: 'No ore or location matches “%q”.', noHitSys: 'Filtered to %s.',
+  didYou: 'Did you mean', noHitHelp: 'The search looks at ore names and locations.',
   tPlanet: 'Planet', tMoon: 'Moon', tBelt: 'Belt', tLagrange: 'Lagrange', tCluster: 'Cluster',
   tCave: 'Cave', tEvent: 'Event', tSpecial: 'Special',
+  sellH: 'Selling refined', sellStand: 'as of %d', sellBest: 'best place', sellAvg: 'average across terminals',
   bestRef: 'Best stations', bestRefStand: 'as of %v, by hand', yieldMod: 'Yield', worst: 'worst', yourPick: 'your pick', allRefs: 'Compare all refineries',
   usedIn: 'Blueprints', ships: 'Ships', openCrafting: 'Open crafting',
   // Phase 12: location view (D-01/D-11) — back-button label and the trace
@@ -337,10 +362,24 @@ const payload = {
   rar: Object.fromEntries(Object.entries(RAR_LBL).map(([k, v]) => [k, v[lang]])),
   craftingPath: href(craftingPath, lang),
   refineryPath: href('/refinery.html', lang),
+  // Querweg zum Routenrechner (UX-Audit 24.11.2026, G3): Erze mit Fundort im
+  // Aaron Halo und die Fundort-Ansicht des Halos verlinken Precision Jump.
+  pjPath: href('/precision-jump.html', lang),
+  // Deutsche Namen der Erze, deren Spielname ein gewoehnliches englisches
+  // Wort ist (UX-Audit 24.11.2026, P42: „Eis" leerte die Liste). Die Suche
+  // kennt sie auf beiden Sprachseiten, angezeigt wird weiter der Spielname.
+  alias: { Aluminum: 'Aluminium', Beryl: 'Beryll', Copper: 'Kupfer', Corundum: 'Korund', Ice: 'Eis', Iron: 'Eisen', Quartz: 'Quarz', Silicon: 'Silizium', Tin: 'Zinn', Titanium: 'Titan', Tungsten: 'Wolfram' },
   fracturingPath,
   shipsByMethod,
+  // Verkaufsorte raffinierter Erze (UX-Audit 24.11.2026, G7): Durchschnitt,
+  // bester Preis und sein Ort je Erz, aus derselben Preistafel wie die
+  // Refinery-Seite. Erze ohne Preis fehlen hier, der Abschnitt bleibt dann zu.
+  sell: Object.fromEntries(REFINERY.ores
+    .filter((o) => o.sell || o.sellMax)
+    .map((o) => [o.name, { a: o.sell, m: o.sellMax, l: o.sellLoc }])),
 };
 const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
+const sellDate = REFINERY.meta.priceDate ? datumLang(REFINERY.meta.priceDate, lang) : '—';
 ---
 
 {/* Das Stilblatt steht VOR dem Markup (27.10.2026): dahinter malte der Browser
@@ -361,18 +400,18 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
    Gegenposten zur breiteren Rahmenstaerke: „du kannst das gesamte Fenster etwas
    kleiner machen, und den Rahmen etwas breiter". */
 .wb{width:100vw;margin-left:calc(50% - 50vw);margin-right:calc(50% - 50vw);
-  padding:0 clamp(16px,2.6vw,56px) 1.4rem;
+  padding:0 clamp(16rem / 18,2.6vw,56rem / 18) 1.4rem;
   /* ⚠ Hier lag bis 16.08.2026 ein Lichtsaum von 6 % als `background` der
      Sektion. Er ist in `.wb__wall` aufgegangen — als Hintergrund der Sektion
      konnte er nicht ueber deren Kasten hinausreichen, und genau das braucht
      die Wand: sie muss oben und unten AUSLAUFEN, sonst steht der Raum in
      einem sichtbaren Rechteck. */
-  display:flex;flex-direction:column;gap:10px;font-family:var(--font-ui,system-ui);
+  display:flex;flex-direction:column;gap:calc(10rem / 18);font-family:var(--font-ui,system-ui);
   line-height:1.3;position:relative;isolation:isolate;
   /* Alles, was oberhalb und unterhalb des Rasters Hoehe kostet: Titelstreifen,
      Rig-Leiste, Abstaende. Steht als Variable, weil die Rig-Leiste je nach
      Breite umbricht und dann mehr braucht — s. die Medienabfragen unten. */
-  --wb-chrome:132px}
+  --wb-chrome:calc(132rem / 18)}
 
 /* ══════════════════════ DIE WAND HINTER DEM GERAET ══════════════════════
    Ansage 16.08.2026: „das was hinter dem ganzen liegt … so gestalten dass es
@@ -401,7 +440,7 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
    Alle Schichten sind DURCHSCHEINEND ueber dem Seitengrund — keine eigene
    deckende Grundfarbe. Sonst muesste die Maske von „Wandfarbe" nach
    „Seitenfarbe" ueberblenden und hinterliesse ein sichtbares Band. */
-.wb__wall{position:absolute;left:0;right:0;top:-46px;bottom:-190px;
+.wb__wall{position:absolute;left:0;right:0;top:calc(-46rem / 18);bottom:calc(-190rem / 18);
   z-index:0;pointer-events:none;
   background:
     /* 1. Der Rand ins Dunkle — der Haupthebel. Erst wenn der Rahmen merklich
@@ -468,7 +507,7 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
    hast es getrimmt"). Jetzt 34–62 px: breit genug, dass Fraesung und die
    wieder eingesetzten Zierstuecke lesbar sind, und weit unter den 141 px der
    ersten Bauform. Das Fenster gibt dafuer aussen etwas Platz ab. */
-.wb__chassis{--rahmen:clamp(34px,3.1vw,62px);
+.wb__chassis{--rahmen:clamp(34rem / 18,3.1vw,62rem / 18);
   position:relative;display:flex;flex-direction:column;min-height:0;
   border-style:solid;border-color:transparent;
   border-image-source:var(--wb-frame);
@@ -476,8 +515,8 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
   border-image-width:calc(var(--rahmen)*.579) calc(var(--rahmen)*.986) calc(var(--rahmen)*.471) var(--rahmen);
   border-width:calc(var(--rahmen)*.579) calc(var(--rahmen)*.986) calc(var(--rahmen)*.471) var(--rahmen);
   /* Die Hoehe haengt an nichts mehr — kein Seitenverhaeltnis diktiert sie. */
-  height:clamp(430px,calc(100vh - var(--wb-chrome)),1180px);
-  height:clamp(430px,calc(100dvh - var(--wb-chrome)),1180px);
+  height:clamp(430rem / 18,calc(100vh - var(--wb-chrome)),1180rem / 18);
+  height:clamp(430rem / 18,calc(100dvh - var(--wb-chrome)),1180rem / 18);
   /* Ueber der Wand liegen — sie steht mit z-index 0 dahinter. */
   z-index:1;
   /* ⚠ Die Aussenkante endete hart gegen den flachen Seitengrund — gemeldet als
@@ -584,7 +623,7 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
    ⚠ Ein erster Anlauf hatte 1–3 bei 3 % Deckkraft — das sieht niemand („es
    sieht ueberhaupt nicht so aus wie ein bildschirm"). Die Staerke ist also
    nicht das Problem gewesen, der ORT war es. */
-.wb__cscreen{position:relative;display:flex;flex-direction:column;gap:8px;min-height:0;flex:1;
+.wb__cscreen{position:relative;display:flex;flex-direction:column;gap:calc(8rem / 18);min-height:0;flex:1;
   background:
     /* Zeilenraster in voller Staerke — es liegt hinter den Paneelen und
        kreuzt deshalb keine einzige Glyphe. */
@@ -685,7 +724,7 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
   display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden;position:relative}
 /* Angeschraegte Ecke OHNE clip-path (die Paarung mit backdrop-filter kostete
    schon einmal 520 ms): ein Pseudo-Element mit 45deg-Verlauf fuellt sie. */
-.chamf::after{content:'';position:absolute;top:-1px;right:-1px;width:14px;height:14px;
+.chamf::after{content:'';position:absolute;top:-1px;right:-1px;width:calc(14rem / 18);height:calc(14rem / 18);
   pointer-events:none;z-index:3;
   background:linear-gradient(45deg,transparent 0 calc(50% - .5px),
     color-mix(in srgb,var(--accent) 40%,transparent) calc(50% - .5px) calc(50% + .5px),
@@ -728,17 +767,21 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
    die einzige Spalte ist, die aus Breite mehr ZEILEN macht (mehr Kacheln je
    Reihe). Minimum 447 = 4x104 Kachel + 3x5 Luecke + 16 Polsterung. */
 .wb__grid{display:grid;
-  grid-template-columns:minmax(447px,1fr) minmax(300px,1.2fr) minmax(280px,.7fr);
-  gap:10px;min-height:0;flex:1}
+  grid-template-columns:minmax(calc(447rem / 18),1fr) minmax(calc(300rem / 18),1.2fr) minmax(calc(280rem / 18),.7fr);
+  gap:calc(10rem / 18);min-height:0;flex:1}
 .wb__scroll{flex:1;overflow-y:auto;overflow-x:hidden;min-height:0}
 
 /* ---------------- Spalte 1: Kachelraster, alle 37 ---------------- */
-.wb__filters{flex:0 0 auto;padding:9px 10px;display:flex;flex-direction:column;gap:7px;position:relative}
-.wb__filters .tool-help__summary{padding:6px 10px;font-size:var(--fs-5);line-height:1.3}
-/* Der Koerper liegt ueber dem Kachelraster, und tool-help.js klappt ihn beim
-   Erstbesuch von selbst auf (D-09) — der erste Eindruck ist also eine
-   teilweise zugedeckte Mineralliste. Der Kasten ist deshalb von 400 auf 244 px
-   eingeschnuert; ganz aufloesen laesst sich der Konflikt hier NICHT:
+.wb__filters{flex:0 0 auto;padding:calc(9rem / 18) calc(10rem / 18);display:flex;flex-direction:column;gap:calc(7rem / 18);position:relative}
+.wb__filters .tool-help__summary{padding:calc(6rem / 18) calc(10rem / 18);font-size:var(--fs-5);line-height:1.3}
+/* Der Koerper liegt ueber dem Kachelraster. Bis 24.11.2026 klappte
+   tool-help.js ihn beim Erstbesuch von selbst auf (D-09), und der erste
+   Eindruck war eine teilweise zugedeckte Mineralliste. Seit UX-Audit Paket K
+   (PR #422) laesst tool-help.js schwebende Rumpfe (position:absolute, wie
+   dieser hier) beim Erstbesuch zu und vermerkt sie nicht als gesehen; die
+   Hilfe ist einen Klick entfernt. Was folgt, gilt fuer den aufgeklappten
+   Kasten. Er war schon vorher von 400 auf 244 px eingeschnuert; ganz
+   aufloesen liess sich der Konflikt hier NICHT:
    · Blosses Weiter-Einschnueren hilft nicht — das Raster ist nur rund 330 px
      hoch und beginnt direkt unter der Filterleiste, jede fuer vier Schritte
      brauchbare Hoehe deckt es zu.
@@ -746,10 +789,10 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
      wurde vorgefuehrt: `.wb__pane` traegt `overflow:hidden`, der Kasten wird
      dadurch restlos weggeschnitten und die Hilfe ist unsichtbar — schlimmer
      als zugedeckt. Nicht noch einmal versuchen.
-   · Das Auto-Oeffnen abzustellen oder ToolHelp aus der Spalte zu heben, waere
-     ein Eingriff in den geteilten Vertrag bzw. ins Hoehenbudget — eine
-     Produktentscheidung, keine Fehlerbehebung. Steht als Sichturteil in
-     .planning/notes/mining-werkbank-defekte.md. */
+   · ToolHelp aus der Spalte zu heben, waere ein Eingriff ins Hoehenbudget —
+     eine Produktentscheidung, keine Fehlerbehebung. Steht als Sichturteil in
+     .planning/notes/mining-werkbank-defekte.md. Das Auto-Oeffnen ist mit
+     #422 fuer schwebende Rumpfe ohnehin abgestellt (s. oben). */
 /* ⚠⚠ ZWEI Zeilen, die zusammengehoeren — einzeln richtet keine etwas aus.
    `position:relative` macht das <details> zum Bezug des absolut gesetzten
    Rumpfes. Ohne sie fiel der Bezug auf .wb__filters (die einzige positionierte
@@ -764,11 +807,11 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
    restlos weggeschnitten — genau die Sackgasse, die beim Versuch „neben die
    Spalte legen" schon einmal die ganze Hilfe unsichtbar gemacht hat. */
 .wb__filters .tool-help{position:relative;overflow:visible}
-.wb__filters .tool-help[open] .tool-help__body{position:absolute;top:calc(100% - 4px);left:0;right:0;
+.wb__filters .tool-help[open] .tool-help__body{position:absolute;top:calc(100% - 4rem / 18);left:0;right:0;
   z-index:14;background:var(--surface);border-radius:12px;line-height:1.45;
   box-shadow:0 10px 30px color-mix(in srgb,var(--ink) 60%,transparent);
   /* ⚠ 15.08.2026 von 244 auf 168 px: mit dem Gehaeuse ist die Bildflaeche
-     kuerzer, und der beim Erstbesuch selbsttaetig aufklappende Kasten deckte
+     kuerzer, und der damals beim Erstbesuch selbsttaetig aufklappende Kasten deckte
      das Kachelraster VOLLSTAENDIG zu — der erste Eindruck der Seite war eine
      Anleitung ohne Minerale. Bei 168 px bleiben zwei Kachelzeilen sichtbar,
      der Kasten scrollt dafuer intern.
@@ -781,13 +824,13 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
      Betreibers: „erklaert es nicht zb die presets, das popout undso" — der
      Inhalt misst 472 px, sichtbar waren 140, also 30 %. Wer das hier weiter
      aufzieht, nimmt ab jetzt echte Kachelzeilen. */
-  max-height:min(46vh,300px);overflow-y:auto;padding:10px 12px 12px}
-.wb__frow{display:flex;align-items:center;gap:8px}
+  max-height:min(46vh,300rem / 18);overflow-y:auto;padding:calc(10rem / 18) calc(12rem / 18) calc(12rem / 18)}
+.wb__frow{display:flex;align-items:center;gap:calc(8rem / 18)}
 .wb__search{flex:1;min-width:0;background:color-mix(in srgb,var(--ink) 34%,transparent);border:0;
-  color:var(--text);padding:7px 10px;font-size:var(--fs-6);border-radius:7px;font-family:inherit}
+  color:var(--text);padding:calc(7rem / 18) calc(10rem / 18);font-size:var(--fs-6);border-radius:7px;font-family:inherit}
 .wb__c{font-size:var(--fs-4);color:color-mix(in srgb,var(--muted) 88%,transparent);font-family:var(--font-mono,ui-monospace)}
-.wb__chips{display:flex;gap:5px;flex-wrap:wrap}
-.wb__chip{font-size:var(--fs-4);font-weight:500;padding:4px 9px;
+.wb__chips{display:flex;gap:calc(5rem / 18);flex-wrap:wrap}
+.wb__chip{font-size:var(--fs-4);font-weight:500;padding:calc(4rem / 18) calc(9rem / 18);
   background:color-mix(in srgb,var(--ink) 30%,transparent);border:0;color:var(--muted);
   border-radius:999px;cursor:pointer;font-family:inherit;
   transition:background var(--dur-fast,.15s) var(--ease-ui,ease),color var(--dur-fast,.15s) var(--ease-ui,ease)}
@@ -799,7 +842,7 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
 /* padding-bottom 5 statt 8: es gibt jetzt bis zu sechs dieser Raster
    untereinander, und die Luft zwischen Band und naechster Ueberschrift bringt
    die Ueberschrift schon selbst mit. */
-.wb__tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(104px,100%),1fr));gap:5px;padding:0 8px 5px}
+.wb__tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(104rem / 18,100%),1fr));gap:calc(5rem / 18);padding:0 calc(8rem / 18) calc(5rem / 18)}
 /* ---- Gruppen (Abbauart) und Baender (Qualitaetsstufe) ----------------------
    Zwei Ueberschriftenebenen in einer 483 px breiten Saeule — sie duerfen
    deshalb nur Zeilenhoehe kosten, keine Kaesten. Die Gruppe traegt eine
@@ -808,23 +851,26 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
    .wb__grp/.wb__band bekommen ihr `hidden` zur Laufzeit von renderList(),
    wenn die Suche oder ein Systemchip alles darunter wegfiltert. */
 .wb__grp[hidden],.wb__band[hidden]{display:none}
-.wb__ghd{display:flex;align-items:baseline;gap:7px;margin:0;padding:9px 10px 4px;
+.wb__ghd{display:flex;align-items:baseline;gap:calc(7rem / 18);margin:0;padding:calc(9rem / 18) calc(10rem / 18) calc(4rem / 18);
   font-size:var(--fs-3);font-weight:600;letter-spacing:var(--ls-11);text-transform:uppercase;
   color:var(--text)}
-.wb__grp + .wb__grp .wb__ghd{margin-top:4px;border-top:1px solid color-mix(in srgb,var(--text) 9%,transparent)}
+.wb__grp + .wb__grp .wb__ghd{margin-top:calc(4rem / 18);border-top:1px solid color-mix(in srgb,var(--text) 9%,transparent)}
+/* Umbruch statt Ellipse (UX-Audit 24.11.2026, P75): „ROC · ROC-DS · ohne
+   Stufe" verlor am Handy 31 px. Der Kopf darf zweizeilig werden, die Zahl
+   bleibt an der ersten Zeile (align-items:baseline). */
 .wb__ghd__g{flex:1;min-width:0;font-size:var(--fs-2);font-weight:400;letter-spacing:var(--ls-5);
   text-transform:none;color:color-mix(in srgb,var(--muted) 85%,transparent);
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  overflow-wrap:anywhere}
 .wb__ghd__n{flex:none;font-family:var(--font-mono,ui-monospace);font-variant-numeric:tabular-nums;
   color:color-mix(in srgb,var(--muted) 90%,transparent)}
 /* Bandueberschrift: das Wort in der Stufenfarbe, die Linie in derselben Farbe
    stark abgeschwaecht. `color:var(--rar)` statt einer Flaeche — damit bleibt
    der Kontrast an der Schrift messbar. */
-.wb__bhd{--rar:var(--muted);display:flex;align-items:center;gap:7px;margin:0;padding:5px 10px 3px;
+.wb__bhd{--rar:var(--muted);display:flex;align-items:center;gap:calc(7rem / 18);margin:0;padding:calc(5rem / 18) calc(10rem / 18) calc(3rem / 18);
   font-size:var(--fs-2);font-weight:700;letter-spacing:var(--ls-12);text-transform:uppercase;
   color:var(--rar)}
 .wb__bhd__t{flex:none}
-.wb__bhd__r{flex:1;height:1px;min-width:8px;background:currentColor;opacity:.26}
+.wb__bhd__r{flex:1;height:1px;min-width:calc(8rem / 18);background:currentColor;opacity:.26}
 .wb__bhd__n{flex:none;font-family:var(--font-mono,ui-monospace);font-variant-numeric:tabular-nums;opacity:.8}
 /* Die Stufenfarben. --hot ist auf dieser Seite der dritte Akzent (Violett) und
    traegt „episch"; „legendaer" braucht einen Ton, den die Palette nicht hat —
@@ -839,10 +885,10 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
    nichts, war aber auf 54 px gedrueckt, weil der Stern rechts darueber lag),
    unten Signatur und Anheft-Knopf nebeneinander. */
 .wb__tile{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;
-  grid-template-rows:auto auto;gap:1px 6px;align-content:center;
+  grid-template-rows:auto auto;gap:1px calc(6rem / 18);align-content:center;
   /* Kachel als Ableseposten: kantig (Radius 3), eingelassen statt aufgelegt.
      Groesse, Raster und Polsterung unveraendert — nur die Oberflaeche. */
-  padding:5px 6px 5px 9px;border-radius:3px;cursor:pointer;
+  padding:calc(5rem / 18) calc(6rem / 18) calc(5rem / 18) calc(9rem / 18);border-radius:3px;cursor:pointer;
   background:color-mix(in srgb,var(--ink) 48%,transparent);
   /* Erster Schatten = der Stufenrand. Er wiederholt, was die Bandueberschrift
      sagt, damit die Stufe auch dann noch an der Kachel steht, wenn ihre
@@ -876,9 +922,9 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
    linke Kante der Stufe, die rechte obere Ecke dem Fundort. Der
    Anheft-Knopf sitzt unten rechts und wird nicht gestreift. */
 .wb__tile.is-here::before{content:'';position:absolute;top:-1px;right:-1px;
-  width:10px;height:10px;pointer-events:none;border-radius:0 8px 0 0;
+  width:calc(10rem / 18);height:calc(10rem / 18);pointer-events:none;border-radius:0 8px 0 0;
   background:linear-gradient(45deg,transparent 0 50%,var(--accent) 50% 100%)}
-.wb__tn{grid-column:1/-1;display:flex;align-items:baseline;gap:4px;min-width:0;
+.wb__tn{grid-column:1/-1;display:flex;align-items:baseline;gap:calc(4rem / 18);min-width:0;
   font-size:var(--fs-5);font-weight:500;color:var(--text)}
 .wb__tn__n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* „+ROC" / „+Hand" an dem einen Erz, das zwei Abbauarten traegt: es steht in
@@ -894,16 +940,16 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
    Feld in der Kachel statt ein Aufkleber in der Ecke: 28x28 sichtbar, ueber
    das Pseudo-Element 40x36 greifbar, und er verschiebt nichts mehr, weil das
    Raster ihm seine Spalte gibt. Dauerhaft sichtbar, nur zurueckgenommen. */
-.wb__pin{grid-column:2;align-self:center;width:28px;height:28px;display:grid;place-items:center;
+.wb__pin{grid-column:2;align-self:center;width:calc(28rem / 18);height:calc(28rem / 18);display:grid;place-items:center;
   border:0;background:color-mix(in srgb,var(--ink) 34%,transparent);
   color:color-mix(in srgb,var(--muted) 78%,transparent);
   cursor:pointer;border-radius:7px;line-height:0;
   transition:background var(--dur-fast,.15s) var(--ease-ui,ease),color var(--dur-fast,.15s) var(--ease-ui,ease)}
-.wb__pin__i{width:15px;height:15px;pointer-events:none}
+.wb__pin__i{width:calc(15rem / 18);height:calc(15rem / 18);pointer-events:none}
 /* Tippziel ueber die sichtbare Flaeche hinaus. Nach aussen begrenzt die
    Kachelkante, weil dort die Nachbarkachel obenauf liegt — deshalb 6 px
    Polsterung rechts statt buendig. */
-.wb__pin::before{content:'';position:absolute;inset:auto -6px -5px auto;width:40px;height:36px}
+.wb__pin::before{content:'';position:absolute;inset:auto calc(-6rem / 18) calc(-5rem / 18) auto;width:calc(40rem / 18);height:calc(36rem / 18)}
 .wb__tile:hover .wb__pin{background:color-mix(in srgb,var(--ink) 55%,transparent);color:var(--text)}
 /* Angeheftet ist ein Zustand, kein Zeichenwechsel: dieselbe Sprache wie
    .wb__chip.is-on und .wb__pinbig.is-on — gefuellte Flaeche in --accent-2. */
@@ -913,11 +959,11 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
 /* ---------------- Spalte 2 ---------------- */
 /* flex:0 0 auto: sonst staucht die Kopfzeile, wenn die Fundortliste unten
    lang wird (bis zu 27 Fundorte je Erz, gemessen 15.08.2026). */
-.wb__id{padding:11px 14px 9px;flex:0 0 auto}
-.wb__idrow{display:flex;align-items:flex-start;gap:10px}
+.wb__id{padding:calc(11rem / 18) calc(14rem / 18) calc(9rem / 18);flex:0 0 auto}
+.wb__idrow{display:flex;align-items:flex-start;gap:calc(10rem / 18)}
 .wb__id h2{font-size:var(--fs-13);font-weight:600;line-height:1.05;margin:0;color:var(--text);letter-spacing:var(--ls-1)}
-.wb__tags{display:flex;gap:4px;margin-top:6px;flex-wrap:wrap}
-.wb__tag{font-size:var(--fs-3);padding:2px 7px;border-radius:999px;
+.wb__tags{display:flex;gap:calc(4rem / 18);margin-top:calc(6rem / 18);flex-wrap:wrap}
+.wb__tag{font-size:var(--fs-3);padding:2px calc(7rem / 18);border-radius:999px;
   background:color-mix(in srgb,var(--ink) 30%,transparent);color:var(--muted)}
 .wb__tag.is-rar{background:color-mix(in srgb,var(--accent-2) 18%,transparent);color:var(--accent-2)}
 .wb__sigbox{margin-left:auto;text-align:right}
@@ -925,7 +971,7 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
    geaetzte Wanne mit Zeilenraster und Glimmen statt nur einer Farbe. Groesse
    und Position unveraendert. */
 .wb__sigbox b{display:block;font-size:var(--fs-11);color:var(--hot);font-weight:700;
-  line-height:1.1;margin-top:1px;padding:2px 9px;border-radius:3px;
+  line-height:1.1;margin-top:1px;padding:2px calc(9rem / 18);border-radius:3px;
   font-family:var(--font-mono,ui-monospace);font-variant-numeric:tabular-nums;
   letter-spacing:var(--ls-5);
   text-shadow:0 0 12px color-mix(in srgb,var(--hot) 55%,transparent);
@@ -937,74 +983,99 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
     inset 0 0 0 1px color-mix(in srgb,var(--hot) 22%,transparent)}
 /* Grosser Anheft-Knopf am gewaehlten Erz — der bequeme Weg in die
    Signaturenliste. Deckender Grund ueber Variablen. */
-.wb__pinbig{display:inline-flex;align-items:center;gap:7px;align-self:center;white-space:nowrap;
-  padding:8px 13px;border:0;border-radius:9px;cursor:pointer;font-family:inherit;
+.wb__pinbig{display:inline-flex;align-items:center;gap:calc(7rem / 18);align-self:center;white-space:nowrap;
+  padding:calc(8rem / 18) calc(13rem / 18);border:0;border-radius:9px;cursor:pointer;font-family:inherit;
   font-size:var(--fs-5);font-weight:600;color:var(--text);
   background:color-mix(in srgb,var(--ink) 34%,var(--surface));
   box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--text) 12%,transparent);
   transition:background var(--dur-fast,.15s) var(--ease-ui,ease),color var(--dur-fast,.15s) var(--ease-ui,ease)}
 .wb__pinbig:hover{background:color-mix(in srgb,var(--accent-2) 24%,var(--surface))}
 .wb__pinbig.is-on{background:var(--accent-2);color:var(--ink);box-shadow:none}
-.wb__pinbig__i{width:17px;height:17px;flex:0 0 auto}
+.wb__pinbig__i{width:calc(17rem / 18);height:calc(17rem / 18);flex:0 0 auto}
 
 /* ---------------- Fundort-Kopf (Phase 12, D-01/D-11) ---------------- */
 /* .wb__id--loc erbt Polsterung und Zeilenstruktur von .wb__id UNVERAENDERT
    (11px 14px 9px) — das Hoehenbudget der Variable --wb-chrome (236px) laesst
    bei 1080p rund 2 px Luft, keine eigene Regel hier. */
-.wb__locsub{font-size:var(--fs-3);color:color-mix(in srgb,var(--muted) 88%,transparent);margin-top:6px}
+.wb__locsub{font-size:var(--fs-3);color:color-mix(in srgb,var(--muted) 88%,transparent);margin-top:calc(6rem / 18)}
 /* Bauform von .wb__pin (Z. 535-544 oben), aber KEIN Umschalter: kein is-on,
    kein aria-pressed. Ruhezustand neutral, Hover wortgleich zu
    .wb__tile:hover .wb__pin — kein --accent-2 hier (der ist site-weit fuer
    "an/ausgewaehlt/angeheftet" reserviert). */
-.wb__back{flex:0 0 auto;width:28px;height:28px;display:grid;place-items:center;
+.wb__back{flex:0 0 auto;width:calc(28rem / 18);height:calc(28rem / 18);display:grid;place-items:center;
   border:0;background:color-mix(in srgb,var(--ink) 34%,transparent);
   color:color-mix(in srgb,var(--muted) 78%,transparent);
   cursor:pointer;border-radius:7px;line-height:0;position:relative;
   transition:background var(--dur-fast,.15s) var(--ease-ui,ease),color var(--dur-fast,.15s) var(--ease-ui,ease)}
 .wb__back:hover{background:color-mix(in srgb,var(--ink) 55%,transparent);color:var(--text)}
 /* Vergroessertes Tippziel, dieselbe Loesung wie bei .wb__pin::before. */
-.wb__back::before{content:'';position:absolute;inset:-4px -6px}
-.wb__back__i{width:17px;height:17px;pointer-events:none}
+.wb__back::before{content:'';position:absolute;inset:calc(-4rem / 18) calc(-6rem / 18)}
+.wb__back__i{width:calc(17rem / 18);height:calc(17rem / 18);pointer-events:none}
 /* [hidden] NACH den Grundregeln notieren — die Datei hat den umgekehrten
    Fall bereits zweimal bezahlt (s. Kommentar bei .wb__pre__pick[hidden]). */
 #wb-lochead[hidden],#wb-locview[hidden],#wb-oreview[hidden]{display:none}
 
-.wb__sec{padding:0 14px 11px}
+.wb__sec{padding:0 calc(14rem / 18) calc(11rem / 18)}
 /* Abschnittsmarken als GRAVIERTE Schilder: Mono, Versalien, weit gesperrt,
    mit einem hellen Kantenlicht unter der Grundlinie. Nur Schriftbild — Groesse
    und Platz bleiben, wie sie waren. */
 .wb__sec h4{font-size:var(--fs-3);font-weight:600;
   font-family:var(--font-mono,ui-monospace);letter-spacing:var(--ls-14);text-transform:uppercase;
   color:color-mix(in srgb,var(--muted) 96%,transparent);
-  margin:0 0 7px;padding-bottom:5px;position:relative}
-.wb__sec h4::after{content:'';position:absolute;left:0;right:0;bottom:0;height:3px;
+  margin:0 0 calc(7rem / 18);padding-bottom:calc(5rem / 18);position:relative}
+.wb__sec h4::after{content:'';position:absolute;left:0;right:0;bottom:0;height:calc(3rem / 18);
   background:repeating-linear-gradient(90deg,color-mix(in srgb,var(--text) 14%,transparent) 0 1px,transparent 1px 7px)}
-.wb__locs,.wb__refs{display:flex;flex-direction:column;gap:3px}
+.wb__locs,.wb__refs{display:flex;flex-direction:column;gap:calc(3rem / 18)}
+/* Lesehilfe unter der Ueberschrift (P43): eine Zeile, leise, aber lesbar. */
+.wb__key{margin:-1px 0 calc(7rem / 18);font-size:var(--fs-2);line-height:1.4;color:var(--muted)}
+/* Kopf der Fundorte mit Umschalter Ertrag/Chance (F01): die Gravur unter
+   der Ueberschrift endet vor dem Umschalter. */
+.wb__sechd{display:flex;align-items:flex-start;gap:calc(8rem / 18)}
+.wb__sechd h4{flex:1 1 auto;min-width:0}
+.wb__sort{display:inline-flex;flex:none;border:1px solid color-mix(in srgb,var(--text) 16%,transparent);border-radius:999px;padding:2px;gap:2px}
+.wb__sort[hidden]{display:none}
+.wb__sort button{font:inherit;font-size:var(--fs-2);line-height:1;padding:calc(4rem / 18) calc(9rem / 18);border:0;border-radius:999px;
+  background:none;color:var(--muted);cursor:pointer}
+.wb__sort button[aria-pressed="true"]{background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--text)}
+.wb__sort button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+/* Leermeldung der Erzsuche (P42) mit Vorschlag als Knopf. */
+.wb__empty.wb__nohit{margin:calc(10rem / 18) 2px;line-height:1.45}
+.wb__nohit[hidden]{display:none}
+.wb__nohit .wb__sugg{font:inherit;color:var(--accent);background:none;border:0;padding:0;
+  text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+.wb__nohit small{display:block;margin-top:calc(4rem / 18)}
 /* Zeilen als Ableseposten auf dem Schirm: kantiger (Radius 3 statt 7) und mit
    einer feinen Lichtkante oben, damit sie im Schirm liegen statt darauf.
    Polsterung und Raster unveraendert. */
-.wb__row2{display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px;
-  padding:5px 9px;border-radius:3px;background:color-mix(in srgb,var(--ink) 46%,transparent);
+/* ⚠ minmax(0,1fr) statt 1fr (24.11.2026, UX-Audit Task-Flow F01, M3): bei
+   1fr ist die Untergrenze der Namensspalte die Breite des laengsten Namens
+   am Stueck (.p steht auf nowrap). Am Handy war „Asteroid Cluster (Medium
+   Yield)" damit 294 px breit in einer 263 px schmalen Spalte, und die Zeile
+   wurde an BEIDEN Raendern abgeschnitten — vorne der Name, hinten das
+   Prozentzeichen. Mit der Null-Untergrenze weicht der Name; am Handy bricht
+   er um (Stilblock unten), breiter endet er wie gehabt in der Ellipse. */
+.wb__row2{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:calc(10rem / 18);
+  padding:calc(5rem / 18) calc(9rem / 18);border-radius:3px;background:color-mix(in srgb,var(--ink) 46%,transparent);
   box-shadow:inset 0 1px 0 color-mix(in srgb,var(--text) 6%,transparent)}
 .wb__row2 .p{font-size:var(--fs-5);font-weight:500;color:var(--text);display:block;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wb__row2 .s{font-size:var(--fs-3);color:color-mix(in srgb,var(--muted) 88%,transparent);display:block;margin-top:1px}
-.wb__row2 .r{display:flex;align-items:center;gap:8px}
+.wb__row2 .r{display:flex;align-items:center;gap:calc(8rem / 18)}
 /* Nadelknopf je Fundort-Zeile — dieselbe Sprache wie .wb__pin.is-on (D-05):
    gefuellte Flaeche in --accent-2, dunkles Symbol. Kleiner als .wb__pin
    (22 statt 28 px), weil er neben Balken und Prozentwert in der Zeile steht,
    nicht wie dort allein in einer Kachelspalte. Steht NUR in Fundort-Zeilen —
    row2() erhaelt den siebten Parameter (pinKey) ausschliesslich beim
    Zeichnen der Fundorte, die Stationszeilen bleiben sechsstellig. */
-.wb__lpin{flex:0 0 auto;width:22px;height:22px;display:grid;place-items:center;border:0;
+.wb__lpin{flex:0 0 auto;width:calc(22rem / 18);height:calc(22rem / 18);display:grid;place-items:center;border:0;
   background:color-mix(in srgb,var(--ink) 34%,transparent);
   color:color-mix(in srgb,var(--muted) 78%,transparent);
   cursor:pointer;border-radius:6px;line-height:0;
   transition:background var(--dur-fast,.15s) var(--ease-ui,ease),color var(--dur-fast,.15s) var(--ease-ui,ease)}
-.wb__lpin__i{width:13px;height:13px;pointer-events:none}
+.wb__lpin__i{width:calc(13rem / 18);height:calc(13rem / 18);pointer-events:none}
 .wb__lpin.is-on{background:var(--accent-2);color:var(--ink)}
 /* Gefraeste Spur mit gezaehnter Fuellung statt glattem Balken. */
-.wb__bar{width:46px;height:5px;border-radius:3px;overflow:hidden;
+.wb__bar{width:calc(46rem / 18);height:calc(5rem / 18);border-radius:3px;overflow:hidden;
   background:color-mix(in srgb,var(--ink) 55%,transparent);
   box-shadow:inset 0 1px 2px color-mix(in srgb,var(--ink) 70%,transparent)}
 .wb__bar i{display:block;height:100%;
@@ -1013,8 +1084,11 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
 .wb__bar.amber i{background:repeating-linear-gradient(90deg,var(--accent-2) 0 3px,transparent 3px 5px)}
 /* 44 px reichten fuer „28–78 %" nicht: die Spanne brach ueber drei Zeilen um
    (und stand vor der Rundung ohnehin als 28.29999923 da). */
-.wb__row2 em{font-size:var(--fs-4);color:var(--muted);font-style:normal;width:58px;text-align:right;
+.wb__row2 em{font-size:var(--fs-4);color:var(--muted);font-style:normal;width:calc(58rem / 18);text-align:right;
   white-space:nowrap;font-family:var(--font-mono,ui-monospace)}
+/* Verkaufszeilen (G7): der Preis mit Einheit ist breiter als die 58 px fuer
+   Prozentwerte und lief am Telefon 30 px ueber den Rand. */
+.wb__row2.is-sell em{width:auto;min-width:calc(58rem / 18);color:var(--text)}
 /* Die in der Rig-Leiste gewaehlte Station. */
 .wb__row2.is-pick{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent-2) 60%,transparent)}
 /* Klickbare Fundort- UND Erzzeile (Phase 12, D-01/D-02) — wortgleicher
@@ -1027,7 +1101,7 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
 .wb__row2[data-loc]:hover,.wb__row2[data-ore]:hover{background:color-mix(in srgb,var(--surface-2) 88%,var(--text))}
 /* Zeilenkopf fuer den Fall mit Abzeichen (Spur, D-07) — .p behaelt seine
    Ellipsenkuerzung, weil sie nicht mehr allein die Flex-Breite traegt. */
-.wb__nm{display:flex;align-items:center;gap:6px;min-width:0}
+.wb__nm{display:flex;align-items:center;gap:calc(6rem / 18);min-width:0}
 .wb__nm .p{min-width:0}
 /* Spurenerze (Hoechstanteil <= 10 %, D-07): Daempfung AUSSCHLIESSLICH ueber
    color-mix()/opacity, NIE ueber eine gedimmte Flaeche. Die Zeilen-Flaeche (.wb__row2 background)
@@ -1055,8 +1129,8 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
    gleicht sich wieder an. Nur die is-trace-Zeilenmarke, nicht das geerbte
    .wb__tag selbst (das lebt auch ausserhalb dieser Zeile, z. B. #wb-tags). */
 .wb__tag.is-trace{background:color-mix(in srgb,var(--muted) 22%,transparent);color:var(--muted);line-height:1}
-.wb__links{display:flex;gap:6px;flex-wrap:wrap}
-.wb__link{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:7px;
+.wb__links{display:flex;gap:calc(6rem / 18);flex-wrap:wrap}
+.wb__link{display:inline-flex;align-items:center;gap:calc(6rem / 18);padding:calc(6rem / 18) calc(10rem / 18);border-radius:7px;
   background:color-mix(in srgb,var(--ink) 28%,transparent);color:var(--text);
   font-size:var(--fs-5);text-decoration:none;
   transition:background var(--dur-fast,.15s) var(--ease-ui,ease)}
@@ -1074,30 +1148,30 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
    springt, wenn man auf „+" drueckt. Kopfpolsterung wie die Filterleiste in
    Spalte 1: seit Phase 10 (D-03) faellt die frühere Reiterleiste darueber
    weg, die Zeile sitzt jetzt direkt am Spaltenrand. */
-.wb__pre{flex:0 0 auto;padding:7px 9px 6px}
-.wb__pre__row{display:flex;gap:5px;align-items:center}
+.wb__pre{flex:0 0 auto;padding:calc(7rem / 18) calc(9rem / 18) calc(6rem / 18)}
+.wb__pre__row{display:flex;gap:calc(5rem / 18);align-items:center}
 .wb__pre__row[hidden]{display:none}
 /* Presetzeile als senkrechter Block statt <select> (D-05): Kopfzeile
    (Beschriftung + "+") ueber der sichtbaren Liste. ⚠ Reihenfolge ist
    Pflicht: [hidden] MUSS NACH der display-Regel stehen, sonst schlaegt
    display:flex das hidden-Attribut (Pitfall 2, s.o. bereits zweimal geloest). */
-.wb__pre__pick{display:flex;flex-direction:column;gap:6px}
+.wb__pre__pick{display:flex;flex-direction:column;gap:calc(6rem / 18)}
 .wb__pre__pick[hidden]{display:none}
-.wb__pre__bar{display:flex;align-items:center;gap:6px}
+.wb__pre__bar{display:flex;align-items:center;gap:calc(6rem / 18)}
 .wb__pre__bar .wb__pre__b{margin-left:auto}
 .wb__pre__list{display:flex;flex-direction:column;gap:2px}
 .wb__pre__in{flex:1;min-width:0;border:0;border-radius:7px;font-family:inherit;
-  font-size:var(--fs-4);padding:6px 8px;color:var(--text);
+  font-size:var(--fs-4);padding:calc(6rem / 18) calc(8rem / 18);color:var(--text);
   /* Deckend mischen — ein halbtransparenter Grund vererbt sich in Chrome an
      die aufgeklappte Liste und rechnet sie ueber Weiss unleserlich. */
   background:color-mix(in srgb,var(--ink) 34%,var(--surface))}
-.wb__pre__b{flex:0 0 auto;width:28px;height:28px;display:grid;place-items:center;border:0;
+.wb__pre__b{flex:0 0 auto;width:calc(28rem / 18);height:calc(28rem / 18);display:grid;place-items:center;border:0;
   border-radius:7px;cursor:pointer;font-family:inherit;font-size:var(--fs-6);line-height:1;
   background:color-mix(in srgb,var(--ink) 34%,transparent);color:var(--muted);
   transition:background var(--dur-fast,.15s) var(--ease-ui,ease),color var(--dur-fast,.15s) var(--ease-ui,ease)}
 .wb__pre__b:hover:not(:disabled){background:color-mix(in srgb,var(--accent) 22%,transparent);color:var(--text)}
 .wb__pre__b.is-go{background:color-mix(in srgb,var(--accent-2) 22%,transparent);color:var(--accent-2)}
-.wb__pre__msg{margin:5px 0 0;font-size:var(--fs-3);color:var(--accent-2)}
+.wb__pre__msg{margin:calc(5rem / 18) 0 0;font-size:var(--fs-3);color:var(--accent-2)}
 .wb__pre__msg[hidden]{display:none}
 .wb__pre__guest{margin:0;font-size:var(--fs-3);line-height:1.4;
   color:color-mix(in srgb,var(--muted) 88%,transparent)}
@@ -1112,11 +1186,11 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
    hinaus statt innen zu scrollen (dasselbe Muster traegt bereits .wb__pane
    weiter oben). */
 .wb__stack{display:flex;flex-direction:column;flex:1;min-height:0}
-.wb__sec2{display:flex;flex-direction:column;flex:1 1 0;min-height:0;padding:0 0 4px}
+.wb__sec2{display:flex;flex-direction:column;flex:1 1 0;min-height:0;padding:0 0 calc(4rem / 18)}
 .wb__sec2 h4{flex:0 0 auto;font-size:var(--fs-4);font-weight:600;
   color:color-mix(in srgb,var(--muted) 88%,transparent);
-  margin:0;padding:9px 10px 6px;position:relative}
-.wb__sec2 h4::after{content:'';position:absolute;left:0;right:0;bottom:0;height:3px;
+  margin:0;padding:calc(9rem / 18) calc(10rem / 18) calc(6rem / 18);position:relative}
+.wb__sec2 h4::after{content:'';position:absolute;left:0;right:0;bottom:0;height:calc(3rem / 18);
   background:repeating-linear-gradient(90deg,color-mix(in srgb,var(--text) 14%,transparent) 0 1px,transparent 1px 7px)}
 
 /* ---------------- Auslagern in ein eigenes Fenster (16.08.2026) ----------
@@ -1130,8 +1204,8 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
 
    Knopf: absolut in der Spaltenecke. `right:10px` statt buendig, damit er
    nicht unter die 14 px grosse Fase von .chamf::after (z-index:3) laeuft. */
-.wb__popb{position:absolute;top:6px;right:10px;z-index:2;
-  width:24px;height:24px;display:grid;place-items:center;border:0;border-radius:7px;
+.wb__popb{position:absolute;top:calc(6rem / 18);right:calc(10rem / 18);z-index:2;
+  width:calc(24rem / 18);height:calc(24rem / 18);display:grid;place-items:center;border:0;border-radius:7px;
   cursor:pointer;color:var(--muted);
   background:color-mix(in srgb,var(--ink) 34%,transparent);
   transition:background var(--dur-fast,.15s) var(--ease-ui,ease),color var(--dur-fast,.15s) var(--ease-ui,ease)}
@@ -1140,7 +1214,7 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
 .wb__popb[hidden]{display:none}
 
 /* Die Presetzeile weicht dem Knopf rechts aus (10 + 24 + 6 px Luft). */
-.wb__pre{padding-right:40px}
+.wb__pre{padding-right:calc(40rem / 18)}
 
 /* Traegt im Fremdfenster die Hoehenkette, die sonst .wb__pre/.wb__stack
    direkt gegen die Spalte aufbauen — ohne sie scrollen die Listen dort
@@ -1148,12 +1222,12 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
 .wb__popbody{display:flex;flex-direction:column;flex:1;min-height:0}
 
 /* Platzhalter in der Spalte, solange die Listen draussen sind. */
-.wb__popslot{display:flex;flex-direction:column;align-items:flex-start;gap:10px;
-  flex:1;min-height:0;padding:14px 12px;font-size:var(--fs-3);
+.wb__popslot{display:flex;flex-direction:column;align-items:flex-start;gap:calc(10rem / 18);
+  flex:1;min-height:0;padding:calc(14rem / 18) calc(12rem / 18);font-size:var(--fs-3);
   color:color-mix(in srgb,var(--muted) 88%,transparent)}
 .wb__popslot p{margin:0;line-height:1.45}
 .wb__popslot__b{border:0;border-radius:7px;cursor:pointer;font-family:inherit;
-  font-size:var(--fs-3);padding:7px 11px;color:var(--accent-2);
+  font-size:var(--fs-3);padding:calc(7rem / 18) calc(11rem / 18);color:var(--accent-2);
   background:color-mix(in srgb,var(--accent-2) 20%,transparent);
   transition:background var(--dur-fast,.15s) var(--ease-ui,ease),color var(--dur-fast,.15s) var(--ease-ui,ease)}
 .wb__popslot__b:hover{background:color-mix(in srgb,var(--accent-2) 32%,transparent);color:var(--text)}
@@ -1186,7 +1260,7 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
    sind dieselben 8 px, mit denen die Paneele in der Werkbank auf dem Schirm
    schwimmen (`.wb__cscreen{gap:8px}`) — der Rand des Fensters ist also
    sichtbarer Schirm, kein Rahmen aus dem Nichts. */
-.wb--pop{box-sizing:border-box;width:100%;height:100%;margin:0;gap:0;padding:8px}
+.wb--pop{box-sizing:border-box;width:100%;height:100%;margin:0;gap:0;padding:calc(8rem / 18)}
 .wb--pop .wb__pane{height:100%}
 
 /* ⚠⚠ Das Fremdfenster ist SCHMAL, aber es ist ein MAUS-Fenster auf dem
@@ -1233,11 +1307,11 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
    Aufwand darauf verwendet, dass ein Fehlgriff nicht das Falsche loescht
    (.wb__pre-ent button::before, -2px statt -3px) — diesen Gewinn fuer
    ein paar Pixel wieder herzugeben waere ein schlechter Tausch. */
-.wb__pre-item{padding:5px 7px;border-radius:7px;background:color-mix(in srgb,var(--ink) 22%,transparent)}
+.wb__pre-item{padding:calc(5rem / 18) calc(7rem / 18);border-radius:7px;background:color-mix(in srgb,var(--ink) 22%,transparent)}
 .wb__pre-item.is-sel{background:color-mix(in srgb,var(--accent-2) 20%,transparent);
   box-shadow:inset 0 0 0 1px var(--accent-2)}
-.wb__pre-top{display:flex;align-items:center;gap:6px}
-.wb__pre-act{display:flex;align-items:center;gap:4px;margin-top:2px}
+.wb__pre-top{display:flex;align-items:center;gap:calc(6rem / 18)}
+.wb__pre-act{display:flex;align-items:center;gap:calc(4rem / 18);margin-top:2px}
 .wb__pre-name{flex:1;min-width:0;border:0;background:0;padding:0;margin:0;text-align:left;
   font-family:inherit;font-size:var(--fs-4);color:var(--text);cursor:pointer;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1247,12 +1321,12 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
 .wb__pre-cnt{margin-right:auto;border:0;background:0;padding:0;font-family:inherit;text-align:left;
   cursor:pointer;font-size:var(--fs-3);color:color-mix(in srgb,var(--muted) 88%,transparent);
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.wb__pre-a{flex:0 0 auto;width:20px;height:20px;display:grid;place-items:center;border:0;
+.wb__pre-a{flex:0 0 auto;width:calc(20rem / 18);height:calc(20rem / 18);display:grid;place-items:center;border:0;
   border-radius:6px;cursor:pointer;background:color-mix(in srgb,var(--ink) 34%,transparent);
   color:color-mix(in srgb,var(--muted) 78%,transparent);
   transition:background var(--dur-fast,.15s) var(--ease-ui,ease),color var(--dur-fast,.15s) var(--ease-ui,ease)}
 .wb__pre-a:hover{background:color-mix(in srgb,var(--accent) 22%,transparent);color:var(--text)}
-.wb__pre-a svg{width:13px;height:13px;pointer-events:none}
+.wb__pre-a svg{width:calc(13rem / 18);height:calc(13rem / 18);pointer-events:none}
 /* Loeschen (D-01): eigenes Symbol (Muelleimer statt ×), eigener
    Ueberfahren-Farbton — der Ruhezustand bleibt wie jeder andere
    Symbolknopf (.wb__pre-a), nur der Hover-Ton weicht ab. */
@@ -1264,7 +1338,7 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
    assets/mining-workbench.js) -- welche, entscheidet der Modifikator
    darunter, nicht diese Basisregel. */
 .wb__pre-ask{width:100%;display:block;border:0;border-radius:7px;cursor:pointer;
-  font-family:inherit;font-size:var(--fs-4);font-weight:600;padding:4px;color:var(--ink)}
+  font-family:inherit;font-size:var(--fs-4);font-weight:600;padding:calc(4rem / 18);color:var(--ink)}
 /* ⚠ Die Worte stehen NICHT auf der Schraffur, sondern auf einer ruhigen
    Flaeche darin -- die Schraffur bleibt der Rahmen. Gemessen am Bildpunkt
    (nicht aus dem CSS geschaetzt): Schrift direkt auf den hellen Streifen-
@@ -1273,7 +1347,7 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
    Koerpertext-Kontrast. Der Warnwert der Schraffur bleibt erhalten, weil sie
    die Flaeche vollstaendig umschliesst. */
 .wb__pre-ask>span{display:block;background:var(--surface);color:var(--text);
-  border-radius:4px;padding:3px 6px}
+  border-radius:4px;padding:calc(3rem / 18) calc(6rem / 18)}
 /* Loeschen verwirft ENDGUELTIG und ohne jede Korrektur -- Warnschraffur wie
    .danger-card .dz-hazard in assets/account-dossier.css Zeile 380, in
    --accent-2 (Amber/Gold): kein Hex-Wert, kein neuer Token (⚠ var(--hot)
@@ -1296,9 +1370,9 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
    und zurueckgenommen). Die Klasse wb__scroll daneben liefert die sichtbare
    Bildlaufleiste, weil assets/mobile-ux.css sie klassenbasiert registriert
    -- kein neuer Eintrag dort noetig. */
-.wb__pre-body{max-height:150px;margin-top:5px;display:flex;flex-direction:column;gap:2px}
-.wb__pre-ent{display:flex;align-items:center;gap:6px;font-size:var(--fs-3);
-  color:color-mix(in srgb,var(--muted) 92%,transparent);padding:2px 4px}
+.wb__pre-body{max-height:calc(150rem / 18);margin-top:calc(5rem / 18);display:flex;flex-direction:column;gap:2px}
+.wb__pre-ent{display:flex;align-items:center;gap:calc(6rem / 18);font-size:var(--fs-3);
+  color:color-mix(in srgb,var(--muted) 92%,transparent);padding:2px calc(4rem / 18)}
 .wb__pre-ent span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wb__pre-ent button{margin-left:auto;position:relative;background:0;border:0;color:color-mix(in srgb,var(--muted) 80%,transparent);
   cursor:pointer;font-size:var(--fs-6);line-height:1;padding:0 2px}
@@ -1314,9 +1388,9 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
    24 px nehmen, weil die Alternative dort nicht "falscher Eintrag geloescht"
    heisst, sondern "Fundort geht auf". Waagerecht begrenzt der Koerperrand
    (4 px), dort gibt es keinen Nachbarn. */
-.wb__pre-ent button::before{content:'';position:absolute;inset:-2px -4px}
+.wb__pre-ent button::before{content:'';position:absolute;inset:-2px calc(-4rem / 18)}
 
-.wb__pin-item{padding:7px 9px;margin:0 6px 3px;border-radius:8px;
+.wb__pin-item{padding:calc(7rem / 18) calc(9rem / 18);margin:0 calc(6rem / 18) calc(3rem / 18);border-radius:8px;
   background:color-mix(in srgb,var(--ink) 22%,transparent)}
 /* Merklistenzeile klickbar (Phase 12, D-03) — dieselbe Klickbarkeit wie die
    Fundort-Zeile in der Mitte, wortgleicher Hover. data-loc traegt NUR diese
@@ -1339,7 +1413,7 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
    Reihenfolge — eine Umsortierung der Blaetter kann das nicht kippen. */
 .wb__pin-item[data-loc]{display:block;cursor:pointer;transition:background var(--dur-fast,.15s) var(--ease-ui,ease)}
 .wb__pin-item[data-loc]:hover{background:color-mix(in srgb,var(--surface-2) 88%,var(--text))}
-.wb__pin-top{display:flex;align-items:center;gap:7px}
+.wb__pin-top{display:flex;align-items:center;gap:calc(7rem / 18)}
 .wb__pin-top .nm{font-size:var(--fs-5);font-weight:500;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wb__pin-top button{margin-left:auto;position:relative;background:0;border:0;color:color-mix(in srgb,var(--muted) 80%,transparent);
   cursor:pointer;font-size:var(--fs-6);line-height:1;padding:0 2px}
@@ -1356,17 +1430,17 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
    -5px/-6px heben das Ziel auf 24,4 x 24,4 px (WCAG 2.2, 2.5.8 Zielgroesse).
    Mehr geht nicht: 3,6 px unter dem Kreuz beginnt die Wertezeile .wb__lmeta,
    links schliesst der Name buendig an (.wb__pin-top{gap:7px}). */
-.wb__pin-top button::before{content:'';position:absolute;inset:-5px -6px}
+.wb__pin-top button::before{content:'';position:absolute;inset:calc(-5rem / 18) calc(-6rem / 18)}
 /* Wertezeile der Fundort-Merkliste (O-3): System links, Chance/Hoechstanteil
    rechts -- gebaut wie .wb__row2 .s und .wb__row2 em (Mono-Ziffern, gedaempfte
    Farbe), damit beide Ansichten derselben Werte gleich aussehen. Kein neuer
    Farbtoken. */
-.wb__lmeta{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:2px}
+.wb__lmeta{display:flex;align-items:center;justify-content:space-between;gap:calc(8rem / 18);margin-top:2px}
 .wb__lmeta span{font-size:var(--fs-3);color:color-mix(in srgb,var(--muted) 88%,transparent);
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wb__lmeta em{font-size:var(--fs-3);color:var(--muted);font-style:normal;
   font-family:var(--font-mono,ui-monospace);white-space:nowrap;flex:0 0 auto}
-.wb__mult{display:flex;gap:3px;margin-top:5px}
+.wb__mult{display:flex;gap:calc(3rem / 18);margin-top:calc(5rem / 18)}
 /* Die Vielfachen sind derselbe Messwert wie .wb__sigbox b (Z. 1200), nur klein
    und in Reihe — sie leuchten deshalb wie dort: Phosphorglimmen und feste
    Ziffernbreite. Statt var(--muted) jetzt Terminalgruen: --accent (Teal)
@@ -1395,11 +1469,11 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
    nicht gibt. Der Grund bleibt die flache Wanne von vorher. */
 .wb__mult i{--phos:#3dff6e;flex:1;font-family:var(--font-body,'Barlow',system-ui,sans-serif);
   font-size:var(--fs-3);font-weight:500;font-style:normal;text-align:center;
-  padding:3px 0;border-radius:5px;
+  padding:calc(3rem / 18) 0;border-radius:5px;
   color:var(--phos);font-variant-numeric:tabular-nums;letter-spacing:var(--ls-5);
   text-shadow:0 0 7px color-mix(in srgb,var(--phos) 45%,transparent);
   background:color-mix(in srgb,var(--ink) 40%,transparent)}
-.wb__empty{padding:16px 12px;text-align:center;color:color-mix(in srgb,var(--muted) 88%,transparent);
+.wb__empty{padding:calc(16rem / 18) calc(12rem / 18);text-align:center;color:color-mix(in srgb,var(--muted) 88%,transparent);
   font-size:var(--fs-4);line-height:1.55;margin:0}
 
 /* ---------------- Fusszeile ---------------- */
@@ -1410,8 +1484,8 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
    ins Bild passen — bei zwei Kindern ist das jetzt reichlich weit weg, war
    es mit sieben aber nicht (Messungen in
    .planning/notes/mining-werkbank-rigbalken.md). */
-.wb__rig{flex:0 0 auto;flex-direction:row;align-items:center;gap:16px;flex-wrap:wrap;padding:9px 14px}
-.wb__rgrp{flex:0 0 auto;display:flex;flex-direction:column;gap:3px}
+.wb__rig{flex:0 0 auto;flex-direction:row;align-items:center;gap:calc(16rem / 18);flex-wrap:wrap;padding:calc(9rem / 18) calc(14rem / 18)}
+.wb__rgrp{flex:0 0 auto;display:flex;flex-direction:column;gap:calc(3rem / 18)}
 /* ⚠ MUSS NACH der display-Regel stehen — sonst schlaegt display:flex das
    hidden-Attribut und die verborgene Stationswahl stuende weiterhin da.
    Dieselbe Falle ist in dieser Datei bereits bei .wb__pre__pick und
@@ -1426,13 +1500,13 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
    Grund (rgba(0,0,0,0)). Beides ueber Variablen gemischt, nicht fest
    verdrahtet, damit es der Palette folgt. */
 .wb__sel{background:color-mix(in srgb,var(--ink) 34%,var(--surface));border:0;color:var(--text);
-  font-size:var(--fs-5);padding:6px 9px;cursor:pointer;max-width:260px;border-radius:7px;font-family:inherit}
+  font-size:var(--fs-5);padding:calc(6rem / 18) calc(9rem / 18);cursor:pointer;max-width:calc(260rem / 18);border-radius:7px;font-family:inherit}
 .wb__sel option{background:var(--surface);color:var(--text)}
 
 /* Der Weg zum Rechner. Kein Randhinweis, sondern die Antwort auf „wo ist die
    Brechbarkeit hin?" — deshalb mit Erznamen, Ziel und Pfeil. */
-.wb__frac{margin-left:auto;display:flex;align-items:center;gap:11px;max-width:100%;
-  padding:8px 13px;border-radius:9px;text-decoration:none;
+.wb__frac{margin-left:auto;display:flex;align-items:center;gap:calc(11rem / 18);max-width:100%;
+  padding:calc(8rem / 18) calc(13rem / 18);border-radius:9px;text-decoration:none;
   background:color-mix(in srgb,var(--ink) 30%,transparent);
   box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 30%,transparent);
   transition:background var(--dur-fast,.15s) var(--ease-ui,ease)}
@@ -1450,7 +1524,7 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
 @media(max-width:400px){
   .wb__frac{flex-wrap:wrap;margin-left:0}
   .wb__frac__t{flex:1 1 60%}
-  .wb__frac__go{flex:1 1 100%;padding-left:29px}
+  .wb__frac__go{flex:1 1 100%;padding-left:calc(29rem / 18)}
 }
 .wb__frac__go{flex:0 0 auto;font-size:var(--fs-4);font-weight:600;color:var(--accent);white-space:nowrap}
 
@@ -1484,7 +1558,7 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
      traegt jede Hoehe (siehe Kommentar am border-image oben). */
   .wb__chassis{height:auto}
   .wb__grid{grid-template-columns:1fr;height:auto;flex:none}
-  .wb__pane{height:min(62vh,560px)}
+  .wb__pane{height:min(62vh,560rem / 18)}
   /* ⚠ Fruehere Fassung schaltete das Gehaeuse hier AUS — bei festem
      Seitenverhaeltnis schrumpfte seine Bildflaeche auf schmalen Fenstern auf
      eine unbrauchbare Hoehe. Mit dem 9-Slice entfaellt der Grund: die
@@ -1494,9 +1568,28 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
      entfallen — beide Elemente gibt es nicht mehr. */
 }
 @media(max-width:760px){
-  .wb__seg{display:flex;gap:5px;flex-wrap:wrap;padding-bottom:2px}
+  .wb__seg{display:flex;gap:calc(5rem / 18);flex-wrap:wrap;padding-bottom:2px}
   .wb__pane{height:auto}
   .wb__scroll{max-height:70vh}
+  /* ⚠⚠ GEMESSEN 24.11.2026 bei 390 und 412 px (UX-Audit, Task-Flow F02):
+     Reiter „Signaturen" mit zwei angehefteten Erzen — #wb-pins 0 px hoch bei
+     177 px Inhalt, von beiden Listen samt Ueberschrift war nichts zu sehen.
+     Ursache ist die Null-Basis von .wb__sec2 (flex:1 1 0, s. oben): sie
+     teilt eine FESTE Spaltenhoehe auf, und die gibt es hier nicht mehr —
+     .wb__pane steht auf height:auto. Eine Spalte, deren Hoehe aus ihrem
+     Inhalt kommt, und Kaesten mit Grundhoehe 0 ergeben 0; .wb__pane schneidet
+     mit overflow:hidden den Rest ab. Ab 761 px traegt die Spalte wieder eine
+     feste Hoehe (min(62vh,560px)), dort war es nie falsch.
+     Hier also Grundhoehe = Inhalt; jede Liste scrollt ab 70vh selbst.
+     ⚠ NUR in der Werkbank auf der Seite (.wb__grid), nicht im ausgelagerten
+     Fenster: das ist ebenfalls schmal (360 px), uebernimmt dieses Blatt und
+     traegt dort eine FESTE Hoehe (.wb--pop .wb__pane{height:100%}). Dort
+     muessen beide Listen weiter schrumpfen und innen scrollen, sonst schoebe
+     eine lange Signaturenliste die Fundorte aus dem Fenster (Review PR #420). */
+  .wb__grid .wb__sec2{flex:0 0 auto}
+  /* Lange Ortsnamen umbrechen statt abschneiden (s. .wb__row2 oben): am
+     Handy ist die Zeile so schmal, dass sonst „Asteroid Cluster (Me…" stuende. */
+  .wb__row2 .p{white-space:normal;overflow-wrap:anywhere}
   .wb__grid.has-seg{display:block}
   .wb__grid.has-seg > .wb__pane{display:none}
   .wb__grid.has-seg.seg-list > .wb__pane:first-of-type{display:flex}
@@ -1511,10 +1604,23 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
   .wb__grid.has-seg.seg-view > .wb__pane:nth-of-type(2){display:flex}
   /* Untereinander statt nebeneinander: der Verweis auf den Rechner traegt
      drei Textstuecke und wird sonst zur Ellipsen-Wueste. */
-  .wb__rig{gap:10px}
+  .wb__rig{gap:calc(10rem / 18)}
   .wb__rgrp,.wb__frac{width:100%}
   .wb__rgrp .wb__sel{max-width:none}
   .wb__frac{margin-left:0}
+}
+/* ⚠ Telefon (24.11.2026, UX-Audit Task-Flow F01, M2): Rand der Sektion 2 x 16
+   plus Rahmen 34 + 33 px nahmen bei 390 px ein Viertel der Breite; das
+   Suchfeld war 250 px breit, die Fundortzeile 263. Die 34 px Untergrenze des
+   Rahmens sind fuer den Schreibtisch eingemessen („15–32 px waren zu
+   duenn"), wo er neben 1000 px Schirm steht. Auf der Handflaeche liest das
+   Blech auch schmaler als Rahmen; hier 24 px und 10 px Rand — rund 30 px
+   mehr fuer den Inhalt. Die Zierstuecke rechnen sich aus --rahmen mit. */
+/* ⚠ Nicht im ausgelagerten Fenster (.wb--pop): es ist ebenfalls schmal,
+   traegt aber seine eigenen 8 px und kein Gehaeuse. */
+@media(max-width:480px){
+  .wb:not(.wb--pop){padding-left:calc(10rem / 18);padding-right:calc(10rem / 18)}
+  .wb__chassis{--rahmen:calc(24rem / 18)}
 }
 </style>
 
@@ -1674,6 +1780,7 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
           von verify:help zaehlt die Anker je Sprache — ein Anker bleibt ein
           Anker, egal wie viele Baender darunter liegen. */}
       <div class="wb__scroll" id="wb-list" data-help={hlp('tiles')}>
+        <p class="wb__empty wb__nohit" id="wb-nohit" aria-live="polite" hidden></p>
         {/* ⚠ `div`, NICHT `section`: die Seite traegt eine globale
             `section{padding:…}`-Regel, die der Gruppe hier 99 px oben/unten
             und 72 px seitlich verpasst hat — das Kachelraster verlor dadurch
@@ -1769,8 +1876,11 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
         </div>
       </div>
       <div class="wb__scroll" id="wb-oreview">
-        <div class="wb__sec"><h4 id="wb-loch" set:text={S.locations} /><div class="wb__locs" id="wb-locs" data-help={hlp('locpin')}></div></div>
+        {/* Umschalter Ertrag/Chance (UX-Audit F01): mining-workbench.js zeigt ihn,
+            sobald ein Erz mehrere Fundorte mit verschiedenen Zahlen hat. */}
+        <div class="wb__sec"><div class="wb__sechd"><h4 id="wb-loch" set:text={S.locations} /><div class="wb__sort" id="wb-locsort" role="group" aria-label={S.locSortLbl} hidden><button type="button" data-locsort="ef" aria-pressed="true" set:text={S.sortEf} /><button type="button" data-locsort="ch" aria-pressed="false" set:text={S.sortCh} /></div></div><p class="wb__key" id="wb-lockey" set:text={S.locKey} /><div class="wb__locs" id="wb-locs" data-help={hlp('locpin')}></div></div>
         <div class="wb__sec"><h4 set:text={`${S.bestRef} · ${S.bestRefStand.replace('%v', ausbeuteStand())}`} /><div class="wb__refs" id="wb-refs"></div></div>
+        <div class="wb__sec" id="wb-sellsec" hidden><h4 set:text={`${S.sellH} · ${S.sellStand.replace('%d', sellDate)}`} /><div class="wb__refs" id="wb-sell"></div></div>
         <div class="wb__sec"><div class="wb__links" id="wb-links"></div></div>
       </div>
       <div class="wb__scroll" id="wb-locview" hidden></div>
@@ -1780,8 +1890,9 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
     <div class="wb__pane wb__pane--sig chamf">
       {/* AUSLAGERN (16.08.2026). Der Knopf sitzt absolut in der oberen rechten
           Ecke der SPALTE, nicht in der Presetzeile darunter: die Presetzeile
-          (#wb-pre-pick) ist fuer Gaeste verborgen, ein Knopf darin waere ohne
-          Konto unerreichbar. Absolut positioniert, weil die Spalte sonst eine
+          (#wb-pre-pick) war bis zum UX-Audit (9.3) fuer Gaeste verborgen, und
+          sie bleibt es, bis die Sitzung geprueft ist; ein Knopf darin waere
+          so lange unerreichbar. Absolut positioniert, weil die Spalte sonst eine
           vierte Kopfzeile bekaeme und die Presets ihren dokumentierten Platz
           „an oberster Stelle" (D-04) verlieren wuerden; .wb__pane traegt
           bereits position:relative. Die Polsterung von .wb__pre ist rechts
@@ -1803,8 +1914,9 @@ const systems = [...new Set(minerals.flatMap((m) => m.systems))].sort();
           an .wb__pre/.wb__stack gegen die Spalte wirkten (s. Stilblock);
           ohne das faellt die Hoehenkette und die Listen scrollen nicht mehr. */}
       <div class="wb__popbody" id="wb-pop-body">
-      {/* Presets — benannte Zusammenstellungen BEIDER Listen, kontogebunden
-          (Tabelle mining_sig_presets, RLS wie crafting_entries). Bewusst AN
+      {/* Presets — benannte Zusammenstellungen BEIDER Listen, mit Konto in der
+          Tabelle mining_sig_presets (RLS wie crafting_entries), ohne Konto seit
+          dem UX-Audit (9.3) in diesem Browser (vb.mining.presets.v1). Bewusst AN
           OBERSTER STELLE der Spalte: das ist die sichtbare Form von „ein
           gemeinsames Preset-System" (D-04). Seit Phase 10 (D-03) steht hier
           kein Reiter mehr darueber — die Kopfpolsterung dieses Blocks ist

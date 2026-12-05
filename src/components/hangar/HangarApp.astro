@@ -18,23 +18,26 @@
 import holoMeshes from '../../data/holo-meshes.json';
 import hangarAssets from '../../data/hangar-assets.json';
 import { localeFromPath } from '../../i18n/ui';
+import { hangarT } from '../../i18n/hangarText';
 import { versioned } from '../../lib/assetVersion';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { HANGAR_IDS, shipData, shipFacts } from '../../lib/hangar/catalog';
-import type { StageConfig } from '../../lib/hangar/stage';
+import { hangarOfClass, HALL_OF_SIZE, HANGAR_SIZES, WERK_SIZE, type HallConfig, type HangarSize, type StageConfig, type StageOrt } from '../../lib/hangar/stage';
 import makerLogos from '../../data/manufacturer-logos.json';
 import { jsonForScript } from '../../lib/safeJson';
 
 const lang = localeFromPath(Astro.url.pathname);
 const de = lang === 'de';
+// Worte der Halle aus dem Woerterbuch des Hangars (Schild ueber der Zufahrt)
+const ht = hangarT(lang);
 
 const meshes = (holoMeshes as { meshes: Record<string, { url: string; v?: string }> }).meshes;
 // Echte Modelle (scripts/build-hangar-assets.mjs): Schiffe mit Werkslack, die
 // Halle. Fehlt ein Schiff dort, bekommt es die Geometrie-Fassung mit Shader-Lack.
 type Asset = { url: string; v?: string; room?: unknown; floor?: number; bytes?: number; gear?: boolean; pool?: { images: number; bytes: number; fresh: number } };
 type Gear = { pose: 'aus' | 'ein' | 'keins' | 'offen'; contacts?: number[][]; ground?: number; below?: { depth: number }[] };
-const real = hangarAssets as unknown as { ships: Record<string, Asset>; hall: Record<string, Asset>; npc?: Record<string, Asset>; lift?: Record<string, Asset & { json?: string; gate?: Asset & { json?: string }; rand?: Asset & { json?: string } }>; props?: Record<string, Asset & { json?: string; boden?: Asset }>; werkhalle?: Record<string, Asset & { json?: string; buehne?: string }>; geo?: Record<string, Asset>; gear?: Record<string, Gear>; interior?: Record<string, Asset> };
+const real = hangarAssets as unknown as { ships: Record<string, Asset>; hall: Record<string, Asset & { aufzug?: { json?: string } }>; npc?: Record<string, Asset>; lift?: Record<string, Asset & { json?: string; gate?: Asset & { json?: string }; rand?: Asset & { json?: string } }>; props?: Record<string, Asset & { json?: string; boden?: Asset }>; werkhalle?: Record<string, Asset & { json?: string; buehne?: string }>; geo?: Record<string, Asset>; gear?: Record<string, Gear>; interior?: Record<string, Asset> };
 const withV = (a: Asset) => (a.v ? `${a.url}?v=${a.v}` : a.url);
 // Werkslack-Fassungen, die zurückgehalten werden, jeweils mit Anlass. Das
 // Schiff zeigt solange die Geometrie-Fassung.
@@ -43,7 +46,12 @@ const withV = (a: Asset) => (a.v ? `${a.url}?v=${a.v}` : a.url);
 // zerfallene, verschobene Rumpfteile aus dem Ausdünnen). Die Werkslack-
 // Fassungen tragen das ganze Modell.
 const HOLD: Record<string, string> = {};
-const [hallKey, hallAsset] = Object.entries(real.hall ?? {})[0] ?? [];
+// Die Halle der Seite: der erste Eintrag, der nicht die Halle einer
+// Hangargröße ist (HALL_OF_SIZE, unten `halls`). Sie trägt Schacht, Werkstatt
+// und Werkhalle und bleibt die Halle aller Stufen ohne eigene.
+const sizeHalls = new Set<string>(Object.values(HALL_OF_SIZE));
+const hallEntry = Object.entries(real.hall ?? {}).find(([k]) => !sizeHalls.has(k));
+const hallKey = hallEntry?.[0], hallAsset = hallEntry?.[1];
 // Lampen der Halle aus dem Spiel (vom Build neben das GLB gelegt, Name nach
 // der Halle, nicht nach der Datei: die LOD-Fassung teilt sie); Version aus
 // dem Inhalt, sonst hielte der Jahres-Cache die alte Liste.
@@ -53,8 +61,19 @@ const contentV = (files: string[]) => {
   return h.digest('hex').slice(0, 8);
 };
 const hallDir = 'public/hangar/hall';
-const lightsFile = hallKey ? `${hallDir}/${hallKey}.lights.json` : '';
-const lights = lightsFile && existsSync(lightsFile) ? `/hangar/hall/${hallKey}.lights.json?v=${contentV([lightsFile])}` : null;
+const lightsOf = (key: string | undefined) => {
+  const f = key ? `${hallDir}/${key}.lights.json` : '';
+  return f && existsSync(f) ? `/hangar/hall/${key}.lights.json?v=${contentV([f])}` : null;
+};
+const lights = lightsOf(hallKey);
+// Bahnen des eigenen Aufzugs einer Halle (Bodentor und Plattform sind Teile
+// ihres Modells). Genannt werden sie nur, wenn der Bau dieser Halle sie
+// gemeldet hat (Manifest, aufzug.json): Eine Datei, die von einem früheren
+// Bau liegen blieb, nennte Knoten, die das Modell nicht mehr trägt.
+const aufzugOf = (key: string, gebaut: boolean) => {
+  const f = `${hallDir}/${key}.aufzug.json`;
+  return gebaut && existsSync(f) ? `/hangar/hall/${key}.aufzug.json?v=${contentV([f])}` : null;
+};
 // Spiegelungssonden aus dem Spiel (PC-Lauf „Hallensonden“): Liste und die
 // HDR-Karten daneben, alle im Hash.
 const probesFile = hallKey ? `${hallDir}/${hallKey}.probes.json` : '';
@@ -138,17 +157,35 @@ const werkEntry = Object.entries(real.werkhalle ?? {}).find(([, a]) => a.json);
 const werkAsset = werkEntry?.[1];
 const werkJson = werkAsset?.json ? `public${werkAsset.json}` : '';
 const buehneAsset = werkAsset?.buehne ? Object.values(real.werkhalle ?? {}).find((a) => a.url === werkAsset.buehne) : null;
-// Leitungen unter ihrer Decke (scripts/build-werkhalle-decke.mjs packt sie aus
-// dem Gerätekatalog; nicht im Manifest, wie der Gerätesatz)
+// Leitungen unter ihrer Decke und Arbeitsplätze am Boden
+// (scripts/build-werkhalle-decke.mjs packt sie aus dem Gerätekatalog; nicht
+// im Manifest, wie der Gerätesatz)
 const werkDeckeFile = 'public/hangar/props/werkdecke.glb';
 const werkDecke = existsSync(werkDeckeFile) ? { url: `/hangar/props/werkdecke.glb?v=${contentV([werkDeckeFile])}`, bytes: statSync(werkDeckeFile).size } : null;
+// schild: Worte fuer das Schild ueber der Zufahrt in der Large-Halle (WERK_ORTE im Viewer), dieselben wie in der Ortsleiste
 const werk = werkEntry && werkAsset && werkJson && existsSync(werkJson)
-  ? { id: werkEntry[0], url: withV(werkAsset), json: `${werkAsset.json}?v=${contentV([werkJson])}`, bytes: werkAsset.bytes, buehne: buehneAsset ? { url: withV(buehneAsset), bytes: buehneAsset.bytes } : null, decke: werkDecke }
+  ? { id: werkEntry[0], url: withV(werkAsset), json: `${werkAsset.json}?v=${contentV([werkJson])}`, bytes: werkAsset.bytes, buehne: buehneAsset ? { url: withV(buehneAsset), bytes: buehneAsset.bytes } : null, decke: werkDecke, schild: { wort: ht('ort.werk').toLocaleUpperCase(lang), unter: ht('term.start.werkhalle').toLocaleUpperCase(lang) } }
   : null;
 // floor: Bodenhöhe im Modell (vom Build gemessen), bytes: für die Ladeleiste
-const hall = !hallAsset?.room ? null : furniture && lite
+const hall = !hallKey || !hallAsset?.room ? null : furniture && lite
   ? { id: hallKey, url: lite.url, room: hallAsset.room, floor: hallAsset.floor, bytes: lite.bytes, lights, probes, furniture, patch, lift, workshop, werk }
   : { id: hallKey, url: withV(hallAsset), room: hallAsset.room, floor: hallAsset.floor, bytes: hallAsset.bytes, lights, probes, lite, lift, workshop, werk };
+// Eigene Halle je Hangargröße (stage.ts HALL_OF_SIZE), sobald sie im Manifest
+// steht: die Halle des Spiels für diese Stufe mit ihren Lampen. Schacht,
+// Werkstatt und Werkhalle der Seite sind an der Halle oben vermessen und
+// bleiben bei ihr (HALL_FEST im Viewer). Den Gerätesatz des Wartungsplatzes
+// am Schiff (dienst) bekommt jede: Er steht im Feld ihres Aufzugs und fährt
+// mit ihm, gestellt je Schiff um seinen Umriss (layDienst). Den Satz der
+// Hallendeko auch: Der Viewer lädt ihn nur für eine Halle mit eigenen Zonen
+// (WORK_DEKO_FEST).
+const halls: Partial<Record<HangarSize, HallConfig>> = {};
+for (const size of HANGAR_SIZES) {
+  const key = HALL_OF_SIZE[size], a = real.hall?.[key];
+  if (!a?.room || !existsSync(`public${a.url}`)) continue;
+  halls[size] = { id: key, url: withV(a), room: a.room, floor: a.floor, bytes: a.bytes, lights: lightsOf(key), probes: null, aufzug: aufzugOf(key, a.aufzug?.json === `/hangar/hall/${key}.aufzug.json`), dienst, deko, ...(size === WERK_SIZE && werk ? { werk } : {}) };
+}
+// Bodenfahrzeuge in die Halle mit der Werkhalle (stage.ts WERK_SIZE), sobald sie gebaut ist
+const werkHalle: HangarSize | null = halls[WERK_SIZE]?.werk ? WERK_SIZE : null;
 // Crew: mit Skelett und Spielanimationen (scripts/build-hangar-crew.mjs,
 // Modul assets/hangar-crew.js), sonst die starre Figur aus hangar-assets
 const crewRig = existsSync('src/data/hangar-crew.json') ? JSON.parse(readFileSync('src/data/hangar-crew.json', 'utf8')) : null;
@@ -188,10 +225,18 @@ const gear = Object.fromEntries(HANGAR_IDS.flatMap((id) => {
 
 // Bilder des Werkslacks liegen in der gemeinsamen Ablage /hangar/tex/
 // (scripts/lib/glb-texpool.mjs); ihre Summe je Datei zählt der Ladebalken mit.
-const texBytes = Object.fromEntries(HANGAR_IDS.flatMap((id) => {
-  const t = real.ships?.[id];
-  return t?.pool?.bytes && !HOLD[id] ? [[t.url, t.pool.bytes]] : [];
-}));
+// Seit 27.11.2026 ebenso die der Hallen fester Größe (HALL_ABLAGE), dort im
+// Teil Halle (hallTex im Viewer, verify:hangar-hallen [7]).
+const texBytes = Object.fromEntries([
+  ...HANGAR_IDS.flatMap((id) => {
+    const t = real.ships?.[id];
+    return t?.pool?.bytes && !HOLD[id] ? [[t.url, t.pool.bytes]] : [];
+  }),
+  ...Object.values(halls).flatMap((h) => {
+    const a = h && real.hall?.[h.id];
+    return a?.pool?.bytes ? [[a.url, a.pool.bytes]] : [];
+  }),
+]);
 
 // Begehbare Innenräume (PC-Lauf „Hangar-Innenleben“): je Werkslack-Datei
 // der Innenraum im selben Modellraum, dazu Lampen und Einstiegspunkte
@@ -209,7 +254,26 @@ const logos = Object.fromEntries(HANGAR_IDS.flatMap((id) => {
   return l && f.makerCode ? [[f.makerCode, { url: `/assets/manufacturers/${l.file}`, ar: Math.round((l.w / l.h) * 1000) / 1000, full: !!l.full }]] : [];
 }));
 
+// Ankunftsbild je Halle (Hangar-Politur 22.11.2026, scripts/build-hangar-ankunft.mjs):
+// ein kleines, weichgezeichnetes Standbild der leeren Halle, das beim ersten
+// Laden und beim Hallenwechsel unter Name und Ladeschritten steht
+// (ankunftAn in hangar-overview.js). Schluessel: die Id der Halle, 'werk'
+// fuer die Werkhalle der Bodenfahrzeuge.
+const ankunftDir = 'public/hangar/ankunft';
+const ankunft: Record<string, string> = Object.fromEntries((existsSync(ankunftDir) ? readdirSync(ankunftDir) : [])
+  .filter((f) => f.endsWith('.webp'))
+  .map((f) => [f.slice(0, -5), `/hangar/ankunft/${f}?v=${contentV([`${ankunftDir}/${f}`])}`]));
+
+// Schärfere Schiffskarten (Paket Q4, 29.11.2026): die Liste der Kennungen,
+// zu denen /hangar/ktx-gross/ eine Fassung mit 2.048 px hat (Bau und Regeln
+// in scripts/lib/hangar-ktx.mjs, verify:hangar-ktx [10]); Version aus dem
+// Inhalt, sonst hielte der Jahres-Cache die alte Liste.
+const grossListe = 'public/hangar/ktx-gross.json';
+const gross = existsSync(grossListe) ? `/hangar/ktx-gross.json?v=${contentV([grossListe])}` : null;
+
 const viewerSrc = versioned('assets/hangar-viewer.js', '/assets/hangar-viewer.js');
+// Suchkern des Schiffsfinders, geteilt mit der Items-Werkbank (Import-Map unten).
+const sucheSrc = versioned('assets/smart-suche.js', '/assets/smart-suche.js');
 // Stationen als Hologramme in der Halle (ROADMAP Phase 22): der Viewer lädt
 // das Modul erst, wenn die Seite eine Station in 3D zeigt
 const holo = { module: versioned('assets/hangar-holo3d.js', '/assets/hangar-holo3d.js') };
@@ -217,17 +281,25 @@ const holo = { module: versioned('assets/hangar-holo3d.js', '/assets/hangar-holo
 // "</script>" darf ihn nicht beenden.
 const stage = {
   viewer: viewerSrc,
-  opts: { hall, crew, gear, texBytes, logos, interior, holo },
-  models: Object.fromEntries(HANGAR_IDS.map((id) => [id, [
-    withV(geo[id] ?? meshes[id]),
-    real.ships?.[id] && !HOLD[id] ? withV(real.ships[id]) : null,
-    shipFacts(id, lang).makerCode,
+  halls,
+  werkHalle,
+  ankunft,
+  opts: { hall, crew, gear, texBytes, logos, interior, holo, gross },
+  models: Object.fromEntries(HANGAR_IDS.map((id) => {
     // Bodenfahrzeuge in die Werkhalle (Krisz 24.10.2026), dazu die
     // Gravlev-Räder (Dragonfly, Nox, X1, Pulse, HoverQuad), obwohl sie im
     // Spiel als Raumschiff zählen (Krisz 25.10.2026: „dragonfly undso
     // gehört auch zur bodenfahrzeugen“)
-    shipData(id).isSpaceship === false || shipData(id).isGravlev === true ? 'werk' : 'halle',
-  ] as const])),
+    const ort: StageOrt = shipData(id).isSpaceship === false || shipData(id).isGravlev === true ? 'werk' : 'halle';
+    return [id, [
+      withV(geo[id] ?? meshes[id]),
+      real.ships?.[id] && !HOLD[id] ? withV(real.ships[id]) : null,
+      shipFacts(id, lang).makerCode,
+      ort,
+      // Hangargröße wie im Spiel, nur auf dem Schiffsfeld (stage.ts)
+      ort === 'halle' ? hangarOfClass(shipData(id).sizeClass) : null,
+    ] as const];
+  })),
 } satisfies StageConfig;
 const payload = jsonForScript(stage);
 ---
@@ -245,6 +317,13 @@ body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font-body
 .hg-canvas::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 55%,transparent 50%,color-mix(in srgb,var(--bg) 55%,transparent) 100%)}
 .hg-canvas canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
 .hg-canvas canvas:active{cursor:grabbing}
+/* Hallenwechsel (hangar-overview.js umbauen): Das letzte Bild der alten Halle
+   liegt abgedunkelt ueber der Luecke, bis das Schiff in der neuen steht, und
+   blendet dann aus. Ohne z-index: Titel, Knoepfe und Ladebalken bleiben darueber. */
+.hg-canvas .hg-still{position:absolute;inset:0;pointer-events:none;cursor:default;filter:brightness(.38) saturate(.7);animation:hg-still-in .35s ease;transition:opacity .5s ease}
+.hg-canvas .hg-still[data-geht]{opacity:0}
+@keyframes hg-still-in{from{filter:none}}
+@media (prefers-reduced-motion:reduce){.hg-canvas .hg-still{animation:none;transition:none}}
 /* Name als Hologramm ueber dem Fahrzeug (hangar-viewer.js, buildHolo): der
    Titelblock als leuchtende Tafel. Lage und Groesse setzt der Viewer (Schrift
    des Namens --holo-n, Breite --holo-max, Aufbau --holo-on von 0 bis 1);
@@ -269,6 +348,8 @@ body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font-body
 [data-media-surface] .hg-holo__m{font-family:var(--font-ui);font-size:max(12px,.28em);font-weight:600;letter-spacing:var(--ls-12);text-transform:uppercase;color:rgb(205 230 246/.88)}
 .hg-holo__n{margin:.06em 0 .12em!important;font-family:var(--font-display);font-weight:900;font-size:1em;line-height:1.04;text-wrap:balance;text-shadow:-.025em 0 rgb(255 80 130/.3),.025em 0 rgb(80 205 255/.45),0 0 .16em rgb(130 215 255/.65),0 0 .5em rgb(2 6 12/.55)}
 [data-media-surface] .hg-holo__r{font-size:max(13px,.31em);color:rgb(205 230 246/.85)}
+/* Hangargröße des Schiffs und das Feld der Halle, unter der Rolle */
+[data-media-surface] .hg-holo__g{margin-top:.5em;font-family:var(--font-ui);font-size:max(12px,.28em);font-weight:600;letter-spacing:var(--ls-6,.04em);color:rgb(170 226 255/.95)}
 /* Austrittskante unter dem Block, Abtastlinie beim Auf- und Abbau */
 .hg-holo::before,.hg-holo::after{content:"";position:absolute;height:1px;background:linear-gradient(90deg,transparent,rgb(160 226 255/.8),transparent)}
 .hg-holo::before{left:14%;right:14%;bottom:0;box-shadow:0 0 6px rgb(110 205 255/.5)}
@@ -281,6 +362,43 @@ body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font-body
 .hg-load[hidden]{display:none}
 .hg-load b{display:block;height:2px;background:var(--line-soft);border-radius:2px;overflow:hidden}
 .hg-load b i{display:block;height:100%;width:var(--p,0%);background:var(--hg-amber)}
+/* Hallenwechsel (umbauen): Er dauert so lang wie ein erstes Laden, und darunter steht
+   das alte Bild still. Dann traegt der Balken ein Wort, sonst bleibt er leise. */
+.hg-load em{display:none}
+.hg-load[data-umbau]{width:min(220px,60%);opacity:1}
+.hg-load[data-umbau] em{display:block;margin-top:.7rem;font-style:normal;font-size:var(--fs-4);letter-spacing:var(--ls-13);text-transform:uppercase;text-align:center;white-space:nowrap;color:var(--hg-dim);text-shadow:0 1px 6px rgb(0 0 0/.9)}
+/* Ankunft: liegt ueber der Leinwand und dem Standbild eines Umbaus, unter
+   allem, was die Seite auf die Buehne legt (der <slot /> folgt im Dokument).
+   Steht das Schiff, blendet sie aus (data-geht); die Schritte fuellen sich je
+   fuer sich, Licht laeuft ohne Groesse, bis das Schiff steht. */
+.hg-ankunft{position:absolute;inset:0;display:grid;place-items:center;overflow:hidden;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,#101a24,#05080c 78%);transition:opacity .6s ease}
+.hg-ankunft[hidden]{display:none}
+.hg-ankunft[data-geht]{opacity:0}
+.hg-ankunft img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:brightness(.62) saturate(.85);opacity:0;transition:opacity .45s ease}
+.hg-ankunft img[data-da]{opacity:1}
+.hg-ankunft img[hidden]{display:none}
+.hg-ankunft::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 48%,rgb(3 6 10/.05),rgb(3 6 10/.72) 85%)}
+.hg-ankunft__t{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;max-width:min(36rem,90%,calc(var(--ank-w,100%) - 1rem));padding:1rem;text-align:center;transform:translateY(-8%);translate:var(--ank-dx,0px) 0}
+.hg-ankunft__t p{margin:0}
+.hg-ankunft__m{font-family:var(--font-ui);font-size:var(--fs-4);font-weight:600;letter-spacing:var(--ls-13);text-transform:uppercase;color:rgb(205 230 246/.75);text-shadow:0 1px 8px rgb(0 0 0/.9)}
+.hg-ankunft__m:empty{display:none}
+.hg-ankunft__n{margin-top:.2rem!important;font-family:var(--font-display);font-weight:900;font-size:clamp(1.6rem,3.4vw,2.7rem);line-height:1.05;text-wrap:balance;color:#f2f8fc;text-shadow:0 2px 22px rgb(0 0 0/.85)}
+.hg-ankunft__g{margin-top:.45rem!important;font-family:var(--font-ui);font-size:var(--fs-4);font-weight:600;letter-spacing:var(--ls-13);text-transform:uppercase;color:rgb(170 226 255/.92);text-shadow:0 1px 8px rgb(0 0 0/.9)}
+.hg-ankunft__g:empty{display:none}
+.hg-ankunft__s{display:flex;flex-wrap:wrap;justify-content:center;gap:.9rem clamp(.9rem,2vw,1.6rem);margin:1.3rem 0 0;padding:0;list-style:none}
+.hg-ankunft__s li{width:clamp(64px,8vw,96px);font-family:var(--font-ui);font-size:var(--fs-4);font-weight:600;letter-spacing:var(--ls-13);text-transform:uppercase;color:rgb(205 230 246/.42);text-shadow:0 1px 6px rgb(0 0 0/.9);transition:color var(--dur-slow) var(--ease-ui)}
+.hg-ankunft__s b{display:block;height:2px;margin-bottom:.5rem;border-radius:2px;background:rgb(205 230 246/.16);overflow:hidden}
+.hg-ankunft__s b i{display:block;height:100%;width:calc(var(--p,0) * 100%);background:var(--hg-amber);transition:width var(--dur-slow) linear}
+.hg-ankunft__s li[data-an]{color:#f2f8fc}
+.hg-ankunft__s li[data-fertig]{color:rgb(205 230 246/.78)}
+.hg-ankunft__s li[data-fertig] b i{width:100%;background:rgb(170 226 255/.85)}
+.hg-ankunft[data-ohne-halle] [data-s="halle"]{display:none}
+.hg-ankunft__s li[data-s="licht"][data-an]:not([data-fertig]) b i{width:45%;animation:hg-ank-lauf 1.3s ease-in-out infinite}
+@keyframes hg-ank-lauf{from{transform:translateX(-100%)}to{transform:translateX(225%)}}
+/* der leise Balken weicht der Ankunft; fuer Vorleser bleibt sein Satz */
+.hg-ankunft:not([hidden])~.hg-load{opacity:0}
+@media (max-width:760px){.hg-ankunft__t{transform:translateY(4%)}}
+@media (prefers-reduced-motion:reduce){.hg-ankunft,.hg-ankunft img,.hg-ankunft__s b i{transition:none}.hg-ankunft__s li[data-s="licht"][data-an]:not([data-fertig]) b i{animation:none;width:100%;opacity:.55}}
 .hg-fallback{position:absolute;inset:0;display:grid;place-items:center;padding:2rem;text-align:center;color:var(--hg-dim)}
 .hg-fallback[hidden]{display:none}
 @media (max-width:760px){
@@ -293,17 +411,54 @@ body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font-body
 
     <section class="hg-stage" data-hg-stage aria-label={de ? '3D-Hangar' : '3D hangar'}>
       <div class="hg-canvas" id="hg-canvas"></div>
-      <div class="hg-load" id="hg-load" hidden><span>{de ? 'Schiff wird hereingerollt …' : 'Rolling the ship in …'}</span><b><i></i></b></div>
-      {/* Text je Ursache (noStage in hangar-overview.js); ohne Ursache gilt der Inhalt */}
+      {/* Ankunft (ankunftAn in hangar-overview.js): Standbild der Halle, Hersteller,
+          Name und drei Schritte mit eigenem Fortschritt; der Balken darunter
+          (#hg-load) traegt dann nur noch den Satz fuer Vorleser. data-werk:
+          das Wort fuer Bodenfahrzeuge. */}
+      <div class="hg-ankunft" id="hg-ankunft" aria-hidden="true" hidden>
+        <img alt="" decoding="async" hidden />
+        <div class="hg-ankunft__t">
+          <p class="hg-ankunft__m"></p>
+          <p class="hg-ankunft__n"></p>
+          <p class="hg-ankunft__g"></p>
+          <ol class="hg-ankunft__s">
+            <li data-s="halle"><b><i></i></b>{de ? 'Halle' : 'Hangar'}</li>
+            <li data-s="schiff" data-werk={de ? 'Fahrzeug' : 'Vehicle'} data-halle={de ? 'Schiff' : 'Ship'}><b><i></i></b><span>{de ? 'Schiff' : 'Ship'}</span></li>
+            <li data-s="licht"><b><i></i></b>{de ? 'Licht' : 'Lights'}</li>
+          </ol>
+        </div>
+      </div>
+      <div class="hg-load" id="hg-load" hidden><span>{de ? 'Schiff wird hereingerollt …' : 'Rolling the ship in …'}</span><b><i></i></b><em>{de ? 'Hangar wird gewechselt …' : 'Switching hangar …'}</em></div>
+      {/* Text je Ursache (noStage in hangar-overview.js); ohne Ursache gilt der Inhalt.
+          data-crash: der Wächter der Seite hat die Bühne abgestellt, data-retry beschriftet seinen Knopf,
+          data-spur und data-spur-* die Zeilen darunter (wie weit die abgebrochenen Läufe kamen),
+          data-geraet die Zeile mit dem Gerät;
+          data-grund leitet den technischen Grund unter data-failed ein. */}
       <div class="hg-fallback" id="hg-fallback" role="status" hidden
         data-blocked={de ? 'Dein Browser lässt gerade keine 3D-Grafik zu, meist nach einem Absturz des Grafiktreibers. Dann hilft es, alle seine Fenster zu schließen und ihn neu zu öffnen. Die Werte und das Datenblatt stehen trotzdem bereit.' : 'Your browser is not allowing 3D graphics right now, usually after a graphics driver crash. Closing all of its windows and opening it again fixes that. The figures and the data sheet are still available.'}
         data-soft={de ? 'Dein Browser zeichnet gerade ohne Grafikkarte, für die Halle ist das zu langsam. Hardwarebeschleunigung einschalten oder den Browser neu starten. Die Werte und das Datenblatt stehen trotzdem bereit.' : 'Your browser is drawing without the graphics card right now, which is too slow for the hangar. Turn on hardware acceleration or restart the browser. The figures and the data sheet are still available.'}
         data-failed={de ? 'Die 3D-Ansicht konnte nicht starten. Neu laden hilft meist. Die Werte und das Datenblatt stehen trotzdem bereit.' : 'The 3D view could not start. Reloading the page usually helps. The figures and the data sheet are still available.'}
         data-lost={de ? 'Die Grafikkarte hat die 3D-Ansicht verloren. Sobald sie wieder bereit ist, lädt die Seite neu; tut sie das nicht, die Seite selbst neu laden. Die Werte und das Datenblatt stehen trotzdem bereit.' : 'The graphics card dropped the 3D view. The page reloads as soon as it is available again; if it does not, reload the page yourself. The figures and the data sheet are still available.'}
+        data-crash={de ? 'Die 3D-Ansicht ist auf diesem Gerät mehrmals abgebrochen. Sie bleibt aus, damit die Seite nicht immer wieder neu lädt. Die Werte und das Datenblatt stehen trotzdem bereit.' : 'The 3D view stopped several times on this device. It stays off so the page does not keep reloading. The figures and the data sheet are still available.'}
+        data-retry={de ? '3D-Ansicht noch einmal versuchen' : 'Try the 3D view again'}
+        data-grund={de ? 'Technischer Grund:' : 'Technical reason:'}
+        data-spur={de ? 'Verlauf der Abbrüche:' : 'What happened:'}
+        data-spur-laden={de ? 'beim Laden der Dateien' : 'while downloading'}
+        data-spur-bauen={de ? 'beim Aufbau der Halle' : 'while building the hall'}
+        data-spur-steht={de ? 'nach dem Laden' : 'after loading'}
+        data-spur-seite={de ? 'Seite beendet' : 'page stopped'}
+        data-spur-kontext={de ? 'Grafik verloren' : 'graphics lost'}
+        data-spur-start={de ? 'mehrmals neu gestartet, ohne zu stehen' : 'restarted several times without standing'}
+        data-spur-komprimiert={de ? 'Texturen komprimiert' : 'compressed textures'}
+        data-spur-gemischt={de ? 'Texturen teils komprimiert' : 'textures partly compressed'}
+        data-spur-webp={de ? 'Texturen unkomprimiert' : 'uncompressed textures'}
+        data-geraet={de ? 'Gerät:' : 'Device:'}
       >{de ? 'Dein Browser kann die 3D-Ansicht nicht darstellen. Die Werte und das Datenblatt stehen trotzdem bereit.' : 'Your browser cannot show the 3D view. The figures and the data sheet are still available.'}</div>
       <slot />
     </section>
 <script type="application/json" id="hg-stage" set:html={payload}></script>
-<script type="importmap" is:inline>
-{"imports":{"three":"/vendor/three/three.module.min.js","three/addons/":"/vendor/three/addons/"}}
-</script>
+{/* Import-Map: three fuer die Buehne, dazu der Suchkern, den
+    hangar-overview.js statisch importiert (./smart-suche.js). Die Abbildung
+    gibt ihm seine versionierte URL, sonst haelt der Browser ihn einen Tag
+    (verify:smart-suche [1]). */}
+<script type="importmap" is:inline set:html={jsonForScript({ imports: { three: '/vendor/three/three.module.min.js', 'three/addons/': '/vendor/three/addons/', '/assets/smart-suche.js': sucheSrc } })}></script>

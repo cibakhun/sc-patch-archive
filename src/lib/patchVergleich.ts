@@ -90,6 +90,8 @@ const itemNachGuid = new Map<string, string>();
 for (const i of items) {
   if (i.game?.guid) itemNachGuid.set(i.game.guid, i.id);
   for (const a of i.game?.guidAliases ?? []) if (!itemNachGuid.has(a)) itemNachGuid.set(a, i.id);
+  // Ausfuehrungen gleichnamiger Gegenstaende samt ihren Sonderfassungen
+  for (const v of i.game?.variants ?? []) for (const a of [v.guid, ...(v.guidAliases ?? [])]) if (a && !itemNachGuid.has(a)) itemNachGuid.set(a, i.id);
 }
 const bauplanNachGuid = new Map<string, (typeof blueprints)[number]>();
 for (const b of blueprints) if (b.entity_guid && !bauplanNachGuid.has(b.entity_guid)) bauplanNachGuid.set(b.entity_guid, b);

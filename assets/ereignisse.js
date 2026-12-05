@@ -1,4 +1,4 @@
-// ereignisse.js — fuenfzehn Messereignisse mit festen Werten (Umami).
+// ereignisse.js — siebzehn Messereignisse mit festen Werten (Umami).
 //
 // Laedt auf jeder Seite, die auch den Zaehler laedt (src/layouts/Layout.astro,
 // direkt nach ihm), und schickt ueber umami.track — also durch denselben
@@ -36,6 +36,9 @@
 //      in der Karte zaehlen nicht) oder auf einen Link im Inhalt eines
 //      Werkzeugs zu einer Detailseite (Missionen, Schiffe …), nicht in einem
 //      offenen Fenster (role="dialog") und nicht in Kopf, Navigation, Fuss.
+//      Ein Fenster zum Eintrag, das am Schreibtisch im Fluss steht (das
+//      Rezept der Crafting-Werkbank, dort role="region"), traegt
+//      data-ev-fenster und zaehlt wie ein offenes Fenster.
 //    hilfe: „Wie funktioniert …?“ geoeffnet (data-ev-hilfe="anleitung" an der
 //      summary, nur wenn sie zu ist) bzw. „Elemente erklaeren“ eingeschaltet
 //      (data-ev-hilfe="elemente", nur wenn aria-pressed nicht true ist).
@@ -45,7 +48,25 @@
 //      den Umschalter „Bilder“ der Schiffsseite (#btnimg, nur wenn er nicht
 //      schon an ist).
 //    merken: ruft die App selbst ueber vbEreignis, wenn wirklich etwas
-//      dazukommt (assets/fleet.js, assets/crafting-app.js, Refinery-Tracker).
+//      dazukommt (assets/fleet.js, assets/crafting-app.js, Refinery-Tracker);
+//      „besitz“ seit 24.11.2026, wenn ein Bauplan „Im Besitz“ wird.
+//    Seit 24.11.2026 (UX-Audit K6, Messluecken):
+//    treffer-offen auch per vbEreignis, wo ein Eintrag ein Fenster oeffnet,
+//      das keine Karte und kein Link ist: Material ohne eigene Seite auf der
+//      Wikelo-Seite (assets/wikelo-bridge.js; Namen mit Seite sind Links und
+//      zaehlen hier wie jeder Treffer-Link), Zelle der Evolution-Matrix.
+//    download: Klick auf einen Link mit download-Attribut in einem Bereich
+//      mit data-ev-download="<art>" (Downloads-Seite), auch mit der
+//      mittleren Taste; nur die Art.
+//    planer: ruft assets/crafting-app.js (Menge geaendert, je Seitenaufruf
+//      einmal; Planer geleert; Einkaufsliste -> Fundorte).
+//    Mining (assets/mining-workbench.js): Kachel der Erzliste geoeffnet als
+//      treffer-offen (auch Enter und Leertaste), merken „erz“ bzw. „fundort“
+//      beim Anheften (nie welches), eigenes-fenster beim Oeffnen der Listen
+//      in einem eigenen Fenster.
+//    Ruestungs-Sets (seit 28.11.2026) sind das Werkzeug „ruestung“: ein
+//      Set-Teil mit eigener Item-Seite ist ein Link dorthin und zaehlt als
+//      treffer-offen; Teile ohne Seite sind Text.
 //  - Erste Bedienung eines Elements mit data-ev-filter="<name>" (filter) bzw.
 //    in einem Bereich mit data-ev-rechnung (rechnung) je Seitenaufruf, Klick
 //    auf data-ev-kopieren (kopieren-teilen). Nur echte Bedienung
@@ -56,7 +77,7 @@
   if (window.vbEreignis) return;
   var SEITE = 'item blueprint schiff mission werkzeug sonst';
   var DETAIL = 'item blueprint schiff mission';
-  var WZ = 'finder missionen crafting fracturing refinery mining sprung wikelo schiffe archiv evolution';
+  var WZ = 'finder missionen crafting fracturing refinery mining sprung wikelo schiffe archiv evolution ruestung';
   var LISTE = {
     'suche-offen': { seite: SEITE },
     'suche-treffer': { art: 'werkzeug schiff mission patch thema feature event item bauplan', platz: '1-3 4-10 11+' },
@@ -65,7 +86,7 @@
     filter: {
       werkzeug: WZ,
       filter:
-        'suche sortierung kategorie groesse verfuegbarkeit gewicht seltenheit ansicht typ auftraggeber fraktion gilde ort bauplan legal ' +
+        'suche sortierung kategorie groesse verfuegbarkeit gewicht seltenheit ansicht typ auftraggeber ort bauplan legal ' +
         'hersteller karriere rolle signatur merkmal komponente komponentengroesse ressource qualitaet system brechbar',
     },
     rechnung: { werkzeug: WZ },
@@ -74,14 +95,17 @@
     'wert-melden': { seite: DETAIL },
     extern: { seite: SEITE, ziel: 'discord spende wiki uex rsi fleetyards youtube sonst' },
     'treffer-offen': { werkzeug: WZ },
-    merken: { was: 'flotte planer auftrag' },
+    merken: { was: 'flotte planer auftrag besitz erz fundort' },
     video: { seite: SEITE },
     bilder: { seite: SEITE },
     hilfe: { werkzeug: WZ + ' sonst', art: 'anleitung elemente' },
+    download: { art: 'onepager bild' },
+    planer: { aktion: 'menge leeren abbau' },
+    'eigenes-fenster': { werkzeug: WZ },
   };
   var EINMAL = { 'suche-offen': 1, filter: 1, rechnung: 1 };
   var WERKZEUG_SEITEN = {
-    '/item-finder.html': 'finder',
+    '/items.html': 'finder',
     '/missionen.html': 'missionen',
     '/topics/crafting.html': 'crafting',
     '/fracturing.html': 'fracturing',
@@ -92,6 +116,7 @@
     '/schiffe.html': 'schiffe',
     '/archiv.html': 'archiv',
     '/evolution.html': 'evolution',
+    '/armor-sets.html': 'ruestung',
   };
   var KONTO = { '/account/login.html': 'anmelden', '/account/register.html': 'registrieren' };
   var EXTERN_HOSTS = {
@@ -165,7 +190,7 @@
     var f = {};
     for (var k in felder || {}) f[k] = felder[k];
     if (name === 'suche-offen' || name === 'video' || name === 'bilder') f.seite = hierArt;
-    if (name === 'treffer-offen') f.werkzeug = hierWz;
+    if (name === 'treffer-offen' || name === 'eigenes-fenster') f.werkzeug = hierWz;
     if (name === 'hilfe') f.werkzeug = hierWz || 'sonst';
     return senden(name, f);
   };
@@ -202,6 +227,14 @@
     var mx = mitte ? null : t.closest('[data-ev-extern]');
     if (mx) {
       senden('extern', { seite: hierArt, ziel: mx.getAttribute('data-ev-extern') });
+      return;
+    }
+    // Download: der Link mit download-Attribut im markierten Bereich; die
+    // mittlere Taste holt die Datei ebenso (neuer Tab).
+    var dl = t.closest('a[download]');
+    var da = dl ? dl.closest('[data-ev-download]') : null;
+    if (da) {
+      senden('download', { art: da.getAttribute('data-ev-download') });
       return;
     }
     var hx = mitte ? null : t.closest('[data-ev-hilfe]');
@@ -266,7 +299,7 @@
       return;
     }
     if (hierWz) {
-      if (detailArt(ziel) && !a.closest('header, nav, footer, [role="dialog"], dialog')) senden('treffer-offen', { werkzeug: hierWz });
+      if (detailArt(ziel) && !a.closest('header, nav, footer, [role="dialog"], dialog, [data-ev-fenster]')) senden('treffer-offen', { werkzeug: hierWz });
       return;
     }
     if (!hierDetail || a.closest('header, nav, footer')) return;

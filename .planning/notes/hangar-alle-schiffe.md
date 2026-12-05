@@ -97,7 +97,10 @@ darüber), Ziel **1,3 GB**. Je Datei höchstens 50 MB (GitHub).
    kostet die Dezimierung den Rumpf kaum etwas), außerdem immer bei den
    Schiffen in `KEEP_INTERIOR`. Sonst fallen sie (`interiorDropped`); der
    Rohbestand behält sie für eine spätere Innenansicht.
-6. **Budget je Schiff**: 200 000 Dreiecke (ab 60 m Länge 400 000), Farbe
+6. **Budget je Schiff**: 200 000 Dreiecke (ab 60 m Länge 400 000; fehlt die
+   Länge in den Fahrzeugdaten, misst der Bau den Rumpf; doppelt für die am
+   stärksten gekürzten Schiffe in `DOPPELT`, `scripts/lib/hangar-dreiecke.mjs`,
+   Paket Q3 vom 29.11.2026, geprüft in verify:hangar [27]), Farbe
    und Leuchten 1024 px, übrige Karten 512 px. GLB plus neu in der Ablage
    höchstens 16 MB. Darüber in dieser Folge: Innenraum weg, eigene
    Farbkarten des Schiffs auf 512 px, WebP-Qualität 72. Die Größe nennen.

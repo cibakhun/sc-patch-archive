@@ -10,7 +10,6 @@
 import DB from '../../assets/crafting-db.json';
 import type { Locale } from '../i18n/ui';
 import { fassung } from './fassung';
-import { HAS_WERKBANK } from './seo';
 import { hasGradeSemantics, hasMeaningfulGrade, itemSizes, items, type Item, type ItemVariant } from './items';
 
 /* ---------- Typen (Spiegel von scripts/datamine-crafting.mjs) ---------- */
@@ -28,7 +27,12 @@ export interface QualityEffect {
   modifier_at_min: number;
   modifier_at_max: number;
   multiplicative: boolean;
+  /** Anzeige wie im Spiel (datamine-crafting.mjs, anzeigeArt): bei
+   *  'negated_percent_change' zeigt das Spiel Faktor 0,6 als +40 %. */
+  display: CraftingAnzeige;
 }
+
+export type CraftingAnzeige = 'value' | 'percent_change' | 'negated_percent_change';
 
 export interface Ingredient {
   slot: string;
@@ -71,6 +75,9 @@ export interface BlueprintMission {
   id: string;
   name: string;
   drop_chance: number;
+  /** Pool-Schluessel der Mission, aus dem dieser Bauplan kommt (ab dem
+   *  naechsten Datenlauf; bis dahin erschliesst poolSpanne() ihn). */
+  pool?: string;
 }
 
 export interface Blueprint {
@@ -133,12 +140,12 @@ const itemByName = new Map(items.map((i) => [i.name.toLowerCase(), i]));
  * Drei Wege fuehren auf denselben Katalogeintrag, und alle drei sind noetig,
  * weil `datamine-items.mjs` gleichnamige Spiel-Items zusammenzieht:
  *  1. `game.guid` — der Eintrag selbst.
- *  2. `game.guidAliases` — Geschwister, die beim Dedupe wegfielen. Sie tragen
- *     nachweislich dieselbe Groesse, denselben Grade und dieselbe Klasse,
- *     sonst waeren sie nicht aufgenommen worden.
- *  3. `game.variants[].guid` — bei mehrdeutigen Anzeigenamen die einzelne
- *     Ausfuehrung. Hier zaehlt der Treffer MEHR als der Eintrag: er sagt, dass
- *     dieses Rezept die S3 meint und nicht "S3 / S4 / S6".
+ *  2. `game.guidAliases` — weitere Records desselben Gegenstands
+ *     (Sonderfassungen, Starter-Pakete; Regel: scripts/lib/item-ausfuehrung.mjs).
+ *  3. `game.variants[].guid` und `variants[].guidAliases` — bei mehrdeutigen
+ *     Anzeigenamen die einzelne Ausfuehrung. Hier zaehlt der Treffer MEHR als
+ *     der Eintrag: er sagt, dass dieses Rezept die S3 meint und nicht
+ *     "S3 / S4 / S6" (oder den Firestorm- und nicht den Hurston-Werfer).
  */
 interface GuidTreffer { item: Item; variant?: ItemVariant }
 const itemByGuid = new Map<string, GuidTreffer>();
@@ -153,7 +160,10 @@ for (const i of items) {
 // Wuerde der Eintrags-Treffer gewinnen, saehe ausgerechnet diese Karte
 // "S2 / S3" statt ihres eigenen "S2" — der unpraezisere Wert.
 for (const i of items) {
-  for (const v of i.game?.variants ?? []) if (v.guid) itemByGuid.set(v.guid, { item: i, variant: v });
+  for (const v of i.game?.variants ?? []) {
+    if (v.guid) itemByGuid.set(v.guid, { item: i, variant: v });
+    for (const a of v.guidAliases ?? []) if (itemByGuid.get(a)?.variant == null) itemByGuid.set(a, { item: i, variant: v });
+  }
 }
 
 /**
@@ -562,6 +572,12 @@ export const craftCategoryPath = (c: CraftCategory | string, page = 1) => {
 };
 
 export const craftHubPath = '/crafting.html';
+/** Die Werkbank, die Seite fuer Menschen (Krisz 26.11.2026). */
+export const craftWerkbankPath = '/topics/crafting.html';
+/** Die Werkbank mit dem Kategorie-Filter eines Bauplans (?kat=, assets/crafting-app.js
+ *  applyKatQuery). Ersetzt fuer Menschen die Kategorieseiten des Verzeichnisses,
+ *  die nur noch fuer Google da sind. */
+export const craftKatPath = (cat: string) => `${craftWerkbankPath}?kat=${encodeURIComponent(cat)}`;
 /**
  * Der interaktive Planer (Deep-Link auf einen Blueprint).
  *
@@ -575,15 +591,11 @@ export const plannerPath = (b?: BlueprintEntry) =>
   b ? `/topics/crafting.html?bp=${encodeURIComponent(b.name)}&bpi=${b.index}` : '/topics/crafting.html';
 
 /**
- * Der EINE Weg von einem Item ins Crafting (Suche „Herstellen“, Item-Kopf).
- * Heute das Werkzeug mit vorgewaehltem Rezept. Nach der Abnahme des
- * Crafting-Prototyps (Option A, Krisz 09.11.2026) zeigt die Bauplan-Adresse
- * /crafting/<slug>.html selbst das Werkzeug — dann aendert sich nur diese
- * Zeile. Bis dahin fuehrt der Vorschau-Bau in den Prototyp (die Werkbank,
- * nur auf staging, HAS_WERKBANK), damit Krisz den ganzen Weg ausprobiert:
- * Suche oder Item-Kopf -> Herstellen -> Werkbank mit diesem Rezept.
+ * Der EINE Weg von einem Item ins Crafting (Suche „Herstellen“, Item-Kopf):
+ * das Werkzeug mit vorgewaehltem Rezept. Die Werkbank ist seit ihrer Abnahme
+ * (Krisz 13.11.2026) die Crafting-Seite selbst; der Umweg ueber die
+ * Prototyp-Seite im Vorschau-Bau ist entfallen. Mit Option A (Krisz
+ * 09.11.2026) zeigt spaeter die Bauplan-Adresse /crafting/<slug>.html selbst
+ * das Werkzeug, dann aendert sich nur diese Zeile.
  */
-export const craftEntryPath = (b: BlueprintEntry) =>
-  HAS_WERKBANK
-    ? `/topics/crafting-werkbank.html?bp=${encodeURIComponent(b.name)}&bpi=${b.index}`
-    : plannerPath(b);
+export const craftEntryPath = (b: BlueprintEntry) => plannerPath(b);

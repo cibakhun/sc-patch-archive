@@ -9,11 +9,12 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  encodeLayout, decodeLayout, EMPTY_CODE, shipSlots, cleanSlots, candidates, deltaPct, groupTotals,
-  sameLayout, createStore, STORE_KEY, MAX_NAME, rackSlot, rackMissile, changeCount,
-  syncLayouts, layoutKey, sessionUid, accountStore, classRank, classStrip, LOWER,
+  encodeLayout, decodeLayout, EMPTY_CODE, shipSlots, cleanSlots, candidates, deltaPct, groupTotals, feuerOffen,
+  sameLayout, createStore, STORE_KEY, MAX_NAME, rackSlot, rackMissile, changeCount, activeShields,
+  syncLayouts, layoutKey, sessionUid, accountStore, classRank, classStrip, LOWER, figure, mainWeapon, loadoutName, shipShort,
+  holoKacheln, platzGruppe,
 } from '../../assets/hangar-layouts.js';
-import { EMPTY_LAYOUT, parseState, serializeState } from '../../assets/hangar-overview.js';
+import { EMPTY_LAYOUT, parseState, serializeState, holoWert } from '../../assets/hangar-overview.js';
 
 // Ein Ausschnitt im Format von /hangar-layouts.json (src/lib/hangar/layouts.ts).
 const items = {
@@ -122,6 +123,50 @@ describe('Werkstatt: Link-Code', () => {
   });
 });
 
+describe('Werkstatt: Standardname (Schiff · Hauptwaffe · Tag)', () => {
+  const cur = (s) => s.stock;
+  test('Hauptwaffe: groesste Pilotenwaffe, bei Gleichstand die erste; ohne sie die Tuerme', () => {
+    assert.equal(mainWeapon(slots, cur), 'mantis', 'zwei Pilotenwaffen der Groesse 3: die erste');
+    const mehr = shipSlots([['a', 'gun', 2, 'small', 'pilot', 1], ['b', 'gun', 3, 'panther', 'pilot', 1], ['t', 'gun', 5, 'revenant', 'manned', 1]]);
+    assert.equal(mainWeapon(mehr, cur), 'panther', 'die groessere Pilotenwaffe, nicht der groessere Turm');
+    const turm = shipSlots([['t', 'gun', 3, 'revenant', 'manned', 1], ['s', 'shield', 1, 'allstop', 'shield', 1]]);
+    assert.equal(mainWeapon(turm, cur), 'revenant', 'ohne Pilotenwaffe der bemannte Turm');
+    assert.equal(mainWeapon(shipSlots([['s', 'shield', 1, 'allstop', 'shield', 1]]), cur), null, 'ohne Waffe keine');
+    assert.equal(mainWeapon(shipSlots([['a', 'gun', 3, null, 'pilot', 1]]), cur), null, 'ein leerer Slot zaehlt nicht');
+    assert.equal(mainWeapon(null, cur), null);
+  });
+  test('Name: Tag deutsch und englisch, ohne Waffe nur Schiff und Tag', () => {
+    assert.equal(loadoutName('Gladius', 'CF-337 Panther Repeater', new Date(2026, 10, 13), true), 'Gladius · CF-337 Panther Repeater · 13.11.');
+    assert.equal(loadoutName('Gladius', 'CF-337 Panther Repeater', new Date(2026, 10, 13), false), 'Gladius · CF-337 Panther Repeater · Nov 13');
+    assert.equal(loadoutName('Gladius', null, new Date(2026, 0, 3), true), 'Gladius · 03.01.');
+    assert.equal(loadoutName('Gladius', '', new Date(2026, 0, 3), false), 'Gladius · Jan 3');
+  });
+  test('Name: zu lang? Die Waffe faellt weg, nie der Tag; nie laenger als MAX_NAME', () => {
+    const n = loadoutName('Anvil F7C-M Super Hornet Heartseeker Mk II', 'Omnisky VI Laser Cannon', new Date(2026, 10, 3), true);
+    assert.equal(n, 'Anvil F7C-M Super Hornet Heartseeker Mk II · 03.11.');
+    const lang = loadoutName('x'.repeat(80), 'w', new Date(2026, 10, 3), true);
+    assert.ok(lang.length <= MAX_NAME);
+    assert.ok(lang.endsWith(' · 03.11.'), lang);
+    assert.ok(loadoutName('y'.repeat(80), null, new Date(2026, 10, 3), false).endsWith(' · Nov 3'));
+  });
+  test('Name: Herstellerkuerzel vorn faellt weg, wenn es zur Schiffs-ID gehoert', () => {
+    assert.equal(shipShort('MISC Prospector', 'misc-prospector'), 'Prospector');
+    assert.equal(shipShort('MISC Freelancer MAX', 'misc-freelancer-max'), 'Freelancer MAX');
+    assert.equal(shipShort('ATLS GEO', 'argo-atls-geo'), 'ATLS GEO', 'kein Herstellerkuerzel');
+    assert.equal(shipShort('Gladius', 'aegs-gladius'), 'Gladius');
+    assert.equal(shipShort('MISC', 'misc-x'), 'MISC', 'nie leer');
+    assert.equal(shipShort('', ''), '');
+    assert.equal(loadoutName(shipShort('MISC Prospector', 'misc-prospector'), 'CF-117 Bulldog Repeater', new Date(2026, 10, 24), true), 'Prospector · CF-117 Bulldog Repeater · 24.11.');
+  });
+  test('Name: ein gespeicherter Standardname bleibt gespeichert (sameLayout), auch am naechsten Tag', () => {
+    const heute = { ship: 'gladius', name: loadoutName('Gladius', 'Mantis GT-220 Gatling', new Date(2026, 10, 13), true), slots: {} };
+    const gespeichert = { ...heute };
+    assert.ok(sameLayout(gespeichert, heute), 'der vergebene Name steht im Entwurf und in der Ablage gleich');
+    const morgen = { ...heute, name: loadoutName('Gladius', 'Mantis GT-220 Gatling', new Date(2026, 10, 14), true) };
+    assert.ok(!sameLayout(gespeichert, morgen), 'deshalb vergeben beide Seiten ihn nur beim Speichern, nie beim Zeichnen');
+  });
+});
+
 describe('Werkstatt: passende Teile', () => {
   test('Kandidaten: dieselbe Art und Groesse, staerkster Kennwert zuerst', () => {
     assert.deepEqual(candidates(slots[0], items), ['revenant', 'mantis', 'panther']);
@@ -148,6 +193,58 @@ describe('Werkstatt: passende Teile', () => {
     assert.deepEqual(t.get('shield'), { now: 3168, stock: 3168 });
   });
 
+  test('Bordwaffen ohne eindeutige DPS zaehlen 0 und machen die Summe zur Untergrenze', () => {
+    // Singe: Ladewaffe, Schaden je Schuss bekannt, DPS nicht (scripts/lib/waffen-feuer.mjs)
+    const singe = { singe: ['Singe Cannon', 0, 'gun', 3, 'Kroneg', 0, 'A', 0, { dt: 'e', offen: 1 }, 0] };
+    const rhino = { rhino: ['CF-447 Rhino Repeater', 0, 'gun', 4, 'Klaus & Werner', 0, 'A', 818, { dt: 'e', dps: 817.88 }, 0] };
+    const two = shipSlots([['gun_l', 'gun', 3, 'singe', 'pilot', 1], ['gun_r', 'gun', 4, 'rhino', 'pilot', 2]]);
+    assert.deepEqual(groupTotals(two, {}, { ...singe, ...rhino }).get('pilot'), { now: 817.88 * 2, stock: 817.88 * 2, offen: 1, offenSerie: 1 });
+    // Tausch, der eine offene Waffe beruehrt: der Abstand zur Serie ist unbekannt
+    assert.deepEqual(groupTotals(two, { gun_l: 'rhino' }, { ...singe, ...rhino }).get('pilot'), { now: 817.88 * 3, stock: 817.88 * 2, offenSerie: 1, offenTausch: true });
+    assert.deepEqual(groupTotals(two, { gun_r: 'singe' }, { ...singe, ...rhino }).get('pilot'), { now: 0, stock: 817.88 * 2, offen: 3, offenSerie: 1, offenTausch: true });
+    // dieselbe offene Waffe auf beiden Seiten: der Abstand bleibt bestimmt
+    assert.equal(groupTotals(two, {}, { ...singe, ...rhino }).get('pilot').offenTausch, undefined);
+    // die Kacheln der Halle tragen dieselben Marken
+    const k = holoKacheln(two, { gun_l: 'rhino' }, { ...singe, ...rhino }, new Set());
+    assert.deepEqual(k.dps, { now: 817.88 * 3, stock: 817.88 * 2, offenSerie: 1, offenTausch: true });
+    // ... und die Kachel der Halle zeigt daraus (Kennwert x der Serie, null wenn offen)
+    assert.deepEqual(holoWert(null, k.dps), { wert: Math.round(817.88 * 3), ab: false, d: 0 }, 'offene Serienwaffe ersetzt: die Zahl des Stands');
+    assert.deepEqual(holoWert(1636, groupTotals(two, { gun_r: 'singe' }, { ...singe, ...rhino }).get('pilot')), { wert: null, ab: false, d: 0 }, 'nur offene Waffen: keine Zahl');
+    assert.deepEqual(holoWert(null, { now: 900, stock: 300, offen: 1, offenSerie: 1, offenTausch: true }), { wert: 900, ab: true, d: 0 });
+    assert.deepEqual(holoWert(1000, { now: 1200, stock: 1000, offen: 1, offenTausch: true }), { wert: 1200, ab: true, d: 0 });
+    assert.deepEqual(holoWert(1000, { now: 1200, stock: 1000 }), { wert: 1200, ab: false, d: 200 });
+    assert.deepEqual(holoWert(null, { now: 1200, stock: 1000, offen: 1, offenSerie: 1 }), { wert: null, ab: false, d: 0 }, 'Serie offen, kein Tausch an ihr: keine Zahl');
+    assert.equal(feuerOffen(singe.singe), true);
+    assert.equal(feuerOffen(rhino.rhino), false);
+    assert.equal(feuerOffen(undefined), false);
+  });
+
+  test('Gruppensummen rechnen mit der genauen DPS, nicht mit dem gerundeten Kennwert', () => {
+    const rhino = { rhino: ['CF-447 Rhino Repeater', 0, 'gun', 4, 'Klaus & Werner', 0, 'A', 818, { dt: 'e', dps: 817.88 }, 0] };
+    const turrets = shipSlots([['turret', 'gun', 4, 'rhino', 'manned', 24]]);
+    assert.equal(groupTotals(turrets, {}, rhino).get('manned').stock.toFixed(2), '19629.12');
+    assert.equal(figure(rhino.rhino), 817.88);
+    assert.equal(figure(items.allstop), 3168);
+    assert.equal(figure(undefined), 0);
+  });
+
+  test('Schild zaehlt nur die Generatoren, die zugleich arbeiten: die zwei staerksten, ohne Kappung alle', () => {
+    // Prospector: drei Bulwark zu 2.160, ein Raumschiff nutzt zwei (Schiffsblatt 4.320).
+    const bw = { bulwark: ['Bulwark', 0, 'shield', 1, 'Basilisk', 'Civilian', 'C', 2160, { regen: 216 }, 0], ...items };
+    const three = shipSlots([
+      ['shield_generator', 'shield', 1, 'bulwark', 'shield', 1],
+      ['shield_generator_b', 'shield', 1, 'bulwark', 'shield', 1],
+      ['shield_generator_c', 'shield', 1, 'bulwark', 'shield', 1],
+    ]);
+    assert.deepEqual(groupTotals(three, {}, bw, null, null, 2).get('shield'), { now: 4320, stock: 4320 });
+    assert.deepEqual(groupTotals(three, {}, bw).get('shield'), { now: 6480, stock: 6480 });
+    // Ein staerkerer Generator an dritter Stelle verdraengt einen schwaecheren.
+    assert.deepEqual(groupTotals(three, { shield_generator_c: 'palisade' }, bw, null, null, 2).get('shield'), { now: 3900 + 2160, stock: 4320 });
+    assert.deepEqual(activeShields([[2160, 216], [3900, 300], [2160, 216]], 2), [6060, 516]);
+    assert.deepEqual(activeShields([[2160, 216], [3900, 300]], 0), [6060, 516]);
+    assert.deepEqual(activeShields([], 2), [0, 0]);
+  });
+
   test('Raketen: je Halterung derselbe Untertyp und dieselbe Groesse, Schaden mal Stueckzahl', () => {
     const ord = {
       ignite: ['Ignite II Missile', 'Ignite-II-Rakete', 'missile', 2, 'FireStorm Kinetics', 0, 'A', 2404, { trk: 'i' }, 680],
@@ -160,6 +257,95 @@ describe('Werkstatt: passende Teile', () => {
     assert.deepEqual(candidates(rack[0], ord), ['bullet', 'ignite']);
     assert.deepEqual(groupTotals(rack, { missilerack_left_wing_outer: 'bullet' }, ord).get('missile'), { now: 2824 * 2, stock: 2404 * 2 });
     assert.deepEqual(cleanSlots({ missilerack_left_wing_outer: 'igniteG' }, rack, ord), { slots: {}, racks: {}, dropped: 1 });
+  });
+
+  test('Raketenwerfer: tauschen nur gegen Werfer, zaehlen zur Feuerkraft, stellen nicht die Hauptwaffe', () => {
+    const w = {
+      jxl: ['Jericho XL', 0, 'rocket', 3, 'Hurston Dynamics', 0, 0, 150, { dt: 'p', dps: 150, mag: 36 }, 0],
+      lu: ['Liberator Ultra', 0, 'rocket', 3, 'Thermyte Concern', 0, 0, 150, { dt: 'p', dps: 150, mag: 24 }, 0],
+      panther: ['CF-337 Panther Repeater', 0, 'gun', 3, 'Klaus & Werner', 0, 'A', 546, { dt: 'e', dps: 546.4 }, 0],
+      badger: ['CF-227 Badger Repeater', 0, 'gun', 2, 'Klaus & Werner', 0, 'A', 328, { dt: 'e' }, 0],
+    };
+    const delta = shipSlots([['rocket_wing_left', 'rocket', 3, 'jxl', 'pilot', 1], ['rocket_wing_right', 'rocket', 3, 'jxl', 'pilot', 1], ['weapon_nose', 'gun', 2, 'badger', 'pilot', 1], ['weapon_wing', 'gun', 3, 'panther', 'pilot', 1]]);
+    assert.deepEqual(candidates(delta[0], w), ['jxl', 'lu']);
+    assert.deepEqual(candidates(delta[3], w), ['panther']);
+    assert.deepEqual(cleanSlots({ rocket_wing_left: 'panther', weapon_wing: 'lu' }, delta, w), { slots: {}, racks: {}, dropped: 2 });
+    assert.equal(figure(w.jxl), 150);
+    assert.deepEqual(groupTotals(delta, { rocket_wing_left: 'lu' }, w).get('pilot'), { now: 150 * 2 + 328 + 546.4, stock: 150 * 2 + 328 + 546.4 });
+    // der Werfer ist groesser als die Kanone der Nase, die Hauptwaffe bleibt eine Bordwaffe
+    assert.equal(mainWeapon(delta.slice(0, 3), (s) => s.stock), 'badger');
+    assert.equal(mainWeapon(delta.slice(0, 2), (s) => s.stock), 'jxl', 'ohne Bordwaffe zaehlt der Werfer');
+  });
+
+  test('Kacheln der Halle: feste Waffen des Piloten, alle Tuerme, ohne Werfer; jetzt mit dem Stand der Werkstatt', () => {
+    const w = {
+      jxl: ['Jericho XL', 0, 'rocket', 3, 'Hurston Dynamics', 0, 0, 150, { dt: 'p', dps: 150 }, 0],
+      panther: ['CF-337 Panther Repeater', 0, 'gun', 3, 'Klaus & Werner', 0, 'A', 546, { dt: 'e', dps: 546.4 }, 0],
+      badger: ['CF-227 Badger Repeater', 0, 'gun', 3, 'Klaus & Werner', 0, 'A', 328, { dt: 'e' }, 0],
+    };
+    const s = shipSlots([
+      ['weapon_nose', 'gun', 3, 'panther', 'pilot', 2], ['turret_remote.0', 'gun', 3, 'badger', 'pilot', 1],
+      ['rocket_wing', 'rocket', 3, 'jxl', 'pilot', 1], ['turret_top', 'gun', 3, 'panther', 'manned', 2], ['turret_top_pod', 'rocket', 3, 'jxl', 'manned', 1],
+    ]);
+    const turm = new Set(['turret_remote.0']);
+    const t = holoKacheln(s, {}, w, turm);
+    assert.deepEqual(t.dps, { now: 2 * 546.4, stock: 2 * 546.4 });
+    assert.deepEqual(t.tdps, { now: 328 + 2 * 546.4, stock: 328 + 2 * 546.4 });
+    assert.equal(t.shield, null);
+    const g = holoKacheln(s, { weapon_nose: 'badger', 'turret_remote.0': 'panther' }, w, turm);
+    assert.deepEqual(g.dps, { now: 2 * 328, stock: 2 * 546.4 });
+    assert.deepEqual(g.tdps, { now: 546.4 + 2 * 546.4, stock: 328 + 2 * 546.4 });
+    assert.deepEqual(holoKacheln(s.slice(3), {}, w, turm).dps, null, 'ohne feste Waffe des Piloten keine Kachel');
+    // der Turm des Piloten stellt die Hauptwaffe wie ein Fernsteuer-Turm: erst die bemannten
+    const rec = shipSlots([['turret_remote.0', 'gun', 3, 'panther', 'pilot', 1], ['turret_top', 'gun', 5, 'badger', 'manned', 1]]);
+    assert.equal(mainWeapon(rec, (x) => x.stock, turm), 'badger');
+    assert.equal(mainWeapon(rec, (x) => x.stock), 'panther', 'ohne pilotTurm zaehlt er als Pilotenwaffe');
+    // als Platz: der Turm des Piloten bei den Fernsteuer-Tuermen, die feste Waffe bleibt beim Piloten
+    assert.equal(platzGruppe({ key: 'turret_remote.0', group: 'pilot' }, turm), 'remote');
+    assert.equal(platzGruppe({ key: 'weapon_nose', group: 'pilot' }, turm), 'pilot');
+    assert.equal(platzGruppe({ key: 'turret_remote.0', group: 'pilot' }, null), 'pilot', 'ohne pilotTurm bleibt die Gruppe');
+    assert.equal(platzGruppe({ key: 'turret_top', group: 'manned' }, turm), 'manned');
+  });
+
+  test('Komponenten der Groesse 0 (Bodenfahrzeuge): passen nur in Slots der Groesse 0 und zaehlen im Schild', () => {
+    const comp = {
+      pin: ['PIN', 0, 'shield', 0, 'Seal Corporation', 'Civilian', 'C', 720, { regen: 228 }, 7125],
+      castra: ['Castra', 0, 'shield', 0, 'Basilisk', 'Civilian', 'C', 720, { regen: 228 }, 0],
+      allstop: ['AllStop', 0, 'shield', 1, 'Gorgon', 'Military', 'C', 3168, {}, 0],
+    };
+    const ballista = shipSlots([['shield_generator_left', 'shield', 0, 'pin', 'shield', 1], ['shield_generator_right', 'shield', 0, 'pin', 'shield', 1]]);
+    assert.deepEqual(candidates(ballista[0], comp), ['castra', 'pin']);
+    assert.deepEqual(groupTotals(ballista, {}, comp).get('shield'), { now: 1440, stock: 1440 });
+    assert.deepEqual(cleanSlots({ shield_generator_left: 'allstop' }, ballista, comp), { slots: {}, racks: {}, dropped: 1 });
+  });
+
+  test('ab Werk leere Halterung (Eclipse): Slot ohne Serienteil, Torpedos waehlbar, Serie zaehlt null', () => {
+    const ord = {
+      argos: ['Argos IX Torpedo', 0, 'torpedo', 9, 'Talon', 0, 'A', 18000, { trk: 'c' }, 0],
+      seeker: ['Seeker IX Torpedo', 0, 'torpedo', 9, 'Talon', 0, 'A', 17000, { trk: 'e' }, 0],
+      bomb3: ['Stormburst S3 Bomb', 0, 'bomb', 3, 'Behring', 0, 'A', 4000, {}, 0],
+    };
+    const racks = {
+      'aegis-eclipse-torpedo-rack': ['Aegis Eclipse Torpedo Rack', 0, 9, 3, 9, 'torpedo', 0, 0],
+      'aegis-eclipse-20xs3-bomb-rack': ['Aegis Eclipse 20xS3 Bomb Rack', 0, 9, 20, 3, 'bomb', 0, 0],
+    };
+    const [slot] = shipSlots([['torpedorack', 'torpedo', 9, 0, 'missile', 3, Object.keys(racks), 1]]);
+    assert.equal(slot.empty, true);
+    assert.equal(slot.stock, null);
+    assert.deepEqual(slot.racks, Object.keys(racks));
+    // ohne Wahl der Halterung steht 0 an ihrer Stelle; leer bleibt
+    const [bare] = shipSlots([['ordnance_bay', 'torpedo', 5, 0, 'missile', 4, 0, 1]]);
+    assert.equal(bare.empty, true);
+    assert.equal(bare.racks, null);
+    // ein Slot mit Serienteil ist nie leer, auch mit dem Zeichen
+    assert.equal(shipSlots([['x', 'torpedo', 9, 'argos', 'missile', 3, 0, 1]])[0].empty, false);
+    assert.equal(shipSlots([['x', 'torpedo', 9, 0, 'missile', 3]])[0].empty, false);
+    assert.deepEqual(candidates(slot, ord), ['argos', 'seeker']);
+    assert.deepEqual(groupTotals([slot], {}, ord).get('missile'), { now: 0, stock: 0 });
+    assert.deepEqual(groupTotals([slot], { torpedorack: 'argos' }, ord).get('missile'), { now: 18000 * 3, stock: 0 });
+    // ein Link mit Torpedos bleibt; die Bombenhalterung bringt die staerkste Bombe mit
+    assert.deepEqual(cleanSlots({ torpedorack: 'argos' }, [slot], ord), { slots: { torpedorack: 'argos' }, racks: {}, dropped: 0 });
+    assert.deepEqual(cleanSlots({}, [slot], ord, { torpedorack: 'aegis-eclipse-20xs3-bomb-rack' }, racks), { slots: { torpedorack: 'bomb3' }, racks: { torpedorack: 'aegis-eclipse-20xs3-bomb-rack' }, dropped: 0 });
   });
 
   test('Halterungen: die gewaehlte formt den Slot, die Rakete folgt ihr, ein Link bleibt lesbar', () => {

@@ -1,11 +1,22 @@
-// Bereich „Gespeichert" der Kontoseite: Hangar-Loadouts und Favoriten an
-// einem Ort, mit Filter nach Art, Suche und Löschen mit Rückgängig.
+// Bereich „Flotte & Loadouts" der Kontoseite (ohne Hangar nur „Flotte"):
+// Hangar-Loadouts und die Flotte an einem Ort, mit Filter nach Art, Suche und
+// Löschen mit Rückgängig. Die Flotte sind die Zeilen kind='ship' der Tabelle
+// favorites (geschrieben von assets/fleet.js); Zeilen anderer Art stammen aus
+// früheren Fassungen und stehen, falls es sie gibt, darunter als „Gemerkt".
+// Eine leere Flotte bleibt als Abschnitt stehen und sagt, wie ein Schiff
+// hineinkommt; ein gescheiterter Abgleich sagt, wo die Loadouts liegen, und
+// bietet den Neuversuch an.
 //
 // Loadouts kommen aus derselben Ablage wie im Hangar (account-layouts.ts):
 // Löschen ist dort ein Grabstein, restore() holt das Layout mit seinen alten
 // Zeitstempeln zurück, und der Abgleich trägt beides ins Konto. Favoriten
 // liegen in der Tabelle favorites; Rückgängig legt die Zeile neu an.
 // Nach jeder Änderung: 'vb:saved' (Zahlen im Dashboard, Kacheln im Cockpit).
+//
+// „An Freund schicken“ (nur Loadouts, nur mit Freunden): Auswahl im Dialog
+// #svShare, dann öffnet die Freundesleiste den Chat mit dem Link als Entwurf
+// ('vb:chat-open' mit { id, draft }). Gesendet wird erst dort, auf Knopfdruck;
+// im Chat wird der Link zur Karte (src/scripts/chat-cards.ts).
 import { supabase } from '../lib/supabase';
 import { cssUrl } from '../lib/cssUrl';
 import { changeCount } from '../../assets/hangar-layouts.js';
@@ -64,7 +75,8 @@ function boot(root: HTMLElement) {
 
   /* ------------------------------------------------------------ Zahlen --- */
   const announce = (changed = true) => {
-    document.dispatchEvent(new CustomEvent('vb:saved', { detail: { favs: favs.length, changed } }));
+    // favs zählt die Flotte (nur Schiffe), wie die Profilkarte sie nennt.
+    document.dispatchEvent(new CustomEvent('vb:saved', { detail: { favs: favs.filter((f) => f.kind === 'ship').length, changed } }));
   };
 
   /* --------------------------------------- Schaufenster (Pilotenseite) --- */
@@ -101,6 +113,74 @@ function boot(root: HTMLElement) {
   };
   // Nur IDs, die es noch gibt (ein gelöschtes Loadout belegt sonst einen Platz).
   const livePins = () => (pinned || []).filter((id) => layoutList().some((l) => l.id === id));
+
+  /* ----------------------------------------------- An Freund schicken --- */
+  // Freunde meldet FriendsManager per 'vb:friends'. Neu gemalt wird nur, wenn
+  // sich „hat Freunde“ ändert (davon hängt der Knopf ab), nicht bei jedem
+  // Präsenz-Takt.
+  type Friend = { id: string; name: string; handle: string; avatar: string; icon: string; color: string; online: boolean };
+  let friendsOf: Friend[] = [];
+  document.addEventListener('vb:friends', (ev) => {
+    const d = (ev as CustomEvent).detail as { friends?: Array<{ p?: Record<string, unknown> | null }> } | null;
+    const next: Friend[] = [];
+    for (const f of d?.friends || []) {
+      const p = f?.p;
+      if (!p || typeof p.id !== 'string') continue;
+      const handle = typeof p.handle === 'string' ? p.handle : '';
+      next.push({
+        id: p.id, handle,
+        name: (typeof p.display_name === 'string' && p.display_name) || handle || '?',
+        avatar: typeof p.avatar_url === 'string' ? p.avatar_url : '',
+        icon: typeof p.avatar_icon === 'string' ? p.avatar_icon : '',
+        color: typeof p.avatar_color === 'string' ? p.avatar_color : '',
+        online: p.presence === 'online' || p.presence === 'away',
+      });
+    }
+    next.sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name, loc));
+    const had = friendsOf.length > 0;
+    friendsOf = next;
+    if (had !== next.length > 0) render();
+  });
+  // Die Datenbank nimmt Nachrichten bis 2000 Zeichen; ein Loadout mit sehr
+  // vielen Änderungen passt als Link nicht hinein.
+  const MSG_MAX = 2000;
+  const shareDlg = document.getElementById('svShare') as HTMLDialogElement | null;
+  if (shareDlg) {
+    document.getElementById('svShareCancel')?.addEventListener('click', () => shareDlg.close());
+    // Klick neben den Kasten schließt wie Esc.
+    shareDlg.addEventListener('click', (ev) => { if (ev.target === shareDlg) shareDlg.close(); });
+  }
+  const share = (e: LayoutEntry, name: string) => {
+    if (!shareDlg || !friendsOf.length) return;
+    // Pfad ohne Sprache: der Chat zeigt jedem Leser das Ziel in seiner Sprache.
+    const draft = hangarLink(e, 'en');
+    if (draft.length > MSG_MAX) { toast(C.shareTooBig); return; }
+    $('svShareWhat').textContent = name;
+    $('svShareList').replaceChildren(...friendsOf.map((f) => {
+      const li = el('li');
+      const b = el('button', 'sv-share__f') as HTMLButtonElement;
+      b.type = 'button';
+      const av = el('span', 'sv-share__av');
+      if (f.color) { av.style.color = f.color; av.style.borderColor = f.color; }
+      if (f.avatar) {
+        const img = el('img');
+        img.src = f.avatar; img.alt = ''; img.loading = 'lazy';
+        av.appendChild(img);
+      } else av.textContent = f.icon || f.name.charAt(0).toUpperCase();
+      if (f.online) av.appendChild(el('i', 'sv-share__on'));
+      const txt = el('span', 'sv-share__t');
+      txt.append(el('b', '', f.name));
+      if (f.handle) txt.append(el('small', '', '@' + f.handle));
+      b.append(av, txt);
+      b.addEventListener('click', () => {
+        shareDlg.close();
+        document.dispatchEvent(new CustomEvent('vb:chat-open', { detail: { id: f.id, draft } }));
+      });
+      li.appendChild(b);
+      return li;
+    }));
+    shareDlg.showModal();
+  };
 
   /* ------------------------------------------------------ Kartenbauer --- */
   const poster = (li: HTMLElement, img: string, ic: string, c: string) => {
@@ -173,7 +253,13 @@ function boot(root: HTMLElement) {
         announce();
       });
     });
-    acts.append(adv, copy, rm);
+    acts.append(adv, copy);
+    if (friendsOf.length && shareDlg) {
+      const send = actBtn('ic-chat', C.share);
+      send.addEventListener('click', () => share(e, name));
+      acts.append(send);
+    }
+    acts.append(rm);
     if (pinned) {
       const on = pinned.includes(e.id);
       li.classList.toggle('is-pinned', on);
@@ -268,15 +354,25 @@ function boot(root: HTMLElement) {
       (filter === 'all' || f.kind === filter || (filter === 'other' && !KIND_ORDER.includes(f.kind)))
       && match(f.label || '', f.slug, KIND1[f.kind] || ''));
 
+    const shipsShown = favShown.filter((f) => f.kind === 'ship');
+    const restShown = favShown.filter((f) => f.kind !== 'ship');
     $('svLoadouts').replaceChildren(...loShown.map(loadoutCard));
-    $('favList').replaceChildren(...favShown.map(favCard));
+    $('favList').replaceChildren(...shipsShown.map(favCard));
+    $('svRestList').replaceChildren(...restShown.map(favCard));
     $('svLoN').textContent = loShown.length ? String(loShown.length) : '';
-    $('svFavN').textContent = favShown.length ? String(favShown.length) : '';
-    $('svLoSec').hidden = !loShown.length;
-    $('svFavSec').hidden = !favShown.length;
+    $('svFavN').textContent = shipsShown.length ? String(shipsShown.length) : '';
+    $('svRestN').textContent = restShown.length ? String(restShown.length) : '';
     const total = los.length + favs.length;
+    // Leere Flotte, aber Loadouts da: der Abschnitt bleibt mit seinem
+    // Hinweis stehen. Nicht beim Suchen oder Filtern (dann sagt „Nichts
+    // gefunden" genug) und nicht, solange die Flotte noch lädt.
+    const fleetEmpty = favsLoaded && total > 0 && !favs.some((f) => f.kind === 'ship') && filter === 'all' && !q;
+    $('svLoSec').hidden = !loShown.length;
+    $('svFavSec').hidden = !shipsShown.length && !fleetEmpty;
+    $('svFleetEmpty').hidden = !fleetEmpty;
+    $('svRestSec').hidden = !restShown.length;
     $('favEmpty').hidden = !(favsLoaded && total === 0);
-    $('svNone').hidden = !(total > 0 && !loShown.length && !favShown.length);
+    $('svNone').hidden = !(total > 0 && !loShown.length && !favShown.length && !fleetEmpty);
     ($('svSearch').closest('.sv-search') as HTMLElement).hidden = total < 6;
     $('svSync').hidden = layouts.state() !== 'error';
     // Für die Mini-Pilotenseite im Profil (account-profile-view.ts): was dort
@@ -289,6 +385,20 @@ function boot(root: HTMLElement) {
       rest: favs.filter((f) => f.kind !== 'ship').length,
     } }));
   }
+
+  // Abgleich gescheitert: sofort neu versuchen. Der Hinweis verschwindet,
+  // sobald der Abgleich gelingt (vb:layouts malt neu).
+  const syncBtn = $('svSyncBtn') as HTMLButtonElement;
+  const syncTxt = syncBtn.textContent || '';
+  syncBtn.addEventListener('click', async () => {
+    syncBtn.disabled = true;
+    syncBtn.textContent = syncBtn.dataset.busy || syncTxt;
+    try { await layouts.sync(); } finally {
+      syncBtn.disabled = false;
+      syncBtn.textContent = syncTxt;
+      render();
+    }
+  });
 
   ($('svSearch') as HTMLInputElement).addEventListener('input', (e) => {
     q = (e.target as HTMLInputElement).value.trim().toLowerCase();

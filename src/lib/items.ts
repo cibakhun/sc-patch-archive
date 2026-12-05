@@ -12,6 +12,8 @@
 import DB from '../../assets/universal-items.json';
 import type { Locale } from '../i18n/ui';
 import { fassung } from './fassung';
+import { AUSFUEHRUNGEN_JE_MODELL, modellName, waffenArt } from '../../scripts/lib/waffen-art.mjs';
+import { setHersteller } from '../../scripts/lib/armor-sets.mjs';
 
 /* ---------- Typen (Spiegel von scripts/build-universal-db.mjs) ---------- */
 
@@ -65,13 +67,42 @@ export interface DamageMap {
  */
 export type ResistMap = { [K in keyof DamageMap]?: number | [number, number] };
 
+/** Verfolgungssignal einer gelenkten Rakete: Waerme, EM-Abstrahlung oder Radarquerschnitt. */
+export type TrackingSignal = 'Infrared' | 'Electromagnetic' | 'CrossSection';
+export const TRACKING_SIGNALE: readonly TrackingSignal[] = ['Infrared', 'Electromagnetic', 'CrossSection'];
+/**
+ * Plaetze eines Halters fuer Raketen, Torpedos oder Bomben: je Gruppe gleicher
+ * Groesse und Art (aus den Ports des Halters, 03.12.2026). sizeMin nur, wo ein
+ * Platz eine Spanne nimmt (S1–S3).
+ */
+export interface OrdnanceGroup {
+  count: number;
+  sizeMin?: number;
+  size: number;
+  kinds: ('bomb' | 'missile' | 'torpedo' | 'groundMissile')[];
+}
+
 export interface ItemStats {
+  /** Schaden je Schuss: je Geschoss x Kugeln x Schadensfaktor (29.11.2026) */
   damage?: DamageMap;
+  /** Kugeln je Schuss (Schrot), nur wenn mehr als eine */
+  pellets?: number;
+  /** Ladewaffen: Schaden je Schuss bei voller Ladung */
+  damageCharged?: DamageMap;
+  /** Munition mit Treffer UND Detonation: Schaden der Explosion */
+  explosionDamage?: DamageMap;
   resist?: ResistMap;
   blastRadius?: number;
+  /**
+   * Verfolgungssignal gelenkter Raketen und Torpedos, wie das Spiel es fuehrt
+   * (targetingParams.trackingSignalType). Ungelenkte und Bomben tragen keins.
+   */
+  tracking?: TrackingSignal;
   fireRate?: number;
   dps?: number;
   magazine?: number;
+  /** Halter: Plaetze fuer Raketen, Torpedos, Bomben (z. B. 8 × S1) */
+  ordnance?: OrdnanceGroup[];
   shieldHp?: number;
   regen?: number;
   driveSpeed?: number;
@@ -93,21 +124,69 @@ export interface ItemStats {
   storageScu?: number;
   lifetime?: number;
   health?: number;
+  /* Flugblaetter (PHB/TSB): dieselben Flugwerte wie auf dem Schiffsblatt */
+  scmSpeed?: number;
+  maxSpeed?: number;
+  boostForward?: number;
+  pitch?: number;
+  yaw?: number;
+  roll?: number;
+  /* Bergbau-Module und -Gadgets (scripts/lib/bergbau-wirkung.mjs): Wirkung je
+     Schluessel in Prozent gegenueber dem Grundwert (+15 = 15 % mehr) */
+  bergbau?: Partial<Record<BergbauWirkung, number>>;
+  /** additive Wirkung ohne belegte Einheit (ROC-Modul: optimale Aufladungsrate +20) */
+  bergbauPlus?: Partial<Record<BergbauWirkung, number>>;
+  /** aktive Module: Wirkdauer je Einsatz in Sekunden */
+  modDuration?: number;
+  /** aktive Module: Zahl der Einsaetze */
+  modUses?: number;
   [k: string]: unknown;
 }
 
-/** Eine von mehreren Ausführungen, die sich einen Anzeigenamen teilen. */
+/** Schluessel einer Bergbau-Wirkung, abgeleitet aus WIRKUNGEN (scripts/lib/bergbau-wirkung.mjs). */
+export type BergbauWirkung = (typeof import('../../scripts/lib/bergbau-wirkung.mjs'))['WIRKUNGEN'][number]['k'];
+/** Reisst im Typcheck (verify:typen), wenn die Ableitung zu `string` verwaessert,
+    etwa weil WIRKUNGEN die Konstanten-Notation verliert: dann gaelte jeder Text als Wirkung. */
+type NurBekannte<T extends true> = T;
+export type BergbauWirkungGeprueft = NurBekannte<string extends BergbauWirkung ? false : true>;
+
+/**
+ * Eine von mehreren Ausführungen, die sich einen Anzeigenamen teilen — ein
+ * eigener Gegenstand im Spiel (Regel: scripts/lib/item-ausfuehrung.mjs).
+ * Verschieden gross („Revenant Gatling“ S3/S4/S6) oder gleich gross und doch
+ * verschieden: anderer Hersteller („Jericho XL“ Hurston/Firestorm), anderes
+ * Teil („ADP-mk4 Core Justified“ Helm/Torso/Beine), andere Schadensart
+ * („M9A Cannon“ S7 Laser und ballistisch).
+ */
 export interface ItemVariant {
   size: number;
   /**
    * Record-Id dieser Ausfuehrung. Erst damit kann ein Aufrufer, der ein
-   * bestimmtes Spiel-Item meint, sagen WELCHE der Groessen seine ist — statt
-   * nur "S3 / S4 / S6" zu sehen. Aeltere Snapshots fuehren sie nicht.
+   * bestimmtes Spiel-Item meint, sagen WELCHE der Ausfuehrungen seine ist —
+   * statt nur "S3 / S4 / S6" zu sehen. Aeltere Snapshots fuehren sie nicht.
    */
   guid?: string | null;
+  /** Record-Klasse wie in ship-loadouts.json (`cls`), klein geschrieben. */
+  cls?: string;
   grade: string | null;
   manufacturer: string | null;
+  manufacturerCode?: string | null;
+  /** Nur, wo die Ausfuehrung ein anderes Teil ist als der Eintrag. */
+  category?: string;
+  /** Nur, wo sich die Klassen der Ausfuehrungen unterscheiden. */
+  class?: string;
+  /** Art im Spiel (AttachDef.Type), nur wo sie sich vom Eintrag unterscheidet (RN-7s: Tankduese / Tankarm). */
+  gameType?: string;
+  /**
+   * Die Laeden der Seite fuehren diese Ausfuehrung (und nicht alle): ihre
+   * Kategorie passt nur zu deren Art im Spiel (scripts/lib/laden-art.mjs).
+   */
+  laden?: boolean;
   stats: ItemStats | null;
+  /** Schiffe, die einen Record dieser Ausfuehrung ab Werk tragen (ship-loadouts.json, ship-klassen.json). */
+  schiffe?: string[] | null;
+  /** Weitere Records DIESER Ausfuehrung (Sonderfassungen, Starter-Pakete). */
+  guidAliases?: string[];
 }
 
 export interface ItemGame {
@@ -131,11 +210,11 @@ export interface ItemGame {
   nameDe?: string;
   guid?: string;
   /**
-   * Record-Ids gleichnamiger Geschwister, die `datamine-items.mjs` beim Dedupe
-   * zusammengezogen hat — mitgefuehrt NUR, wo sie in Groesse, Grade und Klasse
-   * mit diesem Eintrag uebereinstimmen (gemessen 07.08.2026: 265 Faelle, 501
-   * Geschwister, davon 0 abweichend). Wer ueber eine dieser Ids sucht, meint
-   * dieses Item; ohne sie ginge er leer aus.
+   * Record-Ids weiterer Records DESSELBEN Gegenstands (Sonderfassungen fuer
+   * Tuerme, NPC, Arena, Starter-Pakete), die `datamine-items.mjs` unter
+   * diesem Eintrag zusammenfasst. Wer ueber eine dieser Ids sucht, meint
+   * dieses Item; ohne sie ginge er leer aus. Bei mehreren Ausfuehrungen
+   * traegt jede ihre eigenen (`variants[].guidAliases`).
    */
   guidAliases?: string[];
   /* -- Tag-Facetten aus der spiel-eigenen Tag-Datenbank (scripts/lib/tags.mjs) -- */
@@ -153,6 +232,13 @@ export interface ItemGame {
   lootReason?: string;
   /** Verweis in `db.sets` */
   setId?: string;
+  /**
+   * Nur Identitaet: das Spiel fuehrt das Item, aber in einer Art, deren Werte
+   * die Extraktion nicht auswertet (Moebel, Pflanzen, Pluesch, Tankduesen …).
+   * Name, Hersteller, Volumen und Beschreibung stammen aus dem Spiel; Werte
+   * gibt es dazu keine (build-universal-db.mjs, IA C8 26.11.2026).
+   */
+  ohneWerte?: boolean;
 }
 
 /** Ruestungs-Set (scripts/lib/armor-sets.mjs). `slots` bildet Slot -> Teilenamen ab. */
@@ -179,6 +265,19 @@ export interface Item {
   game?: ItemGame;
   /** Index in db.fundorte.profile: bestaetigte Fundorte (scripts/apply-loot-fundorte.mjs) */
   fund?: number;
+  /**
+   * Kein Item im aktuellen Spielstand traegt diesen Namen — Preise oder
+   * Fundorte nennen ihn trotzdem (build-universal-db.mjs, IA C8 26.11.2026).
+   */
+  nichtImSpiel?: boolean;
+  /**
+   * Schiffe und Fahrzeuge, auf denen ein Teil dieses Namens ab Werk sitzt
+   * (Namen wie in src/data/vehicles.json; scripts/lib/ab-werk.mjs, Krisz
+   * 03.12.2026). Jede Art, auch ohne ausgewertete Werte.
+   */
+  werk?: string[];
+  /** Alter Name: so heisst das Teil heute im Spiel (dessen Schiffe stehen in `werk`). */
+  werkAls?: string;
 }
 
 /** Bestaetigte Fundorte (scripts/lib/loot-orte.mjs wendeFundorteAn). */
@@ -217,7 +316,7 @@ export const fundorte: Fundorte | null = db.fundorte ?? null;
 /**
  * Loot-Zeilen eines Fundort-Profils. `loc` traegt den englischen Namen der
  * Ortsart (Suche, Sortierung, Dedupe); angezeigt wird ueber obtainLabel() in
- * der Seitensprache. Zwilling: lootZeilen() in assets/item-finder-app.js.
+ * der Seitensprache. Zwilling: lootZeilen() in assets/items-werkbank.js.
  */
 export function lootZeilen(fund: number | undefined): Obtain[] {
   const p = fund == null ? null : fundorte?.profile[fund];
@@ -257,7 +356,10 @@ export const itemById = new Map(items.map((i) => [i.id, i]));
 
 /* ---------- Ruestungs-Sets ---------- */
 
-export const armorSets: ArmorSet[] = db.sets ?? [];
+// Hersteller vereinheitlicht wie im Datenlauf (setHersteller, P85): ohne das
+// stand derselbe Hersteller zweimal in der Sprungleiste, und „Unknown" war eine
+// eigene Gruppe neben den Sets ohne Hersteller.
+export const armorSets: ArmorSet[] = (db.sets ?? []).map((s) => ({ ...s, manufacturer: setHersteller(s.manufacturer) }));
 export const armorSetById = new Map(armorSets.map((s) => [s.id, s]));
 
 /** Alle Items eines Sets, nach Slot gruppiert — Reihenfolge wie im Anzug getragen. */
@@ -293,18 +395,22 @@ export function setItemsBySlot(id: string): Array<[slot: string, list: Item[]]> 
   });
 }
 
-/** Sets nach Hersteller gruppiert (fuer die Set-Seite), groesste Gruppe zuerst. */
+/**
+ * Sets nach Hersteller gruppiert (fuer die Set-Seite), groesste Gruppe zuerst;
+ * die Sets ohne Hersteller stehen als letzte Gruppe (mfr: null), sonst waeren
+ * sie mit 19 Sets die zweitgroesste.
+ */
 export const setsByManufacturer = (() => {
-  const m = new Map<string, ArmorSet[]>();
+  const m = new Map<string | null, ArmorSet[]>();
   for (const s of armorSets) {
-    const key = s.manufacturer || 'Unknown';
+    const key = s.manufacturer || null;
     const list = m.get(key);
     if (list) list.push(s);
     else m.set(key, [s]);
   }
   return [...m.entries()]
     .map(([mfr, list]) => ({ mfr, sets: list.sort((a, b) => b.parts - a.parts || a.name.localeCompare(b.name, 'en')) }))
-    .sort((a, b) => b.sets.length - a.sets.length || a.mfr.localeCompare(b.mfr, 'en'));
+    .sort((a, b) => (a.mfr === null ? 1 : 0) - (b.mfr === null ? 1 : 0) || b.sets.length - a.sets.length || (a.mfr ?? '').localeCompare(b.mfr ?? '', 'en'));
 })();
 
 /* ---------- Was bekommt eine eigene Seite? ---------- */
@@ -320,17 +426,39 @@ export const setsByManufacturer = (() => {
  * Diese Items verschwinden NICHT: sie stehen weiter im Finder UND namentlich
  * auf der Kategorie-Liste (nur ohne eigenen Link), sind also indexierbar.
  */
+// Werte, die fast jedes Kleidungsstueck traegt: Temperaturbereich und
+// Stauraum. Seit dem Datenlauf vom 03.12.2026 stehen sie bei rund 2.000
+// Kleidungsstuecken; allein tragen sie keine eigene Seite, solange das Teil
+// weder zu kaufen noch laut Spiel zu finden ist (sonst 218 neue Blaetter ganz
+// ohne Weg je Sprache, verify:bezugswege [10]). Im Finder stehen sie mit Werten.
+const ALLTAGSWERTE = new Set(['tempMin', 'tempMax', 'storageScu']);
+function nurAlltagswerte(g: ItemGame): boolean {
+  const keys = [g.stats, ...(g.variants ?? []).map((v) => v.stats)].flatMap((st) => Object.keys(st ?? {}));
+  return keys.length > 0 && keys.every((k) => ALLTAGSWERTE.has(k));
+}
+
 export function isIndexable(i: Item): boolean {
   if (i.obtain.length > 0) return true;
   if (i.guide) return true;
   const g = i.game;
+  const werteZaehlen = !g || g.lootable === true || !nurAlltagswerte(g);
+  // Flugblaetter (PHB/TSB) tragen ihre Seite nur mit Bezugsweg oder Fundort.
+  // Ohne Weg nennte die Seite sechs Flugwerte fuer ein Teil, das niemand
+  // bekommt — Thin Content, und verify:bezugswege [10] (Decke ohneWeg) riss
+  // (IA C8, 26.11.2026). Im Finder steht das Blatt trotzdem, mit Werten.
+  if (g?.gameType === 'FlightController') return false;
   // Mehrdeutige Anzeigenamen ("Revenant Gatling" = S3/S4/S6) tragen ihre Werte
   // NICHT oben, sondern je Ausfuehrung in `variants`. Sie beantworten "was kann
   // das" damit sogar ausfuehrlicher als ein einzelner Wertesatz — ohne diese
   // Zeile faelt genau die Gruppe durch die Schwelle, fuer die es die
   // Varianten-Sektion ueberhaupt gibt.
-  if (g?.variants?.length) return true;
-  return !!(g && g.stats && Object.keys(g.stats).length > 0);
+  // Seit dem 29.11.2026 gibt es auch gleich grosse Ausfuehrungen ohne einen
+  // einzigen Wert („Torreto Shirt“: Hemd und Jacke). Die beantworten keine der
+  // drei Fragen; eine Seite bekommen nur Ausfuehrungen mit Werten oder in
+  // mehreren Groessen (die Groessen selbst sind die Antwort, wie bisher).
+  if (werteZaehlen && g?.variants?.some((v) => v.stats && Object.keys(v.stats).length > 0)) return true;
+  if (g?.variants?.length && new Set(g.variants.map((v) => v.size)).size > 1) return true;
+  return werteZaehlen && !!(g && g.stats && Object.keys(g.stats).length > 0);
 }
 
 /** Items mit eigener Detailseite, stabil alphabetisch sortiert. */
@@ -507,17 +635,26 @@ export const num = (n: number, lang: Locale, maxFrac?: number) =>
   n.toLocaleString(NUM[lang], maxFrac == null ? undefined : { maximumFractionDigits: maxFrac });
 export const auec = (n: number, lang: Locale) => `${num(n, lang)} aUEC`;
 
-/** Deutscher Item-Name aus den Spieldaten, falls er sich vom englischen unterscheidet. */
-export function altName(i: Item, lang: Locale): string | null {
+/**
+ * Deutscher Item-Name aus den Spieldaten, falls er sich vom englischen
+ * unterscheidet — auf beiden Sprachen der Zweitname, und die Suche findet das
+ * Item unter beiden Namen. Seit der Sprachregel (Paket C4, docs/sprachregel.md)
+ * ist der englische Name der Anzeigename, auch auf /de/.
+ */
+export function altName(i: Item, _lang?: Locale): string | null {
   const de = i.game?.nameDe?.trim();
   if (!de || de === i.name) return null;
-  return lang === 'de' ? i.name : de;
+  return de;
 }
 
-/** Anzeigename in der Sprache der Seite (DE nutzt den Spieldaten-Namen). */
-export function displayName(i: Item, lang: Locale): string {
-  const de = i.game?.nameDe?.trim();
-  return lang === 'de' && de ? de : i.name;
+/**
+ * Anzeigename: der englische Name, wie ihn der Client zeigt, in beiden
+ * Sprachen (Sprachregel, Entscheidung E-Sprache 24.11.2026: Eigennamen aus
+ * dem Spiel englisch; Spieler suchen mit dem Namen aus dem Spiel). Der
+ * deutsche Name steht als Zweitname daneben (altName).
+ */
+export function displayName(i: Item, _lang?: Locale): string {
+  return i.name;
 }
 
 /**
@@ -579,7 +716,7 @@ export function hasGradeSemantics(i: Item): boolean {
  * andere Achse — Light/Medium/Heavy, und die steht bereits in `game.weight`
  * bzw. im Kategorie-Pfad.
  *
- * ⚠ Gespiegelt in `assets/item-finder-app.js` (clientseitiges Rendern) und in
+ * ⚠ Gespiegelt in `assets/items-werkbank.js` (clientseitiges Rendern) und in
  * `scripts/verify-crafting-specs.mjs` (Datengatter). Aendert sich die Regel
  * hier, muessen beide nachgezogen werden.
  */
@@ -643,12 +780,21 @@ export function sizeLabel(i: Item): string | null {
  * gleicher Hersteller zuerst, dann gleiche Kategorie, dann gleicher Hersteller.
  * Rein deterministisch (Build-Reproduzierbarkeit) und immer aus pageItems, damit
  * kein Link auf eine nicht existierende Seite zeigt.
+ *
+ * Handwaffen ordnen zuerst nach ihrer Art (scripts/lib/waffen-art.mjs): die
+ * gleiche Art wiegt mehr als Kategorie-Rest, Hersteller, Groesse und Preis
+ * zusammen, also steht unter einem Gewehr kein fremdes Stueck vor einem
+ * anderen Gewehr. Damit die Liste Alternativen zeigt statt zwoelf Lackierungen
+ * derselben Waffe, kommt jedes Modell hoechstens AUSFUEHRUNGEN_JE_MODELL mal
+ * vor (P64, 24.11.2026; geprueft von verify:bezugswege [14]).
  */
 export function relatedItems(i: Item, limit = 12): Item[] {
   const mfr = i.game?.manufacturer;
+  const art = waffenArt(i);
   const sameCat = categoryBySlug.get(categorySlug(i.category))?.items ?? [];
   const score = (o: Item) => {
     let s = 0;
+    if (art && waffenArt(o) === art) s += 10;
     if (o.category === i.category) s += 4;
     if (mfr && o.game?.manufacturer === mfr) s += 3;
     if (i.game?.size != null && o.game?.size === i.game.size) s += 1;
@@ -664,9 +810,21 @@ export function relatedItems(i: Item, limit = 12): Item[] {
       if (pool.size >= limit * 4) break;
     }
   }
-  return [...pool.values()]
-    .sort((a, b) => score(b) - score(a) || a.name.localeCompare(b.name, 'en'))
-    .slice(0, limit);
+  const sortiert = [...pool.values()].sort(
+    (a, b) => score(b) - score(a) || a.name.localeCompare(b.name, 'en'),
+  );
+  if (!art) return sortiert.slice(0, limit);
+  const jeModell = new Map<string, number>();
+  const auswahl: Item[] = [];
+  for (const o of sortiert) {
+    if (auswahl.length >= limit) break;
+    const modell = modellName(o.name);
+    const n = jeModell.get(modell) ?? 0;
+    if (n >= AUSFUEHRUNGEN_JE_MODELL) continue;
+    jeModell.set(modell, n + 1);
+    auswahl.push(o);
+  }
+  return auswahl;
 }
 
 /* ---------- Text-Helfer ---------- */

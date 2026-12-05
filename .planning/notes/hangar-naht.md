@@ -65,11 +65,20 @@ in `HangarPage.astro`; beide Seitenhüllen (`src/pages/hangar.astro`,
 2. `<script type="application/json" id="hg-stage">` mit genau einer
    `StageConfig` (`src/lib/hangar/stage.ts`): `viewer` (versionierte URL),
    `opts` (wird unverändert in `initHangar` gespreizt) und
-   `models[id] = [glb, Werkslack-glb oder null, Herstellerkürzel, Ort]` für
-   jede Id aus `HANGAR_IDS`. Ort ist `'werk'` für die Bodenfahrzeuge
-   (`vehicles.json` `isSpaceship === false`, seit 24.10.2026): Sie stehen in
-   der Werkhalle hinter der Westnische, die Kamera fliegt hinüber. Sonst
-   `'halle'`. Die Garage dafür kommt in `opts.hall.werk` (glb, Maße, Bühnen).
+   `models[id] = [glb, Werkslack-glb oder null, Herstellerkürzel, Ort,
+   Hangargröße]` für jede Id aus `HANGAR_IDS`. Ort ist `'werk'` für die
+   Bodenfahrzeuge (`vehicles.json` `isSpaceship === false`, seit 24.10.2026):
+   Sie stehen in der Werkhalle, die Kamera fährt hinüber. Sonst `'halle'`.
+   Welche Halle die Werkhalle trägt, nennt `werkHalle` (seit 29.11.2026 die
+   Stufe `'L'`, `WERK_SIZE` in `stage.ts`): Die Garage kommt dann in
+   `halls[werkHalle].werk` und steht hinter der Drohnenbucht West, die Kamera
+   fährt durch deren Tunnel hinein (Lage je Halle: `WERK_ORTE`, `werkOrt` im
+   Viewer). Fehlt `werkHalle`, kommt sie wie bisher in `opts.hall.werk` und
+   steht hinter der Westnische. `werk` trägt glb, Maße, Bühnen und `schild`
+   (die Worte über der Zufahrt in der Sprache der Seite). Hangargröße (seit
+   13.11.2026) ist `'S'`, `'M'`, `'L'` oder `'XL'` nach der Größenklasse des
+   Schiffs (`hangarOfClass` in `stage.ts`), `null` in der Werkhalle und ohne
+   Größenklasse.
 3. Die Import-Map für three.js, vor jedem Modul-Skript der Seite.
 
 Die Modellpolitik bleibt in der Szene: `HOLD`, die Werkslack-Fassungen, Halle
@@ -86,7 +95,18 @@ scrollt die Seite, waagerechtes Ziehen dreht das Schiff. Die Regel braucht
 Sie importiert `stage.viewer`, ruft `initHangar(#hg-canvas, { reduceMotion,
 ...opts })`, zeigt `#hg-load` und setzt `--p` aus `onProgress`, zeigt bei
 einem Fehler `#hg-fallback` und lädt Schiffe mit
-`show(models[id][0], { maker: models[id][2], tex: models[id][1], ort: models[id][3] })`.
+`show(models[id][0], { maker: models[id][2], tex: models[id][1], ort: models[id][3], hangar: models[id][4] })`.
+
+Die Halle rastet je Schiff auf eine von vier festen Hangargrößen ein
+(`HALL_GROW.sizes` im Viewer, Small bis Extra Large wie im Spiel). `hangar`
+ist die Stufe des Schiffs und die kleinste, die es bekommt; ragt sein Modell
+über deren Feld, nimmt der Viewer die nächste, die es fasst, und für ein
+Schiff, das keine fasst (Javelin), wächst die Halle auf sein Maß. Welche
+Stufe die Halle hat, meldet `onHangar(fn)` mit `{ id, size, w, l, h }`
+(`size` `''`: Halle nach Maß; `w` × `l` das Feld, `h` die freie Höhe in m).
+Die Oberfläche schreibt daraus die letzte Zeile des Titelblocks (`#hgx-gr`)
+und gibt sie dem Hologramm über dem Schiff mit (`label(id, { …, hangar })`).
+`verify:hangar` [24] rechnet jedes Schiff nach.
 
 Unter 760 px liegt der Titelblock samt Knöpfen über dem oberen Teil der
 Bühne (390 × 844: 319 von 523 px). Dort meldet sie dessen Unterkante mit
@@ -217,6 +237,55 @@ Zusicherung 21 hält die Naht (board, act, drawLoadout) und dass jedes Wort
 der Werkstatt in `#hgl-msg` steht: die gezeichnete Tafel zeigte sonst den
 rohen Schlüssel, und kein Textprüfer sähe ihn.
 
+Die Auswahl eines offenen Slots steht seit 13.11.2026 nicht mehr unter seiner
+Zeile, sondern als eigenes Fenster rechts neben der Tafel (Krisz: „wenn ich
+ein slot anclicke soll ein fenster daneben erscheinen … genau so wie jetzt
+nur nicht unten sondern extra kleines fenster an der seite“). Die Zeilen der
+Tafel bleiben, wo sie sind; die offene trägt den Rahmen, und das Fenster
+zeigt mit einer Nase auf sie. Es ist ein drittes Bild in der Ebene der
+linken Tafel (`drawPick`), ohne eigenen Platz am Boden und ohne Projektor:
+`placeFly` hängt es an ihre Lage, `pickTop` setzt seine Oberkante an die
+Zeile und hält es innerhalb der Höhe der Tafel. Neben einer Tafel am Boden
+steht es in dieser Ebene weiter hinten als sie und ist deshalb um `PICK_K`
+(1,12) vergrößert, sonst läse sich seine Schrift kleiner als ihre. Eine
+schwebende Tafel steht flach im Bild; dort gilt der Maßstab 1 (`pickK`),
+sonst wäre die Schrift im Fenster größer als auf der Tafel (so gesehen an
+der Carrack im Test vom 13.11.2026). Inhalt und Klicks sind
+dieselben wie zuvor (`pickPaint` zeichnet beide Fassungen; ein Klick auf
+ein Teil baut es ein und schließt die Auswahl), dazu ein Knopf
+zum Schließen (derselbe Weg wie ein zweiter Klick auf die Zeile); das
+Mausrad über dem Fenster rollt seine Liste. Ist zwischen Tafel und
+Datenblatt kein Platz (`pickFits`: mit Seitenleiste unter 1321 px
+Bildbreite), klappt die Auswahl wie bisher unter ihre Zeile. Die Rechnung
+kennt nur die Plätze der Tafeln; eine Tafel rückt aber zur Mitte, wenn sie
+seitlich hinausragte, und bleibt bis 70 px neben einem neuen Platz stehen
+(nach einem Größenwechsel im Test 66 px). Deshalb misst `placeFly` je Bild
+nach, sobald beide Tafeln stehen (`pickClear`: rechter Rand des Fensters,
+linker Rand des Datenblatts): Liegt das Fenster an, klappt die Auswahl noch
+vor dem Zeichnen unter ihre Zeile und bleibt dort, bis sich Bildgröße,
+Ränder oder Schiff ändern (`splitOff`), damit sie nicht zwischen beiden
+Fassungen springt. Der Name des Schiffs ist kein Bild der Halle, sondern
+Text der Seite über der Leinwand, und läge deshalb vor dem Fenster (so
+gesehen im niedrigen Bild 1440 x 620 im Test vom 13.11.2026). Der Viewer
+meldet dem Modul, wo er im Bild steht (`name: () => holo.rect()`); steht er
+in der Breite des Fensters, beginnt es `PICK_NAME_AIR` unter ihm
+(`pickBelow` misst an der Oberkante nach, `min` in `pickTop`) und zeigt
+dafür weniger Zeilen. Wie hoch es werden darf, bemisst `pickMaxH` an der
+Tafel: was sie unter dem Namen hergibt, mit 8 px Luft, wenigstens 240 px,
+aber nie mehr, als in sie passt. Eine Tafel mit einem einzigen Slot ist
+220 px hoch (19 Schiffe, etwa die Mustang Alpha); dort zeigt das Fenster
+drei Teile statt vier (im Review vom 13.11.2026 gefunden und in der Halle
+nachgestellt: mit vier Teilen hing es 35 px unter der Tafel). Weniger als
+drei Teile zeigt es nicht. Passt es auch so nicht in die Tafel (mit den
+Halterungen eines Raketenslots ist es höher), klappt die Auswahl dieses
+einen Slots unter ihre Zeile (`pickRoom`, `splitOffRow`), ob der Name im
+Weg steht oder nicht; die anderen behalten ihr Fenster. Klappt die Auswahl
+aus dem Fenster unter ihre Zeile zurück (auch
+nach einem Größenwechsel), rollt die Tafel Zeile und Liste ins Bild
+(`redraw`), sonst stünde die Liste unter dem unteren Rand. Zusicherung 21
+rechnet Platz, Lage, Maßstab, Höhe und die Grenze unter dem Namen am
+ausgelieferten Modul nach.
+
 Steht auf der linken Tafel ein Slot offen, zeigt die rechte seit 11.11.2026
 statt des Schiffs das Datenblatt seines Bauteils (Krisz 10.11.2026: „man
 könnte die itemdatenblatt seite direkt in das hangar reinbauen für
@@ -262,12 +331,43 @@ auf die Zeile baut weiter sofort ein; „Einbauen“ auf dem Blatt läuft durch
 dasselbe `equip`. Was offen steht, merkt sich die Werkstatt in `detail`,
 getrennt von `peek` der Halle, und vergisst es mit dem Slot. Damit das i
 Platz hat, stehen Zahl und Abstand in der Zeile rechts untereinander. Die
-Browser-Probe der Werkstatt (smoke, `hangar-layout`) geht den Weg einmal:
-i, Blatt mit Streifen und Satz, kein rohes Wort, zurück, einbauen.
+Browser-Probe der Werkstatt (smoke, `hangar-layout`) geht den Weg einmal,
+und zwar aus einer gefilterten Liste: Suchwort mit mindestens zwei Treffern,
+das i einer Zeile, die nicht der erste Treffer ist, Blatt mit Streifen und
+Satz, kein rohes Wort, zurück (Suchwort, Trefferzahl und der Fokus auf dem i
+derselben Zeile stehen wieder), einbauen. Ohne Suchwort bliebe sie grün, wenn
+der Rückweg Suchwort oder Zeile verliert; mit nur einem Treffer bestünde ein
+Rückweg, der stets das erste sichtbare i ansteuert. Sichtbar ist, was der
+Browser selbst als sichtbar ausweist, nicht was kein `hidden`-Attribut trägt:
+die Probe nimmt `SICHTBAR` aus `browser-smoke.mjs`, die eine Bestimmung des
+Skripts (Kasten mit Fläche, `checkVisibility` mit `visibility` und Opazität
+über alle Vorfahren), statt einer eigenen. Lage, Beschnitt und Überdeckung
+prüft sie nicht. Verglichen werden die Teile der sichtbaren Zeilen mit den
+erwarteten Treffern, nicht ihre Zahl (Befunde von CodeRabbit an #341 und
+#345). Nach „Einbauen“ bleibt die Zeile des Slots im Blick (`keepSlot`, wie
+beim Öffnen des Blatts: in der Spalte rollt die Liste, am Telefon die Seite).
+„Einbauen“ steht auf dem Blatt weit unten; schloss die Auswahl, blieb die
+Zeile sonst oberhalb des Sichtbaren (Test vom 11.11.2026). Die Probe misst
+dafür die Lage der Zeile im Fenster der Liste unter den klebenden Reitern.
 
 Die Tafeln stehen auf Projektoren am Boden unter den unteren Bildecken,
 außerhalb des Fußabdrucks und nicht hinter dem Schiff (Sehlinie zu Fuß und
-Oberkante frei vom Hüllquader). Findet sich dort kein Boden vor der Kamera
+Oberkante frei vom Hüllquader). Sie schauen zur Kamera (Krisz 11.11.2026:
+„die sollen richtung kamera schauen“): im Grundriss dreht sich jede zum
+Kamerapunkt hin. Im Bild ist dann die äußere Kante die höhere, die Zeilen
+laufen zur Bildmitte hin zusammen. Ganz zugewandt liefen sie am Rand eines
+breiten Fensters so schräg, dass die kleine Schrift litt und die Tafel aus
+ihrem Streifen ragte. Die Grenze ist deshalb, was man sieht: die äußere
+Kante steht im Bild um höchstens `FACE_RISE` (6,5 %) höher als die innere.
+Das sind am Gladius 0,22 rad, am weiten Blick der großen Schiffe (64 Grad)
+0,14 rad, und eine kleine Tafel dürfte sich ganz zuwenden. Bis dahin drehte
+ein verkehrtes Vorzeichen die Tafeln um 0,12 rad von der Bildmitte weg. Was
+sich der Kamera zuwendet, zieht die Projektion neben der Blickachse in die
+Breite; `panelSpread` nimmt das heraus, damit die Tafel im Bild so breit
+bleibt wie gezeichnet. `panelYaw` und `panelSpread` rechnen ohne Szene,
+`verify:hangar` [21] rechnet beide am ausgelieferten Modul nach und hält
+die abgenommene Stärke fest (`KANTE_ANGESEHEN`, Sichturteil WINDOWS #156).
+Findet sich dort kein Boden vor der Kamera
 (großes Schiff, Kamera knapp neben oder über dem Rumpf), schweben sie ohne
 Projektor 3 m vor der Kamera und folgen ihr. Im Bild liegen die Tafeln
 immer über Halle, Deko und Schiff (ohne Tiefentest; Krisz 10.11.2026: eine
@@ -278,5 +378,67 @@ hinaus oder blickt die Kamera steiler als `STEEP` nach unten, schwebt sie
 ebenso fest im Bild; am Boden lag sie von oben flach, schief und halb unter
 der Seitenleiste. Nach
 einer Kamerafahrt rücken sie an den neuen Platz: kurze Wege gleitend, quer
-durchs Bild oder hinter dem Rumpf hervor aus- und wieder eingeblendet. Maßschilder ohne freien Platz
+durchs Bild oder hinter dem Rumpf hervor aus- und wieder eingeblendet. Liegt
+der neue Platz keine 70 Pixel neben dem alten, bleibt die Tafel stehen,
+solange sie dort ganz im Bild steht; wird sie höher (Datenblatt statt
+Schiffswerte), ragte ihre äußere obere Ecke sonst über den Rand. Maßschilder ohne freien Platz
 entfallen. Der Bodenspiegel („hoch“) zeigt die Ebene nicht.
+
+## Leichte Bühne am Telefon (2026-11-14)
+
+Am Telefon (schmal oder Touch, dieselbe Abfrage wie `SMALL` in der Szene)
+startet die Oberfläche die Szene unter jedem Deckel ihres Wächters ohne echte
+Halle und ohne Besatzung: Sie übergibt `hall: null` und `crew: null`
+(`waechterLeicht` in `assets/hangar-overview.js`), der Deckel kommt wie immer
+als `cap`. Die Szene sagt dafür zu: Ohne `opts.hall` baut sie ihre eigene
+Halle (`REAL` falsch, `buildStage()`), lädt keine Datei aus `/hangar/hall/`,
+`/hangar/npc/` oder der Werkhalle und stellt weder Stationen noch Orte auf
+(`canStation()` und `canPlace()` falsch). Schiffe, Bodenfahrzeuge, Marker,
+das Hologramm mit dem Namen, Grafik-Schalter, Ton und Einsteigen bleiben.
+Eine Hangargröße meldet sie dort nicht (`onHangar` schweigt ohne echte
+Halle): Die Zeile `#hgx-gr` und die letzte Zeile des Hologramms bleiben leer.
+
+Anlass: Im Telefonformat braucht die Seite mit der echten Halle beim Laden
+rund 950 MB Arbeitsspeicher, ohne sie rund 340 MB (gemessen mit der Gladius).
+Die Oberfläche zeigt dazu die Zeile `#hgx-leicht` mit dem Knopf
+`#hgx-leicht-voll`, der den Deckel aufhebt und die volle Halle lädt, und
+setzt `data-leicht="on"` an `#main`. `verify:hangar` [12] hält beide Seiten
+der Abmachung fest.
+
+### Volle Halle am Telefon, erster Schritt (2026-11-14)
+
+Krisz wählte am 14.11.2026 „Volle Halle fürs Handy abspecken“. Die Abmachung
+oben bleibt, wie sie ist; neu ist nur, was die Szene mit ihrem Speicher tut,
+und was die Oberfläche unter der Zeile zeigt:
+
+- Die Szene packt Geometrie über ihren eigenen Entpacker aus (`Entpacker` in
+  `assets/hangar-viewer.js`, baut auf dem `DRACOLoader` von three.js). Worker
+  ohne Arbeit enden nach `ENTPACKER.ruhe`, ein Stück ab `ENTPACKER.gross`
+  nimmt seinen Worker aus dem Pool. Es leben höchstens `ENTPACKER.faeden`
+  Worker, am Telefon `ENTPACKER.telefon`; die Grenze zählt alle lebenden,
+  auch die aus dem Pool genommenen (three.js fragt nur den Pool; Befunde im
+  Review der PR #364). Große Stücke haben dafür Plätze, einen weniger als
+  die Grenze (Telefon 1, PC 3), und halten ihren Platz bis zum Ende ihres
+  Workers: Am Telefon läuft damit ein großes Stück nach dem anderen. Gezählt
+  wird je Stück, nicht je Worker: Am PC können zwei große Stücke beim selben
+  Worker liegen, und mit seinem Ende kommen beide Plätze zurück. Gemessen
+  im Telefonformat mit der Gladius: 620 bis 711 statt 946 MB beim Laden. Am
+  PC gilt die Ruhe genauso (dort hielten die vier Worker 343 MB).
+- Abbau des Entpackers (Befund im selben Review), gehalten wie beim
+  Umwandler der Bilder: Nach `dispose()` endet jedes Stück, das noch offen
+  ist, mit dem Fehler `Entpacker.AB`, ob es bei einem Worker liegt oder auf
+  einen Platz wartet; jedes spätere wird abgewiesen, und kein Worker bleibt.
+  Die Oberfläche ruft `dispose()` der Szene heute nirgends; wer das ändert,
+  bekommt für Dateien, die noch laden, einen Ladefehler und muss ihn als
+  Abbau lesen, nicht als Ausfall.
+- Der Wächter der Oberfläche steht auf v 4: Alte Deckel verfallen, jedes
+  Telefon versucht die volle Halle einmal neu.
+- Schmal zeigt die Zeile `#hgx-leicht` darunter die letzten zwei Abbrüche
+  (Stufe, Phase, Art) und das Gerät, mit denselben Worten wie die Meldung
+  (`spurZeilen`). Breit bleibt es bei der einen Zeile.
+
+Offen für den zweiten Schritt: die zwei sehr großen Stücke der Halle teilen
+(3.988 und 2.554 KB, ihr Entpacker braucht 187 und 100 MB) und die Bilder
+erst zum Hochladen auspacken (bis zu 130 MB warten ausgepackt auf ihr
+`prepare()`). `verify:hangar` [12] rechnet den Entpacker am ausgelieferten
+Modul nach und hält seine vier Zahlen als Klinken.

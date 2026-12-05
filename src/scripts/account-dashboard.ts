@@ -7,6 +7,14 @@ import { cssUrl } from '../lib/cssUrl';
 import { refineryValue, refinerySpark, jobTimers, fmtCountdown, stationShort, latestJobEvent } from '../lib/refineryJobs';
 import { mergeFeed, type FeedItem } from '../lib/activityFeed';
 import { layoutList, shipLabel } from './account-layouts';
+
+// Eine Stilvariable in px. Maße stehen als calc(Nrem / 18) da: N px bei
+// 18-px-Wurzel, auf großen Schirmen wachsen sie mit (verify:skala).
+// parseInt las daraus NaN.
+function cssPx(v: string): number {
+  const m = /^\s*calc\(\s*(-?[\d.]+)rem\s*\/\s*18\s*\)\s*$/.exec(v);
+  return m ? Number(m[1]) * parseFloat(getComputedStyle(document.documentElement).fontSize) / 18 : parseFloat(v);
+}
   import { CITIZEN_ROLES, STATUS_STATES } from '../lib/profilePresets';
   import { AUTH_URL } from '../lib/supabase';
   import { resolveStatusKey } from '../lib/presence';
@@ -14,6 +22,7 @@ import { layoutList, shipLabel } from './account-layouts';
   import { clearAccountTraces, browserStores } from '../lib/account-cleanup';
   import { needsCode, needsAal2Error } from '../lib/mfa';
   import { askCode } from '../lib/mfa-dialog';
+  import { imTerminal } from '../lib/im-terminal';
 
   const dash = document.getElementById('dash');
   if (dash) {
@@ -34,6 +43,27 @@ import { layoutList, shipLabel } from './account-layouts';
       el.textContent = msg;
       el.classList.toggle('acx-status--ok', ok);
       el.hidden = false;
+    };
+
+    // Im Terminal der Halle steht diese Seite in einem Rahmen (lib/im-terminal.ts),
+    // und Discord lässt sich nicht rahmen. Bestätigen und Verbinden mit Discord
+    // kehren außerdem in DIESES Fenster zurück (Merker in sessionStorage): Dort
+    // öffnet das Konto in einem eigenen Tab, und die Zeile sagt, wie es weitergeht.
+    // Ob der Tab aufging, sagt der Browser hier nicht (mit noopener kommt nie
+    // ein Fenster zurück): Derselbe Weg steht deshalb als Link in der Zeile.
+    const discordImTab = (zeile: HTMLElement | null, sagen: (msg: string) => void): boolean => {
+      if (!imTerminal()) return false;
+      window.open(location.href, '_blank', 'noopener');
+      sagen(D.msgTermTab || '');
+      if (zeile) {
+        const a = document.createElement('a');
+        a.href = location.href;
+        a.target = '_blank';
+        a.rel = 'noopener';
+        a.textContent = D.msgTermTabLink || '';
+        zeile.append(' ', a);
+      }
+      return true;
     };
 
     // Subtiler 3D-Tilt auf der Profilkarte (nur Desktop mit Maus, kein Reduced-Motion)
@@ -84,7 +114,7 @@ import { layoutList, shipLabel } from './account-layouts';
       const main = document.querySelector('.acc-main') as HTMLElement | null;
       if (!main) return;
       main.scrollTop = 0;
-      const navH = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--nav')) || 64;
+      const navH = cssPx(getComputedStyle(document.documentElement).getPropertyValue('--nav')) || 64;
       const y = Math.max(0, main.getBoundingClientRect().top + window.pageYOffset - navH - 8);
       if (window.pageYOffset > y + 4) { try { window.scrollTo({ top: y, behavior: 'smooth' }); } catch { window.scrollTo(0, y); } }
     };
@@ -384,6 +414,39 @@ import { layoutList, shipLabel } from './account-layouts';
       SOCIALS.forEach((s) => { const el = socialInputs[s.key]; if (el) el.value = profileState[s.key] || ''; });
       const ovSoc = document.getElementById('ovSocials');
       if (ovSoc) renderSocialLinks(ovSoc, profileState);
+
+      // Öffentliches Profil am Rand: ein Link mit der Adresse, sobald ein
+      // Handle gespeichert ist. Ohne Handle führt er zum Feld Handle.
+      const pubLink = document.getElementById('ovBtnShare') as HTMLAnchorElement | null;
+      const paintShare = () => {
+        if (!pubLink) return;
+        const lbl = document.getElementById('ovPubLbl');
+        const url = document.getElementById('ovPubUrl');
+        const h = /^[a-z0-9_]{3,24}$/.test(profileState.handle || '') ? String(profileState.handle) : '';
+        if (h) {
+          const path = (lang === 'de' ? '/de/pilot/' : '/pilot/') + encodeURIComponent(h);
+          pubLink.href = path;
+          pubLink.dataset.state = 'open';
+          if (lbl) lbl.textContent = pubLink.dataset.open || '';
+          // Umbruch erst vor dem Handle: in der schmalen Leiste steht die
+          // Adresse dann auf zwei Zeilen, und das Handle bleibt ganz lesbar.
+          if (url) url.replaceChildren(location.host + path.slice(0, -h.length), document.createElement('wbr'), h);
+        } else {
+          pubLink.href = '#profile';
+          pubLink.dataset.state = 'setup';
+          if (lbl) lbl.textContent = pubLink.dataset.setup || '';
+          if (url) url.textContent = pubLink.dataset.noHandle || '';
+        }
+      };
+      if (pubLink) {
+        pubLink.addEventListener('click', (e) => {
+          if (pubLink.dataset.state === 'open') return;
+          e.preventDefault();
+          document.dispatchEvent(new CustomEvent('vb:tab', { detail: { tab: 'profile', el: 'pfHandle' } }));
+        });
+        document.addEventListener('vb:profile-saved', paintShare);
+        paintShare();
+      }
 
       // Testpilot-Zustimmungsschalter (D-22): nur sichtbar, wenn das Konto
       // die Eigenschaft traegt. Wer die Rolle nicht hat, sieht keinen
@@ -1290,8 +1353,8 @@ import { layoutList, shipLabel } from './account-layouts';
         }
       };
 
-      // Vorschau öffnen: Profilkarten-Button + die beiden Übersicht-Trigger
-      [btnPreviewModal, document.getElementById('ovBtnShare'), document.getElementById('ovBtnShare2')].forEach((b) => {
+      // Vorschau öffnen: Profilkarten-Button + der Übersicht-Trigger
+      [btnPreviewModal, document.getElementById('ovBtnShare2')].forEach((b) => {
         if (b && previewModal) b.addEventListener('click', () => {
           fillPreview();
           if (previewModal.showModal) previewModal.showModal();
@@ -1594,7 +1657,8 @@ import { layoutList, shipLabel } from './account-layouts';
         .from('favorites')
         .select('id, kind, slug, label, created_at')
         .order('created_at', { ascending: false });
-      favCount = (favs || []).length;
+      // Die Profilkarte nennt die Zahl „Flotte“: nur Schiffe (andere Arten stehen unter „Gemerkt“).
+      favCount = (favs || []).filter((f: { kind?: string }) => f.kind === 'ship').length;
 
       // Echte Freundes-Anzahl aus der DB (ersetzt den frueheren localStorage-Zaehler)
       try {
@@ -1732,8 +1796,8 @@ import { layoutList, shipLabel } from './account-layouts';
         });
       } catch {}
 
-      // Neueste Favoriten
-      actSrc.fav = (favs || []).slice(0, 5).map((f) => ({ html: ovTpl('lActFav').replace('%x%', em(f.label || f.slug)), ts: Date.parse(f.created_at) || 0 }));
+      // Neueste Schiffe der Flotte (ältere Merkzeilen anderer Art als „Gemerkt")
+      actSrc.fav = (favs || []).slice(0, 5).map((f) => ({ html: ovTpl(f.kind === 'ship' ? 'lActFav' : 'lActMark').replace('%x%', em(f.label || f.slug)), ts: Date.parse(f.created_at) || 0 }));
 
       // Gespeicherte Loadouts (Hangar-Ablage, kommt nach)
       const layoutActs = () => {
@@ -1809,6 +1873,7 @@ import { layoutList, shipLabel } from './account-layouts';
       // Bestätigen mit Discord: frische Anmeldung (PKCE), Rücksprung hierher.
       document.querySelectorAll<HTMLButtonElement>('.js-reauth-dc').forEach((b) => {
         b.addEventListener('click', async () => {
+          if (discordImTab(reauthStatus, (m) => { if (reauthStatus) show(reauthStatus, m, true); })) return;
           b.disabled = true;
           b.textContent = b.dataset.busy || '';
           try { sessionStorage.setItem('vb.reauth', user.id); } catch { /* dann ohne Hinweis */ }
@@ -2230,8 +2295,21 @@ import { layoutList, shipLabel } from './account-layouts';
           }
         }
 
+        // Verbinden und Lösen wirken auf das Konto der Sitzung, nicht auf das,
+        // das diese Seite zeigt. Hat die Anmeldung in diesem Browser inzwischen
+        // gewechselt (anderer Tab), geschieht nichts, und die Zeile sagt es.
+        const selbesKonto = async (): Promise<boolean> => {
+          let sitzt = '';
+          try { sitzt = (await supabase.auth.getSession()).data.session?.user.id ?? ''; } catch { /* dann gilt: nicht dasselbe Konto */ }
+          if (sitzt === user.id) return true;
+          dcSay(D.dcOtherSession || '', 'err');
+          return false;
+        };
+
         dcBtn.addEventListener('click', async () => {
           dcSay('');
+          if (discordImTab(dcStatus, (m) => dcSay(m, 'acx-status--ok'))) return;
+          if (!(await selbesKonto())) return;
           dcBusy(dcBtn, true);
           try {
             // redirectTo ausdruecklich auf DIESE Seite: ohne Angabe landet der
@@ -2257,6 +2335,7 @@ import { layoutList, shipLabel } from './account-layouts';
 
         dcOff.addEventListener('click', async () => {
           dcSay('');
+          if (!(await selbesKonto())) return;
           const ids = await dcIdentities();
           // Supabase verweigert das Loesen der LETZTEN Identitaet -- sonst
           // koennte sich jemand selbst aussperren. Das hier vorweg zu pruefen

@@ -27,6 +27,10 @@ import ToolHelp from './ToolHelp.astro';
 
 const lang = localeFromPath(Astro.url.pathname);
 const t = useTranslations(lang);
+// Weitere Seiten zu einem Patch (UX-Audit P71). Die Chronik zu 4.10.3 ist
+// seit ihrer Abnahme (26.11.2026) die Patch-Seite selbst, ein Zusatzverweis
+// entfaellt; die Tabelle bleibt fuer kuenftige Begleitseiten.
+const CHRONIK: Record<string, string> = {};
 // Werkzeug-Hilfe (Phase 01.2) — siehe
 // .planning/phases/01.2-werkzeuge-erklaeren/01.2-03-PLAN.md.
 const h = useHelp(lang);
@@ -46,6 +50,22 @@ const tf = (key: Parameters<typeof t>[0], vars: Record<string, string | number>)
 
 const dives = (n: number) => tf(n === 1 ? 'arch.deepdive' : 'arch.deepdives', { n });
 const pad2 = (n: number) => String(n).padStart(2, '0');
+
+// Am Handy ist der Zeitstrahl breiter als der Schirm und wird seitlich
+// gewischt (UX-Audit H8): so breit, dass auch die zwei dichtesten Marken
+// 25 px auseinander liegen und jede Marke 24 px breit sein kann, ohne die
+// Nachbarin zu ueberdecken. Gleicher Tag (Abstand 0) zaehlt nicht mit; die
+// Kappe haelt ein Datenversehen davon ab, einen kilometerlangen Streifen zu
+// bauen. Die Breite gilt nur unter 620 px (archive.css).
+const ribbonMin = (() => {
+  const ts = a.entries.map((e) => e.t).sort((x, y) => x - y);
+  let eng = 1;
+  for (let i = 1; i < ts.length; i++) {
+    const d = ts[i] - ts[i - 1];
+    if (d > 0.001 && d < eng) eng = d;
+  }
+  return Math.min(2400, Math.ceil(25 / eng));
+})();
 
 // The flight path below reads newest-first (a.eras), but the ribbon is a plot
 // of real time and runs oldest-left. Its DOM has to run that way too: the
@@ -92,7 +112,7 @@ const eraStart = a.eras[0] ? `:root{--era:${a.eras[0].accent};--era-2:${a.eras[0
       <span class="mast__pulse" aria-hidden="true"></span>
       <span class="mast__eyebrow-txt" set:html={t('arch.eyebrow')} />
       <span class="mast__eyebrow-code" aria-hidden="true">
-        {a.stats.patches} REL · {a.stats.eras} ERA · {a.stats.majors} MAJ
+        {tf('arch.code', { p: a.stats.patches, e: a.stats.eras, m: a.stats.majors })}
       </span>
     </p>
 
@@ -101,6 +121,7 @@ const eraStart = a.eras[0] ? `:root{--era:${a.eras[0].accent};--era-2:${a.eras[0
       <span class="mast__title-main">{t('arch.title')}</span>
     </h1>
     <p class="mast__lead">{tf('arch.lead', { latest: a.latest.codename })}</p>
+    <p class="mast__evo"><a href={L('/evolution.html')}>{t('arch.evo')} <span aria-hidden="true">→</span></a></p>
 
     {/* Telemetry — the ledger's own bookkeeping as a HUD readout row. */}
     <dl class="tele">
@@ -129,6 +150,7 @@ const eraStart = a.eras[0] ? `:root{--era:${a.eras[0].accent};--era-2:${a.eras[0
         The cadence of the voyage (the dense 4.8 cluster, the 2025 summer gaps)
         is legible before any entry is read. */}
     <nav class="ribbon" aria-label={t('arch.ribbon.aria')}>
+      <div class="ribbon__scroll" style={`--plot-min:calc(${ribbonMin}rem / 18)`}>
       <div class="ribbon__plot">
         {/* Numeral and data-chapter both come from era.chapter — the
             CHRONOLOGICAL number, which is what the chapter heading below prints
@@ -164,6 +186,7 @@ const eraStart = a.eras[0] ? `:root{--era:${a.eras[0].accent};--era-2:${a.eras[0
           </a>
         ))}
       </div>
+      </div>
       <p class="ribbon__axis">
         <span>{a.ribbon.startLabel}</span>
         <span class="ribbon__legend" aria-hidden="true">
@@ -171,6 +194,7 @@ const eraStart = a.eras[0] ? `:root{--era:${a.eras[0].accent};--era-2:${a.eras[0
           <span class="ribbon__k ribbon__k--point">{t('arch.filter.point')}</span>
           <span class="ribbon__hint">{t('arch.ribbon.hint')}</span>
         </span>
+        <span class="ribbon__wisch" aria-hidden="true">{t('arch.ribbon.swipe')}</span>
         <span>{a.ribbon.endLabel}</span>
       </p>
     </nav>
@@ -285,11 +309,12 @@ const eraStart = a.eras[0] ? `:root{--era:${a.eras[0].accent};--era-2:${a.eras[0
                   <p class="node__tag">{e.tagline}</p>
                   <p class="node__foot">
                     {e.href && <span class="node__go">{t('arch.open')} <span class="ar" aria-hidden="true">→</span></span>}
-                    {e.topics.length > 0 && (
+                    {(e.topics.length > 0 || CHRONIK[e.version]) && (
                       <span class="node__dives">
                         {e.topics.map((tp) => (
                           <a class="dive" href={tp.href}>{tp.title}</a>
                         ))}
+                        {CHRONIK[e.version] && <a class="dive" href={CHRONIK[e.version]}>{t('arch.chronik')}</a>}
                       </span>
                     )}
                   </p>

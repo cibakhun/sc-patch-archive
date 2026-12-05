@@ -4,6 +4,7 @@
 // Ein Element auf OBERSTER Ebene darf keinen {ausdruck} als Kind haben —
 // Astro 5.18 verschluckt sonst dessen schließendes Tag (siehe Sprungmarke).
 import SiteNav from '../../components/SiteNav.astro';
+import Schlagwort from '../dossier/Schlagwort.astro';
 import QuickFacts from '../../components/dossier/QuickFacts.astro';
 import PatchDossier from '../../components/dossier/PatchDossier.astro';
 import PatchSeo from '../../components/dossier/PatchSeo.astro';
@@ -50,7 +51,7 @@ const QT = {
   --line:rgba(232,149,95,.24);--line-soft:rgba(238,242,243,.10);
   --glow:0 0 44px rgba(232,149,95,.28);
   --font-display:'Orbitron',sans-serif;--font-ui:'Rajdhani',sans-serif;--font-body:'Barlow',system-ui,sans-serif;--font-mono:'Share Tech Mono',monospace;
-  --maxw:1280px;
+  --maxw:calc(1280rem / 18);
 }
 
 *{box-sizing:border-box;margin:0;padding:0}
@@ -59,7 +60,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--font-body);line-he
 a{color:inherit;text-decoration:none}
 ::selection{background:var(--accent);color:var(--ink)}
 :focus-visible{outline:2px solid var(--accent-2);outline-offset:3px}
-.skip{position:absolute;left:-999px;top:0;z-index:200;background:var(--accent);color:var(--ink);padding:.6rem 1rem;font-family:var(--font-ui);font-weight:700}.skip:focus{left:0}
+.skip{position:absolute;left:calc(-999rem / 18);top:0;z-index:200;background:var(--accent);color:var(--ink);padding:.6rem 1rem;font-family:var(--font-ui);font-weight:700}.skip:focus{left:0}
 
 /* Effekt-Overlays: Abendvignette + feine Scanlines */
 body::after{content:"";position:fixed;inset:0;z-index:9000;pointer-events:none;background:radial-gradient(130% 115% at 50% 38%,transparent 54%,var(--vignette) 100%);opacity:var(--ambient-opacity);-webkit-mask-image:linear-gradient(90deg,#000 0,#000 calc(50% - var(--maxw)/2 - 80px),transparent calc(50% - var(--maxw)/2),transparent calc(50% + var(--maxw)/2),#000 calc(50% + var(--maxw)/2 + 80px),#000 100%);mask-image:linear-gradient(90deg,#000 0,#000 calc(50% - var(--maxw)/2 - 80px),transparent calc(50% - var(--maxw)/2),transparent calc(50% + var(--maxw)/2),#000 calc(50% + var(--maxw)/2 + 80px),#000 100%)}
@@ -74,7 +75,7 @@ body::after{content:"";position:fixed;inset:0;z-index:9000;pointer-events:none;b
 .hero__in{position:relative;z-index:2;max-width:var(--maxw);margin:0 auto;width:100%}
 .eyebrow{font-family:var(--font-ui);font-weight:700;letter-spacing:var(--ls-19);text-transform:uppercase;font-size:var(--fs-6);color:var(--accent-2)}
 .hero h1{position:relative;font-family:var(--font-display);font-weight:900;line-height:.82;letter-spacing:var(--ls-1);margin:.6rem 0 .1rem;font-size:clamp(4rem,19vw,15rem);background:linear-gradient(180deg,var(--title-hi),var(--accent) 75%,#6b3216);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 36px rgba(232,149,95,.45))}
-.hero h1::after{content:attr(data-text);position:absolute;left:3px;top:0;-webkit-text-fill-color:var(--accent-2);color:var(--accent-2);opacity:0;mix-blend-mode:screen;animation:rgbs 9s steps(1) infinite}
+.hero h1::after{content:attr(data-text);position:absolute;left:calc(3rem / 18);top:0;-webkit-text-fill-color:var(--accent-2);color:var(--accent-2);opacity:0;mix-blend-mode:screen;animation:rgbs 9s steps(1) infinite}
 @keyframes rgbs{0%,93%,100%{opacity:0;transform:translate(0,0)}94%{opacity:.5;transform:translate(-4px,2px)}96%{opacity:0}}
 .hero .codename{font-family:var(--font-display);font-weight:700;font-size:clamp(1.3rem,4vw,2.6rem);color:var(--on-media)}
 .hero .codename span{color:var(--accent-2)}
@@ -102,7 +103,7 @@ section{position:relative;padding:clamp(3rem,7vw,6rem) clamp(1.25rem,5vw,4.5rem)
 .lead b{color:#f3b489}
 
 /* BENTO */
-.bento{display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:185px;gap:.8rem}
+.bento{display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:calc(185rem / 18);gap:.8rem}
 @media(max-width:820px){.bento{grid-template-columns:repeat(2,1fr)}}
 .tile{position:relative;border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;padding:1.2rem}
 .tile .tbg{position:absolute;inset:0;z-index:0;background-size:cover;background-position:center;transition:transform .9s ease}
@@ -136,9 +137,9 @@ section{position:relative;padding:clamp(3rem,7vw,6rem) clamp(1.25rem,5vw,4.5rem)
 /* INSTANZ-KLAMMER — Signatur dieser Seite.
    Die eckige Klammer ist das Bild für den abgeschlossenen Raum: was
    drinnen liegt, gehört dem Trupp allein. */
-.inst{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:.8rem}
+.inst{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250rem / 18,100%),1fr));gap:.8rem}
 .icard{position:relative;background:var(--surface);border:1px solid var(--line-soft);padding:1.2rem 1.35rem 1.05rem}
-.icard::before,.icard::after{content:"";position:absolute;width:16px;height:16px;border:2px solid var(--accent-2);opacity:.75}
+.icard::before,.icard::after{content:"";position:absolute;width:calc(16rem / 18);height:calc(16rem / 18);border:2px solid var(--accent-2);opacity:.75}
 .icard::before{top:-1px;left:-1px;border-right:0;border-bottom:0}
 .icard::after{bottom:-1px;right:-1px;border-left:0;border-top:0}
 .icard .ik{font-family:var(--font-mono);font-size:var(--fs-4);letter-spacing:var(--ls-13);color:var(--accent-2);text-transform:uppercase}
@@ -160,7 +161,7 @@ section{position:relative;padding:clamp(3rem,7vw,6rem) clamp(1.25rem,5vw,4.5rem)
 .qpanel .phead{display:flex;align-items:baseline;justify-content:space-between;gap:.8rem;border-bottom:1px solid var(--line);padding-bottom:.5rem;margin-bottom:.85rem}
 .qpanel .phead h3{font-family:var(--font-ui);font-weight:700;font-size:var(--fs-11);letter-spacing:var(--ls-11);text-transform:uppercase;color:var(--text)}
 .qpanel .phead .pc{font-family:var(--font-mono);font-size:var(--fs-4);letter-spacing:var(--ls-12);color:var(--accent-2);text-transform:uppercase}
-.split{display:flex;gap:.5rem;align-items:stretch;height:46px;margin-bottom:.9rem}
+.split{display:flex;gap:.5rem;align-items:stretch;height:calc(46rem / 18);margin-bottom:.9rem}
 .split i{display:flex;align-items:center;justify-content:center;font-style:normal;font-family:var(--font-mono);font-size:var(--fs-8);letter-spacing:var(--ls-9);color:var(--ink-media);border-radius:3px}
 .split .up{flex:144;background:linear-gradient(90deg,rgba(79,216,180,.85),rgba(79,216,180,.55));color:#07231d}
 .split .dn{flex:32;background:linear-gradient(90deg,rgba(232,149,95,.8),rgba(232,149,95,.5));color:#2a1206}
@@ -177,7 +178,7 @@ section{position:relative;padding:clamp(3rem,7vw,6rem) clamp(1.25rem,5vw,4.5rem)
 /* Ein Balken je Tempostufe — 20 vorher, 26 nachher. `gap` in Prozent statt
    Pixel, damit beide Reihen dieselbe Gesamtbreite fuellen und die Hoehen
    vergleichbar bleiben; beide skalieren gegen denselben Hoechstwert (54). */
-.tierbar{display:flex;gap:1.5%;margin:.2rem 0 .9rem;height:78px;align-items:flex-end}
+.tierbar{display:flex;gap:1.5%;margin:.2rem 0 .9rem;height:calc(78rem / 18);align-items:flex-end}
 .tierbar span{flex:1;min-width:2px;background:linear-gradient(180deg,var(--accent-2),rgba(79,216,180,.25));border-radius:2px 2px 0 0;opacity:.85}
 .tierbar.before span{background:linear-gradient(180deg,var(--muted),rgba(159,176,182,.2))}
 /* Der Stapel, um den es geht: 54 von 176 Schiffen auf EINEM Wert. Er traegt
@@ -188,7 +189,7 @@ section{position:relative;padding:clamp(3rem,7vw,6rem) clamp(1.25rem,5vw,4.5rem)
 .tiernote{margin:.1rem 0 0;color:var(--muted);font-size:var(--fs-7);line-height:1.5;max-width:52ch}
 
 /* BEUTE — Ausrüstungsraster */
-.gear{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:.8rem}
+.gear{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230rem / 18,100%),1fr));gap:.8rem}
 .gcard{background:var(--surface);border:1px solid var(--line-soft);border-left:2px solid var(--accent-2);padding:1.05rem 1.15rem .95rem}
 .gcard .gk{font-family:var(--font-mono);font-size:var(--fs-4);letter-spacing:var(--ls-13);color:var(--accent-2);text-transform:uppercase}
 .gcard b{display:block;font-family:var(--font-ui);font-weight:700;font-size:var(--fs-11);color:var(--text);margin:.35rem 0 .25rem}
@@ -197,7 +198,7 @@ section{position:relative;padding:clamp(3rem,7vw,6rem) clamp(1.25rem,5vw,4.5rem)
 .chip{font-family:var(--font-mono);font-size:var(--fs-5);letter-spacing:var(--ls-9);color:var(--text);border:1px solid rgba(79,216,180,.4);padding:.28rem .6rem;border-radius:2px;background:var(--veil)}
 
 /* WERKBANK — die 13 neuen Baupläne */
-.bp{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:.8rem}
+.bp{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240rem / 18,100%),1fr));gap:.8rem}
 .bpcol{background:linear-gradient(140deg,var(--surface-2),var(--bg-2));border:1px solid var(--line-soft);padding:1.1rem 1.2rem 1rem}
 .bpcol h3{font-family:var(--font-ui);font-weight:700;font-size:var(--fs-10);letter-spacing:var(--ls-11);text-transform:uppercase;color:var(--accent);margin-bottom:.2rem}
 .bpcol .cnt{font-family:var(--font-mono);font-size:var(--fs-5);letter-spacing:var(--ls-11);color:var(--muted);text-transform:uppercase}
@@ -211,7 +212,7 @@ section{position:relative;padding:clamp(3rem,7vw,6rem) clamp(1.25rem,5vw,4.5rem)
 /* Der Stingray-Kasten ist eine .tile.img: Verdunklung und Raster kommen aus
    der site-eigenen, in der Layer-Registry gefuehrten Familie, statt aus einem
    zweiten handgeschriebenen Scrim. .srshot setzt nur noch die Hoehe. */
-.srshot{min-height:330px}
+.srshot{min-height:calc(330rem / 18)}
 .srnote{background:var(--surface);border:1px solid var(--line-soft);border-top:2px solid var(--accent);padding:1.15rem 1.3rem}
 .srnote h3{font-family:var(--font-ui);font-weight:700;font-size:var(--fs-11);letter-spacing:var(--ls-11);text-transform:uppercase;color:var(--text);margin-bottom:.5rem}
 .srnote p{color:var(--muted);font-size:var(--fs-8);line-height:1.55}
@@ -223,7 +224,7 @@ section{position:relative;padding:clamp(3rem,7vw,6rem) clamp(1.25rem,5vw,4.5rem)
 /* Footer */
 footer{border-top:1px solid var(--line);background:var(--bg-2);padding:clamp(2.5rem,6vw,4rem) clamp(1.25rem,5vw,4.5rem) 3rem}
 .pager{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-bottom:2rem;max-width:var(--maxw);margin-inline:auto}
-.pager>a,.pager>span{flex:1;min-width:min(200px,100%);display:flex;flex-direction:column;border:1px solid var(--line);border-radius:8px;padding:1.1rem 1.3rem;background:var(--surface);transition:border-color var(--dur-base) var(--ease-ui),transform var(--dur-base) var(--ease-ui)}
+.pager>a,.pager>span{flex:1;min-width:min(200rem / 18,100%);display:flex;flex-direction:column;border:1px solid var(--line);border-radius:8px;padding:1.1rem 1.3rem;background:var(--surface);transition:border-color var(--dur-base) var(--ease-ui),transform var(--dur-base) var(--ease-ui)}
 .pager a:hover{border-color:var(--accent);transform:translateY(-2px)}
 .pager .dir{font-family:var(--font-ui);text-transform:uppercase;letter-spacing:var(--ls-14);font-size:var(--fs-4);color:var(--muted)}
 .pager .ttl{font-family:var(--font-display);font-weight:700;font-size:var(--fs-10);margin-top:.3rem;overflow-wrap:break-word}
@@ -236,13 +237,13 @@ footer{border-top:1px solid var(--line);background:var(--bg-2);padding:clamp(2.5
 
 /* Klickbar-Affordance + Lightbox */
 .tile.img,.tile.word,.tile.stat{cursor:pointer}
-.zoomic{position:absolute;top:.7rem;right:.7rem;z-index:3;width:34px;height:34px;border-radius:50%;background:var(--scrim-4);border:1px solid var(--line);display:grid;place-items:center;font-size:var(--fs-8);color:var(--on-media);opacity:.55;transition:opacity var(--dur-base) var(--ease-ui),background var(--dur-base) var(--ease-ui),transform var(--dur-base) var(--ease-ui)}
+.zoomic{position:absolute;top:.7rem;right:.7rem;z-index:3;width:calc(34rem / 18);height:calc(34rem / 18);border-radius:50%;background:var(--scrim-4);border:1px solid var(--line);display:grid;place-items:center;font-size:var(--fs-8);color:var(--on-media);opacity:.55;transition:opacity var(--dur-base) var(--ease-ui),background var(--dur-base) var(--ease-ui),transform var(--dur-base) var(--ease-ui)}
 .tile.img:hover .zoomic,.tile.word:hover .zoomic,.tile.stat:hover .zoomic{opacity:1;background:var(--accent);color:var(--ink-media);transform:scale(1.12)}
 .lb{position:fixed;inset:0;z-index:9500;display:none;align-items:center;justify-content:center;background:var(--lb-backdrop);backdrop-filter:blur(5px);padding:3vh 3vw}
 .lb.open{display:flex}
-.lb__body{position:relative;max-width:1120px;width:100%}
+.lb__body{position:relative;max-width:calc(1120rem / 18);width:100%}
 .lb__body img{display:block;width:100%;height:auto;max-height:88vh;object-fit:contain;border:1px solid var(--line);border-radius:8px}
-.lb__x{position:absolute;top:-3.4rem;right:0;background:none;border:1px solid var(--line);color:var(--on-media);width:46px;height:46px;border-radius:50%;font-size:var(--fs-12);cursor:pointer;transition:background var(--dur-base) var(--ease-ui),color var(--dur-base) var(--ease-ui)}
+.lb__x{position:absolute;top:-3.4rem;right:0;background:none;border:1px solid var(--line);color:var(--on-media);width:calc(46rem / 18);height:calc(46rem / 18);border-radius:50%;font-size:var(--fs-12);cursor:pointer;transition:background var(--dur-base) var(--ease-ui),color var(--dur-base) var(--ease-ui)}
 .lb__x:hover{background:var(--accent);color:var(--ink-media)}
 .lb__info{background:var(--surface);border:1px solid var(--line);border-radius:8px;overflow:hidden;max-height:88vh;overflow-y:auto}
 .lb__info img{display:block;width:100%;max-height:46vh;object-fit:cover}
@@ -264,11 +265,11 @@ footer{border-top:1px solid var(--line);background:var(--bg-2);padding:clamp(2.5
     <canvas id="haze" aria-hidden="true"></canvas>
     <div class="hero__in">
       <div class="eyebrow">{de ? '26. August 2026 · Major-Patch' : 'August 26, 2026 · Major Patch'}</div>
-      <h1 data-text="4.10">4.10</h1>
+      <h1 data-text="4.10.0">4.10.0</h1>
       <div class="codename">Siege of <span>Orison</span></div>
       <div class="tagline">{de ? 'Crusader ruft — die Wolkenstadt ist gefallen' : 'Crusader is calling — the cloud city has fallen'}</div>
       <div class="tags">
-        <span class="tag hot">{de ? 'Instanzierung' : 'Instancing'}</span><span class="tag">Nine Tails</span><span class="tag">Orison</span><span class="tag">{de ? 'Quantum-Staffelung' : 'Quantum re-tiering'}</span><span class="tag">Arlington</span><span class="tag">{de ? 'Kein voller Wipe' : 'No Full Wipe'}</span>
+        <Schlagwort hot>{de ? 'Instanzierung' : 'Instancing'}</Schlagwort><Schlagwort>Nine Tails</Schlagwort><Schlagwort>Orison</Schlagwort><Schlagwort>{de ? 'Quantum-Staffelung' : 'Quantum re-tiering'}</Schlagwort><Schlagwort>Arlington</Schlagwort><Schlagwort>{de ? 'Kein voller Wipe' : 'No Full Wipe'}</Schlagwort>
       </div>
     </div>
     <div class="scrollcue" aria-hidden="true">{de ? 'Scrollen ↓' : 'Scroll ↓'}</div>
@@ -290,13 +291,13 @@ footer{border-top:1px solid var(--line);background:var(--bg-2);padding:clamp(2.5
     <div class="wrap">
       <div class="sec-head reveal"><span class="num">01</span><h2>Highlights</h2><span class="rule"></span></div>
       <div class="bento reveal">
-        <div class="tile img b2" data-lb="img:/assets/trailer-4-10-0.jpg"><div class="tbg" style="background-image:url('/assets/trailer-4-10-0.jpg')"></div><span class="zoomic">⤢</span><div class="lbl">Orison</div><div class="sub">{de ? 'Wolkenplattformen über Crusader' : 'Cloud platforms above Crusader'}</div></div>
-        <div class="tile word hot" data-info data-title={de ? 'Der eigene Raum' : 'A room of your own'} data-text={de ? 'Siege of Orison ist der erste Inhalt, der auf der neuen Instanzierung läuft: Statt alle Spieler in dieselbe offene Zone zu werfen, bekommt eine Gruppe ihren eigenen abgeschlossenen Raum. Was drinnen passiert, gehört dem Trupp allein — kein fremdes Gedränge, keine geteilte Beute. Angelegt ist die Technik als Fundament für weitere Einsätze.' : 'Siege of Orison is the first content running on the new instancing: instead of dropping every player into the same open zone, a group gets its own self-contained space. What happens inside belongs to the squad alone — no strangers, no shared loot. The tech is laid down as a foundation for further operations.'}><span class="zoomic">+</span><b>{de ? <>EIGENER<br>RAUM</> : <>OWN<br>SPACE</>}</b><small>{de ? 'Instanzierung auf Anforderung' : 'Instancing on demand'}</small></div>
-        <div class="tile stat" data-info data-title={de ? '176 von 227 Fahrzeugen' : '176 of 227 vehicles'} data-text={de ? 'Die Quantum-Staffelung ist der Eingriff mit der größten Reichweite: 176 der 227 Fahrzeuge fliegen mit neuer Sprunggeschwindigkeit — 144 schneller, 32 langsamer. Vorher teilten sich die Schiffe zwanzig runde Tempostufen, sehr viele lagen exakt auf 165.000.000 oder 190.000.000. Jetzt sind es 26 einzeln abgestimmte Werte.' : 'The quantum re-tiering has the widest reach of anything in this patch: 176 of 227 vehicles fly with a new jump speed — 144 faster, 32 slower. Previously the fleet shared twenty round speed tiers, a great many sitting exactly on 165,000,000 or 190,000,000. Now there are 26 individually tuned values.'}><span class="zoomic">+</span><div class="num">176</div><div class="cap">{de ? 'Neue QT-Werte' : 'New QT values'}</div></div>
-        <div class="tile img w2" data-lb="img:/assets/t-orison-1.jpg"><div class="tbg" style="background-image:url('/assets/t-orison-1.jpg')"></div><span class="zoomic">⤢</span><div class="lbl">{de ? 'Die Plattformen' : 'The platforms'}</div><div class="sub">{de ? 'Nine Tails halten die Stadt' : 'Nine Tails hold the city'}</div></div>
-        <div class="tile stat" data-info data-title={de ? '13 neue Baupläne' : '13 new blueprints'} data-text={de ? 'Die Werkbank wächst von 1.594 auf 1.607 Baupläne. Der Schwerpunkt liegt beim Abbau: fünf Erz-Pods (Argo, Drake, MISC, MISC verstärkt, GOLEM MC-4) und sieben Module — Clearcut, Deluge, Overrun, Stampede und Torrent III für den Abbau, Comer und Hart als Schaber für die Bergung. Dazu kommen Panzerungs-Ausführungen in Schneetarn und SecondWind.' : 'The workbench grows from 1,594 to 1,607 blueprints. The focus is on mining: five ore pods (Argo, Drake, MISC, MISC reinforced, GOLEM MC-4) and seven modules — Clearcut, Deluge, Overrun, Stampede and Torrent III for mining, Comer and Hart as scrapers for salvage. Plus armour finishes in snow camo and SecondWind.'}><span class="zoomic">+</span><div class="num">+13</div><div class="cap">{de ? 'Baupläne' : 'Blueprints'}</div></div>
-        <div class="tile word" data-info data-title="Arlington" data-text={de ? 'Neues Gewehr mit Unterhebel-Repetierung, im Bestand in vier Ausführungen: Grundmodell sowie „Gamekeeper", „Watchpoint" und „Widowmaker". Das Magazin fasst 20 Schuss — die zuvor geführte 25-Schuss-Variante ist verschwunden.' : 'A new lever-action rifle, carried in four variants: the base model plus "Gamekeeper", "Watchpoint" and "Widowmaker". The magazine holds 20 rounds — the 25-round variant listed before has disappeared.'}><span class="zoomic">+</span><b>ARLINGTON</b><small>{de ? 'Unterhebelgewehr · 4 Ausführungen' : 'Lever action · 4 variants'}</small></div>
-        <div class="tile img w2" data-lb="img:/assets/t-stingray-1.jpg"><div class="tbg" style="background-image:url('/assets/t-stingray-1.jpg')"></div><span class="zoomic">⤢</span><div class="lbl">Kruger S-65 Stingray</div><div class="sub">{de ? 'Neuer mittlerer Jäger · fliegbar' : 'New medium fighter · flyable'}</div></div>
+        <div class="tile img b2" data-lb="img:/assets/trailer-4-10-0.jpg"><div class="tbg" style="background-image:url('/assets/trailer-4-10-0.jpg')"></div><span class="zoomic"><span aria-hidden="true">⤢</span><span class="zoomic__t">{de ? 'Bild' : 'Image'}</span></span><div class="lbl">Orison</div><div class="sub">{de ? 'Wolkenplattformen über Crusader' : 'Cloud platforms above Crusader'}</div></div>
+        <div class="tile word hot" data-info data-title={de ? 'Der eigene Raum' : 'A room of your own'} data-text={de ? 'Siege of Orison ist der erste Inhalt, der auf der neuen Instanzierung läuft: Statt alle Spieler in dieselbe offene Zone zu werfen, bekommt eine Gruppe ihren eigenen abgeschlossenen Raum. Was drinnen passiert, gehört dem Trupp allein — kein fremdes Gedränge, keine geteilte Beute. Angelegt ist die Technik als Fundament für weitere Einsätze.' : 'Siege of Orison is the first content running on the new instancing: instead of dropping every player into the same open zone, a group gets its own self-contained space. What happens inside belongs to the squad alone — no strangers, no shared loot. The tech is laid down as a foundation for further operations.'}><span class="zoomic"><span aria-hidden="true">+</span><span class="zoomic__t">Details</span></span><b>{de ? <>EIGENER<br>RAUM</> : <>OWN<br>SPACE</>}</b><small>{de ? 'Instanzierung auf Anforderung' : 'Instancing on demand'}</small></div>
+        <div class="tile stat" data-info data-title={de ? '176 von 227 Fahrzeugen' : '176 of 227 vehicles'} data-text={de ? 'Die Quantum-Staffelung ist der Eingriff mit der größten Reichweite: 176 der 227 Fahrzeuge fliegen mit neuer Sprunggeschwindigkeit — 144 schneller, 32 langsamer. Vorher teilten sich die Schiffe zwanzig runde Tempostufen, sehr viele lagen exakt auf 165.000.000 oder 190.000.000. Jetzt sind es 26 einzeln abgestimmte Werte.' : 'The quantum re-tiering has the widest reach of anything in this patch: 176 of 227 vehicles fly with a new jump speed — 144 faster, 32 slower. Previously the fleet shared twenty round speed tiers, a great many sitting exactly on 165,000,000 or 190,000,000. Now there are 26 individually tuned values.'}><span class="zoomic"><span aria-hidden="true">+</span><span class="zoomic__t">Details</span></span><div class="num">176</div><div class="cap">{de ? 'Neue QT-Werte' : 'New QT values'}</div></div>
+        <div class="tile img w2" data-lb="img:/assets/t-orison-1.jpg"><div class="tbg" style="background-image:url('/assets/t-orison-1.jpg')"></div><span class="zoomic"><span aria-hidden="true">⤢</span><span class="zoomic__t">{de ? 'Bild' : 'Image'}</span></span><div class="lbl">{de ? 'Die Plattformen' : 'The platforms'}</div><div class="sub">{de ? 'Nine Tails halten die Stadt' : 'Nine Tails hold the city'}</div></div>
+        <div class="tile stat" data-info data-title={de ? '13 neue Baupläne' : '13 new blueprints'} data-text={de ? 'Die Werkbank wächst von 1.594 auf 1.607 Baupläne. Der Schwerpunkt liegt beim Abbau: fünf Erz-Pods (Argo, Drake, MISC, MISC verstärkt, GOLEM MC-4) und sieben Module — Clearcut, Deluge, Overrun, Stampede und Torrent III für den Abbau, Comer und Hart als Schaber für die Bergung. Dazu kommen Panzerungs-Ausführungen in Schneetarn und SecondWind.' : 'The workbench grows from 1,594 to 1,607 blueprints. The focus is on mining: five ore pods (Argo, Drake, MISC, MISC reinforced, GOLEM MC-4) and seven modules — Clearcut, Deluge, Overrun, Stampede and Torrent III for mining, Comer and Hart as scrapers for salvage. Plus armour finishes in snow camo and SecondWind.'}><span class="zoomic"><span aria-hidden="true">+</span><span class="zoomic__t">Details</span></span><div class="num">+13</div><div class="cap">{de ? 'Baupläne' : 'Blueprints'}</div></div>
+        <div class="tile word" data-info data-title="Arlington" data-text={de ? 'Neues Gewehr mit Unterhebel-Repetierung, im Bestand in vier Ausführungen: Grundmodell sowie „Gamekeeper", „Watchpoint" und „Widowmaker". Das Magazin fasst 20 Schuss — die zuvor geführte 25-Schuss-Variante ist verschwunden.' : 'A new lever-action rifle, carried in four variants: the base model plus "Gamekeeper", "Watchpoint" and "Widowmaker". The magazine holds 20 rounds — the 25-round variant listed before has disappeared.'}><span class="zoomic"><span aria-hidden="true">+</span><span class="zoomic__t">Details</span></span><b>ARLINGTON</b><small>{de ? 'Unterhebelgewehr · 4 Ausführungen' : 'Lever action · 4 variants'}</small></div>
+        <div class="tile img w2" data-lb="img:/assets/t-stingray-1.jpg"><div class="tbg" style="background-image:url('/assets/t-stingray-1.jpg')"></div><span class="zoomic"><span aria-hidden="true">⤢</span><span class="zoomic__t">{de ? 'Bild' : 'Image'}</span></span><div class="lbl">Kruger S-65 Stingray</div><div class="sub">{de ? 'Neuer mittlerer Jäger · fliegbar' : 'New medium fighter · flyable'}</div></div>
       </div>
     </div>
   </section>
@@ -410,7 +411,7 @@ footer{border-top:1px solid var(--line);background:var(--bg-2);padding:clamp(2.5
     <div class="wrap">
       <div class="sec-head reveal"><span class="num">06</span><h2>Kruger S-65 Stingray</h2><span class="rule"></span></div>
       <div class="sr reveal">
-        <div class="tile img srshot" data-lb="img:/assets/t-stingray-1.jpg"><div class="tbg" style="background-image:url('/assets/t-stingray-1.jpg')"></div><span class="zoomic">⤢</span><div class="lbl">S-65 Stingray</div><div class="sub">Kruger Intergalactic</div></div>
+        <div class="tile img srshot" data-lb="img:/assets/t-stingray-1.jpg"><div class="tbg" style="background-image:url('/assets/t-stingray-1.jpg')"></div><span class="zoomic"><span aria-hidden="true">⤢</span><span class="zoomic__t">{de ? 'Bild' : 'Image'}</span></span><div class="lbl">S-65 Stingray</div><div class="sub">Kruger Intergalactic</div></div>
         <div class="srnote">
           <h3>{de ? 'Krugers mittlerer Jäger' : 'Kruger’s medium fighter'}</h3>
           <p>{de ? 'Nach P-52, P-72 und den leichten Jägern L-21 und L-22 bringt Kruger Intergalactic seinen ersten mittleren Jäger. Die Bewaffnung sitzt in eigens gebauten Halterungen: zwei S4-Repetierer und vier S2-Repetierer, dazu acht Raketen.' : 'After the P-52, the P-72 and the L-21 and L-22 light fighters, Kruger Intergalactic delivers its first medium fighter. Its weapons sit in bespoke mounts: two S4 repeaters and four S2 repeaters, plus eight missiles.'}</p>

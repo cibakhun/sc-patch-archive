@@ -55,7 +55,7 @@ const t = useTranslations(lang);
   .hs {
     position: relative;
     width: 100%;
-    max-width: 720px;
+    max-width: calc(720rem / 18);
     margin: 0 auto;
   }
   .hs .hs__field {
@@ -171,8 +171,16 @@ const t = useTranslations(lang);
       display: inline;
     }
     .hs__x {
-      min-width: 44px;
-      min-height: 44px;
+      min-width: calc(44rem / 18);
+      min-height: calc(44rem / 18);
+    }
+  }
+
+  /* Schmal: der Tastenhinweis nimmt dem Platzhalter die halbe Breite
+     (Heuristik P75/P78; Touch blendet ihn schon die Startseite selbst aus). */
+  @media (max-width: 520px) {
+    .hero__search .k {
+      display: none;
     }
   }
 

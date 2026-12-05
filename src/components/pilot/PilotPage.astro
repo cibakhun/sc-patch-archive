@@ -42,11 +42,22 @@ const COPY = lang === 'de'
       chromeLeft: 'UEE CITIZEN REGISTRY // VERSEBASE',
       regLabel: 'REG',
       loadingLabel: 'Registry wird abgefragt …',
+      loaded: 'Pilotenprofil geladen.',
       notFoundCode: '404',
       notFoundTitle: 'SIGNAL VERLOREN',
-      notFoundBody: 'Kein Pilot mit diesem Handle in der Registry gefunden. Prüfe die Schreibweise — oder der Pilot hat seine öffentliche Seite noch nicht aktiviert.',
+      notFoundBody: 'Kein Pilot mit diesem Handle gefunden. Prüfe die Schreibweise — oder der Pilot hat seine öffentliche Seite noch nicht eingerichtet.',
       errorTitle: 'VERBINDUNGSFEHLER',
-      errorBody: 'Die Registry ist gerade nicht erreichbar. Bitte lade die Seite neu.',
+      errorBody: 'Die Pilotdaten sind gerade nicht erreichbar. Lade die Seite in einem Moment neu.',
+      retry: 'Neu laden',
+      findCode: 'PILOT',
+      findTitle: 'PILOT FINDEN',
+      findBody: 'Jeder Pilot mit Handle hat eine öffentliche Seite. Gib das Handle ein, und die Seite öffnet sich.',
+      findLabel: 'Handle des Piloten',
+      findPh: 'z. B. star_runner',
+      findBtn: 'Öffnen',
+      findBad: 'Ein Handle hat 3 bis 24 Zeichen: Kleinbuchstaben, Ziffern und _.',
+      ownGuest: 'Eigene Pilotenseite anlegen',
+      ownMember: 'Deine Pilotenseite einrichten',
       backHome: 'Zur Startseite',
       since: 'Seit',
       verified: 'RSI verifiziert',
@@ -57,16 +68,20 @@ const COPY = lang === 'de'
       lv: 'Lv %n%',
       next: 'Ab Lv %n%: %r%',
       max: 'Höchster Rang',
-      secHangar: 'Hangar',
+      secHangar: 'Flotte',
       secPilot: 'Pilot',
-      secFavs: 'Favoriten',
-      emptyHangar: 'Noch keine Schiffe im Hangar.',
+      secFavs: 'Gemerkt',
+      emptyHangar: 'Noch keine Schiffe in der Flotte.',
       emptyHangarGo: 'Schiffe ansehen',
-      emptyFavs: 'Noch keine Favoriten.',
+      emptyFavs: 'Noch nichts gemerkt.',
       kinds: { mission: 'Mission', mineral: 'Mineral', item: 'Item', patch: 'Patch', topic: 'Thema' } as Record<string, string>,
       kindsAll: { ship: 'Schiff' },
+      // Schiffe, die auch in der Flotte des Besuchers stehen (nicht auf der eigenen Seite)
+      both: 'Habt ihr beide',
+      bothN: '{n} gemeinsam',
+      bothTip: 'Diese Schiffe habt ihr beide in der Flotte: {list}',
       loadout: 'Loadout',
-      ctaText: 'Deine eigene Pilotenseite mit Hangar, Rang und Freunden.',
+      ctaText: 'Deine eigene Pilotenseite mit Flotte, Rang und Freunden.',
       ctaBtn: 'Profil erstellen',
       addFriend: 'Freund hinzufügen', requested: 'Anfrage gesendet', accept: 'Anfrage annehmen',
       message: 'Nachricht', isFriend: 'Freunde', editProfile: 'Profil bearbeiten',
@@ -77,11 +92,22 @@ const COPY = lang === 'de'
       chromeLeft: 'UEE CITIZEN REGISTRY // VERSEBASE',
       regLabel: 'REG',
       loadingLabel: 'Querying the registry …',
+      loaded: 'Pilot profile loaded.',
       notFoundCode: '404',
       notFoundTitle: 'SIGNAL LOST',
-      notFoundBody: 'No pilot with this handle found in the registry. Check the spelling — or the pilot has not activated their public page yet.',
+      notFoundBody: 'No pilot with this handle found. Check the spelling — or the pilot has not set up their public page yet.',
       errorTitle: 'CONNECTION ERROR',
-      errorBody: 'The registry is unreachable right now. Please reload the page.',
+      errorBody: 'The pilot data cannot be reached right now. Reload the page in a moment.',
+      retry: 'Reload',
+      findCode: 'PILOT',
+      findTitle: 'FIND A PILOT',
+      findBody: 'Every pilot with a handle has a public page. Enter the handle and the page opens.',
+      findLabel: 'Pilot handle',
+      findPh: 'e.g. star_runner',
+      findBtn: 'Open',
+      findBad: 'A handle has 3 to 24 characters: lowercase letters, digits and _.',
+      ownGuest: 'Create your own pilot page',
+      ownMember: 'Set up your pilot page',
       backHome: 'Back to the homepage',
       since: 'Since',
       verified: 'RSI verified',
@@ -92,16 +118,19 @@ const COPY = lang === 'de'
       lv: 'Lv %n%',
       next: 'At Lv %n%: %r%',
       max: 'Top rank',
-      secHangar: 'Hangar',
+      secHangar: 'Fleet',
       secPilot: 'Pilot',
-      secFavs: 'Favorites',
-      emptyHangar: 'No ships in the hangar yet.',
+      secFavs: 'Bookmarked',
+      emptyHangar: 'No ships in the fleet yet.',
       emptyHangarGo: 'Browse ships',
-      emptyFavs: 'No favorites yet.',
+      emptyFavs: 'Nothing bookmarked yet.',
       kinds: { mission: 'Mission', mineral: 'Mineral', item: 'Item', patch: 'Patch', topic: 'Topic' } as Record<string, string>,
       kindsAll: { ship: 'Ship' },
+      both: 'You both have it',
+      bothN: '{n} in common',
+      bothTip: 'Ships in both your fleets: {list}',
       loadout: 'Loadout',
-      ctaText: 'Your own pilot page with hangar, rank and friends.',
+      ctaText: 'Your own pilot page with fleet, rank and friends.',
       ctaBtn: 'Create profile',
       addFriend: 'Add friend', requested: 'Request sent', accept: 'Accept request',
       message: 'Message', isFriend: 'Friends', editProfile: 'Edit profile',
@@ -118,15 +147,15 @@ const homeHref = lang === 'de' ? '/de.html' : '/';
 <Layout
   title={lang === 'de' ? 'Pilot | VerseBase' : 'Pilot | VerseBase'}
   description={lang === 'de'
-    ? 'Öffentliches Piloten-Profil auf VerseBase: Status, Rolle, Flotte und Favoriten.'
-    : 'Public pilot profile on VerseBase: status, role, fleet and favorites.'}
+    ? 'Öffentliches Piloten-Profil auf VerseBase: Status, Rolle und Flotte.'
+    : 'Public pilot profile on VerseBase: status, role and fleet.'}
   themeColor="#05070d"
   ogImage="/assets/og-default.jpg"
   translated={true}
 >
 <link slot="head" rel="stylesheet" href={versioned('assets/detail.css', '/assets/detail.css')} />
 <style is:inline>
-:root{--bg:#05070d;--bg-2:#0a0e18;--surface:#0d1322;--surface-2:#131b30;--accent:#2dd4ff;--accent-2:#7ae2ff;--hot:#2dd4ff;--text:#e8eefc;--muted:#8a99b8;--line:rgba(45,212,255,.22);--line-soft:rgba(232,238,252,.10);--glow:0 0 46px rgba(45,212,255,.18);--ink:#04121a;--maxw:1180px;--accent-media:#2dd4ff;--accent-2-media:#7ae2ff;--font-mono:'Share Tech Mono',monospace;}
+:root{--bg:#05070d;--bg-2:#0a0e18;--surface:#0d1322;--surface-2:#131b30;--accent:#2dd4ff;--accent-2:#7ae2ff;--hot:#2dd4ff;--text:#e8eefc;--muted:#8a99b8;--line:rgba(45,212,255,.22);--line-soft:rgba(232,238,252,.10);--glow:0 0 46px rgba(45,212,255,.18);--ink:#04121a;--maxw:calc(1180rem / 18);--accent-media:#2dd4ff;--accent-2-media:#7ae2ff;--font-mono:'Share Tech Mono',monospace;}
 </style>
 
 <a class="skip" href="#main">{useTranslations(lang)('skip.toContent')}</a>
@@ -135,6 +164,9 @@ const homeHref = lang === 'de' ? '/de.html' : '/';
 
 <main id="main" data-lang={lang}>
   <div id="ppApp" data-register={registerHref} data-home={homeHref} data-account={accountHref}>
+    {/* Immer da und nie verborgen: meldet Vorlesern, wenn das Warten endet
+        (Fehlerlage, Pilot finden, Profil da), ohne den Fokus zu verschieben. */}
+    <p class="pp-live" id="ppLive" role="status" aria-live="polite"></p>
 
     <!-- Loading-Skeleton (Kartenform, pulsierend) -->
     <div class="pp-skel" id="ppLoading" role="status" aria-label={COPY.loadingLabel}>
@@ -154,7 +186,13 @@ const homeHref = lang === 'de' ? '/de.html' : '/';
       </div>
     </div>
 
-    <!-- Fehler-State: Pilot nicht gefunden / Registry-Fehler -->
+    <!-- Ohne Profil: drei Lagen in einem Kasten (Skript: showState).
+         find      = ohne Handle aufgerufen: Feld, das die Seite eines Handles öffnet
+         notfound  = Handle unbekannt: dasselbe Feld zum Verbessern
+         error     = Daten kamen nicht (Fehler oder Wartezeit um): Neu laden
+         Der Titel ist eine Überschrift erster Ordnung per role: Die Seite hat
+         genau ein <h1> (den Namen des Piloten), und sichtbar ist immer nur
+         eines von beiden. -->
     <section class="pp-error" id="ppError" hidden>
       <div class="pp-error__panel">
         <span class="pp-corner pp-corner--tl" aria-hidden="true"></span>
@@ -162,9 +200,23 @@ const homeHref = lang === 'de' ? '/de.html' : '/';
         <span class="pp-corner pp-corner--bl" aria-hidden="true"></span>
         <span class="pp-corner pp-corner--br" aria-hidden="true"></span>
         <span class="pp-error__code" id="ppErrorCode">{COPY.notFoundCode}</span>
-        <h1 class="pp-error__title" id="ppErrorTitle">{COPY.notFoundTitle}</h1>
+        <p class="pp-error__title" id="ppErrorTitle" role="heading" aria-level="1">{COPY.notFoundTitle}</p>
         <p class="pp-error__body" id="ppErrorBody">{COPY.notFoundBody}</p>
-        <a class="pp-error__home" href={homeHref}>&larr; {COPY.backHome}</a>
+        <form class="pp-find" id="ppFind" novalidate hidden>
+          <label class="pp-find__label" for="ppFindIn">{COPY.findLabel}</label>
+          <div class="pp-find__row">
+            <span class="pp-find__at" aria-hidden="true">@</span>
+            <input class="pp-find__in" id="ppFindIn" name="handle" type="text" inputmode="text" autocomplete="off"
+              autocapitalize="none" spellcheck="false" maxlength="25" placeholder={COPY.findPh} aria-describedby="ppFindBad" />
+            <button class="pp-find__go" type="submit">{COPY.findBtn} &rarr;</button>
+          </div>
+          <p class="pp-find__bad" id="ppFindBad" role="alert" hidden>{COPY.findBad}</p>
+        </form>
+        <button type="button" class="pp-retry" id="ppRetry" hidden>{COPY.retry}</button>
+        <div class="pp-error__links">
+          <a class="pp-error__home" id="ppOwn" href={registerHref} data-member={accountHref + '#profile'} data-member-text={COPY.ownMember} hidden>{COPY.ownGuest}</a>
+          <a class="pp-error__home" href={homeHref}>&larr; {COPY.backHome}</a>
+        </div>
       </div>
     </section>
 
@@ -268,11 +320,12 @@ const homeHref = lang === 'de' ? '/de.html' : '/';
       </section>
 
       <div class="pp-board">
-        <!-- Hangar: Schiffe aus den Favoriten (später auch angeheftete Loadouts) -->
+        <!-- Flotte: angeheftete Loadouts, dann die Schiffe der Flotte -->
         <section class="pp-card pp-card--hangar" aria-labelledby="ppHangarH">
           <header class="pp-card__head">
             <h2 id="ppHangarH"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pi-ship"/></svg>{COPY.secHangar}</h2>
             <span class="pp-count" id="ppHangarCount"></span>
+            <span class="pp-both" id="ppHangarBoth" hidden></span>
           </header>
           <div class="pp-card__body">
             <div class="pp-tiles" id="ppHangarGrid"></div>
@@ -313,8 +366,9 @@ const homeHref = lang === 'de' ? '/de.html' : '/';
             </div>
           </section>
 
-          <!-- Favoriten (ohne Schiffe; die stehen im Hangar) -->
-          <section class="pp-card pp-card--favs" aria-labelledby="ppFavsH">
+          <!-- Ältere Merkzeilen anderer Art (ohne Schiffe; die stehen in der
+               Flotte). Ohne Einträge bleibt der Kasten weg. -->
+          <section class="pp-card pp-card--favs" id="ppFavCard" aria-labelledby="ppFavsH" hidden>
             <header class="pp-card__head">
               <h2 id="ppFavsH"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pi-star"/></svg>{COPY.secFavs}</h2>
               <span class="pp-count" id="ppFavCount"></span>
@@ -338,29 +392,31 @@ const homeHref = lang === 'de' ? '/de.html' : '/';
 <script type="application/json" id="ppCopyData" set:html={jsonForScript(COPY)}></script>
 <script type="application/json" id="ppShipData" set:html={jsonForScript(SHIPS)}></script>
 <script is:inline defer src={versioned('assets/detail.js', '/assets/detail.js')}></script>
+{/* Die Flotte des Besuchers: markiert die Schiffe, die beide haben (die Seite selbst schreibt nichts). */}
+<script is:inline defer src={versioned('assets/fleet.js', '/assets/fleet.js')}></script>
 
 <style is:global>
   /* ---------- Skeleton ---------- */
   .pp-skel { max-width: var(--maxw); margin: 0 auto; padding: clamp(1.25rem, 5vw, 4rem); }
   .pp-skel__hero {
     display: flex; align-items: flex-end; gap: 1.6rem;
-    height: 300px; padding: 2rem;
+    height: calc(300rem / 18); padding: 2rem;
     background: var(--surface); border: 1px solid var(--line-soft);
     clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
   }
   .pp-skel__idlines { flex: 1; display: flex; flex-direction: column; gap: 0.8rem; }
-  .pp-skel__avatar { width: 118px; height: 118px; border-radius: 50%; flex: none; }
+  .pp-skel__avatar { width: calc(118rem / 18); height: calc(118rem / 18); border-radius: 50%; flex: none; }
   .pp-skel__pulse {
-    display: block; height: 18px; background: var(--surface-2);
+    display: block; height: calc(18rem / 18); background: var(--surface-2);
     clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
     animation: ppPulse 1.6s ease-in-out infinite;
   }
   .pp-skel__cells { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.9rem; margin-top: 1.4rem; }
-  .pp-skel__cells .pp-skel__pulse { height: 74px; }
+  .pp-skel__cells .pp-skel__pulse { height: calc(74rem / 18); }
   @keyframes ppPulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
 
   /* ---------- Error-State ---------- */
-  .pp-error { max-width: 720px; margin: 0 auto; padding: clamp(3rem, 10vh, 6rem) clamp(1.25rem, 5vw, 4rem); }
+  .pp-error { max-width: calc(720rem / 18); margin: 0 auto; padding: clamp(3rem, 10vh, 6rem) clamp(1.25rem, 5vw, 4rem); }
   .pp-error__panel {
     position: relative; text-align: center;
     background: var(--surface); border: 1px solid var(--line);
@@ -383,25 +439,60 @@ const homeHref = lang === 'de' ? '/de.html' : '/';
     font-size: var(--fs-6); color: var(--accent); border-bottom: 1px solid var(--line);
   }
   .pp-error__home:hover { border-color: var(--accent); }
+  .pp-error__home[hidden] { display: none; }
+  .pp-error__links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.9rem 1.8rem; }
 
-  .pp-corner { position: absolute; width: 10px; height: 10px; border: 2px solid var(--accent); pointer-events: none; }
-  .pp-corner--tl { top: 5px; left: 5px; border-right: 0; border-bottom: 0; }
-  .pp-corner--tr { top: 5px; right: 5px; border-left: 0; border-bottom: 0; }
-  .pp-corner--bl { bottom: 5px; left: 5px; border-right: 0; border-top: 0; }
-  .pp-corner--br { bottom: 5px; right: 5px; border-left: 0; border-top: 0; }
+  /* Feld „Pilot finden": öffnet /pilot/<handle> */
+  .pp-find { max-width: 26rem; margin: -0.4rem auto 1.6rem; text-align: left; }
+  .pp-find[hidden] { display: none; }
+  .pp-find__label {
+    display: block; margin-bottom: 0.45rem; font-family: var(--font-ui); font-weight: 700;
+    font-size: var(--fs-6); letter-spacing: var(--ls-11); text-transform: uppercase; color: var(--muted);
+  }
+  .pp-find__row {
+    display: flex; align-items: stretch; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--surface-2); overflow: hidden;
+  }
+  .pp-find__row:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+  .pp-find__at { display: grid; place-items: center; padding: 0 0 0 calc(12rem / 18); font-family: var(--font-mono); color: var(--muted); }
+  .pp-find__in {
+    flex: 1 1 auto; min-width: 0; padding: 0.75rem 0.6rem 0.75rem 0.25rem; border: 0; background: transparent;
+    color: var(--text); font-family: var(--font-mono); font-size: var(--fs-9); outline: none;
+  }
+  .pp-find__go {
+    flex: none; padding: 0 1rem; border: 0; background: var(--accent); color: var(--ink);
+    font-family: var(--font-ui); font-weight: 800; font-size: var(--fs-7); letter-spacing: var(--ls-9); text-transform: uppercase; cursor: pointer;
+  }
+  .pp-find__go:hover { background: var(--accent-2); }
+  .pp-find__bad { margin: 0.5rem 0 0; color: #ff8a8a; font-size: var(--fs-7); }
+  .pp-find__bad[hidden] { display: none; }
+  .pp-retry {
+    display: inline-flex; margin: -0.4rem auto 1.6rem; padding: 0.7rem 1.4rem; border: 0; border-radius: 10px;
+    background: var(--accent); color: var(--ink); font-family: var(--font-ui); font-weight: 800;
+    font-size: var(--fs-7); letter-spacing: var(--ls-9); text-transform: uppercase; cursor: pointer;
+  }
+  .pp-retry:hover { background: var(--accent-2); }
+  .pp-retry[hidden] { display: none; }
+  .pp-card--favs[hidden] { display: none !important; }
+
+  .pp-corner { position: absolute; width: calc(10rem / 18); height: calc(10rem / 18); border: 2px solid var(--accent); pointer-events: none; }
+  .pp-corner--tl { top: calc(5rem / 18); left: calc(5rem / 18); border-right: 0; border-bottom: 0; }
+  .pp-corner--tr { top: calc(5rem / 18); right: calc(5rem / 18); border-left: 0; border-bottom: 0; }
+  .pp-corner--bl { bottom: calc(5rem / 18); left: calc(5rem / 18); border-right: 0; border-top: 0; }
+  .pp-corner--br { bottom: calc(5rem / 18); right: calc(5rem / 18); border-left: 0; border-top: 0; }
 
   /* ---------- Ausweis (Hero) ---------- */
   /* Eigene Polsterung statt der geerbten: detail.css gibt JEDEM globalen
      <section>-Block clamp(3rem,7vw,5.5rem) auf allen vier Seiten. Oben bleibt
      ein fester Platz für die Kopfleiste (position:fixed, 67–69 px hoch);
      der Banner liegt absolut (inset:0) und bleibt randlos. */
-  .pp-app { --pp-w: min(1960px, 100%); --pp-gut: clamp(14px, 1.6vw, 32px); }
+  .pp-app { --pp-w: min(1960rem / 18, 100%); --pp-gut: clamp(14rem / 18, 1.6vw, 32rem / 18); }
   /* Breite Schirme machen .pp-app zum Raster; ohne diese Zeile stünde das
      leere Profil beim Laden und neben „nicht gefunden" mit da. */
   .pp-app[hidden] { display: none; }
-  .pp-app .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .pp-app .sr-only, .pp-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .pp-hero {
-    position: relative; min-height: 360px; padding: 5.25rem 0 0;
+    position: relative; min-height: calc(360rem / 18); padding: 5.25rem 0 0;
     display: flex; flex-direction: column; background: var(--veil-2);
     border-bottom: 1px solid var(--line);
     overflow: hidden;
@@ -443,9 +534,9 @@ const homeHref = lang === 'de' ? '/de.html' : '/';
       color-mix(in srgb, var(--bg) 78%, transparent) 82%,
       var(--bg) 100%);
   }
-  .pp-bracket { position: absolute; width: 12px; height: 12px; border: 2px solid var(--accent-media); opacity: 0.8; z-index: 3; pointer-events: none; }
-  .pp-bracket--tl { top: 12px; left: 12px; border-right: 0; border-bottom: 0; }
-  .pp-bracket--tr { top: 12px; right: 12px; border-left: 0; border-bottom: 0; }
+  .pp-bracket { position: absolute; width: calc(12rem / 18); height: calc(12rem / 18); border: 2px solid var(--accent-media); opacity: 0.8; z-index: 3; pointer-events: none; }
+  .pp-bracket--tl { top: calc(12rem / 18); left: calc(12rem / 18); border-right: 0; border-bottom: 0; }
+  .pp-bracket--tr { top: calc(12rem / 18); right: calc(12rem / 18); border-left: 0; border-bottom: 0; }
 
   .pp-chrome {
     position: relative; z-index: 4;
@@ -472,7 +563,7 @@ const homeHref = lang === 'de' ? '/de.html' : '/';
 
   .pp-avatar-module {
     position: relative; flex: none;
-    width: 148px; height: 148px;
+    width: calc(148rem / 18); height: calc(148rem / 18);
     display: grid; place-items: center;
     color: var(--accent-media);
   }
@@ -482,7 +573,7 @@ const homeHref = lang === 'de' ? '/de.html' : '/';
   @keyframes ppSpin    { to { transform: rotate(360deg); } }
   @keyframes ppSpinRev { to { transform: rotate(-360deg); } }
   .pp-avatar-box {
-    width: 108px; height: 108px; border-radius: 50%;background:var(--veil-2); border: 3px solid currentColor;
+    width: calc(108rem / 18); height: calc(108rem / 18); border-radius: 50%;background:var(--veil-2); border: 3px solid currentColor;
     box-shadow: 0 0 30px color-mix(in srgb, currentColor 35%, transparent);
     display: grid; place-items: center;
     font-size: var(--fs-18); overflow: hidden; position: relative;
@@ -494,8 +585,8 @@ const homeHref = lang === 'de' ? '/de.html' : '/';
     pointer-events: none;
   }
   .pp-status-dot {
-    position: absolute; bottom: 14px; right: 14px; z-index: 2;
-    width: 18px; height: 18px; border-radius: 50%;
+    position: absolute; bottom: calc(14rem / 18); right: calc(14rem / 18); z-index: 2;
+    width: calc(18rem / 18); height: calc(18rem / 18); border-radius: 50%;
     background: #64748b;border:3px solid var(--line-soft);
     box-shadow: 0 0 12px currentColor;
   }
@@ -519,7 +610,7 @@ const homeHref = lang === 'de' ? '/de.html' : '/';
   }
   /* RSI-Haken als runde Marke neben dem Namen (wie ein Verifiziert-Häkchen) */
   .pp-verified {
-    flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%;
+    flex: none; width: calc(26rem / 18); height: calc(26rem / 18); display: grid; place-items: center; border-radius: 50%;
     background: #22c55e; color: #04121a; box-shadow: 0 0 16px rgba(34, 197, 94, 0.55);
   }
   .pp-verified[hidden] { display: none !important; }
@@ -555,28 +646,28 @@ const homeHref = lang === 'de' ? '/de.html' : '/';
   .pp-hero__row:not(:has(> :not([hidden]))) { display: none; }
   /* Socials (Kontoseite Runde 5): nur Symbole; Farbe je Netz kommt als --soc
      aus src/lib/socials.ts, darum hier keine festen Farbwerte. */
-  .pp-soc { display: flex; gap: 8px; }
+  .pp-soc { display: flex; gap: calc(8rem / 18); }
   .pp-soc[hidden] { display: none !important; }
   .pp-soc .soc-link {
-    width: 38px; height: 38px; display: grid; place-items: center;
+    width: calc(38rem / 18); height: calc(38rem / 18); display: grid; place-items: center;
     border: 1px solid rgba(232, 238, 252, 0.18); border-radius: 10px; color: var(--soc);
     background: rgba(5, 7, 13, 0.45);
     transition: border-color var(--dur-fast) var(--ease-ui);
   }
   .pp-soc .soc-link:hover { border-color: var(--soc); }
-  .pp-soc .soc-link svg { width: 17px; height: 17px; fill: currentColor; }
+  .pp-soc .soc-link svg { width: calc(17rem / 18); height: calc(17rem / 18); fill: currentColor; }
 
   /* Freund / Nachricht (nur angemeldet, Kontoseite Runde F) */
   .pp-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
   .pp-acts[hidden] { display: none !important; }
   .pp-act {
-    display: inline-flex; align-items: center; gap: 0.5rem; height: 40px; padding: 0 1.05rem;
+    display: inline-flex; align-items: center; gap: 0.5rem; height: calc(40rem / 18); padding: 0 1.05rem;
     border: 1px solid rgba(232, 238, 252, 0.22); border-radius: 10px; background: rgba(5, 7, 13, 0.55);
     color: #e8eefc; font-family: var(--font-ui); font-weight: 700; font-size: var(--fs-7);
     cursor: pointer; text-decoration: none; white-space: nowrap;
     transition: border-color var(--dur-fast) var(--ease-ui), filter var(--dur-fast) var(--ease-ui);
   }
-  .pp-act svg { width: 17px; height: 17px; flex: none; }
+  .pp-act svg { width: calc(17rem / 18); height: calc(17rem / 18); flex: none; }
   .pp-act:hover { border-color: var(--accent-media); }
   .pp-act:disabled { opacity: 0.6; cursor: default; }
   .pp-act--go { border-color: var(--accent-media); background: var(--accent-media); color: #04121a; }
@@ -588,15 +679,15 @@ const homeHref = lang === 'de' ? '/de.html' : '/';
 
   /* ---------- Discord-Rang im Ausweis (wie die Rangkarte im Konto) ---------- */
   .pp-k {
-    display: flex; align-items: center; gap: 7px;
+    display: flex; align-items: center; gap: calc(7rem / 18);
     font-family: var(--font-ui); font-weight: 700; font-size: var(--fs-4);
     letter-spacing: var(--ls-12); text-transform: uppercase; color: #a6b4d2;
   }
-  .pp-k svg { width: 16px; height: 12px; flex: none; color: #8f98f7; }
+  .pp-k svg { width: calc(16rem / 18); height: calc(12rem / 18); flex: none; color: #8f98f7; }
   .pp-rank {
     align-self: end; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center;
-    gap: 14px clamp(14px, 1.2vw, 22px); width: clamp(20rem, 26vw, 30rem);
-    padding: clamp(12px, 1vw, 18px) clamp(14px, 1.2vw, 22px);
+    gap: calc(14rem / 18) clamp(14rem / 18, 1.2vw, 22rem / 18); width: clamp(20rem, 26vw, 30rem);
+    padding: clamp(12rem / 18, 1vw, 18rem / 18) clamp(14rem / 18, 1.2vw, 22rem / 18);
     border: 1px solid color-mix(in srgb, var(--rc) 50%, transparent); border-radius: 16px;
     background: linear-gradient(135deg, color-mix(in srgb, var(--rc) 16%, rgba(8, 11, 20, 0.82)), rgba(8, 11, 20, 0.82) 60%);
     -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
@@ -604,27 +695,27 @@ const homeHref = lang === 'de' ? '/de.html' : '/';
   }
   .pp-rank[hidden] { display: none !important; }
   .pp-rank__badge {
-    width: clamp(64px, 4.6vw, 92px); aspect-ratio: 1; display: grid; place-items: center; border-radius: 26%;
+    width: clamp(64rem / 18, 4.6vw, 92rem / 18); aspect-ratio: 1; display: grid; place-items: center; border-radius: 26%;
     background: color-mix(in srgb, var(--rc) 16%, #0a0e18);
     box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--rc) 70%, transparent), 0 0 36px -8px var(--rc);
-    font-size: clamp(30px, 2.3vw, 46px); line-height: 1; color: #fff;
+    font-size: clamp(30rem / 18, 2.3vw, 46rem / 18); line-height: 1; color: #fff;
   }
   .pp-rank__main { min-width: 0; }
-  .pp-rank__title { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: 4px 0 10px; }
+  .pp-rank__title { display: flex; align-items: center; flex-wrap: wrap; gap: calc(6rem / 18) calc(10rem / 18); margin: calc(4rem / 18) 0 calc(10rem / 18); }
   .pp-rank__title b {
     font-family: var(--font-display); font-weight: 900; font-size: var(--fs-14); line-height: 1.05;
     letter-spacing: var(--ls-4); color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%;
   }
   .pp-rank__lv {
-    padding: 3px 10px; border-radius: 999px; background: var(--rc); color: #04121a;
+    padding: calc(3rem / 18) calc(10rem / 18); border-radius: 999px; background: var(--rc); color: #04121a;
     font-family: var(--font-ui); font-weight: 800; font-size: var(--fs-6); white-space: nowrap;
   }
   .pp-rank__pres { color: #ff73fa; font-size: var(--fs-9); letter-spacing: 2px; text-shadow: 0 0 10px rgba(255, 115, 250, 0.6); }
   .pp-rank__pres[hidden] { display: none; }
-  .pp-ladder { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; }
-  .pp-ladder li { flex: 1 1 0; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--c) 20%, transparent); }
+  .pp-ladder { display: flex; gap: calc(4rem / 18); margin: 0; padding: 0; list-style: none; }
+  .pp-ladder li { flex: 1 1 0; height: calc(5rem / 18); border-radius: 3px; background: color-mix(in srgb, var(--c) 20%, transparent); }
   .pp-ladder li.is-on { background: var(--c); box-shadow: 0 0 8px -1px var(--c); }
-  .pp-rank__next { margin-top: 8px; font-family: var(--font-ui); font-weight: 600; font-size: var(--fs-6); color: #a6b4d2; }
+  .pp-rank__next { margin-top: calc(8rem / 18); font-family: var(--font-ui); font-weight: 600; font-size: var(--fs-6); color: #a6b4d2; }
 
   /* ---------- Tafel unter dem Ausweis ---------- */
   .pp-board {
@@ -637,29 +728,36 @@ const homeHref = lang === 'de' ? '/de.html' : '/';
     background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
   }
   .pp-card__head {
-    display: flex; align-items: center; gap: 10px; padding: 14px 18px 12px;
+    display: flex; align-items: center; gap: calc(10rem / 18); padding: calc(14rem / 18) calc(18rem / 18) calc(12rem / 18);
     border-bottom: 1px solid var(--line-soft);
   }
   .pp-card__head h2 {
-    display: flex; align-items: center; gap: 9px; margin: 0;
+    display: flex; align-items: center; gap: calc(9rem / 18); margin: 0;
     font-family: var(--font-ui); font-weight: 700; font-size: var(--fs-7);
     letter-spacing: var(--ls-12); text-transform: uppercase; color: var(--text);
   }
-  .pp-card__head h2 svg { width: 18px; height: 18px; color: var(--accent); }
+  .pp-card__head h2 svg { width: calc(18rem / 18); height: calc(18rem / 18); color: var(--accent); }
   .pp-count {
-    min-width: 24px; padding: 1px 8px; border-radius: 999px; text-align: center;
+    min-width: calc(24rem / 18); padding: 1px calc(8rem / 18); border-radius: 999px; text-align: center;
     background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent);
     font-family: var(--font-ui); font-weight: 700; font-size: var(--fs-6);
   }
   .pp-count:empty { display: none; }
-  .pp-card__body { min-height: 0; padding: 14px 18px 18px; }
+  /* Schiffe, die auch in der Flotte des Besuchers stehen */
+  .pp-both {
+    margin-left: auto; padding: 1px calc(9rem / 18); border-radius: 999px;
+    border: 1px solid color-mix(in srgb, #4ade80 55%, transparent); color: #4ade80;
+    font-family: var(--font-ui); font-weight: 700; font-size: var(--fs-6); white-space: nowrap;
+  }
+  .pp-both[hidden] { display: none; }
+  .pp-card__body { min-height: 0; padding: calc(14rem / 18) calc(18rem / 18) calc(18rem / 18); }
 
   /* Hangar: Bildkacheln, Name unten auf dem Bild */
   /* Spalten nach Anzahl (JS setzt --cols/--rows): wenige Schiffe werden
      groß, bis neun füllen sie den Kasten, darüber scrollt die Liste. */
   .pp-tiles {
     display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr));
-    grid-auto-rows: clamp(120px, 10.5vw, 210px); gap: 12px;
+    grid-auto-rows: clamp(120rem / 18, 10.5vw, 210rem / 18); gap: calc(12rem / 18);
   }
   .pp-tiles.is-many { grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr)); }
   /* Drei Schiffe: das neueste groß links, zwei daneben übereinander */
@@ -667,31 +765,33 @@ const homeHref = lang === 'de' ? '/de.html' : '/';
   .pp-tiles:empty { display: none; }
   .pp-tile {
     position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px;
-    padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; text-decoration: none; color: #fff;
+    padding: calc(12rem / 18) calc(14rem / 18); border: 1px solid var(--line); border-radius: 14px; text-decoration: none; color: #fff;
     background: linear-gradient(0deg, rgba(5, 7, 13, 0.92) 4%, rgba(5, 7, 13, 0.4) 46%, rgba(5, 7, 13, 0) 100%), var(--img, none) center / cover no-repeat, #0d1322;
     transition: border-color var(--dur-base) var(--ease-ui), transform var(--dur-fast) var(--ease-ui);
   }
   .pp-tile:hover { border-color: var(--accent-media); transform: translateY(-2px); }
   .pp-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .pp-tile.no-img { background: radial-gradient(120% 120% at 100% 0%, rgba(45, 212, 255, 0.18), transparent 62%), #0d1322; }
-  .pp-tile.no-img > svg { position: absolute; right: -8px; top: -8px; width: 58%; height: auto; color: var(--accent-media); opacity: 0.16; }
+  .pp-tile.no-img > svg { position: absolute; right: calc(-8rem / 18); top: calc(-8rem / 18); width: 58%; height: auto; color: var(--accent-media); opacity: 0.16; }
   .pp-tile__k {
     display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     font-family: var(--font-ui); font-weight: 700; font-size: var(--fs-4);
     letter-spacing: var(--ls-12); text-transform: uppercase; color: var(--accent-2-media);
   }
-  .pp-tile__k svg { display: inline; width: 13px; height: 13px; margin-right: 6px; vertical-align: -2px; }
+  .pp-tile__k svg { display: inline; width: calc(13rem / 18); height: calc(13rem / 18); margin-right: calc(6rem / 18); vertical-align: -2px; }
   .pp-tile.is-lo { border-color: rgba(230, 178, 92, 0.6); box-shadow: inset 0 0 0 1px rgba(230, 178, 92, 0.25); }
   .pp-tile.is-lo .pp-tile__k { color: #e6b25c; }
   .pp-tile.is-lo:hover { border-color: #e6b25c; }
+  .pp-tile.is-both { border-color: color-mix(in srgb, #4ade80 60%, transparent); }
+  .pp-tile.is-both .pp-tile__k { color: #4ade80; }
   .pp-tile b {
     font-family: var(--font-ui); font-weight: 700; font-size: var(--fs-10); line-height: 1.15;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7);
   }
 
   /* Pilot: Abzeichen + Links */
-  .pp-card__body--auto { display: flex; flex-direction: column; gap: 12px; }
-  .pp-badges { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pp-card__body--auto { display: flex; flex-direction: column; gap: calc(12rem / 18); }
+  .pp-badges { display: flex; flex-wrap: wrap; gap: calc(8rem / 18); }
   .pp-badges:empty { display: none; }
   .pp-badge {
     display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.38rem 0.75rem;
@@ -709,7 +809,7 @@ const homeHref = lang === 'de' ? '/de.html' : '/';
   .pp-badge--complete { border-color: rgba(47, 191, 164, 0.5); color: #2fbfa4; }
   .pp-badge--era { border-color: var(--line-soft); color: var(--muted); }
   .pp-badge--era svg { color: var(--muted); }
-  .pp-links { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pp-links { display: flex; flex-wrap: wrap; gap: calc(8rem / 18); }
   .pp-links[hidden] { display: none !important; }
   .pp-chip {
     display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.42rem 0.8rem;
@@ -721,7 +821,7 @@ const homeHref = lang === 'de' ? '/de.html' : '/';
   .pp-chip[hidden] { display: none !important; }
   a.pp-chip:hover { border-color: var(--accent); }
   a.pp-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .pp-chip__dot { width: 7px; height: 7px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 8px #22c55e; flex: none; }
+  .pp-chip__dot { width: calc(7rem / 18); height: calc(7rem / 18); border-radius: 50%; background: #22c55e; box-shadow: 0 0 8px #22c55e; flex: none; }
   .pp-chip__dot[hidden] { display: none !important; }
   .pp-chip__go { color: var(--accent); font-size: var(--fs-6); }
 
@@ -732,34 +832,39 @@ const homeHref = lang === 'de' ? '/de.html' : '/';
   .pp-favlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
   .pp-favlist:empty { display: none; }
   .pp-fav {
-    display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 10px;
+    display: flex; align-items: center; gap: calc(12rem / 18); padding: calc(8rem / 18) calc(10rem / 18); border-radius: 10px;
     color: var(--text); text-decoration: none; transition: background var(--dur-fast) var(--ease-ui);
   }
   .pp-fav:hover { background: color-mix(in srgb, var(--kc) 10%, transparent); }
   .pp-fav:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .pp-fav__ic {
-    flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px;
+    flex: none; width: calc(34rem / 18); height: calc(34rem / 18); display: grid; place-items: center; border-radius: 10px;
     background: color-mix(in srgb, var(--kc) 14%, transparent); color: var(--kc);
   }
-  .pp-fav__ic svg { width: 18px; height: 18px; }
+  .pp-fav__ic svg { width: calc(18rem / 18); height: calc(18rem / 18); }
   .pp-fav__t { min-width: 0; display: flex; flex-direction: column; }
   .pp-fav__t b { font-family: var(--font-ui); font-weight: 700; font-size: var(--fs-8); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pp-fav__t small { font-family: var(--font-ui); font-weight: 600; font-size: var(--fs-5); letter-spacing: var(--ls-10); text-transform: uppercase; color: var(--muted); }
 
   /* Leerbild (wie Nachrichten/Gespeichert im Konto) */
-  .pp-empty { display: grid; place-items: center; align-content: center; gap: 10px; min-height: 180px; text-align: center; color: var(--muted); }
+  .pp-empty { display: grid; place-items: center; align-content: center; gap: calc(10rem / 18); min-height: calc(180rem / 18); text-align: center; color: var(--muted); }
   .pp-empty[hidden] { display: none; }
-  .pp-empty svg { width: 46px; height: 46px; color: var(--accent); opacity: 0.45; }
+  .pp-empty svg { width: calc(46rem / 18); height: calc(46rem / 18); color: var(--accent); opacity: 0.45; }
   .pp-empty p { margin: 0; font-size: var(--fs-8); }
-  .pp-empty--sm { min-height: 120px; }
-  .pp-empty--sm svg { width: 34px; height: 34px; }
+  .pp-empty--sm { min-height: calc(120rem / 18); }
+  /* Keine Schiffe, aber angeheftete Loadouts: der Hinweis als flache Zeile
+     unter dem Raster, damit die Kacheln ihre Höhe behalten */
+  .pp-empty--row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: calc(6rem / 18) calc(12rem / 18); min-height: 0; margin-top: calc(12rem / 18); padding: calc(10rem / 18) calc(12rem / 18); border: 1px dashed var(--line); border-radius: 12px; }
+  .pp-empty--row svg { width: calc(22rem / 18); height: calc(22rem / 18); }
+  .pp-empty--row p { font-size: var(--fs-6); }
+  .pp-empty--sm svg { width: calc(34rem / 18); height: calc(34rem / 18); }
   .pp-empty__go { font-family: var(--font-ui); font-weight: 700; font-size: var(--fs-6); letter-spacing: var(--ls-11); text-transform: uppercase; color: var(--accent); }
   .pp-empty__go[hidden] { display: none; }
 
   /* ---------- Breite Schirme: ein Bildschirm, nur die Kästen scrollen ---------- */
   @media (min-width: 1100px) and (min-height: 600px) {
     .pp-app { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); }
-    .pp-hero { min-height: clamp(300px, 41vh, 520px); }
+    .pp-hero { min-height: clamp(300rem / 18, 41vh, 520rem / 18); }
     .pp-board { min-height: 0; }
     .pp-card--hangar, .pp-side, .pp-card--favs { min-height: 0; }
     .pp-card--favs { flex: 1 1 0; min-height: 7rem; }
@@ -767,7 +872,10 @@ const homeHref = lang === 'de' ? '/de.html' : '/';
     .pp-card__body--auto { flex: none; overflow: visible; }
     .pp-card__body:not(.pp-card__body--auto) { display: flex; flex-direction: column; }
     .pp-card__body > .pp-empty { flex: 1 1 auto; }
-    .pp-tiles.is-fit { flex: 1 1 auto; min-height: 0; grid-template-rows: repeat(var(--rows, 1), minmax(0, 1fr)); grid-auto-rows: 0; }
+    .pp-card__body > .pp-empty--row { flex: none; }
+    /* Kacheln füllen die Höhe, werden aber nie flacher als 96 px: reicht der
+       Platz nicht, rollt der Kasten (.pp-card__body) statt Namen zu kappen. */
+    .pp-tiles.is-fit { flex: 1 1 auto; min-height: calc(var(--rows, 1) * 96rem / 18 + (var(--rows, 1) - 1) * 12rem / 18); grid-template-rows: repeat(var(--rows, 1), minmax(calc(96rem / 18), 1fr)); grid-auto-rows: 0; }
   }
   /* Niedrige Schirme (1366×768 usw.): Ausweis flacher, damit Hangar und
      Favoriten genug Höhe behalten */
@@ -775,14 +883,14 @@ const homeHref = lang === 'de' ? '/de.html' : '/';
     .pp-hero { min-height: 0; padding-top: 4.4rem; }
     .pp-chrome { display: none; }
     .pp-hero__body { padding-block: 0.9rem 1rem; }
-    .pp-avatar-module { width: 116px; height: 116px; }
-    .pp-avatar-box { width: 84px; height: 84px; font-size: var(--fs-16); }
+    .pp-avatar-module { width: calc(116rem / 18); height: calc(116rem / 18); }
+    .pp-avatar-box { width: calc(84rem / 18); height: calc(84rem / 18); font-size: var(--fs-16); }
     .pp-name { font-size: clamp(1.6rem, 2.6vw, 2.3rem); }
     .pp-identity { gap: 0.35rem; }
     .pp-bio { -webkit-line-clamp: 1; }
-    .pp-rank { padding-block: 10px; }
-    .pp-card__head { padding-block: 10px 9px; }
-    .pp-card__body { padding-block: 10px 12px; }
+    .pp-rank { padding-block: calc(10rem / 18); }
+    .pp-card__head { padding-block: calc(10rem / 18) calc(9rem / 18); }
+    .pp-card__body { padding-block: calc(10rem / 18) calc(12rem / 18); }
   }
 
   /* ---------- Handy/Tablet: untereinander, die Seite scrollt ---------- */
@@ -795,13 +903,13 @@ const homeHref = lang === 'de' ? '/de.html' : '/';
   @media (max-width: 720px) {
     .pp-hero { min-height: 0; }
     .pp-hero__body { grid-template-columns: minmax(0, 1fr); padding-top: 1.2rem; }
-    .pp-avatar-module { width: 112px; height: 112px; }
-    .pp-avatar-box { width: 80px; height: 80px; font-size: var(--fs-16); }
+    .pp-avatar-module { width: calc(112rem / 18); height: calc(112rem / 18); }
+    .pp-avatar-box { width: calc(80rem / 18); height: calc(80rem / 18); font-size: var(--fs-16); }
     .pp-name { white-space: normal; }
     .pp-bio { -webkit-line-clamp: 4; }
     .pp-skel__cells { grid-template-columns: repeat(2, 1fr); }
     .pp-chrome { font-size: var(--fs-2); letter-spacing: var(--ls-11); }
-    .pp-tiles, .pp-tiles.is-many { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 116px; gap: 8px; }
+    .pp-tiles, .pp-tiles.is-many { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: calc(116rem / 18); gap: calc(8rem / 18); }
     .pp-tiles > :only-child, .pp-tiles.is-feat > :first-child { grid-column: 1 / -1; grid-row: auto; }
   }
 
@@ -859,21 +967,114 @@ const homeHref = lang === 'de' ? '/de.html' : '/';
       cta.href = app.dataset.register + '?next=' + encodeURIComponent(location.pathname + location.search);
     }
 
-    const showError = (title: string, body: string, code: string) => {
+    // Ohne Profil (siehe Kasten #ppError): find = ohne Handle aufgerufen,
+    // notfound = Handle unbekannt (beide mit dem Feld „Pilot finden"),
+    // error = Daten kamen nicht (mit „Neu laden").
+    type Lage = 'find' | 'notfound' | 'error';
+    let profilDa = false; // Profil steht schon: keine Fehlerlage mehr darüber
+    const showState = (lage: Lage) => {
+      if (profilDa) return;
       $('ppLoading')!.hidden = true;
       $('ppRoot')!.hidden = true;
-      const err = $('ppError')!;
-      err.hidden = false;
-      $('ppErrorCode')!.textContent = code;
-      $('ppErrorTitle')!.textContent = title;
-      $('ppErrorBody')!.textContent = body;
+      $('ppError')!.hidden = false;
+      const t = lage === 'find'
+        ? [COPY.findTitle, COPY.findBody, COPY.findCode]
+        : lage === 'notfound' ? [COPY.notFoundTitle, COPY.notFoundBody, COPY.notFoundCode]
+        : [COPY.errorTitle, COPY.errorBody, 'ERR'];
+      $('ppErrorTitle')!.textContent = t[0];
+      $('ppErrorBody')!.textContent = t[1];
+      $('ppErrorCode')!.textContent = t[2];
+      $('ppLive')!.textContent = `${t[0]}. ${t[1]}`;
+      $('ppFind')!.hidden = lage === 'error';
+      $('ppRetry')!.hidden = lage !== 'error';
+      $('ppOwn')!.hidden = lage === 'error';
+      if (lage === 'notfound' && handle) ($('ppFindIn') as HTMLInputElement).value = handle;
+    };
+
+    // Feld „Pilot finden": öffnet /pilot/<handle> (nginx schreibt das auf
+    // diese Seite um); ein @ vorn und Großbuchstaben sind erlaubt.
+    const findForm = $('ppFind') as HTMLFormElement | null;
+    findForm?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const inp = $('ppFindIn') as HTMLInputElement;
+      const h = inp.value.trim().replace(/^@/, '').toLowerCase();
+      const bad = $('ppFindBad')!;
+      const ok = /^[a-z0-9_]{3,24}$/.test(h);
+      bad.hidden = ok;
+      inp.setAttribute('aria-invalid', String(!ok));
+      if (!ok) { inp.focus(); return; }
+      location.assign((lang === 'de' ? '/de/pilot/' : '/pilot/') + h);
+    });
+    $('ppRetry')?.addEventListener('click', () => location.reload());
+    // Angemeldet: der zweite Weg führt zur eigenen Pilotenseite im Konto.
+    const own = $('ppOwn') as HTMLAnchorElement | null;
+    if (own) {
+      supabase.auth.getSession().then(({ data }) => {
+        if (!data.session || !own.dataset.member) return;
+        own.href = own.dataset.member;
+        own.textContent = own.dataset.memberText || own.textContent;
+      }).catch(() => { /* bleibt der Weg für Gäste */ });
+    }
+
+    // „Habt ihr beide“: Schiffe des Piloten, die auch in der Flotte des
+    // Besuchers stehen. Die Flotte kommt aus assets/fleet.js (Gast: dieser
+    // Browser, angemeldet: das Konto); diese Seite schreibt nichts. fleet.js
+    // übernimmt wie auf jeder Seite mit Flotte eine Gast-Flotte ins eigene
+    // Konto, die Meldung dazu wartet auf der Flotten-Seite.
+    // Auf der eigenen Seite markiert nichts. Geprüft wird für den Besitzer der
+    // Flotte, die gerade angezeigt wird, also nach jedem Sitzungswechsel neu;
+    // bis die Antwort da ist, bleibt die Markierung aus.
+    type FleetSnap = { ids: string[] };
+    type FleetApi = { subscribe: (fn: (s: FleetSnap) => void) => () => void; owner: () => string };
+    let bothSnap: FleetSnap | null = null;
+    let bothReady = false; // true erst, wenn die Flotte sicher nicht dem Piloten gehört
+    let bothOwner: string | null = null; // für wessen Flotte bothReady gilt ('' = Gast)
+    let bothHandle = '';
+    const paintBoth = () => {
+      const mine = new Set(bothReady && bothSnap ? bothSnap.ids : []);
+      const names: string[] = [];
+      document.querySelectorAll<HTMLElement>('#ppHangarGrid .pp-tile[data-ship]').forEach((t) => {
+        const on = mine.has(t.dataset.ship || '');
+        t.classList.toggle('is-both', on);
+        const kt = t.querySelector('.pp-tile__kt');
+        if (kt) kt.textContent = on ? COPY.both : COPY.kindsAll.ship;
+        if (on) names.push(t.querySelector('b')?.textContent || '');
+      });
+      const badge = $('ppHangarBoth')!;
+      badge.textContent = COPY.bothN.replace('{n}', String(names.length));
+      badge.title = COPY.bothTip.replace('{list}', names.join(', '));
+      badge.hidden = names.length === 0;
+    };
+    const checkOwner = (owner: string) => {
+      if (owner === bothOwner) return;
+      bothOwner = owner;
+      bothReady = !owner; // ein Gast besitzt keine Pilotenseite
+      if (!owner) return;
+      // Scheitert die Frage oder findet sie das Profil nicht, bleibt die
+      // Markierung aus: lieber keine als eine auf der eigenen Seite.
+      supabase.from('social_profiles').select('id').eq('handle', bothHandle).maybeSingle().then(({ data: row, error }) => {
+        if (bothOwner !== owner || error || !row || row.id === owner) return;
+        bothReady = true;
+        paintBoth();
+      }, () => { /* ohne Antwort keine Markierung */ });
+    };
+    const watchBoth = (pilotHandle: string) => {
+      if (bothHandle) { paintBoth(); return; }
+      bothHandle = pilotHandle;
+      let subscribed = false;
+      const start = () => {
+        const api = (window as unknown as { VBFleet?: FleetApi }).VBFleet;
+        if (subscribed || !api) return;
+        subscribed = true;
+        api.subscribe((s) => { bothSnap = s; checkOwner(api.owner()); paintBoth(); });
+      };
+      window.addEventListener('vb-fleet-ready', start);
+      start();
     };
 
     const load = async () => {
-      if (!/^[a-z0-9_]{3,24}$/.test(handle)) {
-        showError(COPY.notFoundTitle, COPY.notFoundBody, COPY.notFoundCode);
-        return;
-      }
+      if (!handle) { showState('find'); return; }
+      if (!/^[a-z0-9_]{3,24}$/.test(handle)) { showState('notfound'); return; }
 
       const [profileRes, favsRes, showRes, thumbs, badgeRes] = await Promise.all([
         supabase.from('public_profiles').select('*').eq('handle', handle).maybeSingle(),
@@ -887,10 +1088,7 @@ const homeHref = lang === 'de' ? '/de.html' : '/';
       ]);
       if (profileRes.error) throw profileRes.error;
       const p = profileRes.data;
-      if (!p) {
-        showError(COPY.notFoundTitle, COPY.notFoundBody, COPY.notFoundCode);
-        return;
-      }
+      if (!p) { showState('notfound'); return; }
       const favs = favsRes.error ? [] : favsRes.data || [];
       type Lo = { ship: string; name?: string; slots?: Record<string, string>; racks?: Record<string, string>; paint?: string };
       // Angeheftete Loadouts öffnen den Hangar; ohne ihn (Live-Bau) keine.
@@ -1061,8 +1259,8 @@ const homeHref = lang === 'de' ? '/de.html' : '/';
         const shipName = info?.n || f.label || f.slug;
         const img = cssUrl(thumbs[f.slug] || info?.i);
         const style = img ? ` style="--img:${esc(img)}"` : '';
-        return `<a class="pp-tile${img ? '' : ' no-img'}" href="${favPath('ship', f.slug)}"${style}>${img ? '' : ic('pi-ship')}`
-          + `<span class="pp-tile__k">${ic('pi-ship')}${esc(COPY.kindsAll.ship)}</span><b>${esc(shipName)}</b></a>`;
+        return `<a class="pp-tile${img ? '' : ' no-img'}" href="${favPath('ship', f.slug)}" data-ship="${esc(f.slug)}"${style}>${img ? '' : ic('pi-ship')}`
+          + `<span class="pp-tile__k">${ic('pi-ship')}<span class="pp-tile__kt">${esc(COPY.kindsAll.ship)}</span></span><b>${esc(shipName)}</b></a>`;
       }).join('');
       const grid = $('ppHangarGrid')!;
       const n = loTiles.length + ships.length;
@@ -1072,8 +1270,12 @@ const homeHref = lang === 'de' ? '/de.html' : '/';
       grid.classList.toggle('is-many', n > 9);
       grid.style.setProperty('--cols', String(Math.max(1, cols)));
       grid.style.setProperty('--rows', String(n === 3 ? 2 : Math.max(1, Math.ceil(n / Math.max(1, cols)))));
-      $('ppHangarCount')!.textContent = n ? String(n) : '';
-      $('ppHangarEmpty')!.hidden = n > 0;
+      // Die Zahl und der Leerzustand gehören den Schiffen: angeheftete
+      // Loadouts stehen mit im Raster, sind aber keine Schiffe der Flotte.
+      $('ppHangarCount')!.textContent = ships.length ? String(ships.length) : '';
+      $('ppHangarEmpty')!.hidden = ships.length > 0;
+      $('ppHangarEmpty')!.classList.toggle('pp-empty--row', loTiles.length > 0);
+      watchBoth(String(p.handle));
 
       // Favoriten ohne Schiffe: eine Zeile je Eintrag, Zeichen je Art
       const KC: Record<string, string> = { mineral: 'var(--gold, #e6b25c)', mission: 'var(--accent-2)', item: '#a855f7', patch: '#22c55e', topic: 'var(--muted)' };
@@ -1084,6 +1286,7 @@ const homeHref = lang === 'de' ? '/de.html' : '/';
         + `<span class="pp-fav__t"><b>${esc(f.label || f.slug)}</b><small>${esc(COPY.kinds[f.kind])}</small></span></a></li>`).join('');
       $('ppFavCount')!.textContent = rest.length ? String(rest.length) : '';
       $('ppFavEmpty')!.hidden = rest.length > 0;
+      $('ppFavCard')!.hidden = !rest.length;
 
       // Org & RSI
       let hasLinks = false;
@@ -1102,9 +1305,14 @@ const homeHref = lang === 'de' ? '/de.html' : '/';
       }
       $('ppLinks')!.hidden = !hasLinks;
 
-      // Umschalten: Skeleton raus, Profil rein
+      // Umschalten: Skeleton raus, Profil rein (auch wenn die Wartezeit
+      // schon „nicht erreichbar" gezeigt hatte und die Daten doch kamen)
+      profilDa = true;
+      clearTimeout(slow);
       $('ppLoading')!.hidden = true;
+      $('ppError')!.hidden = true;
       $('ppRoot')!.hidden = false;
+      $('ppLive')!.textContent = COPY.loaded;
 
       paintActs().catch(() => {});
     };
@@ -1182,9 +1390,15 @@ const homeHref = lang === 'de' ? '/de.html' : '/';
       acts.hidden = false;
     };
 
-    load().catch((err) => {
+    // Hängt eine Anfrage (Datenbank nicht erreichbar, Netz weg), bliebe sonst
+    // das pulsierende Gerüst für immer stehen: nach 10 s die Fehlerlage mit
+    // „Neu laden". Kommen die Daten danach doch, ersetzt das Profil sie.
+    const SLOW_MS = 10000;
+    const slow = window.setTimeout(() => showState('error'), SLOW_MS);
+    load().then(() => clearTimeout(slow)).catch((err) => {
+      clearTimeout(slow);
       console.warn('Pilot profile load failed:', err);
-      showError(COPY.errorTitle, COPY.errorBody, 'ERR');
+      showState('error');
     });
   }
 </script>

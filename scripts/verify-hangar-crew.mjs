@@ -25,7 +25,8 @@
          jede Ecke an hoechstens 4 Knochen mit Summe 1, Teilmaterial jeder
          Ecke in der Farbtafel, Texturkoordinaten im Atlas; Farbtafel
          passt zu Stellungen x Teilmaterialien; Obergrenzen fuer Bytes,
-         Dreiecke und Knochen (Leistung: acht Figuren zugleich).
+         Dreiecke und Knochen (Leistung: bis 14 Figuren zugleich, seit
+         dem 03.12.2026 acht am Schiff und sechs an den Szenen der Halle).
      [3] Animationsblock: Kopf CRW1, so viele Clips wie der Kopf nennt,
          jede Spur an einem Knochen der Liste, Bilder steigend und in der
          Clipdauer, Drehungen Einheitsquaternionen; Bahnen der Wurzel
@@ -40,7 +41,15 @@
          ABSTAND Meter (Mitte zu Mitte; darunter laufen zwei Figuren
          ineinander, Krisz 30.10.2026: „npcs glitchen ineinander“).
      [7] Verkabelung im ausgelieferten Viewer: Arbeitsplaetze aus dem
-         Wartungsplatz, Aufstandspunkte, Uebergabe an die Crew, Ladezweig.
+         Wartungsplatz, Aufstandspunkte, Uebergabe an die Crew, Ladezweig;
+         seit dem 03.12.2026 (Large-Ausbau) auch die Plaetze an den Szenen
+         der Halle (szenenWelt bis rig.layout) und die Zahl der Figuren je
+         Stufe (CREW_ZAHL beim Laden und beim Abstieg, setCount mit
+         szenen), dazu Halle und Zufahrt, aus denen szenenWelt die Plaetze
+         nimmt (realHall.id, realHall.werk.zufahrt.group). Ob die Plaetze
+         selbst frei stehen, prueft verify:hangar-hallen [10]; ob die
+         Buehne sie im Browser bekommt, check:hangar-shader (Zeile
+         "[hangar] Crew steht", Klinke crew).
      [8] Klinken fuer Clips und Farbstellungen.
 
    VORGEFUEHRT ROT (30.10.2026): Clip gearLook im Ablauf des Moduls zu
@@ -54,6 +63,26 @@
    ausgelieferten Modul auf 0.3 gesetzt:
        · [6] 68 Wege fuehren naeher als 0.55 m an einer stehenden Figur
          vorbei (naechster 0.05 m): AVOID_R in assets/hangar-crew.js
+   Szenen der Halle (03.12.2026, Large-Ausbau): im ausgelieferten Viewer
+   die Uebergabe der Plaetze an rig.layout geleert (szenen: []) und beim
+   Abstieg der Stufe nur noch die Zahl insgesamt gereicht:
+       · [7] im Viewer fehlt: Plaetze der Szenen an die Crew (crewPlaces
+         mit szenenWelt, rigLayout mit szenen)
+       · [7] im Viewer fehlt: Figuren je Stufe beim Abstieg (stepDown mit
+         CREW_ZAHL)
+   Nach dem zweiten Review (03.12.2026): im ausgelieferten Viewer id: h.id
+   aus realHall gestrichen und die Gruppe der Zufahrt umbenannt (gruppe):
+       · [7] im Viewer fehlt: Halle der Plaetze (szenenWelt fragt
+         crewSzenen(realHall?.id), realHall traegt id: h.id)
+       · [7] im Viewer fehlt: Zufahrt der Plaetze (szenenWelt mit
+         realHall.werk.zufahrt.group, werkZufahrt gibt group)
+   Handy-Halle (03.12.2026, Werkhalle am Telefon auf Abruf): im
+   ausgelieferten Viewer einmal die Zufahrt in werkNach umbenannt
+   (zf: zufahrt), einmal zufahrtJetzt ohne den Rueckgriff auf werkNach;
+   beide Male:
+       · [7] im Viewer fehlt: Zufahrt der Plaetze (szenenWelt mit
+         zufahrtJetzt: die der Werkhalle, am Telefon bis zu ihrem Abruf
+         die vorab gestellte; werkZufahrt gibt group)
    ============================================================ */
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -67,7 +96,7 @@ import * as THREE from 'three';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(ROOT, 'dist');
 const PAGE = join('de', 'hangar.html');
-// Obergrenzen je Figur (acht laufen zugleich, jede ein Zeichenaufruf)
+// Obergrenzen je Figur (bis 14 laufen zugleich, jede ein Zeichenaufruf; 03.12.2026 wiegt eine 24 960 Dreiecke)
 const CAP = { bytes: 2.4e6, tris: 30000, bones: 100 };
 // 30.10.2026, erster Stand: 39 Clips, 20 Farbstellungen der Deckcrew
 const KLINKE = { clips: 39, variants: 20, umgehen: 60 };
@@ -286,6 +315,15 @@ const NAHT = [
   ['Plaetze an die Crew (setBlocks mit crewPlaces)', /life\.setBlocks\([^;]*crewPlaces\(/],
   ['Uebergabe in buildLife (useRig -> rigLayout -> rig.layout)', /function useRig\([\s\S]{0,600}rigLayout\(\)[\s\S]{0,800}function rigLayout\(\)[\s\S]{0,800}rig\.layout\(/],
   ['Ladezweig (opts.crew.module, crewRig, useRig)', /opts\.crew\?\.module[\s\S]{0,400}crewRig\([\s\S]{0,400}life\.useRig\(/],
+  // Szenen der Halle (03.12.2026, Large-Ausbau): Plaetze aus CREW_SZENEN, Zahl je Stufe aus CREW_ZAHL
+  ['Plaetze der Szenen an die Crew (crewPlaces mit szenenWelt, rigLayout mit szenen)', /function rigLayout\(\)[\s\S]{0,900}szenen: places\?\.szenen[\s\S]*const crewPlaces = [^;]*szenen: szenenWelt\(\)/],
+  ['Zahl an die Crew mit Skelett (setCount und useRig mit szenen)', /function setCount\(n, sz = 0\)[\s\S]{0,300}rig\?\.setCount\(count, szenen\)[\s\S]{0,1200}r\.setCount\(count, szenen\)/],
+  ['Figuren je Stufe beim Laden (CREW_ZAHL, am Telefon telefon)', /const crewZahl = CREW_ZAHL\[SMALL \? 'telefon' : Q0\][^;]*;\s*life\.setCount\(crewZahl\.alle, crewZahl\.szenen\)/],
+  ['Figuren je Stufe beim Abstieg (stepDown mit CREW_ZAHL)', /function stepDown\([\s\S]{0,2500}life\.setCount\(CREW_ZAHL\[level\]\.alle, CREW_ZAHL\[level\]\.szenen\)/],
+  // Zweites Review: ohne Id der Halle oder Gruppe der Zufahrt liefert szenenWelt still keine Plaetze, die Figuren dort fehlten
+  ['Halle der Plaetze (szenenWelt fragt crewSzenen(realHall?.id), realHall traegt id: h.id)', /function szenenWelt\([^)]*\) \{\s*const liste = crewSzenen\(realHall\?\.id\)[\s\S]*realHall = \{ id: h\.id,/],
+  // Handy-Halle (03.12.2026): Am Telefon steht die Zufahrt vorab (werkNach), bis die Werkhalle auf Abruf kommt
+  ['Zufahrt der Plaetze (szenenWelt mit zufahrtJetzt: die der Werkhalle, am Telefon bis zu ihrem Abruf die vorab gestellte; werkZufahrt gibt group)', /const zufahrtJetzt = \(\) => realHall\?\.werk\?\.zufahrt \?\? realHall\?\.werkNach\?\.zufahrt\b[\s\S]*Z = zufahrtJetzt\(\)\?\.group;[\s\S]*const zufahrt = zufahrtDa \?\? \(wkOrt\.zufahrt \? werkZufahrt\([^\n]*\n\s*return \{\s*[^}]*\bzufahrt,[\s\S]*function werkZufahrt\([\s\S]{0,400}const out = \{ Z, group: g,[\s\S]*werkZufahrt\(wkOrt\.zufahrt, vorab,[\s\S]{0,400}werkNach = \{[^}]*[{,]\s*zufahrt\s*[,}]/],
 ];
 const torn = NAHT.filter(([, re]) => !re.test(viewer));
 if (viewer && !/if \(rig\) \{[\s\S]{0,200}rig\.update\(dt, t, hold\)/.test(viewer)) torn.push(['update an die Crew (if (rig) { rig.update(…) })']);

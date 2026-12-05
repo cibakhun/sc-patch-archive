@@ -33,14 +33,24 @@ const yieldStand = ausbeuteStand();
 
 const COPY = {
   de: {
-    title: 'Raffinerie',
-    lead: 'Ertrag aller %s Raffinerien je Erz, die %m Methoden und dein Tracker.',
+    // Werkzeugname wie im Spiel und in der Begriffsliste (UX-Audit 24.11.2026,
+    // G6): „Refinery" in beiden Sprachen; „Raffinerie" bleibt das Wort fuer
+    // die einzelne Station im Fliesstext.
+    title: 'Refinery',
+    lead: 'Ertrag aller %s Raffinerien je Erz, die %m Methoden und dein %t.',
+    leadTracker: 'Tracker',
     leadData: 'Spielstand %v, Preise von %u vom %d.',
     loading: 'Lade deine Refinery-Aufträge …',
     loadError: 'Konnte deine Aufträge nicht laden. Bitte Verbindung prüfen.',
     retry: 'Neu laden',
-    outTitle: 'Dein Refinery-Tracker',
-    outText: 'Melde dich an, um Aufträge mit Countdown zu verfolgen. Der Wert erscheint auch in deinem Konto.',
+    gastTitle: 'Gespeichert in diesem Browser',
+    gastText: 'Deine Aufträge liegen ohne Konto nur hier. Mit Konto schreibt dir der Verse-Bot auf Discord, sobald ein Auftrag fertig ist, und die Aufträge stehen auf all deinen Geräten bereit. Was hier schon liegt, nimmst du bei der Anmeldung mit.',
+    gastFehler: 'Dieser Browser speichert gerade nichts, etwa in einem privaten Fenster. Mit Konto geht es trotzdem.',
+    gastVoll: 'In diesem Browser laufen schon %n Aufträge. Hol erst welche ab oder melde dich an.',
+    syncVerloren: 'Die Aufträge aus diesem Browser ließen sich weder ins Konto übernehmen noch hier zurücklegen. Trag laufende Aufträge bitte neu ein.',
+    syncOk: '%n Aufträge aus diesem Browser liegen jetzt in deinem Konto.',
+    syncOk1: 'Ein Auftrag aus diesem Browser liegt jetzt in deinem Konto.',
+    syncFehler: 'Die Aufträge aus diesem Browser ließen sich nicht ins Konto übernehmen. Sie bleiben dort, beim nächsten Laden versucht es die Seite noch einmal.',
     login: 'Anmelden', register: 'Konto erstellen',
     stActive: 'Aktive Aufträge', stReady: 'Fertig zum Abholen', stPipe: 'SCU in Arbeit', stValue: 'Refinery-Wert',
     subActive: '%n aktiv', subActive1: '1 aktiv', subNoActive: 'keine aktiv',
@@ -62,7 +72,7 @@ const COPY = {
     fDuration: 'Bearbeitungszeit', hLbl: 'Std', mLbl: 'Min',
     fCost: 'Kosten (aUEC)', fCostPh: 'z. B. 4200',
     fNote: 'Notiz', fNotePh: 'optional',
-    pvYield: 'Ausbeute gesamt', pvValue: 'gesch. Verkaufswert', pvReady: 'Fertig um',
+    pvYield: 'Ausbeute gesamt', pvValue: 'gesch. Verkaufswert', pvReady: 'Fertig um', pvRate: 'Netto pro Stunde',
     submit: 'Tracking starten', submitBusy: 'Speichere …',
     errForm: 'Wähle Raffinerie, Methode, mindestens ein Erz mit Roh-SCU und eine Bearbeitungszeit über 0.',
     errNet: 'Das hat nicht geklappt. Bitte erneut versuchen.',
@@ -84,8 +94,8 @@ const COPY = {
     save: 'Speichern', cancel: 'Abbrechen',
     scu: 'SCU',
     oresTitle: 'Raffinierbare Erze',
-    oresNote: 'Ø Verkaufspreis laut UEX, Stand %d. Der Erzname führt zur Mining-Datenbank.',
-    thOre: 'Erz', thKind: 'Art', thRarity: 'Seltenheit', thPrice: 'Ø aUEC/SCU', thBest: 'Beste Raffinerie', thSystems: 'Vorkommen',
+    oresNote: 'Ø Verkaufspreis und bester Verkaufsort laut UEX, Stand %d. Der Erzname führt zur Mining-Datenbank.',
+    thOre: 'Erz', thKind: 'Art', thRarity: 'Seltenheit', thPrice: 'Ø aUEC/SCU', thSell: 'Bester Verkaufsort', thBest: 'Beste Raffinerie', thSystems: 'Vorkommen',
     kind: { Metal: 'Metall', Mineral: 'Mineral', Ice: 'Eis' } as Record<string, string>,
     rarity: { common: 'häufig', uncommon: 'ungewöhnlich', rare: 'selten', epic: 'episch', legendary: 'legendär' } as Record<string, string>,
     noBonus: 'überall ±0 %',
@@ -97,17 +107,29 @@ const COPY = {
     methodsTitle: 'Methoden',
     methodsLead: 'Ausbeute, Tempo und Kosten je Methode als Stufen. Genaue Werte zeigt das Terminal.',
     thMethod: 'Methode',
+    vglTitle: 'Netto pro Stunde vergleichen',
+    vglLead: 'Stell im Terminal nacheinander die Methoden ein und trag ab, was es zeigt: Ausbeute, Dauer und Kosten. Darunter steht, welche Methode netto am meisten pro Stunde bringt.',
+    vglOre: 'Erz', vglOreAny: 'Erz wählen', vglPrice: 'Preis je SCU (aUEC)', vglRow: 'Methode %n',
+    vglMethod: 'Methode', vglYield: 'Ausbeute (SCU)', vglTime: 'Dauer', vglTimePh: 'z. B. 5h 30m', vglCost: 'Kosten (aUEC)',
+    vglNet: 'netto', vglBest: 'am meisten pro Stunde', vglNeed: 'Ausbeute, Preis und Dauer eintragen',
     priceNote: 'Verkaufswerte auf Basis von UEX-Durchschnittspreisen (%d). Nur eine Schätzung, deinen echten Erlös trägst du in der Historie ein.',
   },
   en: {
     title: 'Refinery',
-    lead: 'Yield of all %s refineries per ore, the %m methods, and your tracker.',
+    lead: 'Yield of all %s refineries per ore, the %m methods, and your %t.',
+    leadTracker: 'tracker',
     leadData: 'Game version %v, prices from %u as of %d.',
     loading: 'Loading your refinery orders …',
     loadError: 'Could not load your orders. Please check your connection.',
     retry: 'Reload',
-    outTitle: 'Your refinery tracker',
-    outText: 'Sign in to track orders with a countdown. The value also shows up in your account.',
+    gastTitle: 'Saved in this browser',
+    gastText: 'Without an account, your orders live only here. With an account, Verse-Bot messages you on Discord as soon as an order is done, and your orders are on all your devices. Whatever is already saved here comes along when you sign in.',
+    gastFehler: 'This browser is not saving anything right now, for example in a private window. With an account it still works.',
+    gastVoll: 'This browser already has %n orders running. Collect some first or sign in.',
+    syncVerloren: 'The orders from this browser could neither be moved into your account nor put back here. Please enter running orders again.',
+    syncOk: '%n orders from this browser are now in your account.',
+    syncOk1: 'One order from this browser is now in your account.',
+    syncFehler: 'The orders from this browser could not be moved into your account. They stay there, and the page tries again on the next load.',
     login: 'Sign in', register: 'Create account',
     stActive: 'Active orders', stReady: 'Ready to collect', stPipe: 'SCU refining', stValue: 'Refinery value',
     subActive: '%n active', subActive1: '1 active', subNoActive: 'none active',
@@ -129,7 +151,7 @@ const COPY = {
     fDuration: 'Processing time', hLbl: 'h', mLbl: 'min',
     fCost: 'Cost (aUEC)', fCostPh: 'e.g. 4200',
     fNote: 'Note', fNotePh: 'optional',
-    pvYield: 'Total yield', pvValue: 'est. sell value', pvReady: 'Ready at',
+    pvYield: 'Total yield', pvValue: 'est. sell value', pvReady: 'Ready at', pvRate: 'Net per hour',
     submit: 'Start tracking', submitBusy: 'Saving …',
     errForm: 'Pick a refinery, a method, at least one ore with raw SCU, and a processing time above 0.',
     errNet: 'That did not work. Please try again.',
@@ -151,8 +173,8 @@ const COPY = {
     save: 'Save', cancel: 'Cancel',
     scu: 'SCU',
     oresTitle: 'Refinable ores',
-    oresNote: 'Average sell price from UEX, as of %d. The ore name links to the mining database.',
-    thOre: 'Ore', thKind: 'Type', thRarity: 'Rarity', thPrice: 'Avg aUEC/SCU', thBest: 'Best refinery', thSystems: 'Found in',
+    oresNote: 'Average sell price and best place to sell from UEX, as of %d. The ore name links to the mining database.',
+    thOre: 'Ore', thKind: 'Type', thRarity: 'Rarity', thPrice: 'Avg aUEC/SCU', thSell: 'Best place to sell', thBest: 'Best refinery', thSystems: 'Found in',
     kind: { Metal: 'Metal', Mineral: 'Mineral', Ice: 'Ice' } as Record<string, string>,
     rarity: { common: 'common', uncommon: 'uncommon', rare: 'rare', epic: 'epic', legendary: 'legendary' } as Record<string, string>,
     noBonus: '±0 % everywhere',
@@ -164,6 +186,11 @@ const COPY = {
     methodsTitle: 'Methods',
     methodsLead: 'Yield, speed and cost per method as levels. The terminal shows the exact numbers.',
     thMethod: 'Method',
+    vglTitle: 'Compare net per hour',
+    vglLead: 'Switch through the methods at the terminal and note what it shows: yield, time and cost. Below you see which method earns the most net per hour.',
+    vglOre: 'Ore', vglOreAny: 'Pick an ore', vglPrice: 'Price per SCU (aUEC)', vglRow: 'Method %n',
+    vglMethod: 'Method', vglYield: 'Yield (SCU)', vglTime: 'Time', vglTimePh: 'e.g. 5h 30m', vglCost: 'Cost (aUEC)',
+    vglNet: 'net', vglBest: 'most per hour', vglNeed: 'Enter yield, price and time',
     priceNote: 'Sell values based on UEX average prices (%d). An estimate only, record your actual proceeds in the history.',
   },
 }[lang];
@@ -194,9 +221,18 @@ const oreRows = ores
 
 // Vorauswahl im Ertragsvergleich: das wertvollste Erz mit einem echten Unterschied zwischen den Stationen.
 const defaultOre = oreRows.find((r) => r.top > 0)?.o.name ?? ores[0]?.name;
+// Netto-pro-Stunde-Vergleich (F06): Erze mit Preis, nach Name; vorgewaehlt
+// die langsamste, eine mittlere und die schnellste Methode.
+const vglOres = ores.filter((o) => o.sell != null && o.sell > 0).sort((a, b) => a.name.localeCompare(b.name));
+const vglStart = vglOres.find((o) => o.name === defaultOre);
+const vglPreis = vglStart ? String(Math.round(vglStart.sell as number)) : '';
+const VGL_VORWAHL = [0, Math.floor((methods.length - 1) / 2), methods.length - 1];
 const SYSTEM_TOPIC: Record<string, string> = { Pyro: '/topics/4-0-0-pyro-system.html', Nyx: '/topics/4-4-0-nyx-system.html' };
 const systemHref = (s: string) => (SYSTEM_TOPIC[s] ? href(SYSTEM_TOPIC[s], lang) : null);
 const oreHref = Object.fromEntries(oreRows.map((r) => [r.o.name, r.link]));
+// Vorspann: Text um den Sprung zum Tracker herum (fuer Gaeste steht der seit
+// 24.11.2026 am Ende der Seite, s. Gast-Riegel unten).
+const leadKopf = COPY.lead.replace('%s', String(REFINERY.stations.length)).replace('%m', String(methods.length)).split('%t');
 // leadData: Text um die beiden Links (Spielstand, UEX) herum.
 const leadData = (() => { const [a, rest] = COPY.leadData.replace('%d', priceDate).split('%v'); const [b, c] = rest.split('%u'); return [a, b, c]; })();
 ---
@@ -209,7 +245,6 @@ const leadData = (() => { const [a, rest] = COPY.leadData.replace('%d', priceDat
       <g id="rf-ic-hex" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5l8.2 4.7v9.6L12 21.5l-8.2-4.7V7.2z"/></g>
       <g id="rf-ic-check" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></g>
       <g id="rf-ic-gem" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12l3 6-9 12L3 9z"/><path d="M3 9h18M9 3L6 9l6 12 6-12-3-6"/></g>
-      <g id="rf-ic-lock" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="1"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/><path d="M12 14.5v2.5"/></g>
       <g id="rf-ic-plus" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></g>
     </defs>
   </svg>
@@ -218,7 +253,7 @@ const leadData = (() => { const [a, rest] = COPY.leadData.replace('%d', priceDat
     <header class="rf-head">
       <h1>{COPY.title}</h1>
       <p>
-        {COPY.lead.replace('%s', String(REFINERY.stations.length)).replace('%m', String(methods.length))}
+        {leadKopf[0]}<a href="#tracker">{COPY.leadTracker}</a>{leadKopf[1]}
         {' '}{leadData[0]}{patch ? (patch.path ? <a href={href(patch.path, lang)}>{patch.label}</a> : patch.label) : '—'}{leadData[1]}<a href="https://uexcorp.space/commodities" target="_blank" rel="noopener">UEX</a>{leadData[2]}
       </p>
     </header>
@@ -227,18 +262,6 @@ const leadData = (() => { const [a, rest] = COPY.leadData.replace('%d', priceDat
     <section id="tracker" class="rf-sec">
       <ToolHelp tool="refinerytracker" lang={lang} steps={4} />
       <div id="rfd-loading" class="ck-col"><div class="ck-empty"><p>{COPY.loading}</p></div></div>
-
-      <div id="rfd-out" class="ck-col" hidden>
-        <h2 class="ck-h">{COPY.outTitle}</h2>
-        <div class="ck-empty">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#rf-ic-lock"/></svg>
-          <p>{COPY.outText}</p>
-          <div class="rf-acts">
-            <a class="btn primary" id="rfd-login" href={loginHref}>{COPY.login}</a>
-            <a class="btn" href={registerHref}>{COPY.register}</a>
-          </div>
-        </div>
-      </div>
 
       <div id="rfd" class="rf-tracker" hidden>
         <div class="ck-strip rf-strip" data-help={h('refinerytracker.ctl.stats')}>
@@ -257,7 +280,22 @@ const leadData = (() => { const [a, rest] = COPY.leadData.replace('%d', priceDat
           </a>
         </div>
 
-        <section class="ck-col" id="rfd-notify" aria-labelledby="rfd-notify-h" data-help={h('refinerytracker.ctl.notify')}>
+        <p class="acx-status" id="rfd-sync" role="status" aria-live="polite" hidden></p>
+
+        {/* Ohne Konto (G11): der Tracker laeuft im Browser, an der Stelle der
+            Benachrichtigungen steht, was ein Konto dazubringt. */}
+        <section class="ck-col" id="rfd-gast" aria-labelledby="rfd-gast-h" hidden>
+          <h2 class="ck-h" id="rfd-gast-h">{COPY.gastTitle}</h2>
+          <div class="rf-pad rf-gast">
+            <p>{COPY.gastText}</p>
+            <div class="rf-acts">
+              <a class="btn primary sm" id="rfd-login" href={loginHref}>{COPY.login}</a>
+              <a class="btn sm" href={registerHref}>{COPY.register}</a>
+            </div>
+          </div>
+        </section>
+
+        <section class="ck-col" id="rfd-notify" aria-labelledby="rfd-notify-h" data-help={h('refinerytracker.ctl.notify')} hidden>
           <h2 class="ck-h" id="rfd-notify-h">{COPY.notifyTitle}</h2>
           <div class="rf-pad rf-notify">
             <label class="pf-check"><input type="checkbox" id="rfd-n-site" disabled /><span><b>{COPY.nSite}</b> {COPY.nSiteSub}</span></label>
@@ -336,6 +374,7 @@ const leadData = (() => { const [a, rest] = COPY.leadData.replace('%d', priceDat
                 <div><dt>{COPY.pvYield}</dt><dd id="rfd-pv-yield">— {COPY.scu}</dd></div>
                 <div><dt>{COPY.pvValue}</dt><dd class="rf-gold" id="rfd-pv-value">—</dd></div>
                 <div><dt>{COPY.pvReady}</dt><dd id="rfd-pv-ready">—</dd></div>
+                <div><dt>{COPY.pvRate}</dt><dd id="rfd-pv-rate">—</dd></div>
               </dl>
 
               <div class="rf-acts">
@@ -363,15 +402,22 @@ const leadData = (() => { const [a, rest] = COPY.leadData.replace('%d', priceDat
     <section id="erze" class="ck-col rf-sec" aria-labelledby="rf-ores-h">
       <h2 class="ck-h" id="rf-ores-h">{COPY.oresTitle}<span class="rf-n">{ores.length}</span></h2>
       <div class="rf-scroll">
-        <table class="rf-table">
-          <thead><tr><th scope="col">{COPY.thOre}</th><th scope="col">{COPY.thKind}</th><th scope="col">{COPY.thRarity}</th><th scope="col" class="num">{COPY.thPrice}</th><th scope="col">{COPY.thBest}</th><th scope="col">{COPY.thSystems}</th></tr></thead>
+        {/* Spaltenfolge seit dem UX-Audit 24.11.2026 (G10, G7): der Preis steht
+            direkt hinter dem Namen und der Name klebt links. Vorher begann die
+            Spalte Ø aUEC am Telefon bei 359 px, also rechts neben dem 334 px
+            breiten Ausschnitt, und war ohne Wischen unsichtbar. Daneben der
+            beste Verkaufsort mit seinem Preis, damit der Weg nach dem
+            Raffinieren nicht auf einer anderen Seite weitergeht. */}
+        <table class="rf-table rf-table--ores">
+          <thead><tr><th scope="col">{COPY.thOre}</th><th scope="col" class="num">{COPY.thPrice}</th><th scope="col">{COPY.thSell}</th><th scope="col">{COPY.thKind}</th><th scope="col">{COPY.thRarity}</th><th scope="col">{COPY.thBest}</th><th scope="col">{COPY.thSystems}</th></tr></thead>
           <tbody>
             {oreRows.map(({ o, top, best, link }) => (
               <tr>
                 <th scope="row">{link ? <a href={link}>{o.name}</a> : o.name}{o.code && <small>{o.code}</small>}</th>
+                <td class="num tnum">{fmtPrice(o.sell)}</td>
+                <td class="rf-sell">{o.sellLoc && o.sellMax ? <><b class="tnum">{fmtPrice(o.sellMax)}</b> <span>{o.sellLoc}</span></> : '—'}</td>
                 <td>{(o.kind && COPY.kind[o.kind]) || o.kind || '—'}</td>
                 <td>{o.rarity ? <span class={`rf-rar rf-rar--${o.rarity}`}>{COPY.rarity[o.rarity] || o.rarity}</span> : '—'}</td>
-                <td class="num tnum">{fmtPrice(o.sell)}</td>
                 <td>
                   {best.length
                     ? <button type="button" class="rf-pick" data-ore={o.name}><b class="rf-pos">{pct(top)}</b> {best.map((s) => s.short).join(', ')}</button>
@@ -452,7 +498,67 @@ const leadData = (() => { const [a, rest] = COPY.leadData.replace('%d', priceDat
           </tbody>
         </table>
       </div>
+      {/* Netto pro Stunde (UX-Audit Task-Flow F06): die Methoden-Tabelle kennt nur
+          Stufen, die genauen Zahlen zeigt erst das Terminal fuer die eigene
+          Ladung. Der Vergleich rechnet mit genau diesen abgelesenen Werten,
+          statt Prozente zu erfinden. Ohne Konto, ohne Speicher. */}
+      <div class="rf-vgl rf-pad" id="rf-vgl" role="group" aria-labelledby="rf-vgl-h">
+        <h3 class="rf-vgl__h" id="rf-vgl-h">{COPY.vglTitle}</h3>
+        <p class="rf-lead">{COPY.vglLead}</p>
+        <div class="rf-vgl__kopf">
+          <label class="rf-vgl__f"><span>{COPY.vglOre}</span>
+            <select class="inp ctrl" id="rf-vgl-ore">
+              <option value="">{COPY.vglOreAny}</option>
+              {vglOres.map((o) => (<option value={o.name} data-sell={String(Math.round(o.sell as number))} selected={o.name === defaultOre}>{o.name}</option>))}
+            </select>
+          </label>
+          <label class="rf-vgl__f"><span>{COPY.vglPrice}</span>
+            <input class="inp rf-num" id="rf-vgl-price" type="number" min="0" step="1" inputmode="numeric" value={vglPreis} />
+          </label>
+        </div>
+        {VGL_VORWAHL.map((vor, i) => (
+          <fieldset class="rf-vgl__row" data-vgl-row aria-label={COPY.vglRow.replace('%n', String(i + 1))}>
+            <label class="rf-vgl__f"><span>{COPY.vglMethod}</span>
+              <select class="inp ctrl" data-vgl="method">
+                {methods.map((m, j) => (<option value={m.name} selected={j === vor}>{m.name}</option>))}
+              </select>
+            </label>
+            <label class="rf-vgl__f"><span>{COPY.vglYield}</span><input class="inp rf-num" data-vgl="yield" type="number" min="0" step="0.01" inputmode="decimal" /></label>
+            <label class="rf-vgl__f"><span>{COPY.vglTime}</span><input class="inp" data-vgl="time" type="text" placeholder={COPY.vglTimePh} autocomplete="off" spellcheck="false" /></label>
+            <label class="rf-vgl__f"><span>{COPY.vglCost}</span><input class="inp rf-num" data-vgl="cost" type="number" min="0" step="1" inputmode="numeric" /></label>
+            <output class="rf-vgl__out" data-vgl="out" aria-live="polite">{COPY.vglNeed}</output>
+          </fieldset>
+        ))}
+      </div>
     </section>
+    {/* GAST-RIEGEL (UX-Audit 24.11.2026, Heuristik B18, Task-Flow T8/F06):
+        ohne Anmeldung stand oben ein gesperrtes Tracker-Feld, und die
+        oeffentliche Ertragstafel begann 2,2 Bildschirme tiefer. Fuer Gaeste
+        rueckt der Tracker deshalb ans Ende, hinter Erze, Ertrag und Methoden.
+        Entschieden wird VOR dem ersten Bild (Skript direkt hinter den
+        Abschnitten, ohne defer), sonst sprang die Seite nach dem Laden um
+        zwei Bildschirme. Gast heisst: kein Sitzungsschluessel des
+        Kontodienstes im Speicher. Ist einer da, der sich spaeter als
+        abgelaufen erweist, bleibt der Tracker oben und laeuft als Gast-Tracker
+        weiter (der seltene Fall, kein Sprung). Ohne Speicherzugriff gilt Gast.
+        Seit G11 fuehrt der Tracker auch Gaeste: wer in diesem Browser schon
+        Auftraege hat (vb.refinery.v1, src/lib/refineryGast.ts), kommt ihretwegen
+        und behaelt den Tracker oben. */}
+    <script is:inline>
+      (function () {
+        var gast = true;
+        try {
+          for (var i = 0; i < localStorage.length; i++) {
+            if (/^sb-[a-z0-9]+-auth-token$/.test(localStorage.key(i) || '')) { gast = false; break; }
+          }
+          var ablage = JSON.parse(localStorage.getItem('vb.refinery.v1') || 'null');
+          if (ablage && Array.isArray(ablage.jobs) && ablage.jobs.length) gast = false;
+        } catch (e) { /* kein Speicher oder kaputte Ablage: Gast */ }
+        if (!gast) return;
+        var t = document.getElementById('tracker'), m = document.getElementById('methoden');
+        if (t && m && m.parentNode) m.parentNode.insertBefore(t, m.nextSibling);
+      })();
+    </script>
     {/* Datenstand am Ende des Inhalts, in der Inhaltsspalte .rf-in, die Breite
         und Rinne mitbringt (src/lib/datenstand.ts). */}
     <Datenstand lang={lang} zeilen={standRefinery(lang)} innen />
@@ -480,24 +586,24 @@ const leadData = (() => { const [a, rest] = COPY.leadData.replace('%d', priceDat
      ohne Scrollen (Konto-Rahmen). Die Refinery-Seite scrollt als Ganzes, sonst
      quetscht der Kasten Kacheln und Karten zusammen. */
   .dsr.rf { height: auto; overflow: visible; overflow-x: clip; }
-  .rf .rf-in { max-width: 1500px; margin: 0 auto; padding: 18px clamp(12px, 3vw, 28px) 56px; }
+  .rf .rf-in { max-width: calc(1500rem / 18); margin: 0 auto; padding: calc(18rem / 18) clamp(12rem / 18, 3vw, 28rem / 18) calc(56rem / 18); }
   .rf .ck-col { overflow: visible; }
   .rf section { padding: 0; margin: 0; }
-  .rf-sec { scroll-margin-top: calc(var(--nav, 64px) + 14px); }
-  .rf-pad { padding: 14px 16px; }
+  .rf-sec { scroll-margin-top: calc(var(--nav, calc(64rem / 18)) + 14rem / 18); }
+  .rf-pad { padding: calc(14rem / 18) calc(16rem / 18); }
   .rf-n { margin-left: auto; font-family: var(--font-num); font-weight: 600; font-size: var(--fs-9); color: var(--muted); letter-spacing: normal; }
   .rf-mut { color: var(--muted); }
   .rf-pos { color: var(--ok); }
   .rf-neg { color: var(--hot); }
   .rf-gold { color: var(--gold); }
-  .rf-acts { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: center; }
-  .rf-src { margin: 12px 0 0; font-size: var(--fs-5); color: var(--muted); line-height: 1.5; }
-  .rf-lead { margin: 0 0 14px; color: var(--muted); font-size: var(--fs-7); line-height: 1.55; max-width: 72ch; }
-  .rf-note { margin: 0 0 16px; padding: 10px 13px; border: 1px solid var(--line-soft); border-left: 3px solid var(--accent); border-radius: 9px; background: color-mix(in srgb, var(--accent) 6%, transparent); color: var(--muted); font-size: var(--fs-6); line-height: 1.5; }
+  .rf-acts { display: flex; flex-wrap: wrap; gap: calc(10rem / 18); align-items: center; justify-content: center; }
+  .rf-src { margin: calc(12rem / 18) 0 0; font-size: var(--fs-5); color: var(--muted); line-height: 1.5; }
+  .rf-lead { margin: 0 0 calc(14rem / 18); color: var(--muted); font-size: var(--fs-7); line-height: 1.55; max-width: 72ch; }
+  .rf-note { margin: 0 0 calc(16rem / 18); padding: calc(10rem / 18) calc(13rem / 18); border: 1px solid var(--line-soft); border-left: 3px solid var(--accent); border-radius: 9px; background: color-mix(in srgb, var(--accent) 6%, transparent); color: var(--muted); font-size: var(--fs-6); line-height: 1.5; }
 
   /* ---- Kopf ---- */
-  .rf-head { padding: 4px 2px 2px; }
-  .rf-head h1 { margin: 0 0 6px; font-family: var(--font-display); font-weight: 900; font-size: var(--fs-17); line-height: 1.05; letter-spacing: var(--ls-4); color: var(--text); }
+  .rf-head { padding: calc(4rem / 18) 2px 2px; }
+  .rf-head h1 { margin: 0 0 calc(6rem / 18); font-family: var(--font-display); font-weight: 900; font-size: var(--fs-17); line-height: 1.05; letter-spacing: var(--ls-4); color: var(--text); }
   .rf-head p { margin: 0; max-width: 75ch; color: var(--muted); font-size: var(--fs-8); line-height: 1.55; }
   .rf-head a { color: var(--text); border-bottom: 1px solid var(--line-2); }
   .rf-head a:hover { color: var(--accent); border-color: var(--accent); }
@@ -507,139 +613,172 @@ const leadData = (() => { const [a, rest] = COPY.leadData.replace('%d', priceDat
   #tracker { display: flex; flex-direction: column; gap: var(--ck-gap); }
   .rf-strip { grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr)); }
   .rf-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: var(--ck-gap); align-items: start; }
-  @container (max-width: 1000px) { .rf-cols { grid-template-columns: minmax(0, 1fr); } }
-  .rf-jobs { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
+  @container (max-width: 55.555556rem) { .rf-cols { grid-template-columns: minmax(0, 1fr); } }
+  .rf-jobs { display: flex; flex-direction: column; gap: calc(10rem / 18); padding: calc(12rem / 18); }
   .rf-jobs:empty { display: none; }
-  .rf-job { border: 1px solid var(--line); border-radius: 12px; padding: 14px; background: color-mix(in srgb, var(--surface-2) 70%, transparent); }
+  .rf-job { border: 1px solid var(--line); border-radius: 12px; padding: calc(14rem / 18); background: color-mix(in srgb, var(--surface-2) 70%, transparent); }
   .rf-job.is-ready { border-color: color-mix(in srgb, var(--ok) 60%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ok) 25%, transparent), 0 12px 30px -18px var(--ok); }
-  .rf-job__head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin-bottom: 8px; }
+  .rf-job__head { display: flex; align-items: baseline; flex-wrap: wrap; gap: calc(4rem / 18) calc(10rem / 18); margin-bottom: calc(8rem / 18); }
   .rf-job__station { font-family: var(--font-ui); font-weight: 700; font-size: var(--fs-10); color: var(--text); }
   .rf-job__sys { font-size: var(--fs-5); color: var(--muted); }
-  .rf-chip { padding: 2px 9px; border: 1px solid var(--line); border-radius: 999px; font-family: var(--font-ui); font-weight: 600; font-size: var(--fs-4); color: var(--accent); white-space: nowrap; }
-  .rf-badge { margin-left: auto; padding: 2px 10px; border-radius: 999px; background: var(--ok); color: var(--ink); font-family: var(--font-ui); font-weight: 700; font-size: var(--fs-4); }
-  .rf-job__ores { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; }
-  .rf-pill { padding: 2px 9px; border: 1px solid var(--line-soft); border-radius: 7px; font-size: var(--fs-5); color: var(--muted); font-variant-numeric: tabular-nums; }
+  .rf-chip { padding: 2px calc(9rem / 18); border: 1px solid var(--line); border-radius: 999px; font-family: var(--font-ui); font-weight: 600; font-size: var(--fs-4); color: var(--accent); white-space: nowrap; }
+  .rf-badge { margin-left: auto; padding: 2px calc(10rem / 18); border-radius: 999px; background: var(--ok); color: var(--ink); font-family: var(--font-ui); font-weight: 700; font-size: var(--fs-4); }
+  .rf-job__ores { display: flex; flex-wrap: wrap; gap: calc(5rem / 18); margin-bottom: calc(10rem / 18); }
+  .rf-pill { padding: 2px calc(9rem / 18); border: 1px solid var(--line-soft); border-radius: 7px; font-size: var(--fs-5); color: var(--muted); font-variant-numeric: tabular-nums; }
   .rf-pill a, .rf-pill b { color: var(--text); font-weight: 600; }
   .rf-pill a:hover { color: var(--accent); }
-  .rf-prog { height: 8px; border-radius: 999px; background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line-soft); overflow: hidden; margin-bottom: 8px; }
+  .rf-prog { height: calc(8rem / 18); border-radius: 999px; background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line-soft); overflow: hidden; margin-bottom: calc(8rem / 18); }
   .rf-prog i { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 55%, transparent), var(--accent)); transition: width var(--dur-slow) linear; }
   .rf-job.is-ready .rf-prog i { background: var(--ok); }
-  .rf-job__meta { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; }
+  .rf-job__meta { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: calc(8rem / 18) calc(16rem / 18); }
   .rf-cd { font-family: var(--font-num); font-weight: 600; font-size: var(--fs-14); line-height: 1; color: var(--accent); font-variant-numeric: tabular-nums; }
   .rf-job.is-ready .rf-cd { color: var(--ok); }
-  .rf-cd small { display: block; margin-top: 4px; font-family: var(--font-ui); font-weight: 600; font-size: var(--fs-5); color: var(--muted); }
-  .rf-figs { display: flex; gap: 16px; margin: 0; }
+  .rf-cd small { display: block; margin-top: calc(4rem / 18); font-family: var(--font-ui); font-weight: 600; font-size: var(--fs-5); color: var(--muted); }
+  .rf-figs { display: flex; gap: calc(16rem / 18); margin: 0; }
   .rf-figs div { display: flex; flex-direction: column; align-items: flex-end; }
   .rf-figs dt { font-family: var(--font-ui); font-weight: 600; font-size: var(--fs-4); color: var(--muted); }
   .rf-figs dd { margin: 0; font-family: var(--font-num); font-weight: 600; font-size: var(--fs-11); line-height: 1.1; color: var(--text); font-variant-numeric: tabular-nums; }
-  .rf-job__note { margin: 8px 0 0; font-size: var(--fs-5); color: var(--muted); font-style: italic; }
-  .rf-job__act { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  .rf-job__note { margin: calc(8rem / 18) 0 0; font-size: var(--fs-5); color: var(--muted); font-style: italic; }
+  .rf-job__act { display: flex; gap: calc(8rem / 18); margin-top: calc(12rem / 18); flex-wrap: wrap; }
 
   .rf-notify { display: grid; gap: 2px; }
-  .rf-notify .pf-check { margin: 4px 0 8px; }
+  .rf-notify .pf-check { margin: calc(4rem / 18) 0 calc(8rem / 18); }
   .rf-notify .pf-check b { font-weight: 700; }
-  .rf-notify .rf-src { margin-top: 4px; }
-  .rf-notify .rf-src .btn { margin-left: 8px; vertical-align: middle; }
-  .rf-notify .acx-status { margin-top: 4px; }
-  .rf-form { padding: 14px 16px 16px; }
-  .rf-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
-  .rf-grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 14px; }
-  @container (max-width: 640px) { .rf-grid2, .rf-grid3 { grid-template-columns: 1fr; } }
-  .rf .field select.inp { appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 18px) 50%, calc(100% - 13px) 50%; background-size: 5px 5px, 5px 5px; background-repeat: no-repeat; padding-right: 36px; }
+  .rf-notify .rf-src { margin-top: calc(4rem / 18); }
+  .rf-notify .rf-src .btn { margin-left: calc(8rem / 18); vertical-align: middle; }
+  .rf-notify .acx-status { margin-top: calc(4rem / 18); }
+  .rf-gast p { margin: 0 0 calc(12rem / 18); color: var(--muted); line-height: 1.55; max-width: 72ch; }
+  .rf-gast .rf-acts { justify-content: flex-start; }
+  #rfd-sync { margin: 0; }
+  .rf-form { padding: calc(14rem / 18) calc(16rem / 18) calc(16rem / 18); }
+  .rf-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 calc(14rem / 18); }
+  .rf-grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 calc(14rem / 18); }
+  @container (max-width: 35.555556rem) { .rf-grid2, .rf-grid3 { grid-template-columns: 1fr; } }
+  .rf .field select.inp { appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 18px) 50%, calc(100% - 13px) 50%; background-size: 5px 5px, 5px 5px; background-repeat: no-repeat; padding-right: calc(36rem / 18); }
   .rf .inp { border-radius: 9px; }
-  .rf-mtags { display: flex; gap: 6px 12px; flex-wrap: wrap; margin-top: 4px; font-size: var(--fs-5); color: var(--muted); }
+  .rf-mtags { display: flex; gap: calc(6rem / 18) calc(12rem / 18); flex-wrap: wrap; margin-top: calc(4rem / 18); font-size: var(--fs-5); color: var(--muted); }
   .rf-mtags b { color: var(--accent); font-weight: 700; }
-  .rf-ores { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
-  .rf-ore__main { display: grid; grid-template-columns: minmax(0, 1.6fr) 1fr 1fr auto; gap: 8px; align-items: center; }
-  @container (max-width: 560px) { .rf-ore__main { grid-template-columns: 1fr 1fr auto; } .rf-ore__sel { grid-column: 1 / -1; } }
+  .rf-ores { display: flex; flex-direction: column; gap: calc(8rem / 18); margin-bottom: calc(8rem / 18); }
+  .rf-ore__main { display: grid; grid-template-columns: minmax(0, 1.6fr) 1fr 1fr auto; gap: calc(8rem / 18); align-items: center; }
+  @container (max-width: 31.111112rem) { .rf-ore__main { grid-template-columns: 1fr 1fr auto; } .rf-ore__sel { grid-column: 1 / -1; } }
   .rf-num { text-align: right; font-variant-numeric: tabular-nums; }
   .rf-x { width: 2.4rem; height: 2.4rem; border: 1px solid var(--line-soft) !important; border-radius: 9px; color: var(--muted) !important; font-size: var(--fs-11); line-height: 1; transition: color var(--dur-fast) var(--ease-ui), border-color var(--dur-fast) var(--ease-ui); }
   .rf-x:hover { color: var(--hot) !important; border-color: color-mix(in srgb, var(--hot) 50%, transparent) !important; }
-  .rf-ore__hint { margin: 5px 0 0; font-size: var(--fs-5); color: var(--muted); }
+  .rf-ore__hint { margin: calc(5rem / 18) 0 0; font-size: var(--fs-5); color: var(--muted); }
   .rf-ore__hint b { color: var(--text); }
   .rf-ore__hint .rf-pos, .rf-ore__hint .rf-neg { font-weight: 700; }
   .rf-addore { align-self: flex-start; }
-  .rf-addore svg { width: 14px; height: 14px; }
-  .rf-dur { display: flex; align-items: center; gap: 8px; }
+  .rf-addore svg { width: calc(14rem / 18); height: calc(14rem / 18); }
+  .rf-dur { display: flex; align-items: center; gap: calc(8rem / 18); }
   .rf-dur .inp { max-width: 5.5rem; }
   .rf-dur span { font-family: var(--font-ui); font-weight: 600; font-size: var(--fs-6); color: var(--muted); }
-  .rf-preview { display: flex; flex-wrap: wrap; gap: 10px 28px; margin: 6px 0 16px; padding: 12px 14px; border: 1px solid var(--line-soft); border-radius: 12px; background: color-mix(in srgb, var(--bg-2) 60%, transparent); }
+  .rf-preview { display: flex; flex-wrap: wrap; gap: calc(10rem / 18) calc(28rem / 18); margin: calc(6rem / 18) 0 calc(16rem / 18); padding: calc(12rem / 18) calc(14rem / 18); border: 1px solid var(--line-soft); border-radius: 12px; background: color-mix(in srgb, var(--bg-2) 60%, transparent); }
   .rf-preview div { display: flex; flex-direction: column; gap: 2px; }
   .rf-preview dt { font-family: var(--font-ui); font-weight: 600; font-size: var(--fs-5); color: var(--muted); }
   .rf-preview dd { margin: 0; font-family: var(--font-num); font-weight: 600; font-size: var(--fs-13); line-height: 1.1; color: var(--text); font-variant-numeric: tabular-nums; }
   .rf-preview dd.rf-gold { color: var(--gold); }
   .rf-form .rf-acts { justify-content: flex-start; }
 
-  .rf-life { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 0; padding: 12px 16px; border-bottom: 1px solid var(--line-soft); }
+  .rf-life { display: flex; flex-wrap: wrap; gap: calc(8rem / 18) calc(28rem / 18); margin: 0; padding: calc(12rem / 18) calc(16rem / 18); border-bottom: 1px solid var(--line-soft); }
   .rf-life div { display: flex; flex-direction: column; }
   .rf-life dt { font-family: var(--font-ui); font-weight: 600; font-size: var(--fs-5); color: var(--muted); }
   .rf-life dd { margin: 0; font-family: var(--font-num); font-weight: 600; font-size: var(--fs-13); line-height: 1.1; color: var(--text); font-variant-numeric: tabular-nums; }
-  .rf-hist { display: flex; flex-direction: column; padding: 4px 8px 8px; }
+  .rf-hist { display: flex; flex-direction: column; padding: calc(4rem / 18) calc(8rem / 18) calc(8rem / 18); }
   .rf-hist:empty { display: none; }
-  .rf-hrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 16px; align-items: center; padding: 11px 8px; border-bottom: 1px solid var(--line-soft); }
+  .rf-hrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: calc(6rem / 18) calc(16rem / 18); align-items: center; padding: calc(11rem / 18) calc(8rem / 18); border-bottom: 1px solid var(--line-soft); }
   .rf-hrow:last-child { border-bottom: 0; }
-  .rf-hrow__top { display: flex; align-items: baseline; gap: 4px 10px; flex-wrap: wrap; }
+  .rf-hrow__top { display: flex; align-items: baseline; gap: calc(4rem / 18) calc(10rem / 18); flex-wrap: wrap; }
   .rf-hrow__date { font-size: var(--fs-5); color: var(--muted); }
-  .rf-hrow__ores { margin-top: 4px; display: flex; flex-wrap: wrap; gap: 5px; }
-  .rf-hrow__right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
-  .rf-hrow__act { display: flex; gap: 6px; }
-  .rf-mini { padding: 4px 9px; border: 1px solid transparent !important; border-radius: 7px; font-family: var(--font-ui); font-weight: 700; font-size: var(--fs-5); color: var(--muted) !important; transition: color var(--dur-fast) var(--ease-ui), border-color var(--dur-fast) var(--ease-ui); }
+  .rf-hrow__ores { margin-top: calc(4rem / 18); display: flex; flex-wrap: wrap; gap: calc(5rem / 18); }
+  .rf-hrow__right { display: flex; flex-direction: column; align-items: flex-end; gap: calc(6rem / 18); }
+  .rf-hrow__act { display: flex; gap: calc(6rem / 18); }
+  .rf-mini { padding: calc(4rem / 18) calc(9rem / 18); border: 1px solid transparent !important; border-radius: 7px; font-family: var(--font-ui); font-weight: 700; font-size: var(--fs-5); color: var(--muted) !important; transition: color var(--dur-fast) var(--ease-ui), border-color var(--dur-fast) var(--ease-ui); }
   .rf-mini:hover { color: var(--accent) !important; border-color: var(--line) !important; }
   .rf-mini--rm:hover { color: var(--hot) !important; border-color: color-mix(in srgb, var(--hot) 45%, transparent) !important; }
-  .rf-sold { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+  .rf-sold { display: flex; gap: calc(6rem / 18); align-items: center; margin-top: calc(6rem / 18); }
   .rf-sold:empty { display: none; }
-  .rf-sold .inp { max-width: 9rem; padding: 7px 10px; }
-  @container (max-width: 560px) { .rf-hrow { grid-template-columns: 1fr; } .rf-hrow__right { align-items: flex-start; } .rf-figs div { align-items: flex-start; } }
+  .rf-sold .inp { max-width: 9rem; padding: calc(7rem / 18) calc(10rem / 18); }
+  @container (max-width: 31.111112rem) { .rf-hrow { grid-template-columns: 1fr; } .rf-hrow__right { align-items: flex-start; } .rf-figs div { align-items: flex-start; } }
 
   /* ---- Tabellen ---- */
   .rf-scroll { overflow-x: auto; scrollbar-width: thin; }
   .rf-table { width: 100%; border-collapse: collapse; font-size: var(--fs-7); }
-  .rf-table th, .rf-table td { padding: 9px 14px; text-align: left; border-bottom: 1px solid var(--line-soft); white-space: nowrap; }
+  .rf-table th, .rf-table td { padding: calc(9rem / 18) calc(14rem / 18); text-align: left; border-bottom: 1px solid var(--line-soft); white-space: nowrap; }
   .rf-table thead th { font-family: var(--font-ui); font-weight: 700; font-size: var(--fs-5); color: var(--muted); background: color-mix(in srgb, var(--surface-2) 60%, transparent); }
   .rf-table tbody th { font-family: var(--font-ui); font-weight: 700; color: var(--text); }
   .rf-table tbody th a { color: var(--text); border-bottom: 1px solid var(--line); }
   .rf-table tbody th a:hover, .rf-table td a:hover { color: var(--accent); border-color: var(--accent); }
   .rf-table td a { color: var(--text); border-bottom: 1px dotted var(--line-2); }
-  .rf-table th small { margin-left: 8px; font-family: var(--font-mono); font-weight: 400; font-size: var(--fs-4); color: var(--muted); }
+  .rf-table th small { margin-left: calc(8rem / 18); font-family: var(--font-mono); font-weight: 400; font-size: var(--fs-4); color: var(--muted); }
   .rf-table .num { text-align: right; font-variant-numeric: tabular-nums; }
   .rf-table tbody tr:hover { background: color-mix(in srgb, var(--accent) 4%, transparent); }
   .rf-rar { font-family: var(--font-ui); font-weight: 600; }
   .rf-rar--uncommon { color: var(--ok); } .rf-rar--rare { color: var(--accent); } .rf-rar--epic { color: #b18cff; } .rf-rar--legendary { color: var(--gold); }
-  .rf-pick { padding: 3px 9px; border: 1px solid var(--line) !important; border-radius: 999px; font-family: var(--font-ui); font-weight: 600; font-size: var(--fs-6); color: var(--text) !important; transition: border-color var(--dur-fast) var(--ease-ui); }
+  .rf-pick { padding: calc(3rem / 18) calc(9rem / 18); border: 1px solid var(--line) !important; border-radius: 999px; font-family: var(--font-ui); font-weight: 600; font-size: var(--fs-6); color: var(--text) !important; transition: border-color var(--dur-fast) var(--ease-ui); }
   .rf-pick:hover { border-color: var(--accent) !important; }
   .rf-table--matrix { font-size: var(--fs-6); }
-  .rf-table--matrix th, .rf-table--matrix td { padding: 6px 9px; }
+  .rf-table--matrix th, .rf-table--matrix td { padding: calc(6rem / 18) calc(9rem / 18); }
   .rf-table--matrix tbody th, .rf-table--matrix thead th:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); }
+  /* Erztafel: Name klebt links wie in der Matrix, der Verkaufsort darf
+     umbrechen (Ortsnamen bis 46 Zeichen), der Preis davor nicht. */
+  .rf-table--ores tbody th, .rf-table--ores thead th:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); }
+  .rf-table--ores thead th:first-child { background: color-mix(in srgb, var(--surface-2) 60%, var(--surface)); }
+  .rf-table--ores .rf-sell { white-space: normal; min-width: 13rem; max-width: 18rem; }
+  .rf-table--ores .rf-sell b { display: block; font-family: var(--font-ui); font-weight: 700; color: var(--text); }
+  .rf-table--ores .rf-sell span { display: block; font-size: var(--fs-5); line-height: 1.3; color: var(--muted); }
   .rf-sys th { font-family: var(--font-ui); font-weight: 700; font-size: var(--fs-5); color: var(--accent) !important; text-transform: uppercase; letter-spacing: var(--ls-10); background: color-mix(in srgb, var(--surface-2) 80%, var(--surface)) !important; }
   .rf-sys th a { color: inherit !important; border: 0 !important; }
 
   /* ---- Ertrag ---- */
-  .rf-oresel { display: grid; grid-template-columns: auto minmax(0, 16rem) auto; align-items: center; gap: 8px 12px; margin-bottom: 14px; }
+  .rf-oresel { display: grid; grid-template-columns: auto minmax(0, 16rem) auto; align-items: center; gap: calc(8rem / 18) calc(12rem / 18); margin-bottom: calc(14rem / 18); }
   .rf-oresel label { margin: 0; }
   .rf-orelink { font-family: var(--font-ui); font-weight: 700; font-size: var(--fs-6); color: var(--accent); }
   .rf-orelink::after { content: ' →'; }
   .rf-orelink:hover { text-decoration: underline; }
-  .rf-rank { display: grid; gap: 4px; margin: 0 0 14px; padding: 0; list-style: none; }
-  .rf-rank li { display: grid; grid-template-columns: minmax(0, 15rem) 5rem minmax(0, 1fr) 4.5rem; gap: 12px; align-items: center; padding: 6px 10px; border-radius: 9px; }
+  .rf-rank { display: grid; gap: calc(4rem / 18); margin: 0 0 calc(14rem / 18); padding: 0; list-style: none; }
+  .rf-rank li { display: grid; grid-template-columns: minmax(0, 15rem) 5rem minmax(0, 1fr) 4.5rem; gap: calc(12rem / 18); align-items: center; padding: calc(6rem / 18) calc(10rem / 18); border-radius: 9px; }
   .rf-rank li:nth-child(odd) { background: color-mix(in srgb, var(--surface-2) 45%, transparent); }
   .rf-rank__n { font-family: var(--font-ui); font-weight: 700; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .rf-rank__s { font-size: var(--fs-5); color: var(--muted); }
-  .rf-rank__bar { height: 8px; border-radius: 999px; background: var(--bg-2); overflow: hidden; }
+  .rf-rank__bar { height: calc(8rem / 18); border-radius: 999px; background: var(--bg-2); overflow: hidden; }
   .rf-rank__bar i { display: block; height: 100%; border-radius: inherit; }
   .rf-rank .is-pos i { background: var(--ok); } .rf-rank .is-neg i { background: var(--hot); }
   .rf-rank b { text-align: right; font-family: var(--font-num); font-weight: 600; font-size: var(--fs-11); line-height: 1; }
   .rf-rank .is-pos b { color: var(--ok); } .rf-rank .is-neg b { color: var(--hot); } .rf-rank .is-zero b { color: var(--muted); }
-  @container (max-width: 560px) { .rf-rank li { grid-template-columns: minmax(0, 1fr) 4rem; } .rf-rank__s, .rf-rank__bar { display: none; } .rf-oresel { grid-template-columns: minmax(0, 1fr); } }
-  .rf-matrix summary { cursor: pointer; font-family: var(--font-ui); font-weight: 700; font-size: var(--fs-6); color: var(--accent); padding: 6px 0; }
-  .rf-matrix[open] summary { margin-bottom: 8px; }
+  @container (max-width: 31.111112rem) { .rf-rank li { grid-template-columns: minmax(0, 1fr) 4rem; } .rf-rank__s, .rf-rank__bar { display: none; } .rf-oresel { grid-template-columns: minmax(0, 1fr); } }
+  .rf-matrix summary { cursor: pointer; font-family: var(--font-ui); font-weight: 700; font-size: var(--fs-6); color: var(--accent); padding: calc(6rem / 18) 0; }
+  .rf-matrix[open] summary { margin-bottom: calc(8rem / 18); }
 
   /* ---- Methoden ---- */
-  .rf-meter { display: inline-flex; gap: 2px; width: 62px; vertical-align: middle; margin-right: 6px; }
-  .rf-meter i { flex: 1; height: 6px; border-radius: 2px; background: color-mix(in srgb, var(--accent) 16%, transparent); }
+  .rf-meter { display: inline-flex; gap: 2px; width: calc(62rem / 18); vertical-align: middle; margin-right: calc(6rem / 18); }
+  .rf-meter i { flex: 1; height: calc(6rem / 18); border-radius: 2px; background: color-mix(in srgb, var(--accent) 16%, transparent); }
   .rf-meter i.an { background: var(--accent); }
   .rf-meter--cost i { background: color-mix(in srgb, var(--gold) 16%, transparent); }
   .rf-meter--cost i.an { background: var(--gold); }
   .rf-table--meth td { color: var(--muted); }
+
+  /* ---- Netto pro Stunde vergleichen (F06) ---- */
+  .rf-vgl { border-top: 1px solid var(--line-soft); }
+  .rf-vgl__h { margin: 0 0 calc(6rem / 18); font-family: var(--font-ui); font-weight: 700; font-size: var(--fs-9); color: var(--text); }
+  /* Feste Spalten statt auto-fit: die volle Zeile fuer das Ergebnis haelt
+     sonst leere Spuren offen, und die Methoden-Auswahl wird abgeschnitten. */
+  .rf-vgl__kopf, .rf-vgl__row { display: grid; gap: calc(10rem / 18) calc(12rem / 18); align-items: end; }
+  .rf-vgl__kopf { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: calc(12rem / 18); max-width: calc(520rem / 18); }
+  .rf-vgl__row { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: calc(920rem / 18); margin: 0 0 calc(10rem / 18); padding: calc(12rem / 18) calc(14rem / 18); border: 1px solid var(--line-soft); border-radius: 12px; min-width: 0;
+    background: color-mix(in srgb, var(--bg-2) 60%, transparent); }
+  .rf-vgl__row > .rf-vgl__f:first-of-type { grid-column: 1 / -1; }
+  @media (min-width: 760px) {
+    .rf-vgl__row { grid-template-columns: minmax(0, 1.7fr) repeat(3, minmax(0, 1fr)); }
+    .rf-vgl__row > .rf-vgl__f:first-of-type { grid-column: auto; }
+  }
+  .rf-vgl__row.is-best { border-color: color-mix(in srgb, var(--gold) 55%, transparent); }
+  .rf-vgl__f { display: flex; flex-direction: column; gap: calc(4rem / 18); min-width: 0; }
+  .rf-vgl__f > span { font-family: var(--font-ui); font-weight: 600; font-size: var(--fs-5); color: var(--muted); }
+  .rf-vgl__f .inp { width: 100%; min-width: 0; }
+  .rf-vgl__out { grid-column: 1 / -1; font-family: var(--font-num); font-variant-numeric: tabular-nums; color: var(--muted); font-size: var(--fs-7); }
+  .rf-vgl__out b { color: var(--text); font-size: var(--fs-11); font-weight: 700; }
+  .rf-vgl__row.is-best .rf-vgl__out b { color: var(--gold); }
+  .rf-vgl__out .rf-vgl__best { margin-left: calc(8rem / 18); font-family: var(--font-ui); font-weight: 700; color: var(--gold); }
 </style>
 
 <script>
@@ -649,7 +788,8 @@ const leadData = (() => { const [a, rest] = COPY.leadData.replace('%d', priceDat
     REFINERY, estimateValue, fmtCountdown, fmtDuration, fmtAuec, fmtScu, rankStations, bonusAt, stationByName, oreByName,
     type RefineryJob, type RefineryItem,
   } from '../../lib/refinery';
-  import { refineryValue, refinerySpark, jobValue } from '../../lib/refineryJobs';
+  import { refineryValue, refinerySpark, jobValue, parseDauer, nettoProStunde, besteZeile } from '../../lib/refineryJobs';
+  import { GAST_KEY, GAST_MAX, gastAuftrag, ladeGast, speichereGast, naechsteGastId, nimmGast, zurueckLegen, kontoZeile } from '../../lib/refineryGast';
 
   const root = document.getElementById('rf') as HTMLElement | null;
   if (root) {
@@ -672,6 +812,44 @@ const leadData = (() => { const [a, rest] = COPY.leadData.replace('%d', priceDat
       a.href = u;
       return a;
     };
+
+    // ---- Netto pro Stunde vergleichen (öffentlich, F06) --------------------
+    // Rechnet nur mit dem, was der Spieler im Terminal abliest; Preis je SCU
+    // kommt aus der Erzwahl und laesst sich ueberschreiben.
+    const vgl = document.getElementById('rf-vgl');
+    if (vgl) {
+      const vglOre = $('rf-vgl-ore') as HTMLSelectElement;
+      const vglPrice = $('rf-vgl-price') as HTMLInputElement;
+      const zahl = (x: Element | null) => parseFloat(((x as HTMLInputElement | null)?.value || '').replace(',', '.')) || 0;
+      const rechne = () => {
+        const preis = zahl(vglPrice);
+        const zeilen = Array.from(vgl.querySelectorAll<HTMLElement>('[data-vgl-row]'));
+        const werte = zeilen.map((z) => nettoProStunde(
+          zahl(z.querySelector('[data-vgl="yield"]')),
+          preis,
+          zahl(z.querySelector('[data-vgl="cost"]')),
+          parseDauer((z.querySelector('[data-vgl="time"]') as HTMLInputElement).value),
+        ));
+        const best = besteZeile(werte);
+        zeilen.forEach((z, i) => {
+          const out = z.querySelector('[data-vgl="out"]') as HTMLElement;
+          const w = werte[i];
+          z.classList.toggle('is-best', i === best);
+          out.textContent = '';
+          if (!w) { out.textContent = C.vglNeed; return; }
+          out.append(el('b', w.proStunde < 0 ? 'rf-neg' : undefined, `${fmtAuec(Math.round(w.proStunde), lang)} aUEC/h`),
+            ` · ${fmtAuec(Math.round(w.netto), lang)} aUEC ${C.vglNet}`);
+          if (i === best) out.append(el('span', 'rf-vgl__best', C.vglBest));
+        });
+      };
+      vglOre.addEventListener('change', () => {
+        const opt = vglOre.selectedOptions[0];
+        if (opt && opt.dataset.sell) vglPrice.value = opt.dataset.sell;
+        rechne();
+      });
+      vgl.addEventListener('input', rechne);
+      rechne();
+    }
 
     // ---- Ertragsvergleich (öffentlich) ------------------------------------
     const yieldSel = $('rf-yield-ore') as HTMLSelectElement;
@@ -754,8 +932,21 @@ const leadData = (() => { const [a, rest] = COPY.leadData.replace('%d', priceDat
 
     // ---- Tracker -----------------------------------------------------------
     const loadingEl = $('rfd-loading');
-    const outEl = $('rfd-out');
     const tracker = $('rfd');
+
+    // Ohne Konto (G11) liegen die Auftraege in diesem Browser
+    // (src/lib/refineryGast.ts); collect/del/update und das Formular schreiben
+    // dann dorthin statt nach refinery_jobs.
+    let gast = false;
+    const ablage = (() => { try { return window.localStorage; } catch { return null; } })();
+    const sichern = () => {
+      if (speichereGast(ablage, jobs)) return true;
+      const st = $('rfd-sync');
+      st.className = 'acx-status';
+      st.textContent = C.gastFehler;
+      st.hidden = false;
+      return false;
+    };
 
     const fmtReadyAt = (iso: string) => {
       const d = new Date(iso);
@@ -964,26 +1155,35 @@ const leadData = (() => { const [a, rest] = COPY.leadData.replace('%d', priceDat
     async function collect(id: number, btn: HTMLButtonElement) {
       btn.disabled = true; btn.textContent = '…';
       const at = new Date().toISOString();
-      const { error } = await supabase.from('refinery_jobs').update({ status: 'done', collected_at: at }).eq('id', id);
-      if (error) { btn.disabled = false; btn.textContent = C.collect; return; }
+      if (!gast) {
+        const { error } = await supabase.from('refinery_jobs').update({ status: 'done', collected_at: at }).eq('id', id);
+        if (error) { btn.disabled = false; btn.textContent = C.collect; return; }
+      }
       const j = jobs.find((x) => x.id === id);
       if (j) { j.status = 'done'; j.collected_at = at; }
+      if (gast) sichern();
       renderAll();
-      tellNav();
+      if (!gast) tellNav();
     }
     async function del(id: number) {
       if (!confirm(C.confirmDel)) return;
-      const { error } = await supabase.from('refinery_jobs').delete().eq('id', id);
-      if (error) return;
+      if (!gast) {
+        const { error } = await supabase.from('refinery_jobs').delete().eq('id', id);
+        if (error) return;
+      }
       jobs = jobs.filter((x) => x.id !== id);
+      if (gast) sichern();
       renderAll();
-      tellNav();
+      if (!gast) tellNav();
     }
     async function update(id: number, patch: Partial<RefineryJob>) {
-      const { error } = await supabase.from('refinery_jobs').update(patch).eq('id', id);
-      if (error) return;
+      if (!gast) {
+        const { error } = await supabase.from('refinery_jobs').update(patch).eq('id', id);
+        if (error) return;
+      }
       const j = jobs.find((x) => x.id === id);
       if (j) Object.assign(j, patch);
+      if (gast) sichern();
       renderAll();
     }
 
@@ -1018,6 +1218,9 @@ const leadData = (() => { const [a, rest] = COPY.leadData.replace('%d', priceDat
       $('rfd-pv-ready').textContent = mins > 0
         ? `${fmtReadyAt(new Date(Date.now() + mins * 60000).toISOString())} (${fmtDuration(mins * 60)})`
         : '—';
+      // Netto je Stunde dieses Auftrags (F06): geschaetzter Wert minus Kosten.
+      const rate = val > 0 && mins > 0 ? (val - (parseFloat(costEl.value) || 0)) / (mins / 60) : null;
+      $('rfd-pv-rate').textContent = rate == null ? '—' : `${fmtAuec(Math.round(rate), lang)} aUEC/h`;
     }
 
     // Erz-Hinweis: Preis, Aufschlag der gewählten Station, beste Station(en).
@@ -1053,7 +1256,7 @@ const leadData = (() => { const [a, rest] = COPY.leadData.replace('%d', priceDat
       row.querySelector('[data-role="raw"]')!.addEventListener('input', updatePreview);
       row.querySelector('[data-role="yield"]')!.addEventListener('input', updatePreview);
       row.querySelector('[data-role="remove"]')!.addEventListener('click', () => {
-        if (oresBox.querySelectorAll('.rf-ore').length > 1) row.remove();
+        if (oresBox.querySelectorAll('.rf-ore').length > 1) { row.remove(); syncAddOre(); }
         else {
           sel.value = '';
           (row.querySelector('[data-role="raw"]') as HTMLInputElement).value = '';
@@ -1063,12 +1266,19 @@ const leadData = (() => { const [a, rest] = COPY.leadData.replace('%d', priceDat
         updatePreview();
       });
     }
+    // Hoechstens 30 Erze je Auftrag, wie refinery_jobs (items_shape) und die
+    // Gast-Ablage es verlangen; danach ist „Erz hinzufuegen" aus.
+    const ORE_MAX = 30;
+    const addOreBtn = $('rfd-addore') as HTMLButtonElement;
+    const syncAddOre = () => { addOreBtn.disabled = oresBox.querySelectorAll('.rf-ore').length >= ORE_MAX; };
     function addOreRow() {
+      if (oresBox.querySelectorAll('.rf-ore').length >= ORE_MAX) return;
       const row = (oreTpl.content.cloneNode(true) as DocumentFragment).querySelector('.rf-ore') as HTMLElement;
       oresBox.appendChild(row);
       wireOreRow(row);
+      syncAddOre();
     }
-    $('rfd-addore').addEventListener('click', addOreRow);
+    addOreBtn.addEventListener('click', addOreRow);
     stationSel.addEventListener('change', () => oresBox.querySelectorAll<HTMLElement>('.rf-ore').forEach(oreHint));
 
     methodSel.addEventListener('change', () => {
@@ -1100,8 +1310,7 @@ const leadData = (() => { const [a, rest] = COPY.leadData.replace('%d', priceDat
       const est = estimateValue(items);
       const started = new Date();
 
-      submitBtn.disabled = true; submitTxt.textContent = C.submitBusy;
-      const { data, error } = await supabase.from('refinery_jobs').insert({
+      const zeile = {
         station, method, items,
         input_scu: items.reduce((s, it) => s + it.rawScu, 0),
         yield_scu: items.reduce((s, it) => s + it.yieldScu, 0),
@@ -1109,19 +1318,37 @@ const leadData = (() => { const [a, rest] = COPY.leadData.replace('%d', priceDat
         est_value: est > 0 ? est : null,
         started_at: started.toISOString(),
         ready_at: new Date(started.getTime() + mins * 60000).toISOString(),
-        status: 'active',
+        status: 'active' as const,
         note: note || null,
-      }).select().single();
-      submitBtn.disabled = false; submitTxt.textContent = C.submit;
-      if (error || !data) { formStatus.textContent = C.errNet; formStatus.hidden = false; return; }
+      };
+      let data: RefineryJob | null = null;
+      if (gast) {
+        // Vor dem Speichern dieselbe Pruefung wie beim Laden der Ablage: was
+        // sie verwerfen wuerde, wird gar nicht erst bestaetigt.
+        data = gastAuftrag({ ...zeile, id: naechsteGastId(jobs), sold_value: null, collected_at: null, created_at: started.toISOString() });
+        if (!data) { formStatus.textContent = C.errForm; formStatus.hidden = false; return; }
+        if (jobs.filter((j) => j.status === 'active').length >= GAST_MAX) {
+          formStatus.textContent = C.gastVoll.replace('%n', String(GAST_MAX)); formStatus.hidden = false; return;
+        }
+        jobs.unshift(data);
+        // Beim Anlegen steht der Hinweis am Formular, nicht zusaetzlich oben
+        // (sichern() meldet nur fuer Abholen, Loeschen und Erloes).
+        if (!speichereGast(ablage, jobs)) { jobs.shift(); formStatus.textContent = C.gastFehler; formStatus.hidden = false; return; }
+      } else {
+        submitBtn.disabled = true; submitTxt.textContent = C.submitBusy;
+        const r = await supabase.from('refinery_jobs').insert(zeile).select().single();
+        submitBtn.disabled = false; submitTxt.textContent = C.submit;
+        if (r.error || !r.data) { formStatus.textContent = C.errNet; formStatus.hidden = false; return; }
+        data = r.data as RefineryJob;
+        jobs.unshift(data);
+      }
       // Messereignis merken (assets/ereignisse.js): erst wenn der Auftrag
       // wirklich gespeichert ist, nur die Art, nichts aus dem Formular.
       const wEv = window as Window & { vbEreignis?: (name: string, felder?: Record<string, string>) => boolean };
       if (e.isTrusted && wEv.vbEreignis) wEv.vbEreignis('merken', { was: 'auftrag' });
 
-      jobs.unshift(data as RefineryJob);
       renderAll();
-      tellNav();
+      if (!gast) tellNav();
       form.reset();
       mtags.hidden = true;
       oresBox.textContent = ''; addOreRow();
@@ -1193,14 +1420,49 @@ const leadData = (() => { const [a, rest] = COPY.leadData.replace('%d', priceDat
       dc.addEventListener('change', save);
     };
 
-    // ---- Start: angemeldet → Tracker, sonst Anmelde-Knopf -----------------
-    const showOut = () => {
+    // ---- Start: angemeldet → Konto-Tracker, sonst Gast-Tracker -------------
+    const zeigeTracker = () => {
+      addOreRow();
+      renderAll();
+      updatePreview();
+      loadingEl.hidden = true;
+      tracker.hidden = false;
+    };
+    const startGast = () => {
+      gast = true;
+      jobs = ladeGast(ablage);
       ($('rfd-login') as HTMLAnchorElement).href = root.dataset.login + '?next=' + encodeURIComponent(location.pathname + '#tracker');
-      loadingEl.hidden = true; outEl.hidden = false;
+      $('rfd-gast').hidden = false;
+      // Ein zweiter Tab desselben Browsers schreibt in dieselbe Ablage.
+      addEventListener('storage', (ev) => {
+        if (ev.key !== GAST_KEY && ev.key !== null) return;
+        jobs = ladeGast(ablage);
+        renderAll();
+      });
+      zeigeTracker();
+    };
+    // Gast-Auftraege dieses Browsers einmal ins Konto (wie der Crafting-Planer):
+    // erst aus der Ablage nehmen, dann schreiben; scheitert das, liegen sie
+    // wieder dort und der naechste Start versucht es erneut.
+    const uebernimmGast = async () => {
+      const mit = nimmGast(ablage);
+      if (!mit.length) return;
+      const st = $('rfd-sync');
+      const { error } = await supabase.from('refinery_jobs').insert(mit.map(kontoZeile));
+      if (error) {
+        const zurueck = zurueckLegen(ablage, mit);
+        st.className = 'acx-status';
+        st.textContent = zurueck ? C.syncFehler : C.syncVerloren;
+      } else {
+        st.className = 'acx-status acx-status--ok';
+        st.textContent = mit.length === 1 ? C.syncOk1 : C.syncOk.replace('%n', String(mit.length));
+      }
+      st.hidden = false;
+      tellNav();
     };
     const init = async () => {
       const { data } = await supabase.auth.getSession();
-      if (!data.session) { showOut(); return; }
+      if (!data.session) { startGast(); return; }
       const { data: userData, error: userErr } = await supabase.auth.getUser();
       if (userErr) {
         const st = (userErr as { status?: number }).status;
@@ -1209,19 +1471,17 @@ const leadData = (() => { const [a, rest] = COPY.leadData.replace('%d', priceDat
       if (userErr || !userData.user) {
         clearAccountTraces(data.session.user.id, 'signout', browserStores());
         await supabase.auth.signOut({ scope: 'local' });
-        showOut();
+        startGast();
         return;
       }
 
+      await uebernimmGast();
       const { data: rows, error } = await supabase.from('refinery_jobs').select('*').order('ready_at', { ascending: true });
       if (error) throw error;
       jobs = (rows || []) as RefineryJob[];
 
-      addOreRow();
-      renderAll();
-      updatePreview();
-      loadingEl.hidden = true;
-      tracker.hidden = false;
+      $('rfd-notify').hidden = false;
+      zeigeTracker();
       initNotify(userData.user.id).catch((e) => {
         console.error('refinery notify init failed', e);
         const status = $('rfd-n-status');

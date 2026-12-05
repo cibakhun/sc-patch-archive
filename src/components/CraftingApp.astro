@@ -5,21 +5,28 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import DB from '../../assets/crafting-db.json';
 import { ICON_BLUEPRINT, ICON_DISMANTLE } from '../lib/icons';
-import { blueprints, blueprintPath, blueprintSpecs, itemForBlueprint } from '../lib/crafting';
+import { blueprints, blueprintPath, blueprintSpecs, craftPatch, itemForBlueprint } from '../lib/crafting';
+import { werkbankWege } from '../lib/bezugswege';
+import { bwT } from '../i18n/bezugswegeText';
 import { pageItemIds } from '../lib/items';
 import { mineralByMaterial, miningPath } from '../lib/miningLinks';
 import { href, useTranslations } from '../i18n/ui';
 import { itemT } from '../i18n/itemText';
+import { WERTNAMEN_DE, PFADGLIEDER_DE, pfadname, gattung } from '../i18n/craftingWerte';
 import { useHelp } from '../i18n/help';
 import ToolHelp from './ToolHelp.astro';
 import { jsonForScript } from '../lib/safeJson';
 import { seoTitle } from '../lib/missions';
+import { GATTUNG as SUCH_GATTUNG } from '../lib/searchAliases';
 import { WERKBANK_CSS } from '../lib/werkbankCss';
+import { WERKBANK_DESIGN_CSS } from '../lib/werkbankDesign';
+import { wbGlyphCss, wbGlyphKey } from '../lib/werkbankGlyphs';
 
 interface Props {
   lang: 'de' | 'en';
-  /** Prototyp der Werkbank (Skizze 016-3): Rezept als feste Mitte, Planer als
-   *  Spalte. Nur die Vorschau-Seite /topics/crafting-werkbank.html setzt das. */
+  /** Werkbank (Skizze 016-3): Rezept als feste Mitte, Planer als Spalte. Seit
+   *  der Abnahme (Krisz 13.11.2026) setzt die Crafting-Seite das immer; die
+   *  Zweige ohne Werkbank sind die bisherige Ansicht. */
   werkbank?: boolean;
 }
 const { lang, werkbank = false } = Astro.props;
@@ -90,8 +97,17 @@ const JS_T = {
   de: {
     craftTime: 'Craft-Zeit', tier: 'Tier', addPlan: 'Zum Planer', ingredients: 'Zutaten',
     minQ: 'min. Q', quality: 'Qualität', simOut: 'Simulierte Ausgabe-Werte',
-    simNote: 'Absolute Werte live aus den quality_effects (Qualität 0–1000): multiplikativ = Basis × Faktor, additiv = Basis + Wert.',
-    simIdxNote: 'kein absoluter Basiswert in den Daten — 100 = Standard-Item (Faktor 1,0).',
+    simNote: 'Die Werte folgen der Qualität der Zutaten (0–1000), je nach Wert als Faktor auf den Grundwert oder als Zuschlag.',
+    simIdxNote: 'ohne festen Grundwert, 100 steht für das Standard-Item.',
+    // Richtung je Wert (assets/crafting-qualitaet.js): wo weniger besser ist,
+    // und wo mehr Qualitaet einen Wert im Spiel verschlechtert.
+    simNiedrig: 'weniger ist besser',
+    simGegen: 'wird mit mehr Qualität schlechter',
+    simGegenNote: 'So ist es im Spiel hinterlegt: bei diesem Wert verschlechtert mehr Qualität des Materials das Ergebnis.',
+    // Urteil als Text fuer Screenreader (die Farbe allein sagt es sonst nur
+    // Sehenden, die Rot und Blau unterscheiden).
+    simBesser: 'besser als das Standard-Item',
+    simSchlechter: 'schlechter als das Standard-Item',
     itemStats: 'Item-Werte', missions: 'Missionen (Bezugsquelle)',
     missionHint: 'Mission anklicken → alle Blueprints, die sie droppen kann.',
     missionPoolLabel: 'Missions-Pool', poolIntro: 'Alle Blueprints, die diese Mission droppen kann — Blueprint anklicken für Details.',
@@ -106,8 +122,11 @@ const JS_T = {
     calcQtyBuy: '{qty}x kaufen',
     calcFound: '{count} kompatible Items gefunden',
     calcRareLabel: '(selten)',
-    openInFinder: 'Im Item Finder öffnen',
-    openItem: 'Item-Datenblatt öffnen',
+    // Bis 11.11.2026 fehlten diese zwei: die Ergebniskarten des Zerlege-
+    // Rechners zeigten auf der englischen Seite den deutschen Rueckfalltext
+    // des Skripts („Kategorie: … · Kaufort: …“).
+    category: 'Kategorie', calcLocation: 'Kaufort',
+    openInFinder: 'Item ansehen',
     openInDismantle: 'Im Zerlegungs-Rechner öffnen',
     openBlueprint: 'Blueprint öffnen',
     whereToMine: 'Wo abbauen: {name}',
@@ -123,8 +142,13 @@ const JS_T = {
   en: {
     craftTime: 'Craft time', tier: 'Tier', addPlan: 'Add to planner', ingredients: 'Ingredients',
     minQ: 'min. Q', quality: 'Quality', simOut: 'Simulated output stats',
-    simNote: 'Absolute values computed live from quality_effects (quality 0–1000): multiplicative = base × factor, additive = base + value.',
-    simIdxNote: 'no absolute base value in the data — 100 = standard item (factor 1.0).',
+    simNote: 'Values follow ingredient quality (0–1000), depending on the stat as a factor on the base value or as an added bonus.',
+    simIdxNote: 'no fixed base value, 100 stands for the standard item.',
+    simNiedrig: 'lower is better',
+    simGegen: 'gets worse with more quality',
+    simGegenNote: 'This is how the game sets it up: for this stat, higher material quality makes the result worse.',
+    simBesser: 'better than the standard item',
+    simSchlechter: 'worse than the standard item',
     itemStats: 'Item stats', missions: 'Missions (source)',
     missionHint: 'Click a mission → all blueprints it can drop.',
     missionPoolLabel: 'Mission pool', poolIntro: 'All blueprints this mission can drop — click a blueprint for details.',
@@ -139,8 +163,8 @@ const JS_T = {
     calcQtyBuy: 'Buy {qty}x',
     calcFound: '{count} compatible items found',
     calcRareLabel: '(rare)',
-    openInFinder: 'Open in Item Finder',
-    openItem: 'Open item data sheet',
+    category: 'Category', calcLocation: 'Sold at',
+    openInFinder: 'View item',
     openInDismantle: 'Open in Dismantling Calculator',
     openBlueprint: 'Open blueprint',
     whereToMine: 'Where to mine: {name}',
@@ -157,7 +181,7 @@ const JS_T = {
 
 // -- Kategorie-Baum aus den Daten --
 const tree: Record<string, Set<string>> = {};
-for (const b of DB.blueprints) {
+for (const b of blueprints) {
   const p = (b.category || '').split(' / ');
   const top = p[0] || '—';
   const sub = p[1] || '';
@@ -171,8 +195,12 @@ const cats = Object.keys(tree).sort((a, b) => {
 const catList = cats.map((c) => ({
   top: c,
   subs: [...tree[c]].filter(Boolean).sort(),
-  count: DB.blueprints.filter((b) => (b.category || '').split(' / ')[0] === c).length,
-}));
+  // Gezaehlt wird, was die Seite zeigt (blueprints aus lib/crafting, ohne
+  // die Rezepte ohne Item): die Zahl am Filter stimmt dann mit den Karten
+  // ueberein, die er uebrig laesst (14.11.2026: „Vehiclegear 480“ am Filter,
+  // 475 Karten).
+  count: blueprints.filter((b) => (b.category || '').split(' / ')[0] === c).length,
+})).filter((c) => c.count > 0);
 
 // -- Ressourcen, die tatsächlich als Zutat vorkommen --
 const resSet = new Set<string>();
@@ -205,13 +233,14 @@ function fmtT(sec: number | null) {
 // Reihenfolge und Index kommen aus lib/crafting (identisch mit DB.blueprints) —
 // von dort stammt auch der Slug, damit der Kartenname auf dieselbe URL zeigt
 // wie Sitemap und Blueprint-Seite.
-// Rezept -> Item-Datenblatt fuer den Link im Rezept-Fenster (09.11.2026,
-// Skizze 016: vom Rezept zum Datenblatt statt in den Item Finder). Kompakt:
-// bei 1.551 von 1.572 Rezepten mit Datenblatt ist die Item-Adresse gleich dem
-// Rezept-Slug, den die Karte ohnehin verlinkt; mitgeschickt werden nur die
-// Abweichungen und die Rezepte ohne Datenblatt (dort bleibt der Finder).
+// Rezept -> Item in der Items-Werkbank fuer den Link im Rezept-Fenster
+// (Krisz 27.11.2026: „statt item-datenblatt soll es zum neuen item seite
+// leiten“; bis dahin das Datenblatt, Skizze 016 vom 09.11.2026). Kompakt: bei
+// 1.551 von 1.572 Rezepten mit Item ist die Item-Id gleich dem Rezept-Slug,
+// den die Karte ohnehin verlinkt; mitgeschickt werden nur die Abweichungen und
+// die Rezepte ohne Item-Seite (dort sucht die Werkbank beim Namen).
 const itemLinks: { base: string; diff: Record<number, string>; none: number[] } = {
-  base: href('/items/', lang),
+  base: href('/items.html', lang),
   diff: {},
   none: [],
 };
@@ -230,6 +259,10 @@ const cardsData = blueprints.map((b) => {
   const hasMis = !!(b.missions && b.missions.length);
   const sp = blueprintSpecs(b);
   return {
+    // Werkbank: Zeichen der Bauteilart (src/lib/werkbankGlyphs.ts). Bei
+    // Ruestung nennt der Rezeptpfad Klasse und Gewicht, das Teil (Helm,
+    // Torso ...) steht in der Kategorie des Items aus dem Katalog.
+    g: werkbank ? wbGlyphKey(b, itemForBlueprint(b)?.category) : undefined,
     i: b.index, name: b.name, top, sub, resNames, nIng, hasMis, sp,
     url: href(blueprintPath(b), lang),
     time: b.craft_time_seconds || 0, timeLabel: fmtT(b.craft_time_seconds),
@@ -238,8 +271,8 @@ const cardsData = blueprints.map((b) => {
 
 // -- Groesse/Grade fuer die Filtergruppen: aus cardsData abgeleitet, keine
 // feste Liste — damit ein kuenftiger Patch keine Groesse anbietet, die es
-// nicht mehr gibt (gleiches Verfahren wie renderSizeChips() im Item Finder,
-// assets/item-finder-app.js:298-322). Die Trefferzahl je Wert steht gleich
+// nicht mehr gibt (gleiches Verfahren wie renderSizeChips() im Item Finder
+// bis 26.11.2026). Die Trefferzahl je Wert steht gleich
 // mit dabei, damit die Filterleiste dieselbe <em>-Zahl zeigt wie die
 // Kategorie-Gruppe.
 const sizeCounts: Record<number, number> = {};
@@ -255,7 +288,13 @@ const gradeList = Object.keys(gradeCounts).sort();
 
 const snapDate = DB.snapshot_date;
 const version = DB.version;
-const total = DB.counts.blueprints;
+// Zaehlzeile ueber der Liste: „gezeigt / alle Karten“. Bis 14.11.2026 stand
+// hinter dem Schraegstrich der Spielbestand (DB.counts.blueprints, 1634), die
+// Liste traegt aber nur die Rezepte mit Item (1626): ohne jeden Filter las
+// sich die Zeile wie gefiltert. Beide Zahlen in der Schreibweise der Sprache,
+// wie crafting-app.js die erste nach jedem Filtern schreibt.
+const total = blueprints.length;
+const totalText = total.toLocaleString(lang === 'de' ? 'de-DE' : 'en-US');
 // Basis-Effizienz des generischen Dismantle-Blueprints (GlobalGenericDismantle)
 // aus den Spieldaten -> Default des Ausbeute-Sliders. Fallback 0.5 nur, falls
 // eine ältere DB das Feld noch nicht führt. Zur Build-Zeit ins Markup gerendert
@@ -275,18 +314,67 @@ let craftAppVer = 'x';
 try {
   craftAppVer = createHash('sha1').update(readFileSync('assets/crafting-app.js')).digest('hex').slice(0, 8);
 } catch { /* dev-Fallback */ }
-// Werkbank-Prototyp: keine Messmarken. assets/ereignisse.js beachtet sie nur
-// auf den Werkzeugseiten (WERKZEUG_SEITEN), die Vorschau-Seite gehoert nicht
-// dazu, und verify:zaehler haelt tote Marken fuer FEHLER. Gemessen wird erst,
-// was abgenommen ist.
-const evF = (name: string) => (werkbank ? undefined : name);
-// Werkbank-Prototyp: Texte der leeren Mitte.
+// Rechenweg der Qualitaets-Simulation (assets/crafting-qualitaet.js), dasselbe
+// Verfahren. Steht im Dokument vor crafting-app.js: beide defer, also laeuft
+// es zuerst und crafting-app.js findet window.VBCraftQualitaet.
+let craftQualVer = 'x';
+try {
+  craftQualVer = createHash('sha1').update(readFileSync('assets/crafting-qualitaet.js')).digest('hex').slice(0, 8);
+} catch { /* dev-Fallback */ }
+// Daten-URLs ebenso per Inhalt (siehe Kommentar am __CRAFT-Block unten).
+// Bis 28.11.2026 hing hier der Patch-Stand dran: ein zweiter Datenlauf auf
+// denselben Patch (so kam die Anzeigeart je Wirkung) aenderte die Datei, aber
+// nicht die URL, und ein Tag nginx-Cache haette neues Markup mit alten Rezepten
+// gepaart.
+const inhaltVer = (f: string) => {
+  try { return createHash('sha1').update(readFileSync(f)).digest('hex').slice(0, 8); } catch { return version; }
+};
+const craftDbVer = inhaltVer('assets/crafting-db.json');
+const dismantleVer = inhaltVer('assets/dismantling-items.json');
+// Werkbank: Texte der leeren Mitte.
 const WB = lang === 'de'
   ? { emptyKicker: 'Werkbank', emptyTitle: 'Rezept wählen',
-      emptyText: 'Links einen Blueprint anklicken: Zutaten, Qualität und Werte erscheinen hier. Mit ＋ kommt er in den Planer.' }
+      emptyText: 'Links einen Blueprint anklicken: Zutaten, Qualität und Werte erscheinen hier. Mit ＋ kommt er in den Planer.',
+      tabDb: 'Blueprints', tabCalc: 'Zerlegen',
+      noneTitle: 'Nichts gefunden', noneReset: 'Suche und Filter zurücksetzen' }
   : { emptyKicker: 'Workbench', emptyTitle: 'Pick a recipe',
-      emptyText: 'Click a blueprint on the left: ingredients, quality and stats show up here. ＋ adds it to the planner.' };
+      emptyText: 'Click a blueprint on the left: ingredients, quality and stats show up here. ＋ adds it to the planner.',
+      tabDb: 'Blueprints', tabCalc: 'Dismantle',
+      noneTitle: 'Nothing found', noneReset: 'Clear search and filters' };
+// Werkbank: Texte, die nur ihr Skriptzweig braucht (Kennwerte im Rezeptkopf,
+// Namen der Planer-Knoepfe fuer Vorleser).
+const WB_JS = lang === 'de'
+  ? { missions: 'Missionen', more: 'Eins mehr', less: 'Eins weniger', remove: 'Aus dem Planer nehmen', planCount: 'Stück im Planer',
+      itemPage: 'Item ansehen', dismantle: 'Zerlege-Rechner', show: '{n} anzeigen', showNone: 'Keine Treffer',
+      poolTitle: 'Blueprints dieser Mission', poolHint: 'Ein Klick öffnet das Rezept.', minQ: 'ab Qualität' }
+  : { missions: 'Missions', more: 'One more', less: 'One less', remove: 'Remove from planner', planCount: 'items in the planner',
+      itemPage: 'View item', dismantle: 'Dismantle calculator', show: 'Show {n}', showNone: 'No matches',
+      poolTitle: 'Blueprints from this mission', poolHint: 'Click one to open its recipe.', minQ: 'quality from' };
+// Werkbank: woher der Bauplan kommt, wie auf dem Bauplan-Blatt (Krisz
+// 27.11.2026 im Bericht „Datenblätter und Werkbänke“: „hier soll
+// craftingwerkbank wie datenblatt funktionieren“). Wege je Material bekommt
+// die Werkbank nicht mehr: der Materialname im Rezept fuehrt zu den Fundorten
+// (Krisz 27.11.2026). Daten aus src/lib/bezugswege.ts (werkbankWege), Texte
+// dieselben wie auf dem Blatt (src/i18n/bezugswegeText.ts).
+const bwt = bwT(lang);
+const WEGE = werkbank
+  ? {
+      ...werkbankWege(),
+      patch: craftPatch,
+      wikelo: href('/topics/wikelo-emporium.html', lang),
+      melden: href('/feedback.html', lang),
+      items: href('/items.html', lang),
+    }
+  : undefined;
+const WEGE_T = werkbank
+  ? Object.fromEntries(
+      (['bpSourceTitle', 'bpSourceUnknown', 'bpSourceUnknownText', 'bpSourceWikelo', 'bpSourceWikeloText',
+        'bpNextTitle', 'bpNextItem', 'bpNextItemBuy', 'bpNextItemFind', 'bpNextItemStock', 'bpNextItemWikelo',
+        'bpNextItemOpen', 'bpNextReport', 'report'] as const).map((k) => [k, bwt(k)]),
+    )
+  : undefined;
 const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
+const craftQualSrc = `/assets/crafting-qualitaet.js?v=${craftQualVer}`;
 ---
 
 {/* Das Stilblatt steht VOR dem Markup (27.10.2026): dahinter malte der Browser
@@ -298,7 +386,7 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
   /* Breitbild-Zuschlag (theme.css § 5): bis 1920 px 0. Auf 3440 px stehen
      damit sechs Karten je Zeile statt drei. .cr-about darunter behaelt
      --maxw — dort steht Lesetext. */
-  .cdb{max-width:calc(var(--maxw,1180px) + var(--vb-breit,0px));margin:0 auto;padding:0 clamp(1rem,4vw,2rem)}
+  .cdb{max-width:calc(var(--maxw,calc(1180rem / 18)) + var(--vb-breit,0px));margin:0 auto;padding:0 clamp(1rem,4vw,2rem)}
   .cdb *{box-sizing:border-box}
   /* Toolbar — klebt UNTER der fixen Site-Nav (~56px), sonst verschwindet sie dahinter */
   /* Hoehe kommt aus SiteNav (--nav-h) — mit Zurueck-Zeile ist die Leiste
@@ -307,8 +395,8 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
      30.08.2026 bei 320 px: 305 px hoch, 54 % des Fensters, dauerhaft
      stehend über einer Liste, die unter 821 px keinen eigenen
      Bildlaufkasten hat (mobile-ux.css 5d). */
-  .cdb-bar{position:sticky;top:var(--nav-h,68px);z-index:20;display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;padding:.7rem 0;background:linear-gradient(var(--bg,var(--veil-2)) 82%,color-mix(in srgb,var(--bg,var(--veil-2)) 88%,transparent));backdrop-filter:blur(6px)}
-  .cdb-search-wrap{flex:1 1 240px;min-width:0}
+  .cdb-bar{position:sticky;top:var(--nav-h,calc(68rem / 18));z-index:20;display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;padding:.7rem 0;background:linear-gradient(var(--bg,var(--veil-2)) 82%,color-mix(in srgb,var(--bg,var(--veil-2)) 88%,transparent));backdrop-filter:blur(6px)}
+  .cdb-search-wrap{flex:1 1 calc(240rem / 18);min-width:0}
   .cdb-search{width:100%;background:var(--surface,#232329);border:1px solid var(--line,rgba(255,94,26,.3));color:var(--text,#eef1f5);padding:.6rem .9rem;border-radius:6px;font-size:var(--fs-10);font-family:var(--font-ui,inherit)}
   .cdb-search:focus{outline:2px solid var(--accent,#FF5E1A);outline-offset:1px}
   .cdb-sort{display:flex;align-items:center;gap:.4rem}
@@ -321,7 +409,7 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
   .cdb-planner-open{position:relative;background:var(--surface,#232329);border:1px solid var(--accent-2,#1FA2FF);color:var(--accent-2,#1FA2FF);padding:.5rem .9rem;border-radius:6px;cursor:pointer;font-family:var(--font-ui,inherit);font-weight:700;letter-spacing:var(--ls-7)}
   .cdb-planner-open.flash{animation:cdbflash .5s}
   @keyframes cdbflash{0%{box-shadow:0 0 0 0 var(--accent-2,#1FA2FF)}100%{box-shadow:0 0 0 12px transparent}}
-  .cdb-badge{position:absolute;top:-8px;right:-8px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--accent,#FF5E1A);color:var(--ink);font-size:var(--fs-4);font-weight:800;display:flex;align-items:center;justify-content:center}
+  .cdb-badge{position:absolute;top:calc(-8rem / 18);right:calc(-8rem / 18);min-width:calc(20rem / 18);height:calc(20rem / 18);padding:0 calc(5rem / 18);border-radius:10px;background:var(--accent,#FF5E1A);color:var(--ink);font-size:var(--fs-4);font-weight:800;display:flex;align-items:center;justify-content:center}
   /* Speicher-Status (lokal vs. Konto) — bewusst leise: eine Zeile, ein Punkt. */
   /* ⚠ `white-space:nowrap` + `max-width` gemessen 30.08.2026 bei 320 px auf
      /de/topics/crafting.html: die deutsche Fassung des Hinweistextes ragte
@@ -335,8 +423,8 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
      Besuchers von 58 auf 36 px und zog alles darunter mit. Gleiche Hoehe in
      jedem Zustand: 44 px Aktion + .35rem Polster oben und unten + Rahmen
      (border-box aus .cdb *). */
-  @media(max-width:820px){.cdb-sync{white-space:normal;overflow-wrap:anywhere;min-height:calc(44px + .7rem + 2px)}}
-  .cdb-sync__dot{width:7px;height:7px;border-radius:50%;background:var(--muted,#9ba2ae);flex:none}
+  @media(max-width:820px){.cdb-sync{white-space:normal;overflow-wrap:anywhere;min-height:calc(44rem / 18 + .7rem + 2px)}}
+  .cdb-sync__dot{width:calc(7rem / 18);height:calc(7rem / 18);border-radius:50%;background:var(--muted,#9ba2ae);flex:none}
   .cdb-sync[data-state="syncing"] .cdb-sync__dot{background:var(--accent-2,#1FA2FF);animation:cdbpulse 1.1s ease-in-out infinite}
   .cdb-sync[data-state="synced"] .cdb-sync__dot{background:#3ddc84}
   .cdb-sync[data-state="synced"]{color:var(--text,#eef1f5)}
@@ -347,13 +435,13 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
   .cdb-sync__login:hover,.cdb-sync__retry:hover{color:var(--accent,#FF5E1A)}
   .cdb-sync--drawer{display:flex;width:100%;justify-content:center;margin:.6rem 0 .2rem}
   /* Kurzmeldung (Datenübernahme ins Konto) */
-  .cdb-toast{position:fixed;left:50%;bottom:1.4rem;transform:translateX(-50%);z-index:120;max-width:min(92vw,420px);padding:.7rem 1rem;border:1px solid var(--accent-2,#1FA2FF);border-radius:8px;background:var(--surface,#232329);color:var(--text,#eef1f5);font-size:var(--fs-7);line-height:1.4;box-shadow:0 8px 28px var(--shadow-color)}
+  .cdb-toast{position:fixed;left:50%;bottom:1.4rem;transform:translateX(-50%);z-index:120;max-width:min(92vw,420rem / 18);padding:.7rem 1rem;border:1px solid var(--accent-2,#1FA2FF);border-radius:8px;background:var(--surface,#232329);color:var(--text,#eef1f5);font-size:var(--fs-7);line-height:1.4;box-shadow:0 8px 28px var(--shadow-color)}
   .cdb-toast[hidden]{display:none}
   /* Layout */
   /* --vb-top: 4.4rem sind .cdb-bar (Innenabstand 2 × .7rem plus ~2rem
      Bedienelemente) als Startwert, wird spaeter nachgemessen. --nav-h kommt
      aus SiteNav und traegt die Zurueck-Zeile bereits mit. */
-  .cdb-layout{display:grid;grid-template-columns:250px 1fr;gap:1.4rem;align-items:start;--vb-top:calc(var(--nav-h,68px) + 4.4rem)}
+  .cdb-layout{display:grid;grid-template-columns:calc(250rem / 18) 1fr;gap:1.4rem;align-items:start;--vb-top:calc(var(--nav-h,calc(68rem / 18)) + 4.4rem)}
   /* ⚠ Ein Rasterkind hat von sich aus `min-width:auto` — es kann also NICHT
      schmaler werden als der breiteste unteilbare Inhalt darunter. Gemessen
      30.08.2026 bei 320 px: `.cdb-main` blieb 311 px breit in einem 284 px
@@ -376,7 +464,7 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
   .cdb-cat-summary::after{content:"▼";font-size:var(--fs-3);color:var(--muted,#9ba2ae);transition:transform var(--dur-base) var(--ease-ui);margin-left:.5rem}
   .cdb-cat-details[open] .cdb-cat-summary::after{transform:rotate(180deg)}
   .cdb-check{display:flex;align-items:center;gap:.5rem;cursor:pointer;padding:.22rem 0;font-size:var(--fs-8);color:var(--text,#eef1f5);line-height:1.3}
-  .cdb-check input{accent-color:var(--accent,#FF5E1A);flex:none;width:15px;height:15px}
+  .cdb-check input{accent-color:var(--accent,#FF5E1A);flex:none;width:calc(15rem / 18);height:calc(15rem / 18)}
   .cdb-check--top span{font-weight:700}
   .cdb-check--top em{color:var(--muted,#9ba2ae);font-style:normal;font-weight:600;font-size:var(--fs-6);margin-left:.2rem}
   .cdb-subs{margin-left:1.4rem;display:flex;flex-direction:column}
@@ -384,8 +472,8 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
   .cdb-res-search-wrap{margin-bottom:.5rem;position:relative}
   .cdb-res-search{width:100%;background:var(--bg,var(--veil-2));border:1px solid var(--line,rgba(255,94,26,.3));color:var(--text,#eef1f5);padding:.4rem .6rem;border-radius:4px;font-size:var(--fs-7);font-family:var(--font-ui,inherit);transition:border-color var(--dur-fast) var(--ease-ui),box-shadow var(--dur-fast) var(--ease-ui)}
   .cdb-res-search:focus{outline:none;border-color:var(--accent,#FF5E1A);box-shadow:0 0 8px rgba(255,94,26,.2)}
-  .cdb-res-list{max-height:180px;overflow-y:auto;border:1px solid var(--line-soft,var(--line-soft));padding:.4rem .6rem;border-radius:6px;background:var(--bg,var(--veil-2));display:flex;flex-direction:column;gap:2px}
-  .cdb-res-list::-webkit-scrollbar{width:6px}
+  .cdb-res-list{max-height:calc(180rem / 18);overflow-y:auto;border:1px solid var(--line-soft,var(--line-soft));padding:.4rem .6rem;border-radius:6px;background:var(--bg,var(--veil-2));display:flex;flex-direction:column;gap:2px}
+  .cdb-res-list::-webkit-scrollbar{width:calc(6rem / 18)}
   .cdb-res-list::-webkit-scrollbar-track{background:transparent}
   .cdb-res-list::-webkit-scrollbar-thumb{background:var(--line,rgba(255,94,26,.3));border-radius:3px}
   .cdb-res-list::-webkit-scrollbar-thumb:hover{background:var(--accent,#FF5E1A)}
@@ -399,7 +487,7 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
   .cdb-count-row{font-family:var(--font-ui,inherit);font-size:var(--fs-6);color:var(--muted,#9ba2ae);margin-bottom:.7rem;letter-spacing:var(--ls-7)}
   .cdb-count-row b{color:var(--accent,#FF5E1A);font-size:var(--fs-10)}
   /* Grid */
-  .cdb-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr));gap:.8rem}
+  .cdb-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(240rem / 18,100%),1fr));gap:.8rem}
   .cdb-grid.is-list{grid-template-columns:1fr}
   .cbp{border:1px solid var(--line,rgba(255,94,26,.22));border-top:2px solid var(--accent,#FF5E1A);background:var(--surface,#232329);padding:.85rem .9rem;display:flex;flex-direction:column;gap:.55rem;cursor:pointer;transition:border-color var(--dur-fast) var(--ease-ui),transform var(--dur-fast) var(--ease-ui);border-radius:2px}
   .cbp:hover{border-top-color:var(--accent-2,#1FA2FF);transform:translateY(-2px)}
@@ -421,17 +509,17 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
      Schaetzwerte = Inhaltshoehe ohne Innenabstand und Rahmen, aus der
      Gesamthoehe der Liste ohne content-visibility zurueckgerechnet
      (15.10.2026, 390-1920 px, Kachel- und Listenansicht). */
-  .cbp{content-visibility:auto;contain-intrinsic-size:auto 176px}
+  .cbp{content-visibility:auto;contain-intrinsic-size:auto calc(176rem / 18)}
   .cbp:has(:focus-visible){content-visibility:visible}
-  .cdb-grid.is-list .cbp{contain-intrinsic-size:auto 68px}
-  @media (max-width:999px){.cdb-grid.is-list .cbp{contain-intrinsic-size:auto 88px}}
-  @media (max-width:820px){.cbp{contain-intrinsic-size:auto 238px}.cdb-grid.is-list .cbp{contain-intrinsic-size:auto 121px}}
-  @media (max-width:540px){.cbp{contain-intrinsic-size:auto 228px}.cdb-grid.is-list .cbp{contain-intrinsic-size:auto 188px}}
+  .cdb-grid.is-list .cbp{contain-intrinsic-size:auto calc(68rem / 18)}
+  @media (max-width:999px){.cdb-grid.is-list .cbp{contain-intrinsic-size:auto calc(88rem / 18)}}
+  @media (max-width:820px){.cbp{contain-intrinsic-size:auto calc(238rem / 18)}.cdb-grid.is-list .cbp{contain-intrinsic-size:auto calc(121rem / 18)}}
+  @media (max-width:540px){.cbp{contain-intrinsic-size:auto calc(228rem / 18)}.cdb-grid.is-list .cbp{contain-intrinsic-size:auto calc(188rem / 18)}}
   .cbp.is-owned{box-shadow:inset 0 0 0 1px var(--accent,#FF5E1A)}
   /* min-height 26px = Button-Höhe: die ★/＋-Buttons injiziert das JS nach dem
      First Paint — ohne reservierte Höhe würde jede Karte nachträglich wachsen
      (Layout-Shift auf 1500 Karten). */
-  .cbp__top{display:flex;justify-content:space-between;align-items:flex-start;gap:.4rem;min-height:26px}
+  .cbp__top{display:flex;justify-content:space-between;align-items:flex-start;gap:.4rem;min-height:calc(26rem / 18)}
   /* ⚠ Dieselbe Falle wie bei .cdb-layout weiter oben, eine Ebene tiefer: eine
      Rasterzelle UND ein Flex-Kind tragen von Haus aus `min-width:auto` und
      koennen darum nicht schmaler werden als ihr laengstes unteilbares Wort.
@@ -445,7 +533,7 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
   .cbp__cat{font-family:var(--font-ui,inherit);font-weight:700;letter-spacing:var(--ls-10);text-transform:uppercase;font-size:var(--fs-2);color:var(--accent,#FF5E1A);min-width:0;overflow-wrap:anywhere}
   .cbp__cat em{font-style:normal;color:var(--muted,#9ba2ae);margin-left:.3rem}
   .cbp__btns{display:flex;gap:.25rem;flex:none}
-  .cbp__own,.cbp__add{background:var(--veil);border:1px solid var(--line,rgba(255,94,26,.3));color:var(--muted,#9ba2ae);width:26px;height:26px;border-radius:5px;cursor:pointer;font-size:var(--fs-8);line-height:1;display:flex;align-items:center;justify-content:center;padding:0}
+  .cbp__own,.cbp__add{background:var(--veil);border:1px solid var(--line,rgba(255,94,26,.3));color:var(--muted,#9ba2ae);width:calc(26rem / 18);height:calc(26rem / 18);border-radius:5px;cursor:pointer;font-size:var(--fs-8);line-height:1;display:flex;align-items:center;justify-content:center;padding:0}
   .cbp__own:hover,.cbp__add:hover{color:var(--text,#eef1f5);border-color:var(--accent,#FF5E1A)}
   .cbp__own[aria-pressed="true"]{color:var(--accent,#FF5E1A);border-color:var(--accent,#FF5E1A)}
   .cbp__add.in-plan{color:var(--accent-2,#1FA2FF);border-color:var(--accent-2,#1FA2FF)}
@@ -472,27 +560,30 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
   .cbp__mine:hover,.cbp__mine:focus-visible{color:var(--accent-2,#1FA2FF);background:color-mix(in srgb,var(--accent-2,#1FA2FF) 14%,transparent);outline:none}
   .cbp__mine:hover::after,.cbp__mine:focus-visible::after{content:" ⛏";font-size:var(--fs-2)}
   .cdb-grid.is-list .cbp{flex-direction:row;flex-wrap:wrap;align-items:center}
-  .cdb-grid.is-list .cbp__name{flex:1 1 200px;font-size:var(--fs-10)}
+  .cdb-grid.is-list .cbp__name{flex:1 1 calc(200rem / 18);font-size:var(--fs-10)}
   .cdb-grid.is-list .cbp__res{flex:1 1 100%}
   .cdb-empty{text-align:center;color:var(--muted,#9ba2ae);padding:2rem;font-size:var(--fs-9)}
   /* Modal */
   /* App-Overlays müssen ÜBER der fixen Site-Nav (z 9100) liegen, unter der Suche (9600) */
   .cdb-modal{position:fixed;inset:0;z-index:9650;background:var(--veil-2);display:flex;align-items:flex-start;justify-content:center;padding:clamp(.5rem,4vw,3rem) 1rem;overflow:auto}
   .cdb-modal[hidden]{display:none}
-  .cdb-modal__box{position:relative;max-width:640px;width:100%;background:var(--bg-2,var(--veil-2));border:1px solid var(--accent,#FF5E1A);border-radius:8px;padding:clamp(1.2rem,4vw,2rem)}
-  .cdb-modal__x{position:absolute;top:.6rem;right:.6rem;background:var(--veil);border:1px solid var(--line,rgba(255,94,26,.3));color:var(--text,#eef1f5);width:32px;height:32px;border-radius:6px;cursor:pointer;font-size:var(--fs-10)}
+  .cdb-modal__box{position:relative;max-width:calc(640rem / 18);width:100%;background:var(--bg-2,var(--veil-2));border:1px solid var(--accent,#FF5E1A);border-radius:8px;padding:clamp(1.2rem,4vw,2rem)}
+  /* Die Box nimmt beim Oeffnen den Fokus (crafting-app.js, dlgFokus): sie ist
+     kein Bedienelement, ein Ring um das ganze Fenster sagte nichts. */
+  .cdb-modal__box:focus{outline:none}
+  .cdb-modal__x{position:absolute;top:.6rem;right:.6rem;background:var(--veil);border:1px solid var(--line,rgba(255,94,26,.3));color:var(--text,#eef1f5);width:calc(32rem / 18);height:calc(32rem / 18);border-radius:6px;cursor:pointer;font-size:var(--fs-10)}
   /* Rund und im Akzent = „woanders hin", eckiges farbloses X = „hier zu".
      Steht NEBEN der Karte. Siehe MiningApp fuer die Begruendung. */
   .cdb-modal__back{position:absolute;top:0;left:-3.5rem;display:inline-flex;align-items:center;justify-content:center;
     background:color-mix(in srgb,var(--accent,#FF5E1A) 14%,transparent);
     border:1px solid color-mix(in srgb,var(--accent,#FF5E1A) 55%,transparent);
     color:var(--accent,#FF5E1A);
-    width:40px;height:40px;border-radius:50%;cursor:pointer;transition:color var(--dur-fast) var(--ease-ui),border-color var(--dur-fast) var(--ease-ui),background-color var(--dur-fast) var(--ease-ui)}
+    width:calc(40rem / 18);height:calc(40rem / 18);border-radius:50%;cursor:pointer;transition:color var(--dur-fast) var(--ease-ui),border-color var(--dur-fast) var(--ease-ui),background-color var(--dur-fast) var(--ease-ui)}
   .cdb-modal__back[hidden]{display:none}
   .cdb-modal__back:hover,.cdb-modal__back:focus-visible{
     background:color-mix(in srgb,var(--accent,#FF5E1A) 28%,transparent);border-color:var(--accent,#FF5E1A)}
   @media (max-width:860px){
-    .cdb-modal__back{top:.6rem;left:.6rem;width:32px;height:32px}
+    .cdb-modal__back{top:.6rem;left:.6rem;width:calc(32rem / 18);height:calc(32rem / 18)}
   }
   /* padding-right: lange Kategoriezeilen („VEHICLEGEAR / WEAPONS / BALLISTIC /
      CANNON“) liefen am Telefon unter das ✕ oben rechts (gesehen 11.11.2026,
@@ -527,7 +618,7 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
   /* editierbares Qualitäts-Zahlenfeld (ersetzt das frühere read-only <output>) */
   .cbm__qnum{width:4.6em;text-align:right;color:var(--accent,#FF5E1A);font-weight:800;font-family:var(--font-ui,inherit);font-size:var(--fs-8);background:var(--veil);border:1px solid var(--line,var(--line-soft));border-radius:3px;padding:.1rem .35rem;text-transform:none;letter-spacing:var(--ls-3)}
   .cbm__qnum:focus{outline:none;border-color:var(--accent,#FF5E1A);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent,#FF5E1A) 25%,transparent)}
-  .cbm__slider{width:100%;accent-color:var(--accent,#FF5E1A);height:22px}
+  .cbm__slider{width:100%;accent-color:var(--accent,#FF5E1A);height:calc(22rem / 18)}
   .cbm__out{display:flex;flex-direction:column;gap:.3rem}
   .cbm__ostat,.cbm__st{display:flex;justify-content:space-between;gap:1rem;font-size:var(--fs-8);padding:.28rem .5rem;background:var(--surface,#232329);border-radius:4px}
   .cbm__ostat span,.cbm__st span{color:var(--muted,#9ba2ae)}
@@ -535,7 +626,7 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
   .cbm__ostat em{color:var(--accent-2,#1FA2FF);font-style:normal;font-size:var(--fs-6)}
   .cbm__stats{display:grid;grid-template-columns:1fr 1fr;gap:.3rem}
   .cbm__note{font-size:var(--fs-5);color:var(--muted,#9ba2ae);line-height:1.5;margin:.5rem 0 0}
-  .cbm__mis{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.25rem;max-height:220px;overflow:auto}
+  .cbm__mis{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.25rem;max-height:calc(220rem / 18);overflow:auto}
   .cbm__mis li{display:flex;justify-content:space-between;align-items:center;gap:.6rem;font-size:var(--fs-7);color:var(--text,#eef1f5);padding:.1rem .1rem .1rem .5rem;background:var(--surface,#232329);border-radius:4px}
   .cbm__mis b{color:var(--accent,#FF5E1A);flex:none;padding-right:.5rem}
   .cbm__mlink{flex:1 1 auto;text-align:left;background:transparent;border:0;color:var(--text,#eef1f5);cursor:pointer;font:inherit;padding:.3rem .3rem;border-radius:4px;display:flex;align-items:center;gap:.4rem;min-width:0}
@@ -547,6 +638,13 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
   .cbm__b0{color:var(--muted,#9ba2ae)}
   .cbm__b1{color:var(--text);font-size:1.06em}
   .cbm__idx{color:var(--accent-2,#1FA2FF);font-style:normal;font-size:.8em;vertical-align:super;margin-left:.1em}
+  /* Richtung je Wert (crafting-app.js, recompute): besser blau wie bisher,
+     schlechter warm. Der Zusatz unter dem Namen sagt, wo weniger besser ist. */
+  .cbm__dir{display:block;margin-top:.1rem;font-size:var(--fs-3,.72rem);font-weight:600;color:var(--muted,#9ba2ae)}
+  .cbm__dir--gegen{color:#ff8a70}
+  /* Urteil besser/schlechter als Text, nur fuer Screenreader */
+  .cbm__sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
+  .cbm__ostat.is-schlechter em{color:#ff8a70}
   /* mission-pool view */
   .cbm__pool{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.35rem}
   .cbm__pool li{display:flex;justify-content:space-between;align-items:center;gap:.6rem;background:var(--surface,#232329);border-radius:5px;padding:.1rem .5rem .1rem .1rem;border:1px solid var(--line-soft,var(--line-soft))}
@@ -563,18 +661,18 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
      initiale Wegschieben (translateX(100%)) beim Laden -> Planer „schließt"
      kurz sichtbar. Die Klasse cdb-ready wird per JS nach dem ersten Frame
      gesetzt und schaltet die Slide-Animation erst dann scharf. */
-  .cdb-drawer{position:fixed;top:0;right:0;z-index:9660;width:min(400px,100%);height:100%;background:var(--bg-2,var(--veil-2));border-left:1px solid var(--accent-2,#1FA2FF);transform:translateX(100%);display:flex;flex-direction:column;overflow:auto}
+  .cdb-drawer{position:fixed;top:0;right:0;z-index:9660;width:min(400rem / 18,100%);height:100%;background:var(--bg-2,var(--veil-2));border-left:1px solid var(--accent-2,#1FA2FF);transform:translateX(100%);display:flex;flex-direction:column;overflow:auto}
   .cdb-drawer.is-open{transform:translateX(0)}
   html.cdb-ready .cdb-drawer{transition:transform var(--dur-slow) var(--ease-ui)}
   .cdb-drawer__hd{position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;padding:1rem;background:var(--bg-2,var(--veil-2));border-bottom:1px solid var(--line,rgba(255,94,26,.22));font-family:var(--font-display,inherit);font-weight:800;font-size:var(--fs-11);color:var(--text)}
-  .cdb-x{background:var(--veil);border:1px solid var(--line,rgba(255,94,26,.3));border-radius:6px;width:32px;height:32px;display:flex;align-items:center;justify-content:center;color:var(--text,#eef1f5);font-size:var(--fs-10);cursor:pointer;flex:none}
+  .cdb-x{background:var(--veil);border:1px solid var(--line,rgba(255,94,26,.3));border-radius:6px;width:calc(32rem / 18);height:calc(32rem / 18);display:flex;align-items:center;justify-content:center;color:var(--text,#eef1f5);font-size:var(--fs-10);cursor:pointer;flex:none}
   .cdb-x:hover{border-color:var(--accent,#FF5E1A);color:var(--accent,#FF5E1A)}
   .cdb-plan-list{list-style:none;margin:0;padding:.6rem 1rem;display:flex;flex-direction:column;gap:.4rem}
   .cdb-plan-empty{color:var(--muted,#9ba2ae);font-size:var(--fs-8);line-height:1.5}
   .cdb-plan-item{display:flex;justify-content:space-between;align-items:center;gap:.6rem;background:var(--surface,#232329);border-radius:5px;padding:.4rem .6rem}
   .pi__n{font-size:var(--fs-7);color:var(--text);flex:1 1 auto}
   .pi__ctrl{display:flex;align-items:center;gap:.3rem;flex:none}
-  .pi__ctrl button{background:var(--veil);border:1px solid var(--line,rgba(255,94,26,.3));color:var(--text,#eef1f5);width:24px;height:24px;border-radius:4px;cursor:pointer;font-size:var(--fs-8);line-height:1}
+  .pi__ctrl button{background:var(--veil);border:1px solid var(--line,rgba(255,94,26,.3));color:var(--text,#eef1f5);width:calc(24rem / 18);height:calc(24rem / 18);border-radius:4px;cursor:pointer;font-size:var(--fs-8);line-height:1}
   .pi__ctrl span{min-width:1.4em;text-align:center;color:var(--accent,#FF5E1A);font-weight:800}
   .pi__rm{color:var(--muted,#9ba2ae)}
   .cdb-plan-sum{margin-top:auto;padding:1rem;border-top:1px solid var(--line,rgba(255,94,26,.22))}
@@ -598,7 +696,7 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
     /* z 9650 wie die anderen App-Ebenen (Rezept 9650, Planer 9660): ueber der
        Site-Nav (9600). Mit 9250 lag die Leiste ueber dem Kopf der Schublade,
        ihr ✕ war nicht antippbar (gemessen 09.11.2026, 390 px). */
-    .cdb-sidebar{position:fixed;top:0;left:0;z-index:9650;width:min(320px,88%);height:100%;max-height:none;border-radius:0;transform:translateX(-100%)}
+    .cdb-sidebar{position:fixed;top:0;left:0;z-index:9650;width:min(320rem / 18,88%);height:100%;max-height:none;border-radius:0;transform:translateX(-100%)}
     .cdb-sidebar.is-open{transform:translateX(0)}
     html.cdb-ready .cdb-sidebar{transition:transform var(--dur-slow) var(--ease-ui)}
     .cdb-side-hd{display:flex}
@@ -622,13 +720,13 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
   /* Dismantling Calculator layout */
   /* Gleiche Zahl wie .cdb-layout: beide sitzen unter derselben klebenden
      .cdb-bar. */
-  .calc-layout{display:grid;grid-template-columns:250px 1fr;gap:1.4rem;align-items:start;--vb-top:calc(var(--nav-h,68px) + 4.4rem)}
+  .calc-layout{display:grid;grid-template-columns:calc(250rem / 18) 1fr;gap:1.4rem;align-items:start;--vb-top:calc(var(--nav-h,calc(68rem / 18)) + 4.4rem)}
   .calc-sidebar{background:var(--surface,#232329);border:1px solid var(--line,rgba(255,94,26,.22));border-radius:8px;padding:1rem;position:sticky;top:var(--vb-top);align-self:start;max-height:calc(100dvh - var(--vb-top) - 1rem);overflow:auto;overscroll-behavior:contain}
   .calc-sidebar h4{font-family:var(--font-ui,inherit);font-weight:700;letter-spacing:var(--ls-12);text-transform:uppercase;font-size:var(--fs-3);color:var(--accent,#FF5E1A);margin:0 0 .6rem}
   .calc-fgroup{margin-bottom:1.1rem;border-bottom:1px solid var(--line-soft,var(--line-soft));padding-bottom:1rem}
   .calc-fgroup:last-of-type{border-bottom:0;padding-bottom:0;margin-bottom:0}
-  .calc-mat-list{max-height:180px;overflow-y:auto;border:1px solid var(--line-soft,var(--line-soft));padding:.4rem .6rem;border-radius:6px;background:var(--bg,var(--veil-2));display:flex;flex-direction:column;gap:2px}
-  .calc-mat-list::-webkit-scrollbar{width:6px}
+  .calc-mat-list{max-height:calc(180rem / 18);overflow-y:auto;border:1px solid var(--line-soft,var(--line-soft));padding:.4rem .6rem;border-radius:6px;background:var(--bg,var(--veil-2));display:flex;flex-direction:column;gap:2px}
+  .calc-mat-list::-webkit-scrollbar{width:calc(6rem / 18)}
   .calc-mat-list::-webkit-scrollbar-track{background:transparent}
   .calc-mat-list::-webkit-scrollbar-thumb{background:var(--line,rgba(255,94,26,.3));border-radius:3px}
   .calc-mat-list::-webkit-scrollbar-thumb:hover{background:var(--accent,#FF5E1A)}
@@ -641,6 +739,12 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
   .calc-search-row{margin-bottom:1.2rem}
   .calc-grid{display:flex;flex-direction:column;gap:.8rem}
   .calc-card{background:var(--surface,#232329);border:1px solid var(--line,rgba(255,94,26,.22));border-radius:8px;padding:1.2rem;display:grid;grid-template-columns:1fr auto;gap:1.2rem;position:relative;overflow:hidden;transition:transform var(--dur-base) var(--ease-ui),border-color var(--dur-base) var(--ease-ui),box-shadow var(--dur-base) var(--ease-ui)}
+  /* Die Karten duerfen nicht schrumpfen: .calc-grid ist eine Flex-Spalte mit
+     begrenzter Hoehe (.vb-scrollbox), und overflow:hidden nimmt der Karte
+     ihre Mindesthoehe. Ab etwa fuenf Treffern drueckte der Kasten sonst
+     jede Karte auf einen Streifen zusammen (gemessen 11.11.2026 bei
+     1440x900: 17 Treffer, jede Karte 45 px hoch statt 180). */
+  .calc-card{flex:none}
   .calc-card:hover{transform:translateY(-2px);border-color:var(--accent,#FF5E1A);box-shadow:0 4px 20px rgba(255,94,26,.15)}
   .calc-card.incompatible{border-color:rgba(239,68,68,.16);background:rgba(239,68,68,.02);opacity:.65}
   .calc-card.incompatible:hover{border-color:rgba(239,68,68,.4);box-shadow:0 4px 20px rgba(239,68,68,.08)}
@@ -652,7 +756,7 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
   .calc-card__yield-tag{background:var(--bg,var(--veil-2));border:1px solid var(--line-soft,var(--line-soft));padding:.2rem .5rem;border-radius:4px;color:var(--text,#eef1f5)}
   .calc-card__yield-tag.target{border-color:rgba(31,162,255,.4);color:var(--accent-2,#1FA2FF)}
   .calc-card__warning{margin-top:.6rem;background:rgba(239,68,68,.06);border:1px solid rgba(239,68,68,.2);color:#ff5b5b;padding:.4rem .6rem;border-radius:4px;font-size:var(--fs-6);font-weight:600}
-  .calc-card__right{display:flex;flex-direction:column;align-items:flex-end;justify-content:center;text-align:right;border-left:1px solid var(--line-soft,var(--line-soft));padding-left:1.2rem;min-width:140px;flex:none}
+  .calc-card__right{display:flex;flex-direction:column;align-items:flex-end;justify-content:center;text-align:right;border-left:1px solid var(--line-soft,var(--line-soft));padding-left:1.2rem;min-width:calc(140rem / 18);flex:none}
   .calc-card__cost{font-family:var(--font-display,inherit);font-weight:900;font-size:var(--fs-13);color:var(--accent,#FF5E1A)}
   .calc-card__cost-unit{font-size:var(--fs-5);color:var(--muted,#9ba2ae);margin-top:-.2rem}
   .calc-card__qty{font-size:var(--fs-8);font-weight:700;color:var(--text);margin-top:.4rem}
@@ -671,25 +775,31 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
   }
 </style>
 
-{werkbank && <style is:inline set:html={WERKBANK_CSS} />}
-<section class:list={['cdb', werkbank && 'cdb--wb']} id="cdb">
+{werkbank && <style is:inline set:html={WERKBANK_CSS + wbGlyphCss() + WERKBANK_DESIGN_CSS} />}
+{/* wb-auftakt: die Werkbank baut sich beim Laden einmal auf (werkbankDesign.ts,
+    Abschnitt 7). Die Klasse steht im Markup, damit nichts erst erscheint und
+    dann noch einmal einfliegt; crafting-app.js nimmt sie nach dem Auftakt weg. */}
+<section class:list={['cdb', werkbank && 'cdb--wb wb-auftakt']} id="cdb">
   <!-- Tab Switcher -->
   <div class="cdb-tabs">
-    <button class="cdb-tab-btn active" data-tab="db"><Fragment set:html={ICON_BLUEPRINT} />{S.calcTabDb}</button>
-    <button class="cdb-tab-btn" data-tab="dismantle"><Fragment set:html={ICON_DISMANTLE} />{S.calcTabCalc}</button>
+    {/* Werkbank: am Telefon stehen beide Reiter in einer Zeile, dafuer mit
+        dem kurzen Namen (wb-tk); der lange (wb-tl) bleibt ab 821 px. Es ist
+        immer nur einer von beiden dargestellt, Vorleser hoeren ihn einmal. */}
+    <button class="cdb-tab-btn active" data-tab="db"><Fragment set:html={ICON_BLUEPRINT} />{werkbank ? (<Fragment><span class="wb-tl">{S.calcTabDb}</span><span class="wb-tk">{WB.tabDb}</span></Fragment>) : S.calcTabDb}</button>
+    <button class="cdb-tab-btn" data-tab="dismantle"><Fragment set:html={ICON_DISMANTLE} />{werkbank ? (<Fragment><span class="wb-tl">{S.calcTabCalc}</span><span class="wb-tk">{WB.tabCalc}</span></Fragment>) : S.calcTabCalc}</button>
   </div>
 
   <div id="cdb-tab-db-content">
   <ToolHelp tool="crafting" lang={lang} steps={4} />
   <!-- Toolbar -->
   <div class="cdb-bar">
-    <button class="cdb-filter-toggle" id="cdb-filter-toggle" aria-expanded="false" aria-controls="cdb-sidebar" data-offcanvas-toggle="cdb-sidebar" data-help={h('crafting.ctl.filter')}>☰ {S.filterBtn}</button>
+    <button class="cdb-filter-toggle" id="cdb-filter-toggle" aria-expanded="false" aria-controls="cdb-sidebar" data-offcanvas-toggle="cdb-sidebar" data-help={h('crafting.ctl.filter')}>{!werkbank && '☰ '}{S.filterBtn}</button>
     <div class="cdb-search-wrap" data-help={h('crafting.ctl.search')}>
-      <input type="search" id="cdb-search" data-ev-filter={evF('suche')} class="cdb-search" placeholder={S.toolbarSearch} aria-label={S.toolbarSearch} autocomplete="off" />
+      <input type="search" id="cdb-search" data-ev-filter="suche" class="cdb-search" placeholder={S.toolbarSearch} aria-label={S.toolbarSearch} autocomplete="off" />
     </div>
     <label class="cdb-sort" data-help={h('crafting.ctl.sort')}>
       <span class="cdb-sr">{S.sort}</span>
-      <select id="cdb-sort" data-ev-filter={evF('sortierung')}>
+      <select id="cdb-sort" data-ev-filter="sortierung">
         <option value="name">{S.sortName}</option>
         <option value="name-desc">{S.sortNameDesc}</option>
         <option value="time-asc">{S.sortTimeAsc}</option>
@@ -698,11 +808,13 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
       </select>
     </label>
     <div class="cdb-viewtog" role="group" aria-label={S.view} data-help={h('crafting.ctl.view')}>
-      <button class="cdb-view" data-view="grid" aria-pressed="true" title={S.grid}>▦</button>
-      <button class="cdb-view" data-view="list" aria-pressed="false" title={S.list}>≡</button>
+      {/* Werkbank: die Zeichen kommen als Maske aus dem Stil (werkbankGlyphs),
+          der Name steht dann im aria-label. */}
+      <button class="cdb-view" data-view="grid" aria-pressed="true" title={S.grid} aria-label={werkbank ? S.grid : undefined}>{!werkbank && '▦'}</button>
+      <button class="cdb-view" data-view="list" aria-pressed="false" title={S.list} aria-label={werkbank ? S.list : undefined}>{!werkbank && '≡'}</button>
     </div>
     <button class="cdb-planner-open" id="cdb-planner-open" title={S.plannerTitle} data-help={h('crafting.ctl.planner')}>
-      ⚙ {S.planner}<span class="cdb-badge" id="cdb-planner-badge" hidden>0</span>
+      {!werkbank && '⚙ '}{S.planner}<span class="cdb-badge" id="cdb-planner-badge" hidden>0</span>
     </button>
     {/* Speicher-Status für Besitz + Planer. Ohne Konto: „Nur auf diesem Gerät"
         + Anmelde-Link; angemeldet zeigt crafting-app.js hier den Sync-Zustand.
@@ -725,21 +837,21 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
         <button id="cdb-filter-close" class="cdb-x" aria-label={S.close}>✕</button>
       </div>
 
-      <div class="cdb-fgroup" data-help={h('crafting.ctl.category')} data-ev-filter={evF('kategorie')}>
+      <div class="cdb-fgroup" data-help={h('crafting.ctl.category')} data-ev-filter="kategorie">
         <h4>{S.category}</h4>
         {catList.map((c) => (
           <details class="cdb-cat-details">
             <summary class="cdb-cat-summary">
               <label class="cdb-check cdb-check--top">
                 <input type="checkbox" class="cdb-cat" value={c.top} />
-                <span>{c.top} <em>{c.count}</em></span>
+                <span>{pfadname(c.top, lang)} <em>{c.count}</em></span>
               </label>
             </summary>
             <div class="cdb-subs">
               {c.subs.map((s) => (
                 <label class="cdb-check cdb-check--sub">
                   <input type="checkbox" class="cdb-sub" data-top={c.top} value={`${c.top}||${s}`} />
-                  <span>{s}</span>
+                  <span>{pfadname(s, lang)}</span>
                 </label>
               ))}
             </div>
@@ -747,7 +859,7 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
         ))}
       </div>
 
-      <div class="cdb-fgroup" data-help={h('crafting.ctl.resource')} data-ev-filter={evF('ressource')}>
+      <div class="cdb-fgroup" data-help={h('crafting.ctl.resource')} data-ev-filter="ressource">
         <h4>{S.resource}</h4>
         <div class="cdb-res-search-wrap">
           <input type="text" id="cdb-res-search" class="cdb-res-search" placeholder={S.resSearch} aria-label={S.resSearch} autocomplete="off" />
@@ -762,7 +874,7 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
         </div>
       </div>
 
-      <div class="cdb-fgroup" data-help={h('crafting.ctl.size')} data-ev-filter={evF('groesse')}>
+      <div class="cdb-fgroup" data-help={h('crafting.ctl.size')} data-ev-filter="groesse">
         <h4>{it('specSize')}</h4>
         {sizeList.map((sz) => (
           <label class="cdb-check">
@@ -772,7 +884,7 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
         ))}
       </div>
 
-      <div class="cdb-fgroup" data-help={h('crafting.ctl.grade')} data-ev-filter={evF('qualitaet')}>
+      <div class="cdb-fgroup" data-help={h('crafting.ctl.grade')} data-ev-filter="qualitaet">
         <h4>{it('specGrade')}</h4>
         {gradeList.map((gr) => (
           <label class="cdb-check">
@@ -782,44 +894,72 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
         ))}
       </div>
 
-      <div class="cdb-fgroup" data-help={h('crafting.ctl.flags')} data-ev-filter={evF('merkmal')}>
+      <div class="cdb-fgroup" data-help={h('crafting.ctl.flags')} data-ev-filter="merkmal">
         <label class="cdb-check"><input type="checkbox" id="cdb-mission" /><span>{S.missionOnly}</span></label>
         <label class="cdb-check"><input type="checkbox" id="cdb-owned" /><span>{S.ownedOnly}</span></label>
       </div>
 
-      <button id="cdb-reset" class="cdb-reset">{S.reset}</button>
+      {/* Werkbank: Zuruecksetzen und „N anzeigen“ stehen als Fuss am unteren
+          Rand der Schublade, auch wenn die Gruppen darueber rollen. Der
+          zweite Knopf schliesst sie (crafting-app.js schreibt die Zahl). */}
+      {werkbank ? (
+        <div class="cdb-side-ft">
+          <button id="cdb-reset" class="cdb-reset">{S.reset}</button>
+          <button type="button" id="cdb-filter-show" class="cdb-show">{WB_JS.show.replace('{n}', totalText)}</button>
+        </div>
+      ) : (
+        <button id="cdb-reset" class="cdb-reset">{S.reset}</button>
+      )}
     </aside>
 
     <!-- Results -->
     <div class="cdb-main">
       <div class="cdb-count-row">
-        <span><b id="cdb-count">{total}</b> / {total} {S.results}</span>
+        <span><b id="cdb-count">{totalText}</b> / {totalText} {S.results}</span>
       </div>
-      {/* data-ev-treffer: Messereignis treffer-offen (assets/ereignisse.js), nur
-          auf dem Werkzeug selbst — die Werkbank ist keine gezaehlte Werkzeugseite. */}
-      <div class="cdb-grid vb-scrollbox" id="cdb-grid" data-ev-treffer={werkbank ? undefined : ''}>
+      {/* data-ev-treffer: Messereignis treffer-offen (assets/ereignisse.js). */}
+      <div class="cdb-grid vb-scrollbox" id="cdb-grid" data-ev-treffer>
         {/* HTML-Diät (SEO/Ladegewicht): 1534 Karten × ~340 Zeichen tote Fracht
             waren ~0,5 MB pro Sprachseite. Filter-Metadaten (name/cat/sub/res/
             mis/ings) stehen sichtbar in der Karte bzw. in der DB — crafting-app.js
             hebt sie beim Init selbst ins dataset. Nur data-i (localStorage-Key
             für Besitz/Planer, muss DB-stabil bleiben) und data-time (Craft-Zeit
             steht sichtbar nur als gerundetes Label) bleiben im Markup. Die
-            ★/＋-Buttons sind ohne JS funktionslos → injiziert ebenfalls das JS. */}
+            ★/＋-Buttons sind ohne JS funktionslos → injiziert ebenfalls das JS.
+            Runde 7: data-cat steht wieder im Markup, aber nur bei den beiden
+            Gruppen mit eigener Farbe (Vehiclegear blau, Ammo gelb; rund 12 KB
+            je Sprachseite). Vorher malte der erste Blick alle Kacheln orange,
+            und ein Drittel faerbte sich um, sobald das Skript lief. */}
         {cardsData.map((c) => (
           <article
             class="cbp"
             data-i={c.i}
             data-time={c.time}
+            data-g={c.g}
+            data-cat={c.top === 'Vehiclegear' || c.top === 'Ammo' ? c.top : undefined}
           >
             <div class="cbp__top">
-              <span class="cbp__cat">{c.top}{c.sub && (<em>{c.sub}</em>)}</span>
+              {/* Anzeige in der Sprache der Seite (docs/sprachregel.md); Filter
+                  und Suche lesen die Schluessel aus data-top/data-sub. */}
+              <span class="cbp__cat" data-top={c.top} data-sub={c.sub}>{pfadname(c.top, lang)}{c.sub && (<em>{pfadname(c.sub, lang)}</em>)}</span>
             </div>
             <h3 class="cbp__name"><a href={c.url}>{c.name}</a></h3>
-            <div class="cbp__meta">
-              <span title={S.craftTime}>⏱ {c.timeLabel}</span>
-              <span title={S.ings}>◆ {c.nIng}</span>
-              {c.hasMis && (<span class="cbp__mis" title={S.mission}>◈</span>)}
-            </div>
+            {/* Werkbank: dieselben drei Angaben, die Zeichen davor kommen als
+                Maske aus dem Stil statt als Schriftzeichen (crafting-app.js
+                liest die Zutatenzahl dort aus .cbp__n). */}
+            {werkbank ? (
+              <div class="cbp__meta">
+                <span class="cbp__t" title={S.craftTime}>{c.timeLabel}</span>
+                <span class="cbp__n" title={S.ings}>{c.nIng}</span>
+                {c.hasMis && (<span class="cbp__mis" title={S.mission}></span>)}
+              </div>
+            ) : (
+              <div class="cbp__meta">
+                <span title={S.craftTime}>⏱ {c.timeLabel}</span>
+                <span title={S.ings}>◆ {c.nIng}</span>
+                {c.hasMis && (<span class="cbp__mis" title={S.mission}>◈</span>)}
+              </div>
+            )}
             {/* Groesse/Grade/Ton auf jeder Karte, fuer die es die Angabe gibt
                 (blueprintSpecs() liefert null bei Namenskollision D-09 oder
                 fehlender Angabe). Fehlt eine Angabe, fehlt das <li> ersatzlos
@@ -832,7 +972,7 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
                   <li set:text={c.sp.sizes.map((n) => `S${n}`).join(' / ')} />
                 )}
                 {c.sp.grade && (<li>{c.sp.grade}</li>)}
-                {c.sp.tone && (<li class="tone" set:text={c.sp.tone} />)}
+                {c.sp.tone && (<li class="tone" data-roh={c.sp.tone} set:text={gattung(c.sp.tone, lang)} />)}
               </ul>
             )}
             {/* Ressourcen-Chips werden von crafting-app.js zu Links auf das
@@ -850,7 +990,18 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
           </article>
         ))}
       </div>
-      <p class="cdb-empty" id="cdb-empty" hidden>{S.empty}</p>
+      {/* Werkbank: die leere Liste nennt den Ausweg gleich mit (Suche und
+          Filter zuruecksetzen); crafting-app.js drueckt dafuer #cdb-reset. */}
+      {werkbank ? (
+        <div class="cdb-empty cdb-empty--wb" id="cdb-empty" hidden>
+          <span class="cdb-empty__i" aria-hidden="true"></span>
+          <p class="cdb-empty__t">{WB.noneTitle}</p>
+          <p class="cdb-empty__x">{S.empty}</p>
+          <button type="button" class="cdb-empty__r" id="cdb-empty-reset">{WB.noneReset}</button>
+        </div>
+      ) : (
+        <p class="cdb-empty" id="cdb-empty" hidden>{S.empty}</p>
+      )}
     </div>
   </div>
   </div> <!-- End #cdb-tab-db-content -->
@@ -859,7 +1010,7 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
   <div id="cdb-tab-dismantle-content" hidden>
     <div class="calc-layout">
       <!-- Inputs sidebar -->
-      <aside class="calc-sidebar" data-ev-rechnung={werkbank ? undefined : ''}>
+      <aside class="calc-sidebar" data-ev-rechnung>
         <h4>{S.calcSelectMats}</h4>
         
         <!-- Material search & list -->
@@ -906,7 +1057,7 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
         <p class="calc-method" style="margin:-.6rem 0 1rem;font-size:var(--fs-6);color:var(--muted,#9ba2ae);line-height:1.4;">{S.calcMethod}</p>
 
         <div class="calc-search-row">
-          <input type="search" id="calc-item-search" data-ev-filter={evF('suche')} class="cdb-search" placeholder={S.calcItemSearch} aria-label={S.calcItemSearch} autocomplete="off" />
+          <input type="search" id="calc-item-search" data-ev-filter="suche" class="cdb-search" placeholder={S.calcItemSearch} aria-label={S.calcItemSearch} autocomplete="off" />
         </div>
 
         {/* Ehrlichkeits-Hinweis: nur sichtbar, wenn das Client-JS feststellt,
@@ -931,7 +1082,10 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
       den Hinweis unten (Klasse is-leer statt hidden: am Schreibtisch ist sie
       immer zu sehen). Am Telefon ist sie das Fenster der bisherigen Seite. */}
   <div class:list={['cdb-modal', werkbank && 'is-leer']} id="cdb-modal" hidden={!werkbank}>
-    <div class="cdb-modal__box" role="dialog" aria-modal="true">
+    {/* data-ev-fenster: das Rezept ist das Fenster zum Eintrag, auch wenn es
+        am Schreibtisch als Mitte im Fluss steht (role="region"); Links darin
+        zaehlen wie im Fenster nicht als geoeffneter Treffer (assets/ereignisse.js). */}
+    <div class="cdb-modal__box" role="dialog" aria-modal="true" data-ev-fenster>
       {/* Siehe MiningApp: Zurueck-Pfeil nur bei nachgewiesener Herkunft von
           aussen (Deep-Link ?bp= / ?res=), sonst waere er ein zweites X. */}
       <button class="cdb-modal__back" data-modal-back data-back-aria={tBack("nav.back.aria")} hidden>
@@ -940,7 +1094,16 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
       <button class="cdb-modal__x" data-close aria-label={S.close}>✕</button>
       <div class="cdb-modal__body" id="cdb-modal-body">{werkbank && (
         <div class="cdb-wb-leer">
-          <span class="cdb-wb-leer__i" aria-hidden="true"><Fragment set:html={ICON_BLUEPRINT} /></span>
+          {/* Zeichnung der leeren Mitte: Bauplan im Fadenkreuz, zwei Ringe
+              (der gestrichelte dreht langsam, werkbankDesign.ts). */}
+          <span class="cdb-wb-leer__i" aria-hidden="true">
+            <svg class="wb-ring" viewBox="0 0 120 120" fill="none" aria-hidden="true">
+              <circle class="wb-ring__a" cx="60" cy="60" r="56" />
+              <circle class="wb-ring__b" cx="60" cy="60" r="44" />
+              <path class="wb-ring__c" d="M60 0v10M60 110v10M0 60h10M110 60h10" />
+            </svg>
+            <Fragment set:html={ICON_BLUEPRINT} />
+          </span>
           <p class="cdb-wb-leer__k">{WB.emptyKicker}</p>
           <p class="cdb-wb-leer__t">{WB.emptyTitle}</p>
           <p class="cdb-wb-leer__x">{WB.emptyText}</p>
@@ -955,7 +1118,11 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
       Scroll-Sperre — ohne sie scrollte die Blueprint-Liste dahinter weg. */}
   <aside class="cdb-drawer" id="cdb-planner" aria-hidden="true" aria-label={S.plannerTitle} data-offcanvas>
     <div class="cdb-drawer__hd">
-      <span>{S.plannerTitle}</span>
+      {werkbank ? (
+        <span class="wbp-t">{S.plannerTitle}<b class="wbp-n" id="wbp-n" title={WB_JS.planCount} hidden>0</b></span>
+      ) : (
+        <span>{S.plannerTitle}</span>
+      )}
       <button class="cdb-x" data-planner-close aria-label={S.close}>✕</button>
     </div>
     <ul class="cdb-plan-list" id="cdb-plan-list"></ul>
@@ -964,8 +1131,13 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
       <h4>{S.shoppingList}</h4>
       <div id="cdb-plan-shop" class="cdb-plan-shop"></div>
       {/* Zweite Statusanzeige: im Planer sieht man den Speicherort dort, wo die
-          Liste steht — nicht nur oben in der Toolbar. */}
-      <div class="cdb-sync cdb-sync--drawer" data-state="local" title={S.syncTitle}>
+          Liste steht — nicht nur oben in der Toolbar.
+          Werkbank: dort ist sie seit der sechsten Runde die eine Anzeige (die
+          in der Leiste ist ausgeblendet, unter 1180 px bis auf den Fehlerfall)
+          und sagt Aenderungen deshalb selbst an. Auf der bisherigen Seite
+          bleibt das bei der Leiste, sonst hoerte man jede Aenderung bei
+          offener Schublade doppelt (Hinweis von CodeRabbit an #367). */}
+      <div class="cdb-sync cdb-sync--drawer" data-state="local" title={S.syncTitle} aria-live={werkbank ? 'polite' : undefined}>
         <span class="cdb-sync__dot" aria-hidden="true"></span>
         <span class="cdb-sync__txt">{S.syncLocal}</span>
         <a class="cdb-sync__login" href={href('/account/login.html', lang)}>{S.syncLogin}</a>
@@ -979,15 +1151,15 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
   <div class="cdb-toast" id="cdb-toast" role="status" hidden></div>
 </section>
 
-{/* Daten-URLs mit dem Patch-Stand versioniert (?v=<DB.version>): nginx cacht
-    JSON 1 Tag; ohne Version sähe neues Markup nach einem Datamine-Lauf u. U.
+{/* Daten-URLs mit dem Inhalt versioniert (?v=<sha1, 8 Zeichen>): nginx cacht
+    JSON 1 Tag; ohne Version sähe neues Markup nach einem Datenlauf u. U.
     die alte crafting-db.json OHNE dismantle_blacklist — die App fiele dann auf
     „nichts selten“ zurück (der Lindinium-Bug). Da das HTML no-cache ist, zieht
     jeder Aufruf so die zum Markup passende Datenversion. */}
 <script is:inline set:html={`window.__CRAFT=${jsonForScript({
   lang,
-  dbUrl: '/assets/crafting-db.json?v=' + version,
-  dismantleUrl: '/assets/dismantling-items.json?v=' + version,
+  dbUrl: '/assets/crafting-db.json?v=' + craftDbVer,
+  dismantleUrl: '/assets/dismantling-items.json?v=' + dismantleVer,
   dismantleEfficiency: dismantleEff,
   missionTitles,
   icons: { bp: ICON_BLUEPRINT, dis: ICON_DISMANTLE },
@@ -996,7 +1168,17 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
   mine: { url: miningUrl, names: mineralOf },
   items: itemLinks,
   werkbank,
+  wbT: werkbank ? WB_JS : undefined,
+  wege: WEGE,
+  wegeT: WEGE_T,
   t: JS_T,
+  // Wertnamen und Pfadglieder nur auf DE (src/i18n/craftingWerte.ts).
+  werte: lang === 'de' ? WERTNAMEN_DE : undefined,
+  glieder: lang === 'de' ? PFADGLIEDER_DE : undefined,
+  // Deutsche Gattungswoerter fuer die Suche („karna gewehr" -> Karna Rifle),
+  // dieselbe Tabelle wie die Kopfsuche, in beiden Sprachen. Einmal je Seite
+  // statt je Karte (HTML-Diaet); die Zuordnung rechnet crafting-app.js.
+  gattung: SUCH_GATTUNG.map(([re, woerter]) => [re.source, woerter]),
 })};`} />
 {/* Cache-Buster jetzt als Content-Hash statt handgezähltem ?v=N (dasselbe
     Verfahren wie /assets/account-lite.js in SiteNav): das JS hängt eng am
@@ -1008,4 +1190,5 @@ const craftAppSrc = `/assets/crafting-app.js?v=${craftAppVer}`;
     + PostgREST). Beide sind defer, und SiteNav steht im Dokument vor dieser
     Komponente — damit läuft account-lite garantiert zuerst. Zusätzlich wartet
     das Skript notfalls auf das Event 'vb-account-ready'. */}
+<script is:inline src={craftQualSrc} defer></script>
 <script is:inline src={craftAppSrc} defer></script>

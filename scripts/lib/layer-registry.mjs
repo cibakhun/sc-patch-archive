@@ -400,29 +400,9 @@ export const OWN_BUILD_REGISTRY = [
    Recherche nannten. Aufgenommen statt uebergangen -- das ist der Sinn der
    Zusicherung. */
 export const DISCOVERED_REGISTRY = [
-  {
-    id: 'D1-item-finder-hero',
-    archetype: 'discovered',
-    label: 'D1 · .hero--tool (src/components/ItemFinderPage.astro) — Hero-Variante',
-    // Kein eigener Registry-Zwang: .hero--tool .hero__photo::after ist eine
-    // Ueberschreibung von Werten (kein erneutes content/position/inset), die
-    // Basisregel .hero__photo::after ist bereits ueber A1/B1 bekannt. Trotzdem
-    // gemessen, weil die Ueberschreibung den Verlauf tatsaechlich AENDERT
-    // (color-mix(var(--bg)) statt --scrim-2/4) -- LAYER-02-Vollstaendigkeit,
-    // nicht Zusicherung-5-Pflicht.
-    selectorFamilies: [],
-    rationale:
-      'Von Zusicherung 5 selbst gefunden (.hero--tool::before, Blend-Modus-Tint, siehe EXCLUSIONS X-hero-tool-blend). Die zugehoerige .hero__photo::after-UEBERSCHREIBUNG ersetzt den Standard-Scrim durch color-mix(var(--bg))-Stufen -- ein eigener, ungemessener Verlauf, wenn man ihn ausliesse. Kurzer Hero (min-height:0, padding-bottom 1.9rem), Titel zentriert.',
-    kind: 'photo',
-    images: [{ id: 'item-finder-hero', path: 'public/assets/cz-loot.jpg', usedBy: 'src/components/ItemFinderPage.astro (.hero__photo)' }],
-    anchor: { xFrac: 0.5, yFrac: 0.55 },
-    scrim: {
-      layers: [
-        { angle: 180, stops: [{ t: 0, tok: 'bg', alpha: 0.56 }, { t: 0.46, tok: 'bg', alpha: 0.34 }, { t: 1, tok: 'bg', alpha: 1 }] },
-      ],
-    },
-    text: { large: { tokenKey: '--on-media', minRatio: 3.0, label: 'h1 (Titelverlauf endet auf --accent-media, Ankerfarbe --on-media als obere Kante)' } },
-  },
+  // D1 (.hero--tool, Hero des Item Finders) entfiel am 26.11.2026 mit der
+  // Seite: der Item Finder ist in der Items-Werkbank auf /items.html
+  // aufgegangen, die kein Foto-Hero traegt. Die Nummer bleibt frei.
   {
     id: 'D2-bvid-sc-4-9-0',
     archetype: 'discovered',
@@ -491,47 +471,6 @@ export const DISCOVERED_REGISTRY = [
     },
   },
   {
-    id: 'D6-crafting-hero',
-    archetype: 'discovered',
-    label: 'D6 · .hero--tool (src/components/topics/crafting.astro) — Hero-Variante, zentrierter Titel',
-    // Wie D1 kein Zusicherung-5-Zwang: .hero--tool .hero__photo::after ist eine
-    // WERT-Ueberschreibung einer bereits bekannten Familie (.hero__photo::after,
-    // ueber A1/B1 erfasst), kein neues content/position/inset. Aufgenommen aus
-    // LAYER-02-Vollstaendigkeit — und weil der Kommentar in crafting.astro auf
-    // diesen Eintrag verweist: ein Verweis ins Leere waere ein Zombie.
-    selectorFamilies: [],
-    rationale:
-      'Der Titel steht seit 18.08.2026 ZENTRIERT im schmalen Kopfband, gerahmt von zwei gegenueberliegenden Eckwinkeln (.cr-mark, nach dem Vorbild .uf-mark im Item Finder) — die Winkel haben das Band von 225 auf 243 px wachsen lassen, weshalb Streifen und Anker unten nachgerechnet sind. Der Standard-Scrim aus detail.css hat sein radiales Sichtfenster fest bei 78 % x / 18 % y — gebaut fuer den hohen Hero mit Titel unten links; unter einem zentrierten Titel schwaerzt das die linke Haelfte und laesst die rechte offen. Ueberschrieben wird deshalb NUR das radiale Fenster (jetzt 50 % / 40 %); die LINEARE Stufenfolge bleibt Zeichen fuer Zeichen die aus detail.css (scrim-2 -> scrim-4 55 % -> scrim-4 90 % -> bg) und ist hier identisch modelliert. Die noetige Abdunklung steckt BEWUSST im Schleier (scrim-4 -> scrim-5 ab 50 %) und nicht in einem filter: am Foto: ein filter waere optisch gleichwertig, fuer dieses Modell aber unsichtbar — der Eintrag wuerde dann eine Seite zertifizieren, die er gar nicht misst. An den Bildpunkten gemessen (Kernpunkte, ohne Kantenglaettung): orangenes Wort 4,21:1, helle Zeile 10,55:1.',
-    kind: 'photo',
-    images: [{ id: 'crafting-hero', path: 'public/assets/t-craft-1.jpg', usedBy: 'src/components/topics/crafting.astro (.hero__photo)' }],
-    // ⚠ Ankerpunkt NACHGERECHNET, in zwei Stufen, und beide Male korrigiert:
-    // (1) Das Band ist ein AUSSCHNITT. Bei 1280x243 mit background-size:cover
-    //     zeigt es vom 1919x823-Bild nur den Streifen yFrac 0.279..0.721; der
-    //     Titel liegt darin bei 0.516..0.665. Der erste Anlauf stand auf 0.78 —
-    //     ausserhalb des Streifens. Das Tor mass einen Bildteil, den das Band
-    //     nie zeigt, und meldete 18.47:1 gruen.
-    // (2) sampleAnchorColor MITTELT ueber 3 % der Bildflaeche (58x25 px hier).
-    //     Der hellste EINZELPUNKT des Streifens (RGB 244, ein duennes Glanz-
-    //     licht) verschwindet in diesem Mittel restlos — auf ihn gesetzt blieb
-    //     der Wert bei 5.79:1 und reagierte kaum auf den Schleier. 0.67/0.522
-    //     ist der hellste PATCH-MITTELWERT im sichtbaren Streifen (RGB
-    //     202,198,194) und damit der unguenstigste Fall, den dieses Modell
-    //     ueberhaupt sehen kann.
-    anchor: { xFrac: 0.67, yFrac: 0.52 },
-    scrim: { layers: [{ angle: 180, stops: [{ t: 0, tok: 'scrim2' }, { t: 0.5, tok: 'scrim5' }, { t: 0.9, tok: 'scrim5' }, { t: 1, tok: 'bg' }] }] },
-    // Gemessen wird die DUNKLERE der beiden Titelfarben: das Wort "Crafting"
-    // laeuft im Verlauf auf --accent-media aus, die Zeile darueber steht in der
-    // hellen --on-media. D1 modelliert nur die helle Kante; hier die orangene,
-    // weil sie der unguenstigere Fall ist und weil genau sie beim Zentrieren auf
-    // das Glanzlicht geriet.
-    // Als Hex, nicht als Token: resolveTextColor kennt nur Text-ROLLEN
-    // (--on-media, --on-media-dim, ...), --accent-media ist eine Palettenfarbe.
-    // #FF5E1A ist der Wert aus src/components/topics/crafting.astro (:root
-    // setzt --accent darauf, --accent-media folgt ihm ueber theme.css) —
-    // wer ihn dort aendert, muss ihn hier mitziehen.
-    text: { large: { tokenKey: '#FF5E1A', minRatio: 3.0, label: 'h1, orangenes Wort (Titelverlauf endet auf --accent-media #FF5E1A)' } },
-  },
-  {
     id: 'D7-account-saved-tile',
     archetype: 'discovered',
     label: 'D7 · .ck-tile (Kontoseite, Übersicht „Gespeichert": Loadout- und Favoriten-Kacheln)',
@@ -553,7 +492,7 @@ export const DISCOVERED_REGISTRY = [
   {
     id: 'D-chronik-wort',
     archetype: 'discovered',
-    label: 'D · .wort__bild (src/components/patch-chronik/Chronik.astro, Patch-Seite 4.10.3) — Bild hinter der Zahl',
+    label: 'D · .wort__bild (src/components/patch-chronik/Chronik.astro, Patch-Seite sc-4-10-3) — Bild hinter der Zahl',
     selectorFamilies: ['.wort__bild::after'],
     rationale:
       'Das Vanduul-Bild fuellt die rechten 64 % des Abschnitts; sein Verlauf blendet es nach links in --bg-2 aus. Die Zahl „64 → 250“ ragt an der linken Bildkante hinein, gemessen wird dort.',
@@ -566,7 +505,7 @@ export const DISCOVERED_REGISTRY = [
   {
     id: 'D-chronik-tafel',
     archetype: 'discovered',
-    label: 'D · .tafel (src/components/patch-chronik/Chronik.astro, Patch-Seite 4.10.3) — IAE-Halle, Text unten links auf dem Bild',
+    label: 'D · .tafel (src/components/patch-chronik/Chronik.astro, Patch-Seite sc-4-10-3) — IAE-Halle, Text unten links auf dem Bild',
     selectorFamilies: ['.tafel::after'],
     rationale: 'Zwei Bildtafeln der IAE-Halle, Satz und Listen liegen unten links auf dem Foto hinter einem Verlauf von unten.',
     kind: 'photo',
@@ -769,6 +708,11 @@ export const EXCLUSIONS = [
     reason: 'src/components/hangar/HangarApp.astro: .hg-canvas::after ist eine Randabdunklung (radial-gradient, Mitte durchsichtig, Rand var(--bg) 55 %) ueber der 3D-Leinwand des Hangars, kein Scrim unter Text. Titel, Werte-Panel und Bedienknoepfe sind Geschwister ueber der Leinwand mit eigener Flaeche bzw. Textschatten; die Abdunklung kann ihren Kontrast nur heben. Die Leinwand selbst ist ein laufendes WebGL-Bild -- ein statischer Kontrastwert koennte sie ohnehin nicht zertifizieren.',
   },
   {
+    id: 'X-hangar-ankunft',
+    selectorFamilies: ['.hg-ankunft::after'],
+    reason: 'src/components/hangar/HangarApp.astro: .hg-ankunft ist die Ladeszene des Hangars (Standbild der Halle, darauf Hersteller, Name, Groesse und drei Ladeschritte), sie steht nur, bis die 3D-Halle steht, und blendet dann ins Live-Bild. .hg-ankunft::after ist eine RADIALE Randabdunklung (Mitte rgb(3 6 10) 5 %, Rand 72 %), kein Scrim unter Text, sie kann den Kontrast nur heben; das Bild darunter ist zusaetzlich mit brightness(.62) gedaempft, jede Textzeile traegt einen eigenen dunklen Textschatten. Der Compositor dieses Tors kennt nur achsparallele Verlaeufe und keine Filter, ein Eintrag waere hier nicht messbar. Einmal von Hand nachgemessen (23.11.2026, alle fuenf Bilder unter public/hangar/ankunft/, Textflaeche 25..75 % x 30..62 %, 95. Perzentil der Leuchtdichte nach Filter und Abdunklung): Name #f2f8fc mindestens 9.9:1, selbst am hellsten Pixel 3.9:1 (grosse Schrift, Marke 3:1); Groesse 6.7:1; fertiger Ladeschritt 5.7:1. Die Bilder sind wie die Leinwand ein Abbild der laufenden WebGL-Halle (X-hangar-vignette) und werden mit scripts/build-hangar-ankunft.mjs neu erzeugt; verify-hangar-hallen [6] haelt Zahl, Groesse und Format.',
+  },
+  {
     id: 'X-rec-banner-dead',
     selectorFamilies: ['.rec-banner::after'],
     reason: 'assets/account-dossier.css: .rec-banner (samt .bmeta/.bchip/.barcode) ist TOTES CSS -- 0 Fundstellen in src/ (grep bestaetigt), die Klasse wird auf keiner Seite verwendet. Keine tatsaechliche Rendering-Instanz zu messen.',
@@ -795,11 +739,6 @@ export const EXCLUSIONS = [
       'assets/data-page.css (.dp::before, ~17.000 Item-/Crafting-Seiten) und src/components/ships/ShipsOverview.astro (.sdb::before) sind dieselbe Bauart wie .dsr::after (X-account-ambient) und archiv.css .space: ein sehr blasser (<=17%), maskiert ausblendender ODER z-index<=0 liegender Seiten-Hintergrund HINTER dem eigentlichen Inhalt, der auf einer eigenen, hoeher liegenden Flaeche (.dp-bar/.dp-main/.dp-foot bzw. .sdb__hero) sitzt. Vier unabhaengige Subsysteme (archiv, Konto, Schiffe, Item/Crafting-DataShell) teilen dasselbe Muster -- einzeln benannt, damit die Menge nicht wie eine Luecke wirkt, keines davon legt Text UNMITTELBAR auf den Verlauf.',
   },
   {
-    id: 'X-hero-tool-blend',
-    selectorFamilies: ['.hero--tool::before'],
-    reason: 'src/components/ItemFinderPage.astro: .hero--tool::before ist ein Akzent-Tint mit mix-blend-mode:color (Einfaerbung, keine Abdunklung) -- dieselbe D-06-Begruendung wie #embers: ein statischer Kontrastwert kann einen Blend-Modus nicht zertifizieren. Die zugehoerige .hero__photo::after-Verlaufs-UEBERSCHREIBUNG wird trotzdem gemessen, siehe D1.',
-  },
-  {
     id: 'X-pj-map-frame',
     selectorFamilies: ['.pj-map__frame::after'],
     reason: 'src/components/PrecisionJumpApp.astro: .pj-map__frame::after ist eine holografische Vignette UEBER der SVG-Radarkarte (#pj-svg) -- keine Textrolle dort, die Distanz-/Achsbeschriftungen sind SVG-<text> mit eigener Fuellfarbe unabhaengig von diesem CSS-Verlauf.',
@@ -823,6 +762,26 @@ export const EXCLUSIONS = [
     id: 'X-loadout-link-frame',
     selectorFamilies: ['.lo-pick.is-linked::before', '.lo-cmpbox.is-linked::before'],
     reason: 'src/components/hangar/LoadoutPage.astro: die beiden ::before sind nur ein 1px-Rahmen (border) ohne Hintergrund; die linear-gradient(#000 0 0)-Werte stehen in mask/-webkit-mask und schneiden die Kerbe heraus, an der der Rahmen in den Steg zum angeklickten Platz/Teil uebergeht. Keine Flaeche ueber Text, also kein Kontrastfall.',
+  },
+  {
+    id: 'X-werkbank-streif',
+    selectorFamilies: ['.cdb--wb .cbp.is-sel::after'],
+    reason: 'src/lib/werkbankDesign.ts (Crafting-Seite, beide Baufassungen): .cbp.is-sel::after ist ein Lichtstreif, der einmal in 0,7 s ueber die gerade gewaehlte Kachel laeuft (hoechstens 9 % Weiss, er hellt auf statt abzudunkeln). In Ruhe und bei prefers-reduced-motion steht er ausserhalb der Kachel (background-position -60 %, no-repeat), die Flaeche ist dann durchsichtig. Der Kontrast der Kacheltexte haengt an der deckenden Kachelflaeche darunter, nicht an diesem Streif.',
+  },
+  {
+    id: 'X-werkbank-licht',
+    selectorFamilies: ['.cdb--wb .cbp:not(.is-sel)::after'],
+    reason: 'src/lib/werkbankDesign.ts (Crafting-Seite, siebte Runde): .cbp:not(.is-sel)::after ist ein Licht von der Oberkante der Kachel (radial-gradient, 260 px, fest in der Mitte der Oberkante, hoechstens 14 % der Kategoriefarbe, laeuft zum Rand in transparent aus). Es folgt dem Mauszeiger nicht (der mitlaufende Schein ist getilgt, verify:fx [2]). Es steht nur bei hover:hover und pointer:fine und nur waehrend die Maus auf der Kachel liegt, sonst opacity 0; es hellt die Kachelflaeche auf statt sie abzudunkeln und liegt mit pointer-events:none ueber dem Text. Der Kontrast der Kacheltexte haengt an der deckenden Kachelflaeche darunter; gemessen wird er in der Ruhelage, die das Licht nicht beruehrt.',
+  },
+  {
+    id: 'X-wz-streif',
+    selectorFamilies: ['.wz-k.is-sel::after'],
+    reason: 'src/lib/werkzeugStandard.ts (Werkzeug-Standard, zuerst auf der Items-Werkbank im Vorschau-Bau): .wz-k.is-sel::after ist derselbe Lichtstreif wie X-werkbank-streif, einmal in 0,7 s ueber die gerade gewaehlte Kachel (hoechstens 9 % Weiss, hellt auf statt abzudunkeln). Endstand der Animation und Stand bei prefers-reduced-motion ist background-position -60 % mit no-repeat, der Streif steht dann ausserhalb der Kachel und die Flaeche ist durchsichtig. Der Kontrast der Kacheltexte haengt an der deckenden Kachelflaeche darunter.',
+  },
+  {
+    id: 'X-wz-licht',
+    selectorFamilies: ['.wz-k:not(.is-sel)::after'],
+    reason: 'src/lib/werkzeugStandard.ts (Werkzeug-Standard): .wz-k:not(.is-sel)::after ist dasselbe Oberkantenlicht wie X-werkbank-licht (radial-gradient 260 px fest in der Mitte der Oberkante, hoechstens 14 % der Kategoriefarbe, laeuft in transparent aus, folgt dem Zeiger nicht). Es steht nur bei hover:hover und pointer:fine und nur waehrend die Maus auf der Kachel liegt, sonst opacity 0, hellt auf statt abzudunkeln und liegt mit pointer-events:none ueber dem Text. Gemessen wird der Kachelkontrast in der Ruhelage, die das Licht nicht beruehrt.',
   },
 ];
 

@@ -95,8 +95,11 @@ const byBpName = (name) => byName.get(name.toLowerCase())?.[0] ?? null;
 
 /* ---------- 1) Referenzwerte ---------- */
 console.log('1) Referenzwerte …');
+// Allegro trug bis 03.12.2026 Grade A: der Vorgabewert 1 aus AttachDef.Grade.
+// Der Spieltext nennt „Grade: Bespoke" (eigens fuers 890 Jump gebaut), keine
+// Stufe A-D -> kein Grade-Chip (scripts/datamine-items.mjs, gradeAus).
 const REFERENCE = [
-  ['Allegro', 4, 'A', 'Civilian'],
+  ['Allegro', 4, null, 'Civilian'],
   ['Atlas', 1, 'A', 'Civilian'],
   ['Hemera', 2, 'A', 'Civilian'],
   ['Erebos', 3, 'A', 'Civilian'],
@@ -104,6 +107,8 @@ const REFERENCE = [
   ['Cassandra', 2, 'A', 'Stealth'],
   ['Cirrus', 2, 'C', 'Stealth'],
   ['Drift', 1, 'C', 'Stealth'],
+  // Draug: Spieltext „Grade: C", AttachDef.Grade 1 (bis 03.12.2026 als "A" gezeigt)
+  ['Draug', 3, 'C', 'Civilian'],
 ];
 let refChecked = 0, refBad = 0;
 for (const [name, size, grade, tone] of REFERENCE) {
@@ -117,6 +122,24 @@ for (const [name, size, grade, tone] of REFERENCE) {
   }
 }
 console.log(`   geprueft: ${refChecked} | abweichend: ${refBad}`);
+// IA C8 (26.11.2026): die sechs Tankduesen-Bauplaene zeigen die Groesse aus
+// dem Spiel (Item mit game.ohneWerte, Groesse 1). Die Gesamtzahlen in
+// Abschnitt 8 zaehlen nur; diese Liste haelt Wert und Zuordnung fest, ein
+// Tausch oder eine andere Groesse fiele dort nicht auf (Review #476).
+const DUESEN = ['Bendix', 'Ezra', 'Harkin', 'Lindstrom', 'Marlin', 'Norfield'];
+let duesenChecked = 0, duesenBad = 0;
+for (const name of DUESEN) {
+  const bp = byBpName(name);
+  if (!bp) { duesenBad++; console.log(`   FEHLT: ${name} nicht in crafting-db.json`); continue; }
+  duesenChecked++;
+  const sp = blueprintSpecs(bp);
+  if (!sp || sp.sizes.length !== 1 || sp.sizes[0] !== 1) {
+    duesenBad++;
+    console.log(`   ABWEICHUNG: Tankduese ${name} erwartet Groesse [1], gemessen ${JSON.stringify(sp)}`);
+  }
+}
+console.log(`   Tankduesen: geprueft ${duesenChecked} | abweichend ${duesenBad}`);
+need(duesenChecked === DUESEN.length && duesenBad === 0, `Tankduesen-Bauplaene: ${duesenBad} abweichend, ${duesenChecked} von ${DUESEN.length} gefunden`);
 
 /* ---------- 2) SizeN-Gegenprobe ---------- */
 console.log('2) SizeN-Gegenprobe …');
@@ -262,13 +285,18 @@ console.log('6) Abdeckung je Vehiclegear-Typ …');
 // 4.10-Datenlauf 27.08.2026: Powerplant und Shield je -1, weil die
 // Entdopplung in datamine-crafting.mjs genau dort je eine zeichengleiche
 // Doublette entfernt hat (FullForce = Powerplant, Glacis = Shield).
+// 03.12.2026 (Datenlauf mit Gegenprobe): Grade folgt dem Kopf der
+// Spielbeschreibung, AttachDef.Grade nur noch ohne Kopfzeile. Acht Karten
+// nennen dort „Bespoke" statt einer Stufe und tragen keinen Grade-Chip mehr:
+// Kraftwerk Stellate x2, Kuehler Algid und Serac x2, Schild Glacis und
+// RS-Barrier, Quantenantrieb Allegro (zuvor alle "A" = Vorgabewert).
 const COVERAGE_EXPECTED = {
   // 4.10.2-Datenlauf 11.10.2026: +1 Kraftwerk, der neue Bauplan "DayBreak".
-  Powerplant: { n: 75, leer: 0, size: 75, grade: 75, tone: 73 },
-  Cooler: { n: 75, leer: 2, size: 73, grade: 73, tone: 72 },
-  Shield: { n: 62, leer: 0, size: 62, grade: 62, tone: 60 },
+  Powerplant: { n: 75, leer: 0, size: 75, grade: 73, tone: 73 },
+  Cooler: { n: 75, leer: 2, size: 73, grade: 70, tone: 72 },
+  Shield: { n: 62, leer: 0, size: 62, grade: 60, tone: 60 },
   Radar: { n: 60, leer: 2, size: 58, grade: 58, tone: 58 },
-  Quantumdrive: { n: 57, leer: 0, size: 57, grade: 57, tone: 56 },
+  Quantumdrive: { n: 57, leer: 0, size: 57, grade: 56, tone: 56 },
 };
 for (const [type, exp] of Object.entries(COVERAGE_EXPECTED)) {
   const bps = craftDb.blueprints.filter((b) => b.category.includes('Vehiclegear') && b.category.includes(`/ ${type}`));
@@ -325,7 +353,10 @@ for (const b of craftDb.blueprints) {
   if (sp.grade != null) totalGrade++;
   if (sp.tone != null) {
     totalTone++;
-    if (item?.game?.class) toneFromClass++; else toneFromPath++;
+    // Aus dem Pfad nur, wenn der Pfad den Ton liefert und das Item keine
+    // Klasse traegt. Zuvor zaehlte jeder Ton ohne namensgleiches Item als
+    // Pfad-Ton, auch Karten, die ihr Item per guid finden (Arrowhead u. a.).
+    if (!item?.game?.class && toneFromWeaponCategoryPath(b.category) === sp.tone) toneFromPath++; else toneFromClass++;
   }
 }
 console.log(`   Chip-Reihen (mind. 1 Angabe): ${totalWithSpec} | Groesse: ${totalSize} | Grade: ${totalGrade} | Ton: ${totalTone} (${toneFromClass} aus game.class, ${toneFromPath} aus dem Pfad) | ohne jede Angabe: ${totalNone}`);
@@ -351,20 +382,30 @@ console.log(`   Chip-Reihen (mind. 1 Angabe): ${totalWithSpec} | Groesse: ${tota
 // alten Antium-Namen entfallen.
 // 1557 -> 1593 am 19.11.2026 (4.10.3): die Sprachdatei-Schluessel mit ",P"
 // werden jetzt gelesen, 36 Bauplaene finden ihr Item und damit ihre Groesse.
-need(totalWithSpec === 1593, `Chip-Reihen: erwartet 1593, gemessen ${totalWithSpec}`);
+// 1593 -> 1599 am 26.11.2026 (IA C8): die Items der sechs Tankduesen-Bauplaene
+// (Bendix, Ezra, Harkin, Lindstrom, Marlin, Norfield) tragen jetzt die Angaben
+// aus dem Spiel ohne Leistungswerte (game.ohneWerte), darunter Groesse 1. Die
+// Karte zeigt „S1" wie das Item-Blatt.
+// 1599 -> 1600 am 03.12.2026: die Tankduese RN-7s ist ein Item (vorher stand
+// unter dem Namen nur der Tankarm der Starfarer); ihr Bauplan findet sie und
+// traegt Groesse 1.
+need(totalWithSpec === 1600, `Chip-Reihen: erwartet 1600, gemessen ${totalWithSpec}`);
 // 1513 statt 1510 seit dem 07.08.2026: die Crafting-Schicht leitet die Groesse
 // nicht mehr selbst aus `g.size` ab, sondern nimmt `itemSizes()` aus items.ts.
 // Damit tragen auch die mehrdeutigen Anzeigenamen ihre Groessen — GVSR
 // Repeater "S2 / S10", Revenant Gatling "S3 / S4 / S6", Tarantula GT-870
 // "S3 / S7 / S8". Die beiden BroadSpec-Karten bleiben gesperrt (Kollision),
 // deshalb +3 und nicht +5.
-need(totalSize === 1593, `Groesse: erwartet 1593, gemessen ${totalSize}`);
+// 1593 -> 1599 am 26.11.2026: dieselben sechs Tankduesen wie bei den Chip-Reihen.
+// 1599 -> 1600 am 03.12.2026: die Tankduese RN-7s wie bei den Chip-Reihen.
+need(totalSize === 1600, `Groesse: erwartet 1600, gemessen ${totalSize}`);
 // 315 statt 1509 seit dem 07.08.2026: der Grade erscheint nur noch bei den
 // fuenf Bauteilarten, bei denen er im Spiel etwas unterscheidet (Kraftwerk 71,
 // Kuehler 70, Schild 62, Radar 55, Quantenantrieb 57 = 315). Zuvor trugen 1194
 // Karten ein "Grade A", das nur der Vorgabewert aus AttachDef.Grade war —
 // aufgefallen an einer Dominance-1 Scattergun. Siehe GRADE_BEARING_TYPES.
-need(totalGrade === 325, `Grade: erwartet 325, gemessen ${totalGrade}`);
+// 325 -> 317 am 03.12.2026: die acht „Bespoke"-Karten aus Abschnitt 6.
+need(totalGrade === 317, `Grade: erwartet 317, gemessen ${totalGrade}`);
 need(
   ['PowerPlant', 'Cooler', 'Shield', 'Radar', 'QuantumDrive'].every((t) => gradeBearingTypes.has(t)),
   `gradeBearingTypes deckt die fuenf Bauteilarten nicht ab: [${[...gradeBearingTypes].sort().join(', ')}]`,
@@ -373,15 +414,23 @@ need(
   !['WeaponGun', 'WeaponPersonal', 'Char_Armor_Helmet', 'Paints'].some((t) => gradeBearingTypes.has(t)),
   `gradeBearingTypes laesst eine Art mit konstantem Grade durch: [${[...gradeBearingTypes].sort().join(', ')}]`,
 );
-need(totalTone === 511, `Ton: erwartet 511, gemessen ${totalTone}`);
-need(toneFromClass === 408, `Ton aus game.class: erwartet 408, gemessen ${toneFromClass}`);
-need(toneFromPath === 103, `Ton aus dem Pfad: erwartet 103, gemessen ${toneFromPath}`);
+// 511 -> 590 am 03.12.2026: die Handwaffen mit Energie tragen ihre Klasse aus
+// dem Spieltext („Class: Energy (Laser)"); das Muster liess bis dahin keine
+// Klammer zu. 79 Karten mehr, alle aus game.class. Am selben Tag zaehlt der
+// Pfad-Ton nur noch, wo der Pfad ihn liefert: 103 -> 99, genau die 99
+// Schiffswaffen aus Abschnitt 7; die vier uebrigen Karten finden ihr Item per
+// guid und tragen dessen Klasse (408 + 79 + 4 = 491).
+need(totalTone === 590, `Ton: erwartet 590, gemessen ${totalTone}`);
+need(toneFromClass === 491, `Ton aus game.class: erwartet 491, gemessen ${toneFromClass}`);
+need(toneFromPath === 99, `Ton aus dem Pfad: erwartet 99, gemessen ${toneFromPath}`);
 // 62 -> 65 im 4.10-Datenlauf 27.08.2026. Zusammen mit 1540 Chip-Reihen ergibt
 // das genau die 1.605 Bauplaene — die Selbstprobe eine Zeile tiefer haelt beide
 // Zahlen aneinander, eine allein koennte still auseinanderlaufen.
 // 65 -> 67 im 4.10.2-Datenlauf 11.10.2026: die zwei neuen Monolith-Helme tragen keine Chip-Angabe.
 // 77 -> 41 am 19.11.2026: dieselben 36 Bauplaene wie bei den Chip-Reihen.
-need(totalNone === 41, `ohne jede Angabe: erwartet 41, gemessen ${totalNone}`);
+// 41 -> 35 am 26.11.2026: dieselben sechs Tankduesen wie bei den Chip-Reihen.
+// 35 -> 34 am 03.12.2026: die Tankduese RN-7s wie bei den Chip-Reihen.
+need(totalNone === 34, `ohne jede Angabe: erwartet 34, gemessen ${totalNone}`);
 need(totalWithSpec + totalNone === craftDb.blueprints.length, `Selbstkonsistenz: ${totalWithSpec} + ${totalNone} != ${craftDb.blueprints.length}`);
 
 /* ---------- 10) Zwei gleiche Chips nebeneinander ---------- */
@@ -422,9 +471,11 @@ console.log(`   gleichnamige Gruppen: ${dupGroups.length} | Beschriftungssaetze 
 
 /* ---------- 9) Wertebereich Ton ---------- */
 console.log('9) Wertebereich Ton …');
+// 9 -> 12 am 03.12.2026: die drei Energie-Klassen der Handwaffen (s. o.).
 const VALID_TONES = new Set([
   'Ballistic', 'Civilian', 'Military', 'Industrial', 'Laser',
   'Stealth', 'Competition', 'Electron', 'Distortion',
+  'Energy (Laser)', 'Energy (Electron)', 'Energy (Plasma)',
 ]);
 let toneRangeChecked = 0, toneRangeBad = 0;
 const toneDist = {};
@@ -438,9 +489,9 @@ for (const b of craftDb.blueprints) {
     fail.push(`Wertebereich Ton: "${b.name}" hat unbekannten Ton "${sp.tone}"`);
   }
 }
-console.log(`   Ton geprueft: ${toneRangeChecked} | ausserhalb der bekannten 9 Werte: ${toneRangeBad}`);
+console.log(`   Ton geprueft: ${toneRangeChecked} | ausserhalb der bekannten ${VALID_TONES.size} Werte: ${toneRangeBad}`);
 console.log(`   Verteilung: ${Object.entries(toneDist).sort().map(([k, v]) => `${k} ${v}`).join(', ')}`);
-need(toneRangeBad === 0, `${toneRangeBad} Toene ausserhalb der bekannten 9 Werte`);
+need(toneRangeBad === 0, `${toneRangeBad} Toene ausserhalb der bekannten ${VALID_TONES.size} Werte`);
 
 /* ---------- Verdikt ---------- */
 rmSync(tmp, { recursive: true, force: true });

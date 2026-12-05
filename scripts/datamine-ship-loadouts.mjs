@@ -1,6 +1,8 @@
 // datamine-ship-loadouts.mjs — Default-(Stock-)Loadout je Hardpoint aus dem
 // DataCore (Game2.dcb), node-nativ über scripts/lib/datacore.mjs. Ausgabe:
-// src/data/ship-loadouts.json  { <ship-id>: { <itemPortName>: {name,size,cat,cls} } }.
+// src/data/ship-loadouts.json  { <ship-id>: { <itemPortName>: {name,size,cat,cls} } }
+// und src/data/ship-klassen.json { ships: { <ship-id>: [<record-klasse>, …] },
+// namen: { <record-klasse>: <Name im Spiel> } } (s. KLASSEN_OUT).
 //
 // WARUM: vehicles.json (aus der FleetYards-API) aggregiert das Loadout und wirft
 // die Zuordnung Waffe->Hardpoint weg. Das Holo jointe darum per Reihenfolge und
@@ -28,6 +30,21 @@ import { parseGlobalIni } from './lib/global-ini.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const OUT = resolve(__dirname, '..', 'src', 'data', 'ship-loadouts.json');
+// Die Record-Klassen der Serienbelegung (klassenImBaum, die Grenzen des
+// Baums stehen dort), auch die, die ship-loadouts.json als Traeger oder
+// Einbau auslaesst (REAL unten): Panzerung (armr_*), Tuerme, Raketen- und
+// Bombenhalter, Lebenserhaltung, Werkzeugarme. Daraus nennt der
+// Item-Katalog die Schiffe ab Werk je Ausfuehrung (schiffeJeKlasse in
+// scripts/lib/item-ausfuehrung.mjs): „350r Ship Armor“ ist dreimal dasselbe
+// Teil mit anderen Trefferpunkten, und nur das Schiff sagt, welches welches
+// ist. Eigene Datei: ship-loadouts.json lesen Hangar, Holo und Schiffsseiten
+// beim Bauen, und keiner davon braucht diese Liste.
+// `namen` traegt je Klasse den Namen, den das Teil im Spiel zeigt (EN). Daran
+// haengt der Katalog „ab Werk“ an jedes Item, dessen Name ein Teil am Schiff
+// traegt, jeder Art (scripts/lib/ab-werk.mjs; Krisz 03.12.2026: der EMP im
+// Cyclone AA stand ohne Bezugsquelle, weil die Seite nur sieben Arten ueber
+// Name plus Groesse verknuepfte).
+const KLASSEN_OUT = resolve(__dirname, '..', 'src', 'data', 'ship-klassen.json');
 const argv = process.argv.slice(2);
 const argOf = (f) => { const i = argv.indexOf(f); return i >= 0 ? argv[i + 1] : null; };
 const AUDIT = argv.includes('--audit');
@@ -64,12 +81,29 @@ const findKey = (o, key) => { let r; (function w(x){ if(r!==undefined||!x||typeo
 function itemCat(file, cls) {
   const f = norm(file || '').toLowerCase();
   const c = (cls || '').toLowerCase();
+  // Werfer fuer Taeuschkoerper (CML = countermeasure launcher) vor den
+  // Nicht-Komponenten: die Liberator fuehrt ihren Decoy-Werfer als
+  // „ANVL_Liberator_CML_Flair“ (Flair statt Flare), und die Regel darunter
+  // fing ihn an `_flair` — dem Schiff fehlte ab Werk ein Werfer (gemessen
+  // 03.12.2026, CL 13220821: die einzige Klasse ab Werk mit „flair“ im Namen).
+  if (/_cml_/.test(c) && !/screen|display|annunciator|_mfd/.test(f + ' ' + c)) return 'countermeasure';
+  // Lafetten der Tuer- und Bordkanonen (`scitem/weaponmounts/`, Typ
+  // WeaponMount) tragen ihre Kanone in der eigenen Standardbelegung. Vor den
+  // Nicht-Komponenten, weil Asgard und Valkyrie sie „…_Door_Left/Right“
+  // nennen und `_door` sonst als Einrichtung faengt. Gemessen 03.12.2026,
+  // CL 13220821: 12 Records, ab Werk an Cutlass Steel (5), Asgard (2),
+  // Valkyrie (2) und Starlancer TAC (2); ohne diese Regel fehlten sie
+  // samt Kanone in Waffen, DPS und Schiffen ab Werk.
+  if (/\/weaponmounts\//.test(f)) return 'mount';
   // Nicht-Komponenten ZUERST (Screens/Displays/Sitze) — sonst faengt z.B.
   // "Radar_Display_Screen_Template" faelschlich die radar-Regel.
   if (/screen|display|annunciator|dashboard|hologram|_mfd|\bseat\b|_door|elevator|cargogrid|personalstorage|_locker|armou?r|\bpaint\b|selfdestruct|lifesupport|_flair/.test(f + ' ' + c)) return 'fixture';
   if (/\/weapon_mounts?\/|\/turrets?\/|\/missile_?racks?\/|\/missilelaunchers?\/|\/gimbal/.test(f)) return 'mount';
   if (/\/missiles?\/|\/bombs?\/|\/ordnance\//.test(f) || /^misl_|^bomb_|^torp_/.test(c)) return 'missile';
   if (/\/ships\/weapons?\//.test(f)) return 'weapon';
+  // Die Kanone dieser Lafetten liegt unter `scitem/weapons/weapon_mounted/`
+  // (YellowJacket GT-210, Typ WeaponGun), nicht unter `ships/weapons/`.
+  if (/\/weapons\/weapon_mounted\//.test(f)) return 'weapon';
   if (/\/power_?plants?\//.test(f)) return 'power';
   if (/\/shield_?generators?\/|\/shields?\//.test(f)) return 'shield';
   if (/\/coolers?\//.test(f)) return 'cooler';
@@ -145,6 +179,12 @@ function turretKind(r) {
   const o = db.readRecord(r, { maxDepth: 12, typed: true });
   let kind;
   if (findType(o, /SCItemSeatParams/i)) kind = 'manned';
+  // Tuer- und Bordkanonen: kein Sitz, die Crew steht an der Lafette
+  // (SActorUsableParams, „von einer Person benutzbar“). Das Spiel nennt die
+  // Lafette der Asgard selbst „Turret“, ihr Port heisst
+  // hardpoint_turret_door_*. Die Attrappe WeaponMount_FakeHolographic_…
+  // traegt den Typ nicht und bliebe hier aussen vor.
+  else if (/\/weaponmounts\//i.test(norm(r.fileName)) && findType(o, /SActorUsableParams/i)) kind = 'manned';
   else if (findType(o, /SCItemTurretRemoteParams/i)) kind = 'remote';
   else kind = 'pdc';
   turretKindCache.set(r.id, kind);
@@ -163,9 +203,19 @@ function turretKind(r) {
 // je Schiff zurueckgesetzt) zaehlt die Turm-STAENDE selbst mit — auch wenn
 // ein Stand im Stock-Loadout keine Waffe traegt, bleibt er ein Stand.
 let turretStationAcc = [];
+// Standardbelegung eines Item-Records (SEntityComponentDefaultLoadoutParams), gecacht.
+const ownLoadoutCache = new Map();
+function ownLoadoutEntries(r) {
+  if (!r) return [];
+  if (ownLoadoutCache.has(r.id)) return ownLoadoutCache.get(r.id);
+  const o = db.readRecord(r, { maxDepth: 14, typed: true });
+  const list = entriesOf(findType(o, /SEntityComponentDefaultLoadoutParams/i));
+  ownLoadoutCache.set(r.id, list);
+  return list;
+}
 const entriesOf = (x) => Array.isArray(x?.loadout?.entries) ? x.loadout.entries : [];
 const carrierKind = (info, r) =>
-  info && info.cat === 'mount' && /\/turrets?\//.test(info.file)
+  info && info.cat === 'mount' && /\/turrets?\/|\/weaponmounts\//.test(info.file)
     ? { kind: 'turret', turretKind: turretKind(r) }
     : null;
 function subtreeItems(entry, acc = [], depth = 0, carrier = null) {
@@ -180,7 +230,14 @@ function subtreeItems(entry, acc = [], depth = 0, carrier = null) {
   // denselben Port "hardpoint_class_2" zweimal mit derselben Waffe — ohne
   // diese Sperre zaehlte das als zwei Kanonen (doppelte DPS).
   const seenPorts = new Set();
-  for (const n of entriesOf(entry)) {
+  // Ein Traeger (Turm, Halterung, Gimbal) ohne eigene Belegung im
+  // Schiffs-Loadout bringt seine Standardbelegung aus dem eigenen Record mit,
+  // wie im Spiel. Belegt an den Punktverteidigungs-Tuermen: Polaris
+  // `hardpoint_pdc_top_01` = Turret_PDC_BEHR_A ohne Kinder, die Kanone steht
+  // nur im Turm-Record. Ohne diesen Rueckfall fehlten alle PDC-Waffen.
+  const kids = entriesOf(entry);
+  const list = kids.length || !info || info.cat !== 'mount' ? kids : ownLoadoutEntries(r);
+  for (const n of list) {
     const p = n?.itemPortName;
     if (p) { if (seenPorts.has(p)) continue; seenPorts.add(p); }
     subtreeItems(n, acc, depth + 1, next);
@@ -211,6 +268,8 @@ if (psFehlt.length) throw new Error(`Power-Suit-Record fehlt im Spiel: ${psFehlt
 // Schild/Quantum tut — keine Kapazitaetsrechnung an zwei Stellen.
 const REAL = new Set(['weapon', 'missile', 'power', 'shield', 'cooler', 'quantum', 'radar', 'countermeasure', 'qtfueltank', 'h2fueltank', 'orepod']);
 let lastCargoScu = 0;
+let lastKlassen = new Set();
+const klassenNamen = new Map(); // Klasse (klein) -> Name im Spiel
 function extractLoadout(rec) {
   const o = db.readRecord(rec, { maxDepth: 20, typed: true });
   const comp = findType(o, /SEntityComponentDefaultLoadoutParams/i);
@@ -218,7 +277,10 @@ function extractLoadout(rec) {
   const ports = {};
   lastCargoScu = entries.reduce((s, e) => s + gridScu(e).scu, 0);
   turretStationAcc = [];
+  lastKlassen = new Set();
   for (const e of entries) {
+    // vor der Portsperre: auch ein Eintrag ohne Portnamen ist ab Werk an Bord
+    klassenImBaum(e, lastKlassen);
     const port = e.itemPortName || '';
     if (!port) continue;
     const leaves = subtreeItems(e).filter((it) => REAL.has(it.cat)); // nur echte Komponenten/Waffen
@@ -227,8 +289,14 @@ function extractLoadout(rec) {
     // Namens bleiben getrennt, sonst geht die Zuordnung wieder verloren.
     // turretKind gehoert mit in den Schluessel: sonst wuerden gleichnamige
     // Waffen unter verschiedenen Turmgattungen (selten, aber moeglich) verschmelzen.
+    // Die Record-Klasse ebenso: viele Teile heissen gleich und sind es nicht.
+    // Das Dachmodul der Cutter Rambler (`hardpoint_geo_roof`) traegt einen
+    // Wasserstoff- und einen Quantumtank, beide „Internal Tank“; ohne `cls`
+    // im Schluessel stand dort 2x HTNK_DRAK_Cutter_Expo, und das Schiff hatte
+    // 3,4 statt 2,5 SCU Wasserstoff und 0,8 statt 1,7 SCU Quantumtreibstoff
+    // (gemessen 03.12.2026, CL 13220821: der einzige solche Port im Spiel).
     const by = {};
-    for (const it of leaves) { const k = `${it.name || it.cls}|${it.carrier ?? ''}|${it.turretKind ?? ''}`; (by[k] = by[k] || { ...it, count: 0 }).count++; }
+    for (const it of leaves) { const k = `${it.name || it.cls}|${it.cls}|${it.carrier ?? ''}|${it.turretKind ?? ''}`; (by[k] = by[k] || { ...it, count: 0 }).count++; }
     // lowercase-Key: Bone-Namen (.cga) und Port-Namen (DataCore) weichen bei
     // manchen Schiffen in der Groß-/Kleinschreibung ab -> case-insensitiver Join.
     ports[port.toLowerCase()] = Object.values(by).map((it) => ({
@@ -307,6 +375,38 @@ function itemOwnLoadoutEntries(rec) {
   itemLoadoutCache.set(rec.id, out);
   return out;
 }
+// Jede Record-Klasse unter einem Eintrag der Serienbelegung, fuer
+// ship-klassen.json: derselbe Baum wie subtreeItems() (die Kinder des
+// Eintrags, unter einem Traeger ohne eigene Belegung dessen
+// Standardbelegung, je Port nur das erste Item wie dort), aber ohne
+// Turm-Zaehlung, damit ihn auch Eintraege ohne Portnamen durchlaufen koennen
+// (cubic auf #519).
+//
+// Bewusst NICHT tiefer (gemessen 03.12.2026, CL 13220821, cubic auf #519):
+// die Standardbelegung JEDES Teils mitzunehmen erreicht mitgefuehrte
+// Fahrzeuge — P-52/P-72 in den Constellations, die Skylark der Centaurus,
+// das Kommandomodul von Caterpillar und Ironclad sind eigene Schiffe
+// (entities/spaceships/…), ihre Teile gehoeren nicht dem Traegerschiff. Die
+// Tuerkanonen (`scitem/weaponmounts/`) sind Traeger wie Tuerme, ihre Kanone
+// kommt also aus der Standardbelegung der Lafette (s. itemCat).
+function klassenImBaum(entry, acc, depth = 0) {
+  if (!entry || typeof entry !== 'object' || depth > 12) return acc;
+  const r = resolveEntryRecord(entry);
+  const info = r ? itemInfoFromRecord(r) : null;
+  if (info?.cls) {
+    acc.add(info.cls.toLowerCase());
+    if (info.name) klassenNamen.set(info.cls.toLowerCase(), info.name);
+  }
+  const kids = entriesOf(entry);
+  const list = kids.length || !info || info.cat !== 'mount' ? kids : ownLoadoutEntries(r);
+  const seenPorts = new Set();
+  for (const n of list) {
+    const p = n?.itemPortName;
+    if (p) { if (seenPorts.has(p)) continue; seenPorts.add(p); }
+    klassenImBaum(n, acc, depth + 1);
+  }
+  return acc;
+}
 function gridScu(entry, acc = { scu: 0 }, depth = 0, seen = new Set()) {
   if (!entry || typeof entry !== 'object' || depth > 12) return acc;
   const r = resolveEntryRecord(entry);
@@ -359,6 +459,7 @@ const out = {};
 const portsOut = {};
 const cargoOut = {};
 const turretStationsOut = {};
+const klassenOut = {};
 const matched = [], unmatched = [];
 for (const id of idsToDo) {
   const rec = byId.get(id);
@@ -366,6 +467,7 @@ for (const id of idsToDo) {
   matched.push(id);
   out[id] = extractLoadout(rec);
   cargoOut[id] = Math.round(lastCargoScu);
+  klassenOut[id] = [...lastKlassen].sort();
   portsOut[id] = extractPorts(rec);
   // Turm-Staende deduplizieren (ein Port kann in der Rekursion nur einmal als
   // Turm-Mount vorkommen, aber sicherheitshalber ueber den Portnamen entdoppelt).
@@ -423,6 +525,10 @@ console.log(`\n=== Schiffe mit 0 benannten core+arms-Ports (${zero.length}) ===\
 if (!AUDIT && !ONLY) {
   writeFileSync(OUT, JSON.stringify({ generatedAt: new Date().toISOString().slice(0, 10), source: 'DataCore Game2.dcb / SEntityComponentDefaultLoadoutParams', count: matched.length, ships: out, ports: portsOut, cargo: cargoOut, turretStations: turretStationsOut }, null, 0));
   console.log(`\n-> ${OUT} geschrieben (${matched.length} Schiffe)`);
+  const alleKlassen = [...new Set(Object.values(klassenOut).flat())].sort();
+  const namen = Object.fromEntries(alleKlassen.filter((c) => klassenNamen.has(c)).map((c) => [c, klassenNamen.get(c)]));
+  writeFileSync(KLASSEN_OUT, JSON.stringify({ generatedAt: new Date().toISOString().slice(0, 10), count: matched.length, klassen: alleKlassen.length, ships: klassenOut, namen }, null, 0));
+  console.log(`-> ${KLASSEN_OUT} geschrieben (${alleKlassen.length} Record-Klassen ab Werk, ${Object.keys(namen).length} mit Namen)`);
 } else {
   console.log(`\n(Audit-Modus: keine Datei geschrieben)`);
 }

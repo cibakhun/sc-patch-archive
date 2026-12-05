@@ -14,6 +14,7 @@ import {
   type AnchorRecord,
 } from '../data/precision-jump';
 import { useHelp } from '../i18n/help';
+import { href } from '../i18n/ui';
 import ToolHelp from './ToolHelp.astro';
 import { jsonForScript } from '../lib/safeJson';
 
@@ -70,9 +71,12 @@ const S = {
     howStep1: 'Konsole mit <b>`</b> (Backtick) öffnen',
     howStep2: '<b>r_DisplayInfo 1</b> eingeben',
     howStep3: 'die Zonen- / Sonnensystem-Koordinaten X-Y-Z beobachten',
-    confTitle: 'Vertrauens-Wert',
+    // Einfache Sprache statt Fachwort (UX-Audit 24.11.2026, P67): bis dahin
+    // „Vertrauens-Wert" und „Tangenten-Empfindlichkeit". Gemessen wird
+    // dasselbe, gesagt wird, was es fuer den Flug heisst.
+    confTitle: 'Treffsicherheit',
     confBody:
-      'Der Wert misst die Tangenten-Empfindlichkeit. Eine Route, die den Radius fast frontal kreuzt, ist <b>hoch</b>; eine Route, die den Radius nur streift, reagiert stärker auf Endpunkt-Fehler und gilt als <b>tangenten-empfindlich</b>.',
+      'Wie genau du abschalten musst. Kreuzt deine Route das Band fast gerade, landest du auch mit etwas Verzögerung beim Abschalten noch im Band: <b>hoch</b>. Streift sie das Band nur schräg, bringt dich schon ein kleiner Fehler daneben heraus: <b>streift das Band</b>. Dann hilft ein anderer Startort.',
     stationTitle: 'Stations-Anker',
     stationBody:
       'Everus Harbor, Seraphim, Baijini Point und Port Tressler lösen auf das Zentrum ihres Mutterplaneten auf — ein kleiner Endpunkt-Fehler gegen eine einfache, wiederholbare Routen-Bibliothek.',
@@ -85,6 +89,9 @@ const S = {
     gameHaloSep: 'Innen',
     honesty:
       `QT-Anker (Planeten/Monde/Lagrange) + Halo-Hülle sind spielgenau, ausgelesen in Patch ${PJ_PATCH}; nur die 10 feinen Dichtebänder sind cstone-Community-Vermessung (liegen innerhalb der Hülle). Alles <b>patch-volatil — im Spiel gegenprüfen</b>.`,
+    nextTitle: 'Weiter im Mining-Kreislauf',
+    nextMining: 'Was im Aaron Halo liegt: Erze und Anteile',
+    nextRef: 'Danach raffinieren: Ertrag je Station',
   },
   en: {
     solver: 'Route solver',
@@ -129,9 +136,9 @@ const S = {
     howStep1: 'Open the console with <b>`</b> (backtick)',
     howStep2: 'Enter <b>r_DisplayInfo 1</b>',
     howStep3: 'Watch the Zone / solar-system X-Y-Z coordinates',
-    confTitle: 'Confidence rating',
+    confTitle: 'Margin for error',
     confBody:
-      'Confidence measures tangent sensitivity. A route crossing the radius nearly head-on is <b>high</b>; a route skimming the radius is more sensitive to endpoint errors and is marked <b>tangent-sensitive</b>.',
+      'How precisely you need to cut the drive. If your route crosses the band almost straight on, you still land inside it when you cut a little late: <b>high</b>. If it only skims the band at a shallow angle, a small slip puts you outside it: <b>skims the band</b>. A different departure point helps then.',
     stationTitle: 'Station anchors',
     stationBody:
       'Everus Harbor, Seraphim, Baijini Point and Port Tressler resolve to their parent planet centres — a small endpoint variance traded for a simple, repeatable route library.',
@@ -144,6 +151,9 @@ const S = {
     gameHaloSep: 'inner',
     honesty:
       `QT anchors (planets/moons/Lagrange) + the Halo envelope are game-accurate, read out in patch ${PJ_PATCH}; only the 10 finer density bands are a cstone community survey (inside the envelope). All <b>patch-volatile — verify in game</b>.`,
+    nextTitle: 'Next in the mining loop',
+    nextMining: 'What the Aaron Halo holds: ores and shares',
+    nextRef: 'Then refine: yield per station',
   },
 }[lang];
 
@@ -174,10 +184,13 @@ const JS_T = {
   cRouteSub: lang === 'de' ? 'Kanonisch: %s%' : 'Canonical: %s%',
   cBand: lang === 'de' ? 'Zielband' : 'Target band',
   cBandSub: lang === 'de' ? 'Spitze %p% km · %d% Dichte' : 'Peak %p% km · %d% density',
-  cConf: lang === 'de' ? 'Tangenten-Vertrauen' : 'Tangent confidence',
-  cConfSub: lang === 'de' ? 'Kreuzungsfaktor %f% · %a%° von radial' : 'Crossing factor %f% · %a%° from radial',
-  cPlane: lang === 'de' ? 'Halo-Ebenen-Check' : 'Halo plane check',
-  cPlaneSub: lang === 'de' ? '|Z| %z% km · nominale Halbdicke %h% km' : '|Z| %z% km · nominal half-thickness %h% km',
+  // P67: Kennwerte in einfacher Sprache. Bis 24.11.2026 „Tangenten-
+  // Vertrauen / Kreuzungsfaktor … von radial" und „Halo-Ebenen-Check / |Z| …
+  // nominale Halbdicke"; die Zahlen bleiben, die Worte sagen, was sie heissen.
+  cConf: lang === 'de' ? 'Treffsicherheit' : 'Margin for error',
+  cConfSub: lang === 'de' ? 'Trifft das Band %a%° schräg · Faktor %f%' : 'Meets the band %a%° off straight-on · factor %f%',
+  cPlane: lang === 'de' ? 'Höhe im Gürtel' : 'Height in the belt',
+  cPlaneSub: lang === 'de' ? '%z% km über oder unter der Mitte, der Gürtel reicht %h% km' : '%z% km above or below the middle; the belt reaches %h% km',
   cProgress: lang === 'de' ? 'Routen-Fortschritt' : 'Route progress',
   cProgressSub: lang === 'de' ? '%k% km zurückgelegt' : '%k% km travelled',
   cDist: lang === 'de' ? 'Restdistanz' : 'Distance remaining',
@@ -191,10 +204,17 @@ const JS_T = {
   // die Dringlichkeit, nicht Grossbuchstaben.
   confHigh: lang === 'de' ? 'Hoch' : 'High',
   confMod: lang === 'de' ? 'Mittel' : 'Moderate',
-  confLow: lang === 'de' ? 'Tangenten-empfindlich' : 'Tangent-sensitive',
-  planeSafe: lang === 'de' ? 'In der Ebene' : 'In plane',
-  planeMarg: lang === 'de' ? 'Ebene knapp' : 'Plane marginal',
-  planeOut: lang === 'de' ? 'Außerhalb der Ebene' : 'Outside the plane',
+  confLow: lang === 'de' ? 'Streift das Band' : 'Skims the band',
+  planeSafe: lang === 'de' ? 'Mittendrin' : 'Well inside',
+  planeMarg: lang === 'de' ? 'Knapp am Rand' : 'Near the edge',
+  planeOut: lang === 'de' ? 'Über oder unter dem Gürtel' : 'Above or below the belt',
+  // Kurzweg (P67): die Route als drei Saetze, fuer alle, die nur fliegen
+  // wollen. %v% ist der Ausloesewert im Spielformat (lang="en", s. P56).
+  kurzTitle: lang === 'de' ? 'Kurz gesagt' : 'In short',
+  kurz1: lang === 'de' ? 'Starte bei %s%.' : 'Start at %s%.',
+  kurz2: lang === 'de' ? 'Setz %z% als Quantum-Ziel und spring los.' : 'Set %z% as your quantum target and jump.',
+  kurz3Up: lang === 'de' ? 'Schalte den Antrieb ab, sobald %a% auf %v% steigt.' : 'Cut the drive as %a% rises to %v%.',
+  kurz3Down: lang === 'de' ? 'Schalte den Antrieb ab, sobald %a% auf %v% fällt.' : 'Cut the drive as %a% falls to %v%.',
   coordsTitle: lang === 'de' ? 'Erwarteter Ausstiegspunkt — Stanton, Meter' : 'Expected dropout point — Stanton global metres',
   winTitle: lang === 'de' ? 'Bandfenster auf der abgelesenen Achse' : 'Band window on the axis you read',
   // Beschriftung der verschmolzenen Zeichnung. Ohne diese vier Zeilen ist
@@ -272,6 +292,17 @@ const CLIENT = {
     border-radius: 4px; color: var(--text); font-size: var(--fs-8); line-height: 1.55;
   }
   .pj-honesty b {color:var(--text); }
+  /* Querwege (UX-Audit 24.11.2026, G3): bis dahin hatte diese Seite keinen
+     einzigen Inhaltslink — 178 Einstiege, drei gingen weiter. Zwei Karten
+     direkt unter dem Ergebnis: was im Halo liegt (Mining-Werkbank mit dem
+     Fundort vorgewaehlt) und wohin danach (Refinery). */
+  .pj-next { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240rem / 18, 100%), 1fr)); gap: .6rem; margin: 0 0 1.4rem; }
+  .pj-next__a { display: flex; align-items: center; justify-content: space-between; gap: .8rem;
+    padding: .75rem 1rem; border: 1px solid var(--line); border-radius: 4px; background: var(--surface);
+    color: var(--muted); text-decoration: none; font-size: var(--fs-8); line-height: 1.4; }
+  .pj-next__a b { color: var(--accent); font-weight: 600; white-space: nowrap; }
+  .pj-next__a:hover { border-color: var(--accent); color: var(--text); }
+  .pj-next__a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   /* ---- Console ---- */
   .pj-console {
@@ -305,12 +336,12 @@ const CLIENT = {
   }
   .pj-select:focus { border-color: var(--accent-2); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-2) 20%, transparent); }
   .pj-swap {
-    width: 46px; height: 46px; align-self: end; background: transparent; border: 1px solid var(--line);
+    width: calc(46rem / 18); height: calc(46rem / 18); align-self: end; background: transparent; border: 1px solid var(--line);
     color: var(--accent-2); font-size: var(--fs-12); border-radius: 2px; cursor: pointer; transition: all var(--dur-fast) var(--ease-ui);
   }
   .pj-swap:hover { border-color: var(--accent-2); box-shadow: 0 0 14px color-mix(in srgb, var(--accent-2) 30%, transparent); }
   .pj-readout {
-    min-height: 46px; background: var(--bg); border: 1px solid var(--line); border-bottom: 2px solid var(--accent-2);
+    min-height: calc(46rem / 18); background: var(--bg); border: 1px solid var(--line); border-bottom: 2px solid var(--accent-2);
     border-radius: 2px; padding: .45rem .8rem; display: flex; flex-direction: column; justify-content: center;
   }
   .pj-readout b { font-family: var(--font-display); font-weight: 800; font-size: var(--fs-10); color: var(--accent-2); line-height: 1.15; }
@@ -412,7 +443,7 @@ const CLIENT = {
   .pj-card__val.pj-warn { color: var(--accent); }
   .pj-card__val.pj-bad {color:color-mix(in srgb, var(--hot) 80%, var(--text)); }
   .pj-card__sub { font-family: var(--font-ui); font-size: var(--fs-4); color: var(--muted); margin-top: .3rem; line-height: 1.45; }
-  .pj-bar { height: 3px; background: var(--line); margin-top: .6rem; border-radius: 2px; overflow: hidden; }
+  .pj-bar { height: calc(3rem / 18); background: var(--line); margin-top: .6rem; border-radius: 2px; overflow: hidden; }
   .pj-bar__f { display: block; height: 100%; }
   .pj-bar__f.pj-ok { background: #3ddc84; }
   .pj-bar__f.pj-warn { background: var(--accent); }
@@ -467,7 +498,7 @@ const CLIENT = {
   .pj-dens--medium-low { color: var(--accent-2); border-color: color-mix(in srgb, var(--accent-2) 40%, var(--line)); }
 
   /* ---- Info cards ---- */
-  .pj-info { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px,100%), 1fr)); gap: 1px; background: var(--line); margin-top: 1rem; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+  .pj-info { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240rem / 18,100%), 1fr)); gap: 1px; background: var(--line); margin-top: 1rem; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
   .pj-infocard { background: var(--surface); padding: 1.1rem 1.2rem; }
   .pj-infocard--credit { border-top: 2px solid var(--accent); }
   .pj-infocard__ttl { font-family: var(--font-ui); font-weight: 700; letter-spacing: var(--ls-12); text-transform: uppercase; font-size: var(--fs-3); color: var(--accent-2); margin-bottom: .55rem; }
@@ -487,7 +518,7 @@ const CLIENT = {
      Seite wie eine Instrumententafel aussehen liess, wird hier abgeloest.
      Bewusst als eine geschlossene Schicht an einer Stelle statt als zwanzig
      verstreute Eingriffe: so ist der Weltwechsel an einem Ort nachlesbar
-     und umkehrbar. Siehe DESIGN.md.
+     und umkehrbar. Siehe .planning/precision-jump/DESIGN.md.
      ══════════════════════════════════════════════════════════════════════ */
 
   /* 1 — Schrift. Ein Almanach hat keine Mikro-Beschriftung: alles
@@ -523,6 +554,14 @@ const CLIENT = {
     color: var(--text); text-shadow: none; margin: .15rem 0 .25rem; letter-spacing: normal;
   }
   .pj-trigger__sub { margin: 0; max-width: 68ch; font-size: var(--fs-8); }
+  /* order/flex: im Auslöse-Block (Flex, Felder order 1-4) steht der Kurzweg
+     als eigene Zeile darunter, nicht vor der Achse. Die Zeilenlaenge begrenzt
+     das li: ein max-width an der Liste kappt die 100 % und holt sie zurueck
+     in die Zeile des Auslösewerts. */
+  .pj-kurz { order: 5; flex: 0 0 100%; margin: .7rem 0 0; padding-left: 1.35rem; font-family: var(--font-ui); font-size: var(--fs-8); color: var(--text); line-height: 1.5; }
+  .pj-kurz li { margin: .1rem 0; padding-left: .2rem; max-width: 68ch; }
+  .pj-kurz li::marker { color: var(--accent); font-weight: 700; }
+  .pj-kurz [lang] { font-variant-numeric: tabular-nums; font-weight: 700; }
   .pj-copy { text-transform: none; letter-spacing: normal; font-size: var(--fs-7); }
 
   /* 3 — Keine Seitenstreifen und keine Akzentkanten an gerundeten Flaechen.
@@ -633,7 +672,7 @@ const CLIENT = {
   .pj-map { padding: 0; margin-top: .4rem; }
   /* Keine viewport-relative Hoehe: svh loest in eingebetteten Ansichten mit
      gemeldeter Viewporthoehe 0 zu 0 auf und faltet die Karte zusammen. */
-  .pj-map__frame { aspect-ratio: 16 / 10; max-height: 720px; width: 100%;
+  .pj-map__frame { aspect-ratio: 16 / 10; max-height: calc(720rem / 18); width: 100%;
                    border-radius: 0; border: 0;
                    border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
   /* Beschriftung UNTER die Karte: darueber schob sie das Bild nach unten. */
@@ -656,18 +695,18 @@ const CLIENT = {
   .pj-trigger__sub { order: 3; flex: 1 1 22ch; }
   .pj-copy { order: 4; margin-top: 0; }
 
-  .ax__track { position: relative; height: 74px; }
+  .ax__track { position: relative; height: calc(74rem / 18); }
   .ax__track::before { content: ''; position: absolute; left: 0; right: 0; top: 50%;
     height: 1px; background: var(--line); }
-  .ax__zone { position: absolute; top: 50%; transform: translateY(-50%); height: 30px;
+  .ax__zone { position: absolute; top: 50%; transform: translateY(-50%); height: calc(30rem / 18);
     background: color-mix(in srgb, var(--accent) 15%, transparent);
     border-left: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
     border-right: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
-  .ax__zlbl { position: absolute; top: calc(50% + 22px); transform: translateX(-50%);
+  .ax__zlbl { position: absolute; top: calc(50% + 22rem / 18); transform: translateX(-50%);
     font-size: var(--fs-6); font-weight: 400; color: var(--muted); white-space: nowrap; }
   .ax__mark { position: absolute; top: 50%; transform: translate(-50%, -50%);
-    width: 2px; height: 52px; background: var(--accent); }
-  .ax__val { position: absolute; top: -6px; transform: translateX(-50%);
+    width: 2px; height: calc(52rem / 18); background: var(--accent); }
+  .ax__val { position: absolute; top: calc(-6rem / 18); transform: translateX(-50%);
     font-family: var(--font-display); font-size: clamp(1.5rem, 3vw, 2.4rem); font-weight: 900;
     color: var(--accent); white-space: nowrap; font-variant-numeric: tabular-nums;
     letter-spacing: var(--ls-2); }
@@ -687,7 +726,7 @@ const CLIENT = {
   }
   @media (max-width: 620px) {
     .pj-route { grid-template-columns: 1fr; }
-    .pj-swap { width: 100%; height: 42px; }
+    .pj-swap { width: 100%; height: calc(42rem / 18); }
     .pj-band { grid-template-columns: 1fr; }
     .pj-stats { grid-template-columns: 1fr; }
     .pj-coords__grid { grid-template-columns: 1fr; }
@@ -787,14 +826,25 @@ const CLIENT = {
 
     <!-- ==== Result ==== -->
     <div class="pj-result" id="pj-result" aria-live="polite">
-      <!-- Die Reiselinie: Start links, Ziel rechts, massstaeblich. Die
-           Bandzone liegt als Feld darauf, die Austrittsmarke an ihrer Stelle.
-           Sie steht VOR dem Ausloesewert: die zurueckgelegte Strecke ist die
-           Zahl, die ein Mensch braucht — der 15-stellige Rohwert ist das,
-           was man im Spiel abliest, und damit zweite Ordnung. -->
-      <!-- Die Karte steht direkt unter der Bedienung und gross: wer zwei
-           Anker waehlt, soll die Route sofort sehen, ohne zu scrollen.
-           Alles Abgelesene folgt darunter. -->
+      <!-- Der Ausloesewert steht direkt unter der Bedienung, die Karte
+           folgt (UX-Audit 24.11.2026, P45): unter der Karte lag er rund
+           800 px (Handy 650 px) unter dem Bandfeld, und wer eine Eingabe
+           aendert, sah die Wirkung erst nach dem Rollen. Er ist der Wert,
+           den man im Spiel abliest -- das Ergebnis der Seite. Die Karte
+           erklaert ihn und bleibt gross. -->
+      <div class="pj-trigger" id="pj-trigger">
+        <div class="pj-trigger__axis" id="pj-trigaxis">{JS_T.monitor} X</div>
+        {/* lang="en": der Wert steht im Format des Spiels (P56), und das
+            zeigt englisch -- ohne Tausendertrenner, mit Punkt. Dieselbe
+            Kennzeichnung wie englischer Spieltext auf deutschen Seiten;
+            verify:sprache und verify:clienttext pruefen ihn danach. */}
+        <div class="pj-trigger__val" id="pj-trigval" lang="en">0</div>
+        <div class="pj-trigger__sub" id="pj-trigsub"></div>
+        {/* Kurzweg (UX-Audit 24.11.2026, P67): dieselbe Route in drei Saetzen. */}
+        <ol class="pj-kurz" id="pj-kurz" aria-label={JS_T.kurzTitle} hidden></ol>
+        <button type="button" class="pj-copy" id="pj-copy" data-ev-kopieren>{JS_T.copy}</button>
+      </div>
+
       <figure class="pj-map">
         <div class="pj-map__frame">
           <svg id="pj-svg" viewBox="0 0 1000 1000" role="img" aria-label={S.mapTitle}></svg>
@@ -810,25 +860,23 @@ const CLIENT = {
         </figcaption>
       </figure>
 
-      <div class="pj-trigger" id="pj-trigger">
-        <div class="pj-trigger__axis" id="pj-trigaxis">{JS_T.monitor} X</div>
-        <div class="pj-trigger__val" id="pj-trigval">0</div>
-        <div class="pj-trigger__sub" id="pj-trigsub"></div>
-        <button type="button" class="pj-copy" id="pj-copy" data-ev-kopieren>{JS_T.copy}</button>
-      </div>
-
       <div class="pj-stats" id="pj-stats"></div>
 
       <div class="pj-coords">
         <div class="pj-coords__title" id="pj-coordstitle"></div>
         <div class="pj-coords__grid">
-          <div class="pj-coord"><span>X</span><b id="pj-cx">—</b></div>
-          <div class="pj-coord"><span>Y</span><b id="pj-cy">—</b></div>
-          <div class="pj-coord"><span>Z</span><b id="pj-cz">—</b></div>
+          <div class="pj-coord"><span>X</span><b id="pj-cx" lang="en">—</b></div>
+          <div class="pj-coord"><span>Y</span><b id="pj-cy" lang="en">—</b></div>
+          <div class="pj-coord"><span>Z</span><b id="pj-cz" lang="en">—</b></div>
         </div>
       </div>
 
     </div>
+
+    <nav class="pj-next" aria-label={S.nextTitle}>
+      <a class="pj-next__a" href={`${href('/topics/mining.html', lang)}?fundort=${encodeURIComponent('Aaron Halo')}#db`}><span>{S.nextMining}</span><b>Mining →</b></a>
+      <a class="pj-next__a" href={`${href('/refinery.html', lang)}#ertrag`}><span>{S.nextRef}</span><b>Refinery →</b></a>
+    </nav>
 
     <p class="pj-honesty" set:html={S.honesty} />
 
@@ -939,6 +987,16 @@ const CLIENT = {
   var nf0 = new Intl.NumberFormat(loc, { maximumFractionDigits: 0 });
   var nf2 = new Intl.NumberFormat(loc, { maximumFractionDigits: 2 });
   var nf3 = new Intl.NumberFormat(loc, { maximumFractionDigits: 3 });
+  /* Spielformat (UX-Audit 24.11.2026, P56): so zeigt das Debug-Overlay die
+     Koordinaten, ohne Tausendertrenner und mit Punkt. Verglichen wird im
+     Flug Ziffer fuer Ziffer -- im deutschen Format (13.513.958.774,764)
+     waere das eine Uebersetzungsaufgabe. Hoechstens drei Nachkommastellen
+     wie bisher, Kopierwert und Anzeige sind dieselbe Zeichenkette. */
+  function spiel(v) {
+    var r = Math.round(v * 1000) / 1000;
+    var t = (r === 0 ? 0 : r).toFixed(3);
+    return t.replace(/0+$/, '').replace(/\.$/, '');
+  }
   var fill = function (s, map) { return Object.keys(map).reduce(function (a, k) { return a.split('%' + k + '%').join(map[k]); }, s); };
 
   // Anker als Map (id -> record)
@@ -1139,6 +1197,22 @@ const CLIENT = {
     byId('pj-cx').textContent = byId('pj-cy').textContent = byId('pj-cz').textContent = '—';
     byId('pj-coordstitle').textContent = '';
     byId('pj-copy').style.visibility = 'hidden';
+    byId('pj-kurz').hidden = true;
+  }
+
+  // Kurzweg (P67): Start, Ziel und Abschaltwert als drei Saetze, als Text.
+  function kurzweg(sa, ea, achse, steigt, wert) {
+    var ol = byId('pj-kurz');
+    ol.textContent = '';
+    var li = function () { var n = document.createElement('li'); ol.appendChild(n); return n; };
+    li().textContent = fill(T.kurz1, { s: sa.displayName });
+    li().textContent = fill(T.kurz2, { z: ea.displayName });
+    var teile = fill(steigt ? T.kurz3Up : T.kurz3Down, { a: achse }).split('%v%');
+    var v = document.createElement('b');
+    v.lang = 'en';
+    v.textContent = wert;
+    li().append(teile[0], v, teile[1] || '');
+    ol.hidden = false;
   }
 
   function render() {
@@ -1186,11 +1260,12 @@ const CLIENT = {
     setStatus(conf.cls === 'ok' && plane.cls === 'ok' ? 'ok' : (conf.cls === 'bad' || plane.cls === 'bad' ? 'bad' : 'warn'));
 
     byId('pj-trigaxis').textContent = T.monitor + ' ' + axis.toUpperCase() + ' · ' + trend;
-    byId('pj-trigval').textContent = nf3.format(trig);
+    byId('pj-trigval').textContent = spiel(trig);
     byId('pj-trigsub').textContent = rising ? T.triggerSubUp : T.triggerSubDown;
     var copyBtn = byId('pj-copy');
     copyBtn.style.visibility = 'visible';
-    copyBtn.dataset.value = String(trig);
+    copyBtn.dataset.value = spiel(trig);
+    kurzweg(sa, ea, axis.toUpperCase(), rising, spiel(trig));
 
     // Vier Kennwerte statt acht. Gestrichen, weil anderswo schon vorhanden:
     // Route (steht an beiden Achsenenden), Zielband (Achsen-Zonenlabel und
@@ -1205,9 +1280,9 @@ const CLIENT = {
       card(T.cWidth, nf0.format(widthKm) + ' km', '', fill(T.cWidthSub, { i: nf0.format(innerToPeak), o: nf0.format(peakToOuter) }));
 
     byId('pj-coordstitle').textContent = T.coordsTitle;
-    byId('pj-cx').textContent = nf3.format(exit.x);
-    byId('pj-cy').textContent = nf3.format(exit.y);
-    byId('pj-cz').textContent = nf3.format(exit.z);
+    byId('pj-cx').textContent = spiel(exit.x);
+    byId('pj-cy').textContent = spiel(exit.y);
+    byId('pj-cz').textContent = spiel(exit.z);
 
     // Bandfenster auf der Beobachtungsachse
     var innerRoots = rootsForRadius(start, end, band.innerRadiusKm * 1000);
@@ -1234,18 +1309,56 @@ const CLIENT = {
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify({ s: byId('pj-start').value, e: byId('pj-end').value, b: byId('pj-bandsel').value })); } catch (e) {}
   }
+  // UX-Audit 24.11.2026 (Task-Flow F08, V3): die Route steht in der Adresse
+  // (?start=, ?ziel=, ?band= mit den Schluesseln aus den Auswahllisten), damit
+  // ein geteilter Link beim Empfaenger dieselbe Route zeigt und nicht dessen
+  // letzte. Die Adresse hat Vorrang vor dem Gespeicherten, unbekannte Werte
+  // fallen still auf das Gespeicherte zurueck. Geschrieben per replaceState
+  // (kein Verlaufseintrag je Wahl; der Zaehler wertet nur den Pfad) und erst
+  // nach einer Aenderung, nicht schon beim Laden.
+  function fromAddress() {
+    try {
+      var q = new URLSearchParams(location.search);
+      return { s: q.get('start'), e: q.get('ziel'), b: q.get('band') };
+    } catch (e) { return null; }
+  }
+  function toAddress() {
+    if (!window.history || !history.replaceState) return;
+    try {
+      var q = new URLSearchParams(location.search);
+      q.set('start', byId('pj-start').value);
+      q.set('ziel', byId('pj-end').value);
+      q.set('band', byId('pj-bandsel').value);
+      history.replaceState(history.state, '', location.pathname + '?' + q.toString() + location.hash);
+    } catch (e) { /* ohne Verlauf bleibt die Adresse, wie sie war */ }
+  }
+  /* Nur eigene Schluessel zaehlen: ?band=constructor oder ein solcher Wert
+     im Speicher traefe sonst eine geerbte Eigenschaft und verdraengte die
+     gueltige Wahl (Review PR #429). */
+  function own(o, k) { return typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k); }
   function load() {
     var v = null;
     try { v = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+    /* Ein von Hand veraenderter Eintrag kann ein Text oder eine Zahl sein;
+       dann zaehlt er nicht (Review PR #429). */
+    if (!v || typeof v !== 'object') v = null;
+    var a = fromAddress();
+    if (a) {
+      v = v || {};
+      if (own(AMAP, a.s)) v.s = a.s;
+      if (own(AMAP, a.e)) v.e = a.e;
+      if (own(D.bands, a.b)) v.b = a.b;
+    }
     var s = byId('pj-start'), e = byId('pj-end'), b = byId('pj-bandsel');
-    s.value = (v && AMAP[v.s]) ? v.s : D.def.start;
-    e.value = (v && AMAP[v.e]) ? v.e : D.def.end;
-    b.value = (v && D.bands[v.b]) ? v.b : D.def.band;
+    s.value = (v && own(AMAP, v.s)) ? v.s : D.def.start;
+    e.value = (v && own(AMAP, v.e)) ? v.e : D.def.end;
+    b.value = (v && own(D.bands, v.b)) ? v.b : D.def.band;
     if (!s.value) s.value = D.def.start;
     if (!e.value) e.value = D.def.end;
+    if (!b.value) b.value = D.def.band;
   }
 
-  function onChange() { save(); render(); }
+  function onChange() { save(); render(); toAddress(); }
 
   byId('pj-start').addEventListener('change', onChange);
   byId('pj-end').addEventListener('change', onChange);

@@ -36,22 +36,27 @@ export const HELP = {
     'ui.elementsOff': 'Erklärung beenden',
     'ui.bubbleLabel': 'Erklärung',
 
-    // -- Item Finder --
-    'itemfinder.title': 'Wie funktioniert der Item Finder?',
+    // -- Items (/items.html, die Items-Werkbank; die Kennung „itemfinder“
+    //    stammt vom Item Finder, der seit 26.11.2026 darin aufgegangen ist) --
+    'itemfinder.title': 'So funktioniert’s',
     'itemfinder.purpose':
-      'Durchsucht alle Gegenstände des Spiels und zeigt zu jedem Größe, Werte und Bezugsquellen.',
-    'itemfinder.step1': 'Suchbegriff eingeben oder Filter in der Seitenleiste wählen.',
-    'itemfinder.step2': 'Nach Fundart, Größe, Panzerungsklasse oder Seltenheit einschränken.',
-    'itemfinder.step3': 'Ergebnisse sortieren oder zwischen Einzelteilen und Sets wechseln.',
-    'itemfinder.step4': 'Auf eine Karte klicken für Details, Werte und Fundorte.',
-    'itemfinder.ctl.search': 'Freitextsuche über Namen und Beschreibung.',
+      'Alle Items des Spiels an einem Ort: links die Gruppen, in der Mitte die Treffer, rechts das gewählte Item mit Werten, Preisen und Fundorten.',
+    'itemfinder.step1': 'Gruppe oder Kategorie links wählen, oder einfach suchen.',
+    'itemfinder.step2': 'Mit „Filter“ nach Fundart, Größe, Panzerungsklasse oder Seltenheit eingrenzen.',
+    'itemfinder.step3': 'Ein Item anklicken: rechts stehen Werte, Bezugsquellen, Set und Rezept.',
+    'itemfinder.step4': 'Tastatur: / sucht, ↑ ↓ blättert durch die Treffer, Esc schließt.',
+    'itemfinder.ctl.search': 'Sucht in Namen, Herstellern, Kategorien und Fundorten, auf Deutsch und Englisch und auch mit Tippfehlern. Gruppe oder Kategorie („Helm“), Größe („S3“), Panzerungsklasse, Seltenheit, Fundart, System („Pyro“), Hersteller und Preis („unter 10k“) erkennt sie und zeigt sie über den Treffern als Filter; ein Klick nimmt einen wieder heraus.',
+    'itemfinder.ctl.filter': 'Öffnet die Filter: Fundart, Größe, Panzerungsklasse, Seltenheit, bei Raketen und Torpedos das Verfolgungssignal und bei Bergbau-Modulen und -Gadgets die Wirkung.',
     'itemfinder.ctl.kind': 'Schränkt auf eine Fundart ein, etwa kaufbar, Loot oder nur Katalog.',
     'itemfinder.ctl.size': 'Schränkt auf eine Größenklasse ein.',
     'itemfinder.ctl.weight': 'Schränkt auf eine Panzerungsklasse ein.',
     'itemfinder.ctl.rarity': 'Schränkt auf eine Seltenheitsstufe ein.',
-    'itemfinder.ctl.category': 'Wählt eine Kategorie aus der Liste.',
-    'itemfinder.ctl.view': 'Wechselt zwischen Einzelteilen und vollständigen Sets.',
-    'itemfinder.ctl.sort': 'Legt die Sortierung der Ergebnisse fest.',
+    'itemfinder.ctl.tracking': 'Schränkt gelenkte Raketen und Torpedos auf ihr Verfolgungssignal ein: Infrarot (Wärme), elektromagnetisch (Abstrahlung) oder Radarquerschnitt.',
+    'itemfinder.ctl.effect': 'Bergbau-Module und -Gadgets nach dem, was sie verbessern, das Stärkste zuerst. Wer mehrere Vorteile hat, steht unter jedem; Nachteile zeigt die Karte daneben.',
+    'itemfinder.ctl.category': 'Wählt eine Gruppe oder Kategorie; jede ist auch eine eigene Liste.',
+    'itemfinder.ctl.view': 'Wechselt zwischen einzelnen Items und vollständigen Rüstungs-Sets.',
+    'itemfinder.ctl.layout': 'Zeigt die Treffer als Kacheln oder als Liste.',
+    'itemfinder.ctl.sort': 'Legt die Sortierung der Treffer fest.',
 
     // -- Crafting --
     'crafting.title': 'Wie funktioniert die Crafting-Datenbank?',
@@ -126,6 +131,10 @@ export const HELP = {
     'fracturing.ctl.modules': 'Bis zu drei Module, je nach Laser. Sie verändern Schaden und Widerstand.',
     'fracturing.ctl.gadget': 'Ein Gadget verändert den Widerstand des Gesteins.',
     'fracturing.ctl.mass': 'Die angenommene Masse des Brockens — sie bestimmt, wie viel Schaden nötig ist.',
+    // Scannerwerte und Laservergleich (UX-Audit 24.11.2026, G9 und G8)
+    'fracturing.ctl.massnum': 'Die Masse, die dein Scanner für diesen Brocken anzeigt. Die vier Knöpfe darüber sind Abkürzungen dafür.',
+    'fracturing.ctl.resnum': 'Der Widerstand laut Scanner, in Prozent. Leer gilt der Wert des Erzes; Laser, Module und Gadget rechnet der Rechner dazu.',
+    'fracturing.ctl.compare': 'Alle Laser nebeneinander. Ein Klick auf einen Spaltenkopf sortiert, „Wählen“ übernimmt den Laser in die Rechnung.',
 
     // -- Patch-Archiv --
     'archive.title': 'Wie funktioniert das Patch-Archiv?',
@@ -170,10 +179,11 @@ export const HELP = {
     'wikelo.title': "Wie funktioniert Wikelo's Emporium?",
     'wikelo.purpose':
       'Zeigt alle Tauschgeschäfte des Banu-Händlers: was zu liefern ist und was es dafür gibt.',
-    'wikelo.step1': 'Nach Kategorie filtern — Schiffe, Waffen, Rüstung oder Sonstiges.',
+    'wikelo.step1': 'Nach Namen suchen oder nach Kategorie filtern — Schiffe, Waffen, Rüstung oder Sonstiges.',
     'wikelo.step2': 'Jede Karte zeigt links, was verlangt wird, rechts, was es gibt.',
-    'wikelo.step3': 'Unterstrichene Gegenstände zeigen ihre Bezugsquellen beim Anklicken.',
+    'wikelo.step3': 'Unterstrichene Gegenstände zeigen ihre Bezugsquellen beim Anklicken, „Zum Datenblatt“ öffnet ihre Seite.',
     'wikelo.step4': 'Weiter unten stehen die drei Stationen und der Patch-Verlauf.',
+    'wikelo.ctl.search': 'Findet Trades nach Item, Material oder Schiff; mehrere Wörter grenzen weiter ein.',
     'wikelo.ctl.filter': 'Schränkt die Handelskarten auf eine Kategorie ein.',
     'wikelo.ctl.grid': 'Das Raster aller Handelsgeschäfte des aktuellen Filters.',
 
@@ -200,6 +210,8 @@ export const HELP = {
     'hangar.step5': 'Unten wechseln die Stationen: „Loadout“ baut rechts dein Layout (Waffen und Bauteile tauschen, speichern, als Link teilen), „Übersicht“ stellt Kennwerte mit dem Rang in der Klasse und die Systeme als Hologramm neben das Schiff; „Als Tafel“ legt sie rechts ab.',
     'hangar.ctl.stations': 'Stationen des Schiffs in der Halle: Übersicht mit den Kennwerten und dem Rang in der Klasse, Loadout mit der Werkstatt. Ab Tabletbreite steht die Übersicht als Hologramm neben dem Schiff; das Layout in Arbeit bleibt beim Wechsel erhalten.',
     'hangar.ctl.tafel': 'Legt die Übersicht als Tafel rechts ab, mit allen Werten, Reitern und Ausstattung, statt sie als Hologramm in die Halle zu stellen. Die Tafel lässt sich auch mit Tastatur und Vorleser bedienen.',
+    'hangar.ctl.orte': 'Orte der Halle: das Schiffsfeld mit dem gewählten Schiff, die Werkhalle mit den Bodenfahrzeugen und der Leitstand mit dem Terminal. Die Kamera fährt hin; Schiff und Halle bleiben dabei geladen.',
+    'hangar.ctl.terminal': 'Das Terminal zeigt die Bereiche der Seite, ohne die Halle zu verlassen: oben umschalten, darunter bedienen wie gewohnt. „Schiffsfeld“ oder Escape führt zurück zum Schiff.',
     'hangar.ctl.layoutName': 'Name des Layouts; der Würfel schlägt einen vor.',
     'hangar.ctl.layoutSlots': 'Die Reiter Waffen, Systeme und Lackierung teilen die Slots wie im Spiel; am Schiff sind nur die Teile des gewählten Reiters markiert, eine Lackierung färbt das Modell um. Ein Klick auf einen Slot zeigt alle passenden Bauteile, sortiert nach ihrem Kennwert; die Zahl rechts ist der Abstand zum eingebauten Teil.',
     'hangar.ctl.layoutSave': 'Speichert das Layout in diesem Browser; „Link teilen“ kopiert eine Adresse, die genau dieses Layout öffnet.',
@@ -235,9 +247,9 @@ export const HELP = {
     'precisionjump.ctl.table': 'Klappt eine Tabelle mit weiteren Werten auf.',
 
     // -- Refinery-Tracker --
-    'refinerytracker.title': 'Wie funktioniert der Refinery-Tracker?',
+    'refinerytracker.title': 'Wie funktioniert der Tracker?',
     'refinerytracker.purpose':
-      'Verfolgt laufende Refinery-Aufträge bis zur Abholung — anders als der Refinery-Finder vergleicht er nicht vorab, sondern begleitet Aufträge, die schon laufen.',
+      'Verfolgt laufende Refinery-Aufträge bis zur Abholung — anders als die Ertragstafel auf dieser Seite vergleicht er nicht vorab, sondern begleitet Aufträge, die schon laufen.',
     'refinerytracker.step1': 'Raffinerie, Methode und Erze eines laufenden Auftrags eintragen.',
     'refinerytracker.step2': 'Bearbeitungszeit und Kosten aus dem Ingame-Terminal übernehmen.',
     'refinerytracker.step3': 'Den Countdown verfolgen und den Auftrag bei Fertigstellung abholen.',
@@ -258,21 +270,25 @@ export const HELP = {
     'ui.elementsOff': 'Stop explaining',
     'ui.bubbleLabel': 'Explanation',
 
-    // -- Item Finder --
-    'itemfinder.title': 'How does the Item Finder work?',
+    // -- Items (/items.html, the items workbench) --
+    'itemfinder.title': 'How it works',
     'itemfinder.purpose':
-      'Searches every item in the game and shows size, stats and where to get it for each one.',
-    'itemfinder.step1': 'Type a search term or pick filters in the sidebar.',
-    'itemfinder.step2': 'Narrow down by availability, size, armor class or rarity.',
-    'itemfinder.step3': 'Sort the results or switch between individual pieces and sets.',
-    'itemfinder.step4': 'Click a card for details, stats and where to find it.',
-    'itemfinder.ctl.search': 'Free-text search across name and description.',
+      'Every item in the game in one place: groups on the left, results in the middle, the chosen item with stats, prices and locations on the right.',
+    'itemfinder.step1': 'Pick a group or category on the left, or just search.',
+    'itemfinder.step2': 'Use “Filter” to narrow by availability, size, armor class or rarity.',
+    'itemfinder.step3': 'Click an item: stats, sources, set and recipe appear on the right.',
+    'itemfinder.step4': 'Keyboard: / searches, ↑ ↓ steps through results, Esc closes.',
+    'itemfinder.ctl.search': 'Searches names, manufacturers, categories and locations, in English and German and with typos. It recognises group or category (“helmet”), size (“S3”), armor class, rarity, availability, system (“Pyro”), manufacturer and price (“under 10k”) and shows them above the results as filters; one click removes one again.',
+    'itemfinder.ctl.filter': 'Opens the filters: availability, size, armor class, rarity, the tracking signal for missiles and torpedoes, and the effect for mining modules and gadgets.',
     'itemfinder.ctl.kind': 'Narrows down to an availability type, such as purchasable, loot or catalog only.',
     'itemfinder.ctl.size': 'Narrows down to a size class.',
     'itemfinder.ctl.weight': 'Narrows down to an armor class.',
     'itemfinder.ctl.rarity': 'Narrows down to a rarity tier.',
-    'itemfinder.ctl.category': 'Picks a category from the list.',
-    'itemfinder.ctl.view': 'Switches between individual pieces and complete sets.',
+    'itemfinder.ctl.tracking': 'Narrows guided missiles and torpedoes down to their tracking signal: infrared (heat), electromagnetic (emissions) or cross section.',
+    'itemfinder.ctl.effect': 'Mining modules and gadgets by what they improve, strongest first. One with several benefits appears under each; the card shows its drawbacks next to them.',
+    'itemfinder.ctl.category': 'Picks a group or category; each one is also a list of its own.',
+    'itemfinder.ctl.view': 'Switches between single items and complete armor sets.',
+    'itemfinder.ctl.layout': 'Shows the results as tiles or as a list.',
     'itemfinder.ctl.sort': 'Sets the sort order of the results.',
 
     // -- Crafting --
@@ -339,6 +355,10 @@ export const HELP = {
     'fracturing.ctl.modules': 'Up to three modules, depending on the laser. They change damage and resistance.',
     'fracturing.ctl.gadget': 'A gadget changes the resistance of the rock.',
     'fracturing.ctl.mass': 'The assumed mass of the rock — it sets how much damage is needed.',
+    // Scanner values and laser comparison (UX audit 24.11.2026, G9 and G8)
+    'fracturing.ctl.massnum': 'The mass your scanner shows for this rock. The four buttons above are shortcuts for it.',
+    'fracturing.ctl.resnum': 'The resistance your scanner shows, in percent. Left empty, the ore’s value applies; laser, modules and gadget are added on top.',
+    'fracturing.ctl.compare': 'Every laser side by side. Click a column heading to sort, “Pick” puts the laser into the calculation.',
     // 'mining.ctl.station' — s. die deutsche Seite, dort steht der Grund.
     'mining.ctl.locpin': 'The whole row opens this location; the pin on the right additionally pins it to the shortlist below.',
     'mining.ctl.shortlist': 'The pinned locations across every ore, as “Ore — Location”. Click opens the location, the × unpins it.',
@@ -386,10 +406,11 @@ export const HELP = {
     'wikelo.title': "How does Wikelo's Emporium work?",
     'wikelo.purpose':
       'Shows every trade the Banu merchant offers: what to deliver and what it pays out.',
-    'wikelo.step1': 'Filter by category — ships, weapons, armor or misc.',
+    'wikelo.step1': 'Search by name or filter by category — ships, weapons, armor or misc.',
     'wikelo.step2': 'Each card shows what is requested on the left, what it pays on the right.',
-    'wikelo.step3': 'Click an underlined item to see where to get it.',
+    'wikelo.step3': 'Click an underlined item to see where to get it; “Data sheet” opens its page.',
     'wikelo.step4': 'Further down are the three stations and the patch history.',
+    'wikelo.ctl.search': 'Finds trades by item, material or ship; more words narrow it down.',
     'wikelo.ctl.filter': 'Narrows the trade cards down to a category.',
     'wikelo.ctl.grid': 'The grid of all trades in the current filter.',
 
@@ -416,6 +437,8 @@ export const HELP = {
     'hangar.step5': 'The stations switch at the bottom: “Loadout” builds your loadout on the right (swap weapons and components, save, share as a link), “Overview” puts the key figures with the rank in class and the systems next to the ship as a hologram; “As panel” moves it to the right.',
     'hangar.ctl.stations': 'The ship’s stations in the hall: Overview with the figures and the rank in its class, Loadout with the workshop. From tablet width on, the overview stands as a hologram next to the ship; the loadout in progress is kept when switching.',
     'hangar.ctl.tafel': 'Puts the overview into the right-hand panel with all values, tabs and loadout instead of showing it as a hologram in the hall. The panel also works with keyboard and screen readers.',
+    'hangar.ctl.orte': 'Places in the hall: the ship pad with the selected ship, the vehicle bay with the ground vehicles and the control room with the terminal. The camera travels there; ship and hall stay loaded.',
+    'hangar.ctl.terminal': 'The terminal shows the sections of the site without leaving the hall: switch at the top, use the page below as usual. “Ship pad” or Escape leads back to the ship.',
     'hangar.ctl.layoutName': 'Name of the loadout; the die suggests one.',
     'hangar.ctl.layoutSlots': 'The Weapons, Systems and Paint tabs split the slots as in the game; on the ship, only parts of the selected tab are marked, and a paint recolours the model. Clicking a slot lists every matching component, sorted by its key figure; the number on the right is the gap to the fitted part.',
     'hangar.ctl.layoutSave': 'Saves the loadout in this browser; “Share link” copies an address that opens exactly this loadout.',
@@ -451,9 +474,9 @@ export const HELP = {
     'precisionjump.ctl.table': 'Expands a table with further values.',
 
     // -- Refinery Tracker --
-    'refinerytracker.title': 'How does the Refinery Tracker work?',
+    'refinerytracker.title': 'How does the tracker work?',
     'refinerytracker.purpose':
-      'Tracks refinery work orders through to collection — unlike the Refinery Finder, it does not compare stations upfront, it follows orders already underway.',
+      'Tracks refinery work orders through to collection — unlike the yield table on this page, it does not compare stations upfront, it follows orders already underway.',
     'refinerytracker.step1': 'Log a running order’s refinery, method and ores.',
     'refinerytracker.step2': 'Copy the processing time and cost from the in-game terminal.',
     'refinerytracker.step3': 'Watch the countdown and collect the order once it is ready.',

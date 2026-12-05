@@ -17,7 +17,9 @@
    immer richtig — es gibt keinen Fremdquellen-Verzug):
      1  Lockfiles: jedes Paket kommt von registry.npmjs.org und traegt
         einen sha512-Integritaets-Hash (npm ci prueft ihn beim Laden).
-     2  Workflows: jede fremde Action per Commit-SHA angeheftet; jede
+     2  Workflows: jede fremde Action per Commit-SHA angeheftet (nur die
+        Form; ob der Commit aus dem Repo der Action stammt, prueft
+        verify:action-pins auf Schiene B); jede
         Datei mit ausdruecklichem `permissions:`; kein
         `pull_request_target`; jeder Checkout ohne hinterlegtes Token
         (`persist-credentials: false`); kein Fremdtext aus dem Ereignis
@@ -39,6 +41,7 @@
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { WORKFLOW_VORLAGEN } from './lib/workflow-vorlagen.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const rel = (p) => p.replace(ROOT + '/', '').replace(ROOT + '\\', '');
@@ -59,9 +62,11 @@ const KLINKE = {
   pakete: 480, // Summe ueber alle drei Lockfiles (gemessen 402 + 25 + 75 = 502)
   // 05.11.2026 angehoben: probe-backup.yml und die Vorlage des Backup-Repos
   // (VORLAGEN) kamen dazu — 11/35/14/58 -> 13/40/16/69.
-  workflows: 13,
-  actions: 40, // fremde `uses:`-Zeilen ueber alle Workflows und Vorlagen
-  checkouts: 16,
+  // 04.12.2026 auf den Ist-Stand angehoben: markt-ausliefern.yml kam dazu
+  // (taegliche Spielermarkt-Preise, zwei Checkouts, zwei run-Bloecke).
+  workflows: 14,
+  actions: 44, // fremde `uses:`-Zeilen ueber alle Workflows und Vorlagen
+  checkouts: 20,
   // 57 + Kopfzeilen-Pruefung nach beiden Deploys (29.10.2026) = 59. Am
   // 01.11.2026 auf 58 GESENKT: der Live-Deploy hat seine Kopfzeilen-Pruefung
   // abgegeben, weil Cloudflare den Runner vor verse-base.com nicht nur sperrt,
@@ -69,7 +74,8 @@ const KLINKE = {
   // rot. Das Urteil liegt jetzt auf Schiene C (npm run check:headers:live).
   // Die Pruefung nach dem Vorschau-Deploy bleibt und zaehlt weiter mit.
   // 05.11.2026 + 11 fuer die Sicherung (probe-backup.yml und Vorlage) = 69.
-  runBloecke: 69,
+  // 04.12.2026 Ist-Stand 76 (markt-ausliefern.yml + 2).
+  runBloecke: 76,
   basisImages: 4,
 };
 
@@ -79,10 +85,8 @@ const KLINKE = {
 const CHECKOUT_MIT_TOKEN = {};
 
 // Workflows, die in einem ANDEREN Repo laufen, deren Vorlage aber hier liegt
-// und hier geprueft wird (dieselben Regeln wie fuer .github/workflows/).
-// Anlass: das Live-Backup laeuft im privaten Backup-Repo, damit Secret, Logs
-// und Archive nicht oeffentlich sind (docs/betrieb/datenbank-backup.md).
-const VORLAGEN = ['scripts/backup/vorlage-backup-repo.yml'];
+// (Anlass und Liste: scripts/lib/workflow-vorlagen.mjs).
+const VORLAGEN = WORKFLOW_VORLAGEN;
 
 const fail = [];
 const need = (ok, msg) => { if (!ok) fail.push(msg); return ok; };

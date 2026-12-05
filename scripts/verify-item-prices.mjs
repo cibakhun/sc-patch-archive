@@ -12,6 +12,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { katalogName } from './lib/item-namen-aliase.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
@@ -45,7 +46,13 @@ const live = new Map(); // nameLower -> Map(loc -> minPrice)
 const uuidByName = new Map();
 for (const row of uexPrices) {
   if (!row.item_name || !(row.price_buy > 0)) continue;
-  const key = row.item_name.toLowerCase().trim();
+  // Derselbe Schluessel wie im Katalogbau (build-universal-db.mjs, entry()):
+  // UEX fuehrt manche Items unter zwei Schreibweisen („White/Silver/Gray" und
+  // „…/Grey"), der Katalog legt beide auf den Namen im Spiel zusammen
+  // (scripts/lib/item-namen-aliase.mjs). Mit dem rohen UEX-Namen fehlten die
+  // Orte der zweiten Schreibweise „live", obwohl UEX sie fuehrt (29.11.2026:
+  // TrueDef-Pro Arms White/Silver/Grey @ Cordry's - Levski (Nyx)).
+  const key = katalogName(row.item_name).toLowerCase();
   if (row.item_uuid) uuidByName.set(key, row.item_uuid);
   const t = termById.get(row.id_terminal);
   const loc = withSystemSuffix((t && t.name) || row.terminal_name, t && t.star_system_name);
@@ -60,7 +67,7 @@ const driftSamples = [];
 for (const it of db.items) {
   const shopRows = it.obtain.filter((o) => o.kind === 'shop');
   if (!shopRows.length) continue;
-  const key = it.name.toLowerCase();
+  const key = katalogName(it.name).toLowerCase();
   const liveRows = live.get(key);
   if (!liveRows) { fallbackItems.push(it); continue; } // Snapshot-Fallback, kein UEX-Item
   itemsChecked++;
@@ -81,13 +88,13 @@ for (const s of driftSamples) console.log(`     drift: ${s}`);
 
 // ---------- 2) Wiki-Stichprobe (systematisch, deterministisch) ----------
 console.log('2) Wiki-Stichprobe …');
-const priced = db.items.filter((i) => i.obtain.some((o) => o.kind === 'shop' && live.has(i.name.toLowerCase())));
+const priced = db.items.filter((i) => i.obtain.some((o) => o.kind === 'shop' && live.has(katalogName(i.name).toLowerCase())));
 const step = Math.max(1, Math.floor(priced.length / 30));
 const sample = priced.filter((_, i) => i % step === 0).slice(0, 30);
 let wikiOk = 0, wikiDrift = 0, wikiMissing = 0, wikiErrors = 0, wikiNoUuid = 0;
 const wikiNotes = [];
 for (const it of sample) {
-  const uuid = uuidByName.get(it.name.toLowerCase());
+  const uuid = uuidByName.get(katalogName(it.name).toLowerCase());
   if (!uuid) { wikiNoUuid++; continue; } // ohne UUID nicht prüfbar (kein Widerspruch)
   try {
     const w = await getJson(`https://api.star-citizen.wiki/api/v2/items/${uuid}`);

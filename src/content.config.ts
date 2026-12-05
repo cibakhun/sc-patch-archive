@@ -3,16 +3,22 @@
 // dramaturgy, but every fact renders from this validated layer.
 import { defineCollection, z } from 'astro:content';
 import { glob, file } from 'astro/loaders';
+import { hangarImBau } from '../scripts/lib/hangar-switch.mjs';
+import { VORSCHAU_PATCH_DATEIEN } from '../scripts/lib/vorschau-patches.mjs';
 
 const fact = z.object({
   label: z.string(),
   value: z.string(),
-  /** carried over from PATCH-DATA.md "(unbestätigt)" markers */
+  /** carried over from .planning/archiv/PATCH-DATA.md "(unbestätigt)" markers */
   unverified: z.boolean().optional(),
 });
 
 const patches = defineCollection({
-  loader: glob({ pattern: '*.json', base: './src/data/patches' }),
+  // Live fehlen Patches, deren Seite noch in der Vorschau steht (scripts/lib/vorschau-patches.mjs).
+  loader: glob({
+    pattern: hangarImBau() ? '*.json' : ['*.json', ...VORSCHAU_PATCH_DATEIEN.map((f) => `!${f}`)],
+    base: './src/data/patches',
+  }),
   schema: z.object({
     version: z.string(),
     codename: z.string(),
@@ -139,6 +145,8 @@ const weaponFitted = z.object({
   count: z.number(),
   dps: z.number().nullable(),
   cls: z.string().optional(),
+  /** Raketenwerfer: DPS an der Waffe, in keiner Summe (pilotDps, turretDps) */
+  rocket: z.literal(true).optional(),
 });
 
 const vehicles = defineCollection({

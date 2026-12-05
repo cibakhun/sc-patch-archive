@@ -1,0 +1,488 @@
+---
+// Items-Werkbank: Verzeichnis und Item Finder als EIN Werkzeug, gebaut auf
+// dem Werkzeug-Standard (src/lib/werkzeugStandard.ts).
+//
+// Krisz 24.11.2026: „Schon von der Funktion her zusammen bauen zu 1 aber wir
+// können die Möglichkeit nutzen um eine richtig geile neuen Standart
+// einführen auf unsere Seite“. Seit dem 26.11.2026 ist sie die Seite
+// /items.html; /item-finder.html leitet hierher (nginx/umzuege.conf).
+//
+// Was statisch im HTML steht (ohne Skript lesbar und krabbelbar): Reiter,
+// Bedienleiste, die Leiste aller Gruppen und Kategorien als echte Links auf
+// die Kategorielisten, der Ueberblick im Blatt mit Zahlen und dem, was das
+// Blatt zu jedem Item beantwortet.
+// Die Treffer selbst zeichnet assets/items-werkbank.js aus dem Katalog
+// (assets/universal-items.json), wie bisher der Finder.
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { WZ_CSS } from '../../lib/werkzeugStandard';
+import { wzZeichenCss } from '../../lib/werkzeugZeichen';
+import { kategorieBaum, trennbar, ZEICHEN_BLATT, ZEICHEN_GRUPPE, GRUPPEN_FARBE } from '../../lib/itemKategorien';
+import { ITEM_UI } from '../../i18n/itemText';
+import { useHelp } from '../../i18n/help';
+import { versioned } from '../../lib/assetVersion';
+import { assertLocale, href } from '../../i18n/ui';
+import { jsonForScript } from '../../lib/safeJson';
+import { erzKatalog } from '../../lib/miningLinks';
+import { SET_HERSTELLER } from '../../../scripts/lib/armor-sets.mjs';
+import { WIRKUNGEN } from '../../../scripts/lib/bergbau-wirkung.mjs';
+import { db, items, armorSets, ITEM_PATCH, num } from '../../lib/items';
+import { ITEM3D_LISTE_URL } from '../../lib/item3d';
+import { itemsWege } from '../../lib/itemsWerkbankWege';
+import { BEZUGSWEGE_UI } from '../../i18n/bezugswegeText';
+import { ORTE_DE } from '../../i18n/lootText';
+import { recipeForItem } from '../../lib/crafting';
+import { datumLang } from '../../lib/datenstand';
+import { MARKT_STAND, UEX_STUFEN, UEX_MARKT_LINK } from '../../lib/uexMarkt';
+import { itemsSuchVokabular } from '../../lib/itemsSuche';
+import Item3dDialog from '../Item3dDialog.astro';
+
+interface Props { lang: 'de' | 'en' }
+const lang = assertLocale(Astro.props.lang, 'ItemsWerkbank');
+const de = lang === 'de';
+const n = (x: number) => num(x, lang);
+const h = useHelp(lang);
+
+// Cache-Bust per Inhalt: die Adresse wechselt mit der Datei, also darf der
+// Browser sie lange behalten und holt nach jedem Bau die neue.
+const ver = (f: string) => {
+  try { return createHash('sha1').update(readFileSync(f)).digest('hex').slice(0, 8); } catch { return 'x'; }
+};
+const appJs = `/assets/items-werkbank.js?v=${ver('assets/items-werkbank.js')}`;
+const dbUrl = `/assets/universal-items.json?v=${ver('assets/universal-items.json')}`;
+const craftUrl = `/assets/crafting-db.json?v=${ver('assets/crafting-db.json')}`;
+
+const baum = kategorieBaum(lang);
+const total = db.counts.items;
+const mitQuelle = db.counts.withObtain;
+// Was das Datenblatt beantwortet, fuer das Blatt der Werkbank (Krisz
+// 27.11.2026: „wofür sollte ein User den Datenblatt öffnen?“). Laedt mit dem
+// ersten geoeffneten Item, wie das Rezept (src/lib/itemsWerkbankWege.ts).
+const wege = await itemsWege(lang);
+// Im Ueberblick statt „Datenblaetter“ (die es fuer Menschen nicht mehr gibt):
+// wie viele Items man herstellen kann.
+const herstellbar = items.filter((it) => recipeForItem(it)).length;
+
+const W = {
+  de: {
+    tabItems: 'Items', tabSets: 'Rüstungssets',
+    hilfeKurz: 'Hilfe',
+    filter: 'Filter', suche: 'Item, Hersteller oder z. B. „Helm Pyro unter 10k“', sucheKurz: 'Item, Hersteller, Fundort…', sucheLabel: 'Items durchsuchen', leeren: 'Suche leeren',
+    sortEmpf: 'Empfohlen', sortName: 'Name (A–Z)', sortNameZ: 'Name (Z–A)', sortWert: 'Wert (hoch→niedrig)', sortPreis: 'Preis (aufsteigend)', sortPreisZ: 'Preis (absteigend)',
+    sortLabel: 'Sortierung', kacheln: 'Kacheln', liste: 'Liste', ansicht: 'Ansicht',
+    alle: 'Alle Items', gruppen: 'Gruppen', kategorien: 'Kategorien',
+    nItems: 'Items', nSets: 'Sets', laden: 'Katalog wird geladen…',
+    fArt: 'Fundart', fGroesse: 'Größe', fKlasse: 'Panzerungsklasse', fSel: 'Seltenheit', fZiel: 'Verfolgungssignal', fWirkung: 'Wirkung', wirkBesser: 'besser', wirkSchlechter: 'schlechter',
+    zuruecksetzen: 'Zurücksetzen', zeigen: '{n} zeigen', keine: 'Keine Treffer', schliessen: 'Schließen',
+    ohneJs: 'Suche und Filter brauchen JavaScript. Die Kategorien führen auch so zu ihren Listen.', leerT: 'Nichts gefunden', ladeT: 'Nicht geladen', ladeK: 'Erneut laden', leerX: 'Versuch einen anderen Begriff oder nimm einen Filter heraus.', leerK: 'Alles zurücksetzen',
+    ueTitel: 'Item-Katalog', ueLead: `${n(total)} Items aus Star Citizen ${ITEM_PATCH}: Werte, Preise und Fundorte. Wähle eine Gruppe oder ein Item.`,
+    kItems: 'Items', kQuelle: 'mit Bezugsquelle', kHerstellbar: 'herstellbar', kSets: 'Sets',
+    tippSuche: 'Suche', tippBlaettern: 'blättern', tippEsc: 'schließen',
+    // Ueberblick: was das Blatt beantwortet, statt der Gruppen, die links
+    // schon stehen (Krisz 27.11.2026: „das ist doch nur das was links schon ist“).
+    ueWas: 'Im Blatt zu jedem Item',
+    ueWasListe: [
+      ['shop', 'Kaufen nach System', 'Preis ab, Spanne und jede Verkaufsstelle, nach System gefiltert.'],
+      ['loot', 'Finden', 'Bestätigte Fundorte und wo es sonst auftaucht.'],
+      ['tier', 'Herstellen', 'Rezept und Missionen zum Bauplan, weiter in die Crafting-Werkbank.'],
+      ['ship', 'Ab Werk', 'Welche Schiffe und Fahrzeuge es ab Werk verbaut haben.'],
+      ['tag', 'Vergleichen', 'Ähnliche Items und der Preis des ganzen Sets.'],
+    ],
+    craftOeffnen: 'Im Crafting öffnen', craftMehr: '{n} weitere in der Crafting-Werkbank',
+    craftKeiner: 'Kein Bauplan bekannt', craftKeinerLang: 'Für dieses Item ist kein Bauplan bekannt, deshalb gibt es kein Rezept im Crafting.',
+    setAnsehen: 'Set ansehen', setTeile: 'Teile in der Liste zeigen',
+    setGanz: 'Rüstungsset ansehen',
+    schiffZeigen: 'In der Schiffsliste zeigen', fahrzeugWerte: 'Die technischen Daten dieses Fahrzeugs stehen in der Schiffsliste.',
+    melden: 'Falschen Wert melden', hAehnlich: 'Ähnliche Items', hSerie: 'Ab Werk verbaut', hWerkzeuge: 'In den Werkzeugen',
+    hQuellen: 'Bezugsquellen', hWerte: 'Technische Daten', hText: 'Beschreibung', hVar: 'Varianten', hSet: 'Set', hCraft: 'Crafting-Rezept', hGuide: 'Fundort-Guide', hTeile: 'Teile',
+    zurueck: 'Zurück zu {name}', kAb: 'ab', kSchnitt: 'Ø Preis', kQuellen: 'Quellen', kGroesse: 'Größe', kTeile: 'Teile', kKern: 'Kernslots', kKlasse: 'Klasse',
+    setKomplett: 'komplett', setTeilweise: '{n}/4 Kernslots', setFilter: 'Set: {name}',
+    craftLaden: 'Rezept wird geladen…', imAll: 'im All',
+    kurzSets: 'Sets', kurzItems: 'Items',
+    // Erkannte Begriffe der Suche als Chips (wie im Schiffsfinder).
+    qPreis: 'bis {n} aUEC', qWeg: '„{name}“ aus der Suche nehmen',
+    // Auswahl im 3D-Dialog (Krisz 27.11.2026, wie im Prototyp).
+    i3dDieses: 'Dieses Item', i3dFarben: 'Andere Farben', i3dAlle: 'Alle {n} nebeneinander', i3dAuswahl: '{n} von {total} nebeneinander',
+    i3dGrund: 'Grundmodell', i3dSet: 'Ganzes Set', i3dGetragen: '{name} getragen', i3dTeile: 'Einzelteile', i3dTeileGroesse: '{n} Teile · {mb} MB',
+    // Detailansicht (Krisz 28.11.2026): je Weg ein Knopf mit ganz kurzem
+    // Text, alles Weitere in eingeklappten Abschnitten.
+    hMehr: 'Mehr zum Item', alleZeigen: 'Alle {n} zeigen', dmgMeist: 'überwiegend {art}',
+    wkWikelo: 'Wikelo', wkSchiff: 'Mit dem Schiff',
+    wvOrtsart: '1 Ortsart bestätigt', wvOrtsarten: '{n} Ortsarten bestätigt', wvOrt: '1 Ort, unbestätigt', wvOrte: '{n} Orte, unbestätigt',
+    wvFundMix: '{b} bestätigt · {u} unbestätigt', wvOffen: 'Ort offen',
+    wvMission: '1 Mission', wvMissionen: '{n} Missionen', wvWikelo: 'über Wikelo', wvQuelle: 'Quelle offen',
+    wvTausch: '1 Tausch', wvTausche: '{n} Tausche', wvVerbaut: '{n}× verbaut', wvSchiff: '1 Schiff', wvSchiffe: '{n} Schiffe', wvWege: '{n} Wege',
+  },
+  en: {
+    tabItems: 'Items', tabSets: 'Armor sets',
+    hilfeKurz: 'Help',
+    filter: 'Filter', suche: 'Item, maker or e.g. “helmet pyro under 10k”', sucheKurz: 'Item, maker, location…', sucheLabel: 'Search items', leeren: 'Clear search',
+    sortEmpf: 'Featured', sortName: 'Name (A–Z)', sortNameZ: 'Name (Z–A)', sortWert: 'Value (high→low)', sortPreis: 'Price (low→high)', sortPreisZ: 'Price (high→low)',
+    sortLabel: 'Sort', kacheln: 'Tiles', liste: 'List', ansicht: 'View',
+    alle: 'All items', gruppen: 'Groups', kategorien: 'Categories',
+    nItems: 'Items', nSets: 'Sets', laden: 'Loading catalog…',
+    fArt: 'Availability', fGroesse: 'Size', fKlasse: 'Armor class', fSel: 'Rarity', fZiel: 'Tracking signal', fWirkung: 'Effect', wirkBesser: 'better', wirkSchlechter: 'worse',
+    zuruecksetzen: 'Reset', zeigen: 'Show {n}', keine: 'No results', schliessen: 'Close',
+    ohneJs: 'Search and filters need JavaScript. The categories still lead to their lists.', leerT: 'Nothing found', ladeT: 'Not loaded', ladeK: 'Try again', leerX: 'Try another term or remove a filter.', leerK: 'Reset everything',
+    ueTitel: 'Item catalog', ueLead: `${n(total)} items from Star Citizen ${ITEM_PATCH}: stats, prices and locations. Pick a group or an item.`,
+    kItems: 'Items', kQuelle: 'with a source', kHerstellbar: 'craftable', kSets: 'Sets',
+    tippSuche: 'search', tippBlaettern: 'step through', tippEsc: 'close',
+    ueWas: 'In every item sheet',
+    ueWasListe: [
+      ['shop', 'Buy by system', 'Lowest price, range and every shop, filtered by system.'],
+      ['loot', 'Find', 'Confirmed loot locations and where else it turns up.'],
+      ['tier', 'Craft', 'Recipe and the missions for the blueprint, on into the crafting workbench.'],
+      ['ship', 'Stock fit', 'Which ships and vehicles come with it fitted.'],
+      ['tag', 'Compare', 'Similar items and the price of the full set.'],
+    ],
+    craftOeffnen: 'Open in crafting', craftMehr: '{n} more in the crafting workbench',
+    craftKeiner: 'No known blueprint', craftKeinerLang: 'There is no known blueprint for this item, so crafting has no recipe for it.',
+    setAnsehen: 'View set', setTeile: 'Show parts in the list',
+    setGanz: 'View armor set',
+    schiffZeigen: 'Show in the ship list', fahrzeugWerte: 'This vehicle’s technical data is in the ship list.',
+    melden: 'Report a wrong value', hAehnlich: 'Similar items', hSerie: 'Fitted as standard', hWerkzeuge: 'In the tools',
+    hQuellen: 'Where to get it', hWerte: 'Specifications', hText: 'Description', hVar: 'Variants', hSet: 'Set', hCraft: 'Crafting recipe', hGuide: 'Location guide', hTeile: 'Parts',
+    zurueck: 'Back to {name}', kAb: 'from', kSchnitt: 'Avg. price', kQuellen: 'Sources', kGroesse: 'Size', kTeile: 'Parts', kKern: 'Core slots', kKlasse: 'Class',
+    setKomplett: 'complete', setTeilweise: '{n}/4 core slots', setFilter: 'Set: {name}',
+    craftLaden: 'Loading recipe…', imAll: 'in space',
+    kurzSets: 'Sets', kurzItems: 'Items',
+    qPreis: 'up to {n} aUEC', qWeg: 'Remove “{name}” from the search',
+    i3dDieses: 'This item', i3dFarben: 'Other colors', i3dAlle: 'All {n} side by side', i3dAuswahl: '{n} of {total} side by side',
+    i3dGrund: 'Base model', i3dSet: 'Full set', i3dGetragen: '{name} worn', i3dTeile: 'Parts', i3dTeileGroesse: '{n} parts · {mb} MB',
+    hMehr: 'More about this item', alleZeigen: 'Show all {n}', dmgMeist: 'mostly {art}',
+    wkWikelo: 'Wikelo', wkSchiff: 'With the ship',
+    wvOrtsart: '1 location type confirmed', wvOrtsarten: '{n} location types confirmed', wvOrt: '1 location, unconfirmed', wvOrte: '{n} locations, unconfirmed',
+    wvFundMix: '{b} confirmed · {u} unconfirmed', wvOffen: 'Location unknown',
+    wvMission: '1 mission', wvMissionen: '{n} missions', wvWikelo: 'via Wikelo', wvQuelle: 'Source unknown',
+    wvTausch: '1 trade', wvTausche: '{n} trades', wvVerbaut: '{n}× fitted', wvSchiff: '1 ship', wvSchiffe: '{n} ships', wvWege: '{n} ways',
+  },
+}[lang];
+
+const CFG = {
+  lang,
+  dbUrl,
+  craftUrl,
+  // Nur noch fuer die Kachel (Strg-Klick, Crawler) und als Kennung im
+  // Meldeformular; fuer Menschen fuehrt kein Knopf mehr aufs Datenblatt.
+  itemBase: de ? '/de/items/' : '/items/',
+  craftPage: href('/topics/crafting.html', lang),
+  // Was das Datenblatt beantwortet (src/lib/itemsWerkbankWege.ts) und wohin
+  // die Antworten fuehren: nur in Werkbaenke und Werkzeuge.
+  wegeUrl: wege.url,
+  bw: BEZUGSWEGE_UI[lang],
+  // Ortsarten ohne bestaetigten Ort sind eigener Text und stehen in der
+  // Sprache der Seite, wie obtainLabel() sie aufs Datenblatt schreibt.
+  lootOrte: de ? ORTE_DE : undefined,
+  schiffe: href('/schiffe.html', lang),
+  wikelo: href('/topics/wikelo-emporium.html', lang),
+  bruch: href('/fracturing.html', lang),
+  feedback: href('/feedback.html', lang),
+  // Stand der Kaufpreise, wie das Datenblatt ihn unter die Tabelle schreibt.
+  preisStand: datumLang(db.pricesAsOf, lang),
+  // Spielermarkt (Krisz 03.12.2026): Stand der UEX-Durchschnitte, Namen der
+  // Qualitaetsstufen und die Angebotsseite auf UEX ({id} = UEX-Item-Nummer).
+  marktStand: datumLang(MARKT_STAND, lang),
+  marktStufen: UEX_STUFEN,
+  marktLink: UEX_MARKT_LINK,
+  baum: baum.map((g) => ({ r: g.root, s: g.slug, n: g.name, c: g.n, g: g.g, f: g.farbe, b: g.blaetter.map((b) => ({ k: b.cat, s: b.slug, n: b.name, c: b.n, g: b.g })) })),
+  zb: ZEICHEN_BLATT,
+  zg: ZEICHEN_GRUPPE,
+  farben: GRUPPEN_FARBE,
+  erze: erzKatalog(lang),
+  setHersteller: SET_HERSTELLER,
+  // Bergbau-Module und -Gadgets: Wirkungen in ihrer Folge, mit Richtung und
+  // Label-Schluesseln (scripts/lib/bergbau-wirkung.mjs; Datenblatt wie statRows)
+  wirkungen: WIRKUNGEN.map((x) => ({ k: x.k, r: x.richtung, zeile: x.zeile, kurz: x.kurz, filter: x.filter })),
+  t: ITEM_UI[lang],
+  w: W,
+  // „In 3D ansehen“: Liste der Modelle, nur im Vorschau-Bau (src/lib/item3d.ts).
+  i3dListe: ITEM3D_LISTE_URL,
+  // Smart Search wie im Schiffsfinder des Hangars: derselbe Suchkern
+  // (assets/smart-suche.js, per import() mit Versionsadresse) und was er hier
+  // erkennt (src/lib/itemsSuche.ts; Hersteller kommen aus dem Katalog).
+  sucheUrl: versioned('assets/smart-suche.js', '/assets/smart-suche.js'),
+  suche: itemsSuchVokabular(),
+};
+
+// Ring um das Emblem: gestrichelte Bahn, gezogener Kreis, vier Marken.
+const RING = '<svg viewBox="0 0 120 120" fill="none" aria-hidden="true"><circle class="wzb-ring__a" cx="60" cy="60" r="56"/><circle class="wzb-ring__b" cx="60" cy="60" r="44"/><path class="wzb-ring__c" d="M60 0v10M60 110v10M0 60h10M110 60h10"/></svg>';
+const allePfad = href('/items.html', lang);
+---
+<style is:inline set:html={WZ_CSS + '\n' + wzZeichenCss('.wz')}></style>
+<style is:inline>
+/* Items: Farben der Seite (Violett und Bernstein wie bisher der Finder). */
+.wz--items{--akz:#A78BFA;--wert:#FFB84D}
+/* „Elemente erklären“ unter den Schritten der Anleitung. */
+.wz-hilfe__el{display:inline-flex;align-items:center;min-height:2.2rem;margin:.9rem 0 0;padding:.35rem .9rem;border:1px solid var(--hl2);border-radius:999px;background:none;color:var(--tx);font:inherit;font-size:var(--fs-7);font-weight:700;cursor:pointer;transition:border-color var(--dur-fast) var(--ease-ui),background-color var(--dur-fast) var(--ease-ui)}
+.wz-hilfe__el:hover,.wz-hilfe__el[aria-pressed="true"]{border-color:var(--akz);background:color-mix(in srgb,var(--akz) 14%,transparent)}
+.wz-hilfe__el:focus-visible{outline:2px solid var(--akz);outline-offset:2px}
+.wz--items .wz-gr__liste{border-left:0}
+/* Was das Datenblatt beantwortet (Krisz 27.11.2026), im Blatt der Werkbank. */
+.wzb-melden a,.wzb-wp__z a{color:var(--tx);text-decoration:underline;text-decoration-color:var(--hl2);text-underline-offset:2px}
+.wzb-melden a:hover,.wzb-wp__z a:hover{text-decoration-color:currentColor}
+.wzb-link:focus-visible,.wzb-sysb:focus-visible{outline:2px solid var(--akz);outline-offset:2px}
+.wzb-zw{margin:0 0 .2rem}
+.wzb-link{padding:0;border:0;background:none;color:var(--tx);font:inherit;text-decoration:underline;text-decoration-color:var(--hl2);text-underline-offset:2px;cursor:pointer}
+.wzb-preise{margin:0 0 .55rem;font-size:var(--fs-4);color:var(--mu)}
+.wzb-preise b{color:var(--tx);font-variant-numeric:tabular-nums}
+.wzb-sys{display:flex;flex-wrap:wrap;gap:.35rem;margin:0 0 .6rem}
+.wzb-sys[hidden]{display:none}
+.wzb-sysb{min-height:2rem;padding:.2rem .75rem;border:1px solid var(--hl2);border-radius:999px;background:none;color:var(--mu);font:inherit;font-size:var(--fs-4);cursor:pointer}
+.wzb-sysb[aria-pressed="true"]{border-color:var(--akz);background:color-mix(in srgb,var(--akz) 14%,transparent);color:var(--tx)}
+.wzb-setpreis{margin:.2rem 0 .6rem;font-size:var(--fs-5);line-height:1.5;color:var(--tx);overflow-wrap:anywhere}
+.wzb-setpreis:empty{display:none}
+.wzb-akt+.wzb-setpreis{margin-top:.85rem}
+.wzb-setpreis.is-leer,.wzb-setpreis.is-leer b,.wzb-setpreis__ort{color:var(--mu);font-weight:400}
+.wzb-serie a.wz-tag{color:var(--tx);text-decoration:none}
+/* Bergbau-Wirkung auf der Karte: besser in der Akzentfarbe, schlechter warm
+   (wie die Richtung in der Crafting-Werkbank); das Urteil steht zusaetzlich als Text */
+.wz-wirk.is-besser{color:var(--akz)}
+.wz-wirk.is-schlechter{color:#ff8a70}
+.wzb-serie a.wz-tag:hover{border-color:var(--akz)}
+.wzb-mehr{margin:.5rem 0 0;font-size:var(--fs-4);color:var(--mu)}
+.wzb-mehr summary{cursor:pointer}
+.wzb-melden{margin:.6rem 0 0;font-size:var(--fs-4);color:var(--mu)}
+/* Detailansicht (Krisz 28.11.2026: „zu unübersichtlich, zu viel“, „ganz
+   einfache buttons“): je Weg ein Knopf, darunter klappt sein Teil auf. */
+.wzb-wl{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,9.6rem),1fr));gap:.45rem;margin:0;padding:0;list-style:none}
+.wzb-weg{min-width:0}
+.wzb-wk{display:flex;align-items:center;gap:.6rem;width:100%;min-height:3.15rem;padding:.45rem .6rem .45rem .7rem;border:1px solid var(--hl2);border-radius:8px;background:var(--e2);color:var(--tx);font:inherit;text-align:left;cursor:pointer;transition:border-color var(--dur-fast) var(--ease-ui),background-color var(--dur-fast) var(--ease-ui)}
+.wzb-wk > .wi:first-child{flex:none;width:1.2rem;height:1.2rem;color:var(--akz)}
+.wzb-weg[data-weg="kaufen"] .wzb-wk > .wi:first-child,.wzb-weg[data-weg="herstellen"] .wzb-wk > .wi:first-child{color:var(--wert)}
+.wzb-weg[data-weg="finden"] .wzb-wk > .wi:first-child{color:#7BD88F}
+.wzb-wk__t{display:flex;flex-direction:column;gap:.05rem;min-width:0;margin-right:auto}
+.wzb-wk__t b{font-size:var(--fs-6);font-weight:700;line-height:1.2}
+.wzb-wk__t small{font-size:var(--fs-4);line-height:1.3;color:var(--mu);overflow-wrap:anywhere}
+.wzb-wk > .wi--chev{flex:none;width:.95rem;height:.95rem;color:var(--mu2);transition:transform var(--dur-base) var(--out)}
+.wzb-wk:hover{border-color:color-mix(in srgb,var(--akz) 60%,transparent);background:color-mix(in srgb,var(--akz) 6%,var(--e2))}
+.wzb-wk[aria-expanded="true"]{border-color:var(--akz);background:color-mix(in srgb,var(--akz) 13%,var(--e2))}
+.wzb-wk[aria-expanded="true"] > .wi--chev{transform:rotate(180deg);color:var(--akz)}
+.wzb-wk:focus-visible{outline:2px solid var(--akz);outline-offset:2px}
+.wzb-wp{margin:.55rem 0 0;padding:.75rem .8rem .85rem;border:1px solid var(--hl);border-radius:10px;background:rgba(0,0,0,.16)}
+.wzb-wp[hidden]{display:none}
+.wzb-wp__n{margin:0 0 .55rem;font-size:var(--fs-5);line-height:1.5;color:var(--mu)}
+.wzb-wp__z{display:grid;gap:.2rem;margin:0 0 .6rem;padding:0;list-style:none;font-size:var(--fs-5);line-height:1.45;color:var(--tx)}
+.wzb-wp__lbl{margin:.7rem 0 .4rem;font-size:var(--fs-1);font-weight:700;letter-spacing:var(--ls-12);text-transform:uppercase;color:var(--mu)}
+.wzb-wp .wzb-akt{margin-top:.65rem}
+.wzb-wp .wzb-q li{grid-template-columns:minmax(0,1fr) auto;gap:.5rem;padding:.4rem .6rem}
+.wzb-wp .wzb-q__z{display:none}
+.wzb-wp .wzb-note{margin-top:.65rem}
+.wzb-wp .wzb-chips{margin:0}
+.wzb-teilschiffe a.wz-tag{color:var(--tx);text-decoration:none}
+.wzb-teilschiffe a.wz-tag:hover{border-color:var(--akz)}
+.wzb-sysb em{margin-left:.15rem;font-style:normal;color:var(--mu2)}
+.wzb-alle{width:100%;margin-top:.45rem}
+/* Spielermarkt (Krisz 03.12.2026): je Qualitaetsstufe Ø und Angebote. */
+.wzb-weg[data-weg="spielermarkt"] .wzb-wk > .wi:first-child{color:var(--wert)}
+.wzb-markt{display:grid;gap:.3rem;margin:0 0 .55rem;padding:0;list-style:none}
+.wzb-markt li{display:flex;flex-wrap:wrap;align-items:baseline;gap:.2rem .6rem;padding:.4rem .6rem;border:1px solid var(--hl);border-radius:8px;background:var(--e2)}
+.wzb-markt__q{min-width:5.6rem;font-size:var(--fs-4);font-weight:700;color:var(--mu)}
+.wzb-markt b{font-size:var(--fs-6);color:var(--tx);font-variant-numeric:tabular-nums}
+.wzb-markt small{font-size:var(--fs-4);color:var(--mu)}
+/* „Mehr zum Item“: eingeklappte Abschnitte untereinander. */
+.wzb-abs{display:flex;flex-direction:column;gap:.4rem}
+#wzb-craft,#wzb-mehr{display:contents}
+.wzb-abs:not(:has(details)) > .wzb-h{display:none}
+.wzb-abs > .wzb-h{margin-bottom:.3rem}
+.wzb-ab{border:1px solid var(--hl);border-radius:8px;background:var(--e2)}
+.wzb-ab > summary{display:flex;align-items:center;gap:.6rem;min-height:2.75rem;padding:.4rem .75rem .4rem .85rem;list-style:none;cursor:pointer;font-size:var(--fs-6);font-weight:700;color:var(--tx);border-radius:8px;transition:color var(--dur-fast) var(--ease-ui)}
+.wzb-ab > summary::-webkit-details-marker{display:none}
+.wzb-ab__t{min-width:0;margin-right:auto}
+.wzb-ab > summary em{padding:.05rem .45rem;border-radius:999px;background:rgba(255,255,255,.08);font-size:var(--fs-2);font-style:normal;color:var(--mu)}
+.wzb-ab > summary .wi--chev{flex:none;width:.95rem;height:.95rem;color:var(--mu2);transition:transform var(--dur-base) var(--out)}
+.wzb-ab[open] > summary .wi--chev{transform:rotate(180deg)}
+.wzb-ab > summary:hover{color:var(--akz)}
+.wzb-ab > summary:focus-visible{outline:2px solid var(--akz);outline-offset:2px}
+.wzb-ab__in{padding:.15rem .8rem .85rem}
+.wzb-ab__in > .wzb-note:first-child{margin-top:0}
+#wzb-mehr > .wzb-note,#wzb-mehr > .wzb-akt{margin:.2rem 0 0}
+/* Schadensart als Zeichen vor der Zahl (Krisz 28.11.2026: „so ein energy
+   symbol und 18“): in den Kennwerten, auf der Kachel und in den Daten. */
+.wz--items{--dmg-physical:#F2B25C;--dmg-energy:#5CC8FF;--dmg-distortion:#C792FF;--dmg-thermal:#FF7A59;--dmg-biochemical:#7BD88F;--dmg-stun:#FFE066}
+.wz-dmg__z[data-dmg="physical"]{color:var(--dmg-physical)}
+.wz-dmg__z[data-dmg="energy"]{color:var(--dmg-energy)}
+.wz-dmg__z[data-dmg="distortion"]{color:var(--dmg-distortion)}
+.wz-dmg__z[data-dmg="thermal"]{color:var(--dmg-thermal)}
+.wz-dmg__z[data-dmg="biochemical"]{color:var(--dmg-biochemical)}
+.wz-dmg__z[data-dmg="stun"]{color:var(--dmg-stun)}
+.wz-dmg{display:inline-flex;align-items:center;gap:.2em;white-space:nowrap}
+/* Verfolgungssignal gelenkter Raketen (Krisz 03.12.2026: „gut erkennbar“):
+   Zeichen und Farbe je Art auf Kachel, Kennwert, Daten und Filter.
+   Infrarot warm (Waerme), EM blau (Abstrahlung), Querschnitt gruen (Radar). */
+.wz--items{--trk-Infrared:#FF8A4C;--trk-Electromagnetic:#5CC8FF;--trk-CrossSection:#7BD88F}
+.wz-trk[data-trk="Infrared"],.wz-f[data-trk="Infrared"]{--trk:var(--trk-Infrared)}
+.wz-trk[data-trk="Electromagnetic"],.wz-f[data-trk="Electromagnetic"]{--trk:var(--trk-Electromagnetic)}
+.wz-trk[data-trk="CrossSection"],.wz-f[data-trk="CrossSection"]{--trk:var(--trk-CrossSection)}
+.wz-trk{display:inline-flex;align-items:center;gap:.3em;white-space:nowrap}
+.wz-trk .wz-trk__z{width:1em;height:1em;color:var(--trk)}
+.wz-tag.wz-trk{background:color-mix(in srgb,var(--trk) 16%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--trk) 45%,transparent);color:#fff}
+/* Kennwert: Wort umbrechen lassen (Silbentrennung wie .is-txt), das Zeichen steht im Fluss davor */
+.wzb-kenn b.wz-trk{display:block;font-size:var(--fs-9);white-space:normal}
+.wzb-kenn b.wz-trk .wz-trk__z{display:inline-block;margin-right:.3em;vertical-align:-.15em}
+/* Listenansicht blendet die Merkmale aus; das Verfolgungssignal bleibt als eigene Zeile unter dem Namen */
+.wz-gitter.is-liste .wz-k__tags:has(.wz-trk){display:flex;grid-column:2}
+.wz-gitter.is-liste .wz-k__tags:has(.wz-trk)>:not(.wz-trk){display:none}
+.wz-f[data-trk]{display:inline-flex;align-items:center;gap:.35em}
+.wz-f[data-trk]::before{content:"";flex:none;width:.95em;height:.95em;background:var(--trk);-webkit-mask:var(--trk-i) center/contain no-repeat;mask:var(--trk-i) center/contain no-repeat}
+.wz-f[data-trk="Infrared"]::before{--trk-i:var(--i-trk-ir)}
+.wz-f[data-trk="Electromagnetic"]::before{--trk-i:var(--i-trk-em)}
+.wz-f[data-trk="CrossSection"]::before{--trk-i:var(--i-trk-cs)}
+.wzb-kenn b.is-dmg{display:flex;flex-wrap:wrap;align-items:center;gap:.1em .55em}
+.wzb-kenn b.is-dmg:has(.wz-dmg + .wz-dmg){font-size:var(--fs-9)}
+.wzb-kenn b.is-lang{font-size:var(--fs-9)}
+.wzb-kenn .wz-dmg__z{width:.8em;height:.8em}
+.wz-k__wert .wz-dmg__z{width:1.1em;height:1.1em;margin-right:.3em;vertical-align:-.22em}
+.wzb-wert .wz-dmg-t{display:block}
+.wz-dmg-n{white-space:nowrap}
+.wzb-wert .wz-dmg-sep{display:none}
+.wzb-wert .wz-dmg__z{width:1.05em;height:1.05em;margin-right:.3em;vertical-align:-.18em}
+</style>
+
+<div class="wz wz--items wz-auftakt" id="wz" data-lang={lang}>
+  <header class="wz-kopf">
+    <div class="wz-reiter" role="tablist" aria-label={W.tabItems} data-help={h('itemfinder.ctl.view')} data-ev-filter="ansicht">
+      <button class="wz-reiter__b" role="tab" type="button" id="wz-tab-items" data-tab="items" aria-selected="true" aria-controls="wz-bereich" tabindex="0"><span class="wi wi--grid4" aria-hidden="true"></span>{W.tabItems}<em>{n(total)}</em></button>
+      <button class="wz-reiter__b" role="tab" type="button" id="wz-tab-sets" data-tab="sets" aria-selected="false" aria-controls="wz-bereich" tabindex="-1"><span class="wi wi--layers" aria-hidden="true"></span>{W.tabSets}<em>{n(armorSets.length)}</em></button>
+    </div>
+    {/* Die Anleitung nach dem Vertrag aller Werkzeuge (ToolHelp.astro,
+        assets/tool-help.js, verify:help): Zweck, Schritte und der Knopf
+        „Elemente erklären“, der die Bedienelemente mit data-help umrandet.
+        Gestalt des Werkzeug-Standards; geht nie von selbst auf, sie
+        schwebt ueber der Bedienung (data-help-auto="aus"). */}
+    <details class="wz-hilfe tool-help" data-tool-id="itemfinder" data-help-auto="aus">
+      <summary data-ev-hilfe="anleitung"><span class="wi wi--help" aria-hidden="true"></span><span class="wz-hilfe__lang">{h('itemfinder.title')}</span><span class="wz-hilfe__kurz">{W.hilfeKurz}</span></summary>
+      <div class="wz-hilfe__in tool-help__body">
+        <p class="tool-help__purpose">{h('itemfinder.purpose')}</p>
+        <ol class="tool-help__steps"><li>{h('itemfinder.step1')}</li><li>{h('itemfinder.step2')}</li><li>{h('itemfinder.step3')}</li><li>{h('itemfinder.step4')}</li></ol>
+        <button type="button" class="wz-hilfe__el tool-help__elbtn js-tool-help" data-tool-id="itemfinder" data-ev-hilfe="elemente" aria-pressed="false" data-label-off={h('ui.elements')} data-label-on={h('ui.elementsOff')} data-bubble-label={h('ui.bubbleLabel')}>{h('ui.elements')}</button>
+      </div>
+    </details>
+  </header>
+
+  <div class="wz-bar">
+    <button class="wz-knopf wz-filterknopf" id="wz-filterknopf" type="button" aria-expanded="false" aria-controls="wz-schublade" data-offcanvas-toggle="wz-schublade" data-help={h('itemfinder.ctl.filter')}><span class="wi wi--filter" aria-hidden="true"></span>{W.filter}</button>
+    <div class="wz-suche" id="wz-suche" data-help={h('itemfinder.ctl.search')}>
+      <label class="wz-sr" for="wz-q">{W.sucheLabel}</label>
+      <span class="wi wi--search" aria-hidden="true"></span>
+      <input type="search" id="wz-q" placeholder={W.suche} autocomplete="off" spellcheck="false" enterkeyhint="search" data-ev-filter="suche" />
+      <kbd aria-hidden="true">/</kbd>
+      <button class="wz-leeren" id="wz-leeren" type="button" aria-label={W.leeren}><span class="wi wi--close" aria-hidden="true"></span></button>
+    </div>
+    <label class="wz-sort" data-help={h('itemfinder.ctl.sort')}>
+      <span class="wz-sr">{W.sortLabel}</span>
+      <select id="wz-sort" data-ev-filter="sortierung">
+        <option value="relevanz">{W.sortEmpf}</option>
+        <option value="name">{W.sortName}</option>
+        <option value="name-z">{W.sortNameZ}</option>
+        <option value="wert">{W.sortWert}</option>
+        <option value="preis">{W.sortPreis}</option>
+        <option value="preis-z">{W.sortPreisZ}</option>
+      </select>
+    </label>
+    <div class="wz-ansicht" role="group" aria-label={W.ansicht} data-help={h('itemfinder.ctl.layout')}>
+      <button type="button" data-ansicht="kacheln" aria-pressed="true" title={W.kacheln} aria-label={W.kacheln}><span class="wi wi--grid" aria-hidden="true"></span></button>
+      <button type="button" data-ansicht="liste" aria-pressed="false" title={W.liste} aria-label={W.liste}><span class="wi wi--list" aria-hidden="true"></span></button>
+    </div>
+  </div>
+
+  {/* Leiste: jede Kategorie als echter Link auf ihre Liste. Das Skript
+      faengt den Klick ab und filtert an Ort und Stelle; Strg-Klick,
+      Mittelklick und Crawler folgen dem Link. */}
+  <nav class="wz-rail" id="wz-rail" aria-label={W.kategorien} data-help={h('itemfinder.ctl.category')} data-ev-filter="kategorie">
+    <a class="wz-rail__alle is-an" href={allePfad} data-kat="" aria-current="true"><span class="wz-z" data-g="grid4" aria-hidden="true"></span>{W.alle}<em>{n(total)}</em></a>
+    {baum.map((g) => (
+      <div class="wz-gr" data-root={g.root} style={`--kc:${g.farbe}`}>
+        <button class="wz-gr__kopf" type="button" data-gruppe={g.slug} aria-expanded="false"><span class="wz-z" data-g={g.g} aria-hidden="true"></span><span title={g.name}>{g.name}</span><em>{n(g.n)} {W.nItems}</em><span class="wi wi--chev" aria-hidden="true"></span></button>
+        {/* Ohne Skript klappt nichts: dann steht statt des Knopfs diese
+            Ueberschrift da (noscript-Regel unten). */}
+        <p class="wz-gr__titel" hidden><span class="wz-z" data-g={g.g} aria-hidden="true"></span><span>{g.name}</span><em>{n(g.n)} {W.nItems}</em></p>
+        <ul class="wz-gr__liste">
+          {g.blaetter.map((b) => (
+            <li><a href={href(`/items/category/${b.slug}.html`, lang)} data-kat={b.slug}><span>{trennbar(b.name)}</span><em>{n(b.n)}</em></a></li>
+          ))}
+        </ul>
+      </div>
+    ))}
+  </nav>
+
+  <div class="wz-chips" id="wz-chips" aria-label={W.gruppen}></div>
+
+  <section class="wz-liste" id="wz-bereich" role="tabpanel" aria-labelledby="wz-tab-items">
+    <div class="wz-zahl" id="wz-zahl"><b id="wz-n">{n(total)}</b><span id="wz-n-l">{W.nItems}</span><span class="wz-aktiv" id="wz-aktiv"></span></div>
+    {/* Ohne Skript: die Kategorien stehen offen da und fuehren auf ihre
+        Listen (unter 1180 px dort, wo sonst die Chips stehen); Suche und
+        Treffer brauchen das Skript und sagen das. Was ohne Skript nichts
+        tut, ist weg: Reiter, Bedienleiste, Tastenhilfe, der Inhalt des
+        Ueberblicks. Die Rueckwege im Kopf bleiben. */}
+    <noscript>
+      <style is:inline set:html={`.wz-rail{display:block!important}.wz-gr__liste{display:block!important}.wz-gr__kopf,.wz-gitter,.wz-chips,.wz-reiter,.wz-bar,.wz-hilfe,.wzu .wzb-inh{display:none!important}.wz-rail .wz-gr__titel[hidden]{display:grid!important;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"z n" "z e";gap:.05rem .6rem;align-items:center;margin:0;padding:.48rem .55rem;font-size:var(--fs-7);font-weight:700;line-height:1.2;color:var(--tx)}.wz-gr__titel>.wz-z{grid-area:z}.wz-gr__titel>span:not([class]){grid-area:n}.wz-rail .wz-gr__titel>em{grid-area:e;justify-self:start;margin:0;padding:0;background:none;font-style:normal;font-size:var(--fs-2);font-weight:600;letter-spacing:var(--ls-5);color:var(--mu)}.wz-ohne-js{margin:.8rem 0;color:var(--mu);font-size:var(--fs-7)}@media (min-width:821px) and (max-width:1179px){.wz-rail{grid-area:chips;margin-bottom:1rem}}`}></style>
+      <p class="wz-ohne-js">{W.ohneJs}</p>
+    </noscript>
+    {/* data-ev-treffer / data-ev-fenster: Messereignis treffer-offen
+        (assets/ereignisse.js). Die Treffer sind die Karten; das Blatt steht
+        am Schreibtisch im Fluss und zaehlt wie ein offenes Fenster, ein
+        Link darin also nicht noch einmal. */}
+    <div class="wz-gitter vb-scrollbox" id="wz-gitter" aria-busy="true" data-ev-treffer>
+      {Array.from({ length: 12 }, () => (
+        <div class="wz-k wz-k--leer" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      ))}
+    </div>
+  </section>
+
+  <section class="wz-blatt" id="wz-blatt" aria-label={W.ueTitel} data-ev-fenster>
+    <div class="wz-blatt__box" id="wz-blatt-box" tabindex="-1">
+      <button class="wz-blatt__x" id="wz-blatt-x" type="button" aria-label={W.schliessen}><span class="wi wi--close" aria-hidden="true"></span></button>
+      <button class="wz-blatt__zur" id="wz-blatt-zur" type="button" hidden><span class="wi wi--back" aria-hidden="true"></span><span></span></button>
+      <div class="wz-blatt__inh" id="wz-blatt-inh">
+        <div class="wzu">
+          <div class="wzb-kopf" style="--kc:#A78BFA">
+            <div class="wzb-emb"><Fragment set:html={RING} /><span class="wg" data-g="grid4" aria-hidden="true"></span></div>
+            <div class="wzb-kopf__t">
+              <p class="wzb-pfad"><span>Star Citizen {ITEM_PATCH}</span></p>
+              <h2 class="wzb-name">{W.ueTitel}</h2>
+              <p class="wzu__lead">{W.ueLead}</p>
+            </div>
+          </div>
+          <div class="wzb-kenn">
+            <div><span>{W.kItems}</span><b>{n(total)}</b></div>
+            <div><span>{W.kQuelle}</span><b class="is-wert">{n(mitQuelle)}</b></div>
+            <div><span>{W.kHerstellbar}</span><b>{n(herstellbar)}</b></div>
+            <div><span>{W.kSets}</span><b>{n(armorSets.length)}</b></div>
+          </div>
+          <div class="wzb-inh">
+            <h3 class="wzb-h">{W.ueWas}</h3>
+            <ul class="wzu__was">
+              {W.ueWasListe.map(([zeichen, titel, text]) => (
+                <li><span class="wzu__z" aria-hidden="true"><span class={`wi wi--${zeichen}`}></span></span><b>{titel}</b><small>{text}</small></li>
+              ))}
+            </ul>
+            <ul class="wzu__tipp">
+              <li><kbd>/</kbd>{W.tippSuche}</li>
+              <li><kbd>↑</kbd><kbd>↓</kbd>{W.tippBlaettern}</li>
+              <li><kbd>Esc</kbd>{W.tippEsc}</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <aside class="wz-schublade" id="wz-schublade" aria-label={W.filter} data-offcanvas data-offcanvas-immer>
+    <div class="wz-schublade__kopf">{W.filter}<button type="button" id="wz-schublade-x" aria-label={W.schliessen}><span class="wi wi--close" aria-hidden="true"></span></button></div>
+    <div class="wz-fg" data-help={h('itemfinder.ctl.kind')}><h3>{W.fArt}</h3><div class="wz-fchips" id="wz-f-art" data-ev-filter="verfuegbarkeit"></div></div>
+    <div class="wz-fg" data-help={h('itemfinder.ctl.size')}><h3>{W.fGroesse}</h3><div class="wz-fchips" id="wz-f-gr" data-ev-filter="groesse"></div></div>
+    <div class="wz-fg" data-help={h('itemfinder.ctl.weight')}><h3>{W.fKlasse}</h3><div class="wz-fchips" id="wz-f-pk" data-ev-filter="gewicht"></div></div>
+    <div class="wz-fg" data-help={h('itemfinder.ctl.rarity')}><h3>{W.fSel}</h3><div class="wz-fchips" id="wz-f-sel" data-ev-filter="seltenheit"></div></div>
+    <div class="wz-fg" data-help={h('itemfinder.ctl.tracking')} hidden><h3>{W.fZiel}</h3><div class="wz-fchips" id="wz-f-ziel" data-ev-filter="signatur"></div></div>
+    <div class="wz-fg" data-help={h('itemfinder.ctl.effect')} hidden><h3>{W.fWirkung}</h3><div class="wz-fchips" id="wz-f-wk" data-ev-filter="merkmal"></div></div>
+    <div class="wz-schublade__fuss">
+      <button class="wz-knopf" type="button" id="wz-f-reset">{W.zuruecksetzen}</button>
+      <button class="wz-zeigen" type="button" id="wz-f-zeigen">{W.zeigen.replace('{n}', n(total))}</button>
+    </div>
+  </aside>
+</div>
+
+{ITEM3D_LISTE_URL && <Item3dDialog model={null} name="" lang={lang} liste={ITEM3D_LISTE_URL} />}
+<script is:inline set:html={`window.__WZI=${jsonForScript(CFG)};`} />
+<script is:inline src={appJs}></script>
+<script is:inline defer src={versioned('assets/tool-help.js', '/assets/tool-help.js')}></script>

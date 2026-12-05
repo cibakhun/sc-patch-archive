@@ -49,8 +49,15 @@
   });
 
   // ---- Klicks auf SSR-markierte Namen (data-item) ----
+  // Namen mit eigener Item-Seite sind seit 24.11.2026 echte Links (<a href>):
+  // der einfache Klick oeffnet weiter dieses Fenster, Strg-, Umschalt- und
+  // Mittelklick folgen der Adresse wie bei jedem Link. Das Fenster nennt den
+  // Link dann als ersten Weg ("Zum Datenblatt").
   function openFor(el) {
     var name = el.getAttribute('data-item');
+    var sheet = el.tagName === 'A' ? el.getAttribute('href') : null;
+    // Erze ohne Shop (UX-Audit P41): die Seite gibt den Weg zur Mining-Datenbank mit.
+    var mine = el.getAttribute('data-mine');
     if (!name || !modal || !body) return;
     body.innerHTML = '<p class="wkb__note">' + esc(tr('loading', 'Wird geladen…')) + '</p>';
     modal.hidden = false;
@@ -58,20 +65,33 @@
     loadItems().then(function () {
       if (modal.hidden) return; // inzwischen geschlossen
       var it = ITEMS_BY_NAME && ITEMS_BY_NAME[name.toLowerCase()];
-      if (it) { renderPopup(it); return; }
+      if (it) { renderPopup(it, sheet, mine); return; }
       body.innerHTML = '<h2 class="wkb__name">' + esc(name) + '</h2>' +
-        '<p class="wkb__note">' + esc(tr('catalogNote', 'Keine verifizierten Shop- oder Loot-Daten für dieses Item.')) + '</p>';
+        '<p class="wkb__note">' + esc(leerNote(mine)) + '</p>' +
+        '<p class="wkb__links">' + sheetLink(sheet) + mineLink(mine) + '</p>';
     });
   }
   grid.addEventListener('click', function (e) {
     var el = e.target.closest('[data-item]');
-    if (el) { e.preventDefault(); openFor(el); }
+    if (!el) return;
+    if (el.tagName === 'A' && (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) return;
+    e.preventDefault();
+    openFor(el);
+    zaehlen(e, el);
   });
+  // Links loesen mit Enter selbst einen Klick aus; nur die Namen ohne Seite
+  // (role="button") brauchen Enter und Leertaste von hier.
   grid.addEventListener('keydown', function (e) {
     if (e.key !== 'Enter' && e.key !== ' ') return;
     var el = e.target.closest('[data-item]');
-    if (el) { e.preventDefault(); openFor(el); }
+    if (el && el.tagName !== 'A') { e.preventDefault(); openFor(el); zaehlen(e, el); }
   });
+  // Messereignis treffer-offen (assets/ereignisse.js) fuer die Namen ohne
+  // eigene Seite (role="button"): Namen mit Seite sind Links, die zaehlt
+  // ereignisse.js schon wie jeden Treffer-Link einer Werkzeugseite.
+  function zaehlen(e, el) {
+    if (e.isTrusted && el.tagName !== 'A' && window.vbEreignis) window.vbEreignis('treffer-offen');
+  }
 
   // ---- Popup (kompakter Item-Finder-Ausschnitt) ----
   var modal = document.getElementById('wkb-modal');
@@ -93,8 +113,22 @@
     return k;
   }
 
-  function renderPopup(it) {
-    var url = (CFG.itemPage || '/item-finder.html') + '?item=' + encodeURIComponent(it.name);
+  function sheetLink(sheet) {
+    return sheet ? '<a class="wkb__flink wkb__flink--sheet" href="' + esc(sheet) + '">' + esc(tr('openSheet', 'Zum Datenblatt')) + ' &rarr;</a>' : '';
+  }
+
+  function leerNote(mine) {
+    return mine
+      ? tr('mineNote', 'Kein Shop: Dieses Material wird abgebaut. Fundorte und Werte stehen in der Mining-Datenbank.')
+      : tr('catalogNote', 'Keine verifizierten Shop- oder Loot-Daten für dieses Item.');
+  }
+
+  function mineLink(mine) {
+    return mine ? '<a class="wkb__flink" href="' + esc(mine) + '">' + esc(tr('openMining', 'Fundorte in Mining')) + ' &rarr;</a>' : '';
+  }
+
+  function renderPopup(it, sheet, mine) {
+    var url = (CFG.itemPage || '/items.html') + '?item=' + encodeURIComponent(it.name);
     var html = '<div class="wkb__cat">' + esc(it.category || '') + '</div>' +
       '<h2 class="wkb__name">' + esc(it.name) + '</h2>' +
       '<h3 class="wkb__h">' + esc(tr('sectionObtain', 'Bezugsquellen')) + '</h3>';
@@ -110,12 +144,20 @@
           '<b>' + (o.price != null ? Number(o.price).toLocaleString(LOC) + ' aUEC' : '—') + '</b></div>';
       }).join('') + '</div>';
       if (obtain.length > shown.length) {
-        html += '<p class="wkb__note">' + esc(tr('more', '+{n} weitere Quellen im Item Finder').replace('{n}', obtain.length - shown.length)) + '</p>';
+        html += '<p class="wkb__note">' + esc(tr('more', '+{n} weitere Quellen auf der Items-Seite').replace('{n}', obtain.length - shown.length)) + '</p>';
       }
-    } else {
-      html += '<p class="wkb__note">' + esc(tr('catalogNote', 'Keine verifizierten Shop- oder Loot-Daten für dieses Item.')) + '</p>';
     }
-    html += '<a class="wkb__flink" href="' + esc(url) + '">' + esc(tr('openFinder', 'Im Item Finder öffnen')) + ' &rarr;</a>';
+    // Ab Werk auf einem Schiff, wie auf der Items-Seite: ein eigener Weg, auch
+    // neben Shop- und Loot-Zeilen.
+    if (it.werk && it.werk.length) {
+      html += '<p class="wkb__note" data-ab-werk="' + it.werk.length + '">' + esc(it.werk.length === 1
+        ? tr('stockOne', 'Ab Werk auf {name} verbaut.').replace('{name}', it.werk[0])
+        : tr('stockMany', 'Ab Werk auf {n} Schiffen und Fahrzeugen verbaut, z. B. {names}.').replace('{n}', it.werk.length.toLocaleString(LOC)).replace('{names}', it.werk.slice(0, 2).join(', '))) + '</p>';
+    } else if (!obtain.length) {
+      html += '<p class="wkb__note">' + esc(leerNote(mine)) + '</p>';
+    }
+    html += '<p class="wkb__links">' + sheetLink(sheet) + mineLink(mine) +
+      '<a class="wkb__flink" href="' + esc(url) + '">' + esc(tr('openFinder', 'Auf der Items-Seite öffnen')) + ' &rarr;</a></p>';
     body.innerHTML = html;
   }
 
@@ -129,7 +171,9 @@
     grid.querySelectorAll('.wk-tc').forEach(function (card) {
       var hit = false;
       card.querySelectorAll('.wk-mats li, .wk-get-name').forEach(function (el) {
-        var canon = el.getAttribute('data-item'); // kanonischer DB-Name (SSR)
+        // data-item sitzt am Namen selbst (Belohnung) oder am Link/Knopf im <li>
+        var marked = el.hasAttribute('data-item') ? el : el.querySelector('[data-item]');
+        var canon = marked && marked.getAttribute('data-item'); // kanonischer DB-Name (SSR)
         if (canon && canon.toLowerCase() === wl) hit = true;
         else if (parseName(el.textContent).toLowerCase() === wl) hit = true;
       });

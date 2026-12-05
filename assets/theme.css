@@ -79,6 +79,13 @@ body::-webkit-scrollbar,
      Schrift erbt die Textfarbe (hell auf hellem Akzent, 1,6:1). */
   --ink: #05070d;
 
+  /* Ziffern- und Messwertschrift. Werkzeuge wie Fracturing und Mining
+     benutzen var(--font-mono), definieren es aber nicht in
+     ihrer eigenen Palette — ohne diesen Rückfallwert fielen ihre Zahlen auf
+     die Serifenschrift des Browsers oder auf Consolas. Eine Palette, die den
+     Token selbst setzt, gewinnt weiter (sie steht nach theme.css). */
+  --font-mono: 'Share Tech Mono', ui-monospace, monospace;
+
   /* --- Schleier: Filme auf Flächen (nicht auf Fotos) --- */
   --veil: rgba(0, 0, 0, 0.4); /* abdunkelnder Chip-/Tag-Hintergrund */
   --veil-2: rgba(0, 0, 0, 0.55); /* kräftiger, z. B. runde Icon-Knöpfe */
@@ -243,9 +250,16 @@ body::-webkit-scrollbar,
    standen sie auf 3440 px bei x=36 und x=3404, gut 1100 px neben dem
    Inhalt. Unter 2240 px Fensterbreite greift der Wert nie.
 
+   Seit dem Großbild (03.12.2026, Layout.astro) wächst die Wurzelschrift
+   ab 1921 px mit. Beide Werte rechnen deshalb in rem / 18, also in den
+   Pixeln eines 1080p-Fensters: 1920rem / 18 ist auf 2560 px 2400 px, der
+   Zuschlag dort 120 px statt 480 px. Die Seite steht auf 2560 px wie auf
+   1920 px, nur größer, und ein Breitbild (3440 px) bekommt weiter mehr
+   Spalten statt nur größerer.
+
    Auf blankem :root{} wie Schicht 4: keine Farben.
    ============================================================ */
 :root {
-  --vb-breit: clamp(0px, calc((100vw - 1920px) * 0.75), 800px);
-  --vb-leiste: 2240px;
+  --vb-breit: clamp(0px, calc((100vw - 1920rem / 18) * 0.75), 800rem / 18);
+  --vb-leiste: calc(2240rem / 18);
 }

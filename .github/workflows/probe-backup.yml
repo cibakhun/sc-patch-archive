@@ -40,18 +40,23 @@ concurrency:
 
 env:
   # dieselbe CLI-Version wie in scripts/backup/vorlage-backup-repo.yml
-  SUPABASE_CLI: '3.0.0'
+  SUPABASE_CLI: '3.3.0'
+  # Auth der erfundenen Quelle laeuft absichtlich NICHT in der Version der CLI
+  # (3.3.0 bringt v2.198.0 mit) — so wie Live, wenn Supabase Auth anhebt. Die
+  # Probe muss sich an den Stand der Quelle binden (plattform.mjs), sonst
+  # reisst der Vergleich. Gleich der CLI-Version: probe-quelle.sh reisst.
+  VB_SONDE_AUTH_VERSION: 'v2.197.0'
 
 jobs:
   probe:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
 

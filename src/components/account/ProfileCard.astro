@@ -19,7 +19,7 @@ const t = {
   copyTitle: lang === 'de' ? 'Handle kopieren' : 'Copy handle',
   publicProfile: lang === 'de' ? 'Öffentliches Profil' : 'Public Profile',
   statSince: lang === 'de' ? 'Dabei seit' : 'Member since',
-  statFavs: lang === 'de' ? 'Favoriten' : 'Favorites',
+  statFavs: lang === 'de' ? 'Flotte' : 'Fleet',
   statFriends: lang === 'de' ? 'Freunde' : 'Friends',
   statComplete: lang === 'de' ? 'Profil' : 'Profile',
   transmission: 'TRANSMISSION',
@@ -244,16 +244,16 @@ const t = {
 
   .vp-corner {
     position: absolute;
-    width: 10px;
-    height: 10px;
+    width: calc(10rem / 18);
+    height: calc(10rem / 18);
     border: 2px solid var(--accent);
     z-index: 6;
     pointer-events: none;
   }
-  .vp-corner--tl { top: 5px; left: 5px; border-right: 0; border-bottom: 0; }
-  .vp-corner--tr { top: 5px; right: 5px; border-left: 0; border-bottom: 0; }
-  .vp-corner--bl { bottom: 5px; left: 5px; border-right: 0; border-top: 0; }
-  .vp-corner--br { bottom: 5px; right: 5px; border-left: 0; border-top: 0; }
+  .vp-corner--tl { top: calc(5rem / 18); left: calc(5rem / 18); border-right: 0; border-bottom: 0; }
+  .vp-corner--tr { top: calc(5rem / 18); right: calc(5rem / 18); border-left: 0; border-bottom: 0; }
+  .vp-corner--bl { bottom: calc(5rem / 18); left: calc(5rem / 18); border-right: 0; border-top: 0; }
+  .vp-corner--br { bottom: calc(5rem / 18); right: calc(5rem / 18); border-left: 0; border-top: 0; }
 
   /* ---------- 1 · Registry-Chrome ---------- */
   .vp-chrome {
@@ -292,7 +292,7 @@ const t = {
   /* ---------- 2 · Banner ---------- */
   .vp-banner {
     position: relative;
-    height: 190px;background:var(--media-void, var(--veil-2));
+    height: calc(190rem / 18);background:var(--media-void, var(--veil-2));
     overflow: hidden;
   }
 
@@ -360,17 +360,17 @@ const t = {
 
   .vp-bracket {
     position: absolute;
-    width: 10px;
-    height: 10px;
+    width: calc(10rem / 18);
+    height: calc(10rem / 18);
     border: 2px solid var(--accent);
     opacity: 0.8;
     pointer-events: none;
     z-index: 3;
   }
-  .vp-bracket--tl { top: 10px; left: 10px; border-right: 0; border-bottom: 0; }
-  .vp-bracket--tr { top: 10px; right: 10px; border-left: 0; border-bottom: 0; }
-  .vp-bracket--bl { bottom: 10px; left: 10px; border-right: 0; border-top: 0; }
-  .vp-bracket--br { bottom: 10px; right: 10px; border-left: 0; border-top: 0; }
+  .vp-bracket--tl { top: calc(10rem / 18); left: calc(10rem / 18); border-right: 0; border-bottom: 0; }
+  .vp-bracket--tr { top: calc(10rem / 18); right: calc(10rem / 18); border-left: 0; border-bottom: 0; }
+  .vp-bracket--bl { bottom: calc(10rem / 18); left: calc(10rem / 18); border-right: 0; border-top: 0; }
+  .vp-bracket--br { bottom: calc(10rem / 18); right: calc(10rem / 18); border-left: 0; border-top: 0; }
 
   /* ---------- 3 · Avatar-Modul ---------- */
   .vp-avatar-row {
@@ -381,14 +381,14 @@ const t = {
     justify-content: space-between;
     gap: 1rem;
     padding: 0 1.6rem;
-    margin-top: -62px;
+    margin-top: calc(-62rem / 18);
   }
 
   .vp-avatar-module {
     position: relative;
     flex: none;
-    width: 132px;
-    height: 132px;
+    width: calc(132rem / 18);
+    height: calc(132rem / 18);
     display: grid;
     place-items: center;
     color: var(--accent);
@@ -409,8 +409,8 @@ const t = {
   @keyframes pcSpinRev { to { transform: rotate(-360deg); } }
 
   .vp-avatar-box {
-    width: 96px;
-    height: 96px;
+    width: calc(96rem / 18);
+    height: calc(96rem / 18);
     border-radius: 50%;
     background: var(--surface-2);
     border: 3px solid var(--accent);
@@ -455,8 +455,8 @@ const t = {
 
   .vp-banner-edit {
     position: absolute;
-    top: 12px;
-    right: 12px;
+    top: calc(12rem / 18);
+    right: calc(12rem / 18);
     z-index: 6;
     display: inline-flex;
     align-items: center;
@@ -485,10 +485,10 @@ const t = {
 
   .vp-status-dot {
     position: absolute;
-    bottom: 12px;
-    right: 12px;
-    width: 18px;
-    height: 18px;
+    bottom: calc(12rem / 18);
+    right: calc(12rem / 18);
+    width: calc(18rem / 18);
+    height: calc(18rem / 18);
     border-radius: 50%;
     background: #38bdf8;
     border: 3px solid var(--surface);
@@ -609,8 +609,8 @@ const t = {
     position: relative;
     display: inline-grid;
     place-items: center;
-    width: 32px;
-    height: 32px;
+    width: calc(32rem / 18);
+    height: calc(32rem / 18);
     background: transparent;
     border: 1px solid var(--line-soft);
     color: var(--muted);
@@ -623,7 +623,7 @@ const t = {
   .vp-copy::before {
     content: '';
     position: absolute;
-    inset: -6px;
+    inset: calc(-6rem / 18);
   }
   .vp-copy:hover { color: var(--accent); border-color: var(--accent); }
   .vp-copy__done { display: none; color: #4ade80; }
@@ -770,8 +770,8 @@ const t = {
     filter: drop-shadow(0 0 8px color-mix(in srgb, var(--accent) 30%, transparent));
   }
   .vp-chip__dot {
-    width: 7px;
-    height: 7px;
+    width: calc(7rem / 18);
+    height: calc(7rem / 18);
     border-radius: 50%;
     background: #22c55e;
     box-shadow: 0 0 8px #22c55e;
@@ -788,12 +788,12 @@ const t = {
   /* ---------- Responsive ---------- */
   @media (max-width: 560px) {
     .vp-chrome { font-size: var(--fs-2); letter-spacing: var(--ls-11); }
-    .vp-banner { height: 150px; }
+    .vp-banner { height: calc(150rem / 18); }
     .vp-avatar-row {
-      margin-top: -54px;
+      margin-top: calc(-54rem / 18);
     }
-    .vp-avatar-module { width: 116px; height: 116px; }
-    .vp-avatar-box { width: 84px; height: 84px; font-size: var(--fs-17); }
+    .vp-avatar-module { width: calc(116rem / 18); height: calc(116rem / 18); }
+    .vp-avatar-box { width: calc(84rem / 18); height: calc(84rem / 18); font-size: var(--fs-17); }
     .vp-name { font-size: var(--fs-14); }
     /* Meta-Zeile gestapelt: Rolle über Transmission, kein Wortbruch.
        Beim Umbruch der Transmission hängt der „·“ sonst sinnlos am
