@@ -385,6 +385,12 @@ export const CHECKS = [
     // Adresse, anderer Betrachter); Kennung auf 00000000 -> 1 FEHLER [1];
     // dist/hangar-item3d.json angelegt -> 1 FEHLER [1]. Gruen: 19.086 Seiten,
     // 13.734 mit 3D-Dialog (10.692 Item-, 3.040 Blueprint-, 2 Werkbank-Seiten).
+    // Nach Review #549 verlangt [1] den Dialog nur auf Item-, Blueprint- und
+    // Werkbank-Seiten (vorher sah keine Pruefung eine andere Seite mit
+    // Dialog). VORGEFUEHRT ROT im Live-Bau derselben Lieferung: den Dialog
+    // einer Item-Seite in dist/schiffe.html gesetzt -> 1 FEHLER [1]
+    // („schiffe.html: 3D-Dialog ausserhalb …“), exit 1; zurueckgespielt,
+    // sha256 wie vorher. Gruen: 0 Seiten mit Dialog am falschen Ort.
   },
   {
     // Neuzugang (24.11.2026): Items in 3D, die Modelle selbst. Anlass: ein

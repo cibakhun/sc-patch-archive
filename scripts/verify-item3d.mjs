@@ -8,7 +8,8 @@
    Modelle liegen im eigenen Speicher, src/data/item-3d.json nennt je Item
    die Datei. Dieses Tor prueft am gebauten Artefakt, in beiden Bauten:
 
-       [1] jeder Dialog laedt den Betrachter /assets/item3d.js mit der
+       [1] ein Dialog steht nur auf Item-, Blueprint- und Werkbank-Seiten
+           und laedt den Betrachter /assets/item3d.js mit der
            Kennung seines Inhalts; keine Seite nennt die alten
            Hangar-Adressen (assets/hangar-item3d.js, hangar-item3d.json),
            die der Live-Bau wegraeumt
@@ -145,10 +146,15 @@ const alle = (dir, out = []) => {
   try { betrachterKennung = createHash('sha1').update(readFileSync(join(ROOT, BETRACHTER))).digest('hex').slice(0, 8); } catch { fail(`[1] ${BETRACHTER} fehlt im Projekt`); }
   const SRC = /\sdata-src="([^"]*)"/;
   const sollSrc = `/${BETRACHTER}?v=${betrachterKennung}`;
+  // Wo ein Dialog stehen darf: Item- und Blueprint-Seiten (welche genau,
+  // pruefen [3] und [4]) und die Werkbank ([6]). Eine andere Seite mit
+  // Dialog sahen diese drei nicht (Hinweis der Code-Analyse auf #549).
+  const DARF = (rel) => /^(?:de\/)?(?:items|crafting)\/[^/]+\.html$/.test(rel) || WERKBANK_SEITEN.includes(rel);
   let gelesen = 0;
   let mitDialogen = 0;
   const falsch = [];
   const alt = [];
+  const anderswo = [];
   for (const p of alle(DIST)) {
     gelesen++;
     const html = readFileSync(p, 'utf8');
@@ -157,14 +163,17 @@ const alle = (dir, out = []) => {
     const tags = html.includes('data-i3d') ? [...html.matchAll(DIALOG)].map((m) => m[0]) : [];
     DIALOG.lastIndex = 0;
     if (tags.length) mitDialogen++;
+    if (tags.length && !DARF(rel)) anderswo.push(rel);
     for (const t of tags) if (SRC.exec(t)?.[1] !== sollSrc) { falsch.push(`${rel} (${SRC.exec(t)?.[1] ?? 'ohne data-src'})`); break; }
   }
   for (const s of alt.slice(0, 5)) fail(`[1] ${s} nennt eine alte Hangar-Adresse des Betrachters (hangar-item3d), die der Live-Bau wegraeumt`);
   if (alt.length > 5) fail(`[1] … und ${alt.length - 5} weitere Seiten mit alter Adresse`);
   for (const s of falsch.slice(0, 5)) fail(`[1] ${s}: Dialog laedt nicht ${sollSrc}`);
   if (falsch.length > 5) fail(`[1] … und ${falsch.length - 5} weitere Seiten mit falschem Betrachter`);
+  for (const s of anderswo.slice(0, 5)) fail(`[1] ${s}: 3D-Dialog ausserhalb der Item-, Blueprint- und Werkbank-Seiten`);
+  if (anderswo.length > 5) fail(`[1] … und ${anderswo.length - 5} weitere Seiten mit Dialog am falschen Ort`);
   if (existsSync(join(DIST, 'hangar-item3d.json'))) fail('[1] dist/hangar-item3d.json: alte Modell-Liste im Bau (heute /item3d.json)');
-  console.log(`  [1] ${gelesen} Seiten gelesen (${vorschau ? 'Vorschau' : 'live'}): ${mitDialogen} mit 3D-Dialog, ${falsch.length} mit anderem Betrachter als ${sollSrc}, ${alt.length} mit alter Hangar-Adresse`);
+  console.log(`  [1] ${gelesen} Seiten gelesen (${vorschau ? 'Vorschau' : 'live'}): ${mitDialogen} mit 3D-Dialog, ${anderswo.length} davon ausserhalb der Item-, Blueprint- und Werkbank-Seiten, ${falsch.length} mit anderem Betrachter als ${sollSrc}, ${alt.length} mit alter Hangar-Adresse`);
 }
 
 {
