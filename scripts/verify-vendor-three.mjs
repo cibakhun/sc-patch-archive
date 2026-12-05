@@ -63,7 +63,7 @@ const REQUIRED_FILES = [
   'public/vendor/three/addons/math/ColorSpaces.js',
   'public/vendor/three/addons/libs/basis/basis_transcoder.js',
   'public/vendor/three/addons/libs/basis/basis_transcoder.wasm',
-  // Items in 3D: Umgebungslicht des Item-Betrachters (assets/hangar-item3d.js)
+  // Items in 3D: Umgebungslicht des Item-Betrachters (assets/item3d.js)
   'public/vendor/three/addons/environments/RoomEnvironment.js',
 ];
 

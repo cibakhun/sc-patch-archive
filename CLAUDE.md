@@ -150,7 +150,10 @@ Sieben Grundsätze, ausführlich in § 4 des Konzepts:
   entstehen nur mit `STAGING=1` — Hangar-Arbeit also immer als Vorschau
   bauen und prüfen. Neue Links zum Hangar fragen `HAS_HANGAR` (Seite) bzw.
   `HANGAR_ON` (Skript); Schalter in `scripts/lib/hangar-switch.mjs`,
-  `verify:hangar-schalter` prüft beide Richtungen.
+  `verify:hangar-schalter` prüft beide Richtungen. Items in 3D („In 3D
+  ansehen“, `assets/item3d.js`, `/item3d.json`) und die Vorschaubilder der
+  Werkbank gehören seit dem 05.12.2026 nicht mehr dazu und gehen live
+  (Krisz: „wieso kein 3d?“); `verify:item3d` prüft sie in beiden Bauten.
 - 3D-Hangar: Software-WebGL (Cloud, CI) erlaubt 32 Texturen je Shader,
   Chrome unter Windows nur 16 — darüber bleibt ein Material dort
   unsichtbar, und jede Aufnahme hier sieht trotzdem gut aus. Vor der

@@ -27,7 +27,7 @@ import { erzKatalog } from '../../lib/miningLinks';
 import { SET_HERSTELLER } from '../../../scripts/lib/armor-sets.mjs';
 import { WIRKUNGEN } from '../../../scripts/lib/bergbau-wirkung.mjs';
 import { db, items, armorSets, ITEM_PATCH, num } from '../../lib/items';
-import { ITEM3D_LISTE_URL } from '../../lib/item3d';
+import { ITEM3D_LISTE_URL, ITEM_BILDER_URL } from '../../lib/item3d';
 import { itemsWege } from '../../lib/itemsWerkbankWege';
 import { BEZUGSWEGE_UI } from '../../i18n/bezugswegeText';
 import { ORTE_DE } from '../../i18n/lootText';
@@ -195,8 +195,10 @@ const CFG = {
   wirkungen: WIRKUNGEN.map((x) => ({ k: x.k, r: x.richtung, zeile: x.zeile, kurz: x.kurz, filter: x.filter })),
   t: ITEM_UI[lang],
   w: W,
-  // „In 3D ansehen“: Liste der Modelle, nur im Vorschau-Bau (src/lib/item3d.ts).
+  // „In 3D ansehen“: Liste der Modelle, in beiden Bauten (src/lib/item3d.ts).
   i3dListe: ITEM3D_LISTE_URL,
+  // Vorschaubilder der Karten, in beiden Bauten (src/lib/item3d.ts).
+  bilderListe: ITEM_BILDER_URL,
   // Smart Search wie im Schiffsfinder des Hangars: derselbe Suchkern
   // (assets/smart-suche.js, per import() mit Versionsadresse) und was er hier
   // erkennt (src/lib/itemsSuche.ts; Hersteller kommen aus dem Katalog).

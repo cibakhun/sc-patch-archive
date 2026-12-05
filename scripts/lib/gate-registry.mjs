@@ -317,7 +317,7 @@ export const CHECKS = [
     script: 'scripts/verify-item3d.mjs',
     rail: 'A',
     checks:
-      '„In 3D ansehen“ steht genau im Vorschau-Bau: live keine Seite mit 3D-Dialog oder Modell-Ablage; in der Vorschau eine wohlgeformte Modell-Liste (Dateiname = Id des Items oder eine fruehere, die nginx/umzuege.conf auf das Item umleitet), auf jeder Item-Seite (EN und DE) eines gelisteten Items genau ein Dialog mit genau dieser Datei und auf keiner anderen, Blueprint-Seiten genau mit dem Modell ihres Ergebnis-Items (data-bp-item) oder ohne Dialog, Betrachter und Umgebungslicht in dist/; die Items-Werkbank (EN und DE) mit genau einem Dialog ohne festes Modell, der wie ihre Seiten-Einstellung auf die Modell-Liste dist/hangar-item3d.json zeigt (Kennung passt zum Inhalt, Inhalt = src/data/item-3d.json mit der Ablage des Baus), der Dialog der Werkbank mit der Auswahl (data-i3d-wahl), keine andere Seite mit Liste, live keine Liste; die Liste traegt die Vorschaubilder der Karten (bilder: Ordner und Items mit Modell ohne Bild) genau wie aus src/data/item-bild.json folgt, item-bild.json wohlgeformt (kein Stamm zugleich mit Bild und benannt leer), Items ohne Bild (ausser benannt leer: gerendert ohne sichtbares Pixel) und veraltete Staemme als WARNUNG; Klinken fuer Item-Seiten, Blueprint-Seiten mit Ergebnis-Item, Modelle und Items mit Vorschaubild',
+      '„In 3D ansehen“ steht in beiden Bauten (seit 05.12.2026; vorher nur Vorschau wie der Hangar): jeder Dialog laedt den Betrachter /assets/item3d.js mit passender Kennung, keine Seite nennt die alten Hangar-Adressen (hangar-item3d), die der Live-Bau wegraeumt; eine wohlgeformte Modell-Liste (Dateiname = Id des Items oder eine fruehere, die nginx/umzuege.conf auf das Item umleitet), auf jeder Item-Seite (EN und DE) eines gelisteten Items genau ein Dialog mit genau dieser Datei und auf keiner anderen, Blueprint-Seiten genau mit dem Modell ihres Ergebnis-Items (data-bp-item) oder ohne Dialog, Betrachter und Umgebungslicht in dist/; die Items-Werkbank (EN und DE) mit genau einem Dialog ohne festes Modell, der wie ihre Seiten-Einstellung auf die Modell-Liste dist/item3d.json zeigt (Kennung passt zum Inhalt, Inhalt = genau base und items aus src/data/item-3d.json mit der Ablage des Baus), der Dialog der Werkbank mit der Auswahl (data-i3d-wahl), keine andere Seite mit Liste; die Bildliste dist/item-bilder.json der Vorschaubilder (genau base, ordner, bilder; je Item Kennung oder Stamm, nie ein Pfad oder Modell) genau wie aus src/data/item-3d.json und src/data/item-bild.json folgt, beide Werkbank-Seiten zeigen mit passender Kennung darauf (bilderListe), item-bild.json wohlgeformt (kein Stamm zugleich mit Bild und benannt leer), Items ohne Bild (ausser benannt leer: gerendert ohne sichtbares Pixel) und veraltete Staemme als WARNUNG; Klinken fuer Item-Seiten, Blueprint-Seiten mit Ergebnis-Item, Modelle und Items mit Vorschaubild',
     // [2] seit IA C8 (24.11.2026): ein Modell darf die fruehere Id seines
     // Items im Dateinamen tragen, wenn nginx/umzuege.conf genau diese Adresse
     // auf das Item umleitet (6 nach dem Zusammenlegen, z. B. lynx-legs ->
@@ -361,6 +361,36 @@ export const CHECKS = [
     // fehlen“, dazu [6] Kennung je Sprache); dazu bilder.ordner auf "../x/"
     // -> zusaetzlich FEHLER [7] („bilder.ordner "../x/", erwartet "b1/"“);
     // je exit 1, zurueckgespielt, wieder nur die Klinke rot.
+    // Seit dem 05.12.2026 (Krisz: „die vorschaubilder sollen live gehen“)
+    // prueft [7] in beiden Bauten die eigene Bildliste dist/item-bilder.json
+    // statt bilder in der Modell-Liste. VORGEFUEHRT ROT im Live-Bau derselben
+    // Lieferung (je exit 1, zurueckgespielt, sha256 wie vorher): in
+    // dist/item-bilder.json einen Eintrag gestrichen und einen auf eine
+    // andere Kennung gesetzt -> 3 FEHLER [7] („1 fehlen … 1 mit anderem
+    // Bild“, dazu die Kennung beider Werkbank-Seiten); einen Wert auf
+    // m/….glb gesetzt -> 4 FEHLER [7] (dazu „1 Werte sind kein Bildname“);
+    // bilderListe in de/items.html auf null -> 1 FEHLER [7]; die Liste
+    // entfernt -> 2 FEHLER [7] („dist/item-bilder.json fehlt“). Gruen: 6127
+    // Bilder, 2 von 2 Werkbank-Seiten zeigen darauf. Im Vorschau-Bau
+    // derselben Lieferung: dist/hangar-item3d.json wieder ein bilder-Feld
+    // gegeben -> 3 FEHLER [6] („hat die Felder base,bilder,items, erwartet
+    // genau base,items“, dazu die Kennung je Sprache), exit 1,
+    // zurueckgespielt, sha256 wie vorher.
+    // Seit dem 05.12.2026 (Krisz: „wieso kein 3d?“, Karte „Ja, alles in
+    // einem Release“) laufen [2]-[6] auch gegen den Live-Bau, und [1] prueft
+    // in beiden Bauten den Betrachter (assets/item3d.js, frueher
+    // hangar-item3d.js). VORGEFUEHRT ROT im Live-Bau derselben Lieferung
+    // (je exit 1, zurueckgespielt, sha256 wie vorher): data-src einer
+    // Item-Seite auf /assets/hangar-item3d.js -> 2 FEHLER [1] (alte
+    // Adresse, anderer Betrachter); Kennung auf 00000000 -> 1 FEHLER [1];
+    // dist/hangar-item3d.json angelegt -> 1 FEHLER [1]. Gruen: 19.086 Seiten,
+    // 13.734 mit 3D-Dialog (10.692 Item-, 3.040 Blueprint-, 2 Werkbank-Seiten).
+    // Nach Review #549 verlangt [1] den Dialog nur auf Item-, Blueprint- und
+    // Werkbank-Seiten (vorher sah keine Pruefung eine andere Seite mit
+    // Dialog). VORGEFUEHRT ROT im Live-Bau derselben Lieferung: den Dialog
+    // einer Item-Seite in dist/schiffe.html gesetzt -> 1 FEHLER [1]
+    // („schiffe.html: 3D-Dialog ausserhalb …“), exit 1; zurueckgespielt,
+    // sha256 wie vorher. Gruen: 0 Seiten mit Dialog am falschen Ort.
   },
   {
     // Neuzugang (24.11.2026): Items in 3D, die Modelle selbst. Anlass: ein

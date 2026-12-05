@@ -9,9 +9,8 @@
 // getragen, Einzelteile); auf Item- und Blueprint-Seite bleibt sie leer und
 // verborgen.
 //
-// Der Betrachter steht als data-src am Dialog, damit verify:hangar-schalter [2]
-// ihn auf jeder Live-Seite findet, falls der Schalter einmal versagt.
-// Nur im Vorschau-Bau einbinden (src/lib/item3d.ts, HAS_HANGAR).
+// Der Betrachter steht als data-src am Dialog, damit verify:item3d ihn auf
+// jeder Seite findet. In beiden Bauten (src/lib/item3d.ts, seit 05.12.2026).
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import type { Locale } from '../i18n/ui';
@@ -31,8 +30,8 @@ const { model, name, lang, liste } = Astro.props;
 const t = itemT(lang);
 
 let ver = 'x';
-try { ver = createHash('sha1').update(readFileSync('assets/hangar-item3d.js')).digest('hex').slice(0, 8); } catch { /* dev-Fallback */ }
-const viewerSrc = `/assets/hangar-item3d.js?v=${ver}`;
+try { ver = createHash('sha1').update(readFileSync('assets/item3d.js')).digest('hex').slice(0, 8); } catch { /* dev-Fallback */ }
+const viewerSrc = `/assets/item3d.js?v=${ver}`;
 const mb = model ? (model.kb / 1024).toLocaleString(lang === 'de' ? 'de-DE' : 'en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : '';
 const titel = name ? fill(t('i3dTitle'), { name }) : t('i3dOpen');
 ---
