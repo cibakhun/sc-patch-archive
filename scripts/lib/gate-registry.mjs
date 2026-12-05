@@ -1572,7 +1572,12 @@ export const CHECKS = [
     // Leisten noch traegt: 2 FEHLER, "Bereichsleiste in der Kopfzeile (volle
     // Navigation, ul.snav__areas) ... an 3336 Stelle(n)" und "(Datenblatt,
     // ul.dp-areas) ... an 15744 Stelle(n)", Selbstauskunft "geprueft: 19080
-    // Kopfzeilen ohne Bereichsleiste". Am Bau ohne Leiste gruen.
+    // Kopfzeilen ohne Bereichsleiste". Am Bau ohne Leiste gruen. Seit cubic
+    // auf #546 wird JEDE Seite geprueft, auch die ohne Rahmen: im
+    // Vorschau-Bau eine Leiste in dist/404.html eingesetzt -> FEHLER "(volle
+    // Navigation, ul.snav__areas) ... /404.html: steht 1-mal da", Selbst-
+    // auskunft "19556 Seiten auf eine Bereichsleiste in der Kopfzeile";
+    // Datei danach zurueckgesetzt (cmp gleich).
     // [3] (Neuzugang 26.11.2026, mit der Umstellung von /items.html auf die
     // Items-Werkbank; Zusage an Krisz: der Crawlweg zu den Kategorielisten
     // bleibt) VORGEFUEHRT ROT am Vorschau-Bau desselben Abends: in

@@ -552,7 +552,7 @@ const umleitung = new Map();
 const robotsAbweichung = [];
 const eigenerRahmen = [];
 const rahmenImInhalt = [];
-const zahl = { sitenav: 0, datashell: 0, mitRahmen: 0, kopfSn: 0, kopfDs: 0, menueSn: 0, menueDs: 0, lokal: 0, start: 0, such: 0 };
+const zahl = { sitenav: 0, datashell: 0, mitRahmen: 0, ohneKopfleiste: 0, menueSn: 0, menueDs: 0, lokal: 0, start: 0, such: 0 };
 const leistenFehler = new Map(); // Art -> [Seiten]
 const leisteFalsch = (art, url, detail) => {
   if (!leistenFehler.has(art)) leistenFehler.set(art, { seiten: [], detail });
@@ -675,15 +675,17 @@ for (const [url, f] of html) {
     return true;
   };
   // Bereichsleiste in der Kopfzeile: seit 05.12.2026 raus (Krisz). Gesucht
-  // wird im ganzen Dokument, nicht nur im Rahmen: dieselbe Leiste an
-  // anderer Stelle der Kopfzeile waere dieselbe Leiste.
+  // wird auf JEDER Seite und im ganzen Dokument, nicht nur im Rahmen: auch
+  // eine Seite ohne volle Navigation und ohne Datenleiste (404, Tor,
+  // Onepager) darf sie nicht tragen (cubic auf #546).
   const keineKopfleiste = (re, art) => {
     const n = elemente(sauber, re, 'ul').length;
     if (n) leisteFalsch(art, url, `steht ${n}-mal da, ist seit 05.12.2026 raus (Krisz: „Die Linkleiste in der Mitte“)`);
   };
+  keineKopfleiste(RE.snLeiste, 'Bereichsleiste in der Kopfzeile (volle Navigation, ul.snav__areas)');
+  keineKopfleiste(RE.dsLeiste, 'Bereichsleiste in der Kopfzeile (Datenblatt, ul.dp-areas)');
+  zahl.ohneKopfleiste++;
   if (sn) {
-    zahl.kopfSn++;
-    keineKopfleiste(RE.snLeiste, 'Bereichsleiste in der Kopfzeile (volle Navigation, ul.snav__areas)');
     zahl.menueSn++;
     const artSn = 'Menue (volle Navigation, nav.snav-deck__cols)';
     const deck = drin(einzeln(sauber, RE.snMenue, 'nav', artSn, url), deckSn, 'div#snavDeck', artSn);
@@ -709,8 +711,6 @@ for (const [url, f] of html) {
     prüfeLokal(lokalIst, url, lang, artLokal);
   }
   if (ds) {
-    zahl.kopfDs++;
-    keineKopfleiste(RE.dsLeiste, 'Bereichsleiste in der Kopfzeile (Datenblatt, ul.dp-areas)');
     zahl.menueDs++;
     const artDs = 'Menue (Datenblatt, .dp-menu__cols)';
     const menue = drin(einzeln(sauber, RE.dsMenue, 'div', artDs, url), rahmenDs, 'header.dp-bar', artDs);
@@ -863,7 +863,7 @@ for (const r of RAHMENLOS) {
 }
 const unbenannt = eigenerRahmen.filter((u) => !RAHMENLOS_AKTIV.some((r) => r.muster.test(u)));
 if (unbenannt.length) fail(`${unbenannt.length} Seite(n) ohne volle Navigation und ohne Datenleiste: ${unbenannt.slice(0, 8).join(', ')} — Navigation einbauen oder als benannte Ausnahme mit Anlass eintragen`);
-console.log(`    geprueft: ${zahl.kopfSn + zahl.kopfDs} Kopfzeilen ohne Bereichsleiste, ${zahl.menueSn + zahl.menueDs} Menues, ${zahl.lokal} lokale Leisten (Klinke ${KLINKE.lokal}), ${zahl.start} Startseiten, ${zahl.such} Suchregister`);
+console.log(`    geprueft: ${zahl.ohneKopfleiste} Seiten auf eine Bereichsleiste in der Kopfzeile (Soll: keine), ${zahl.menueSn + zahl.menueDs} Menues, ${zahl.lokal} lokale Leisten (Klinke ${KLINKE.lokal}), ${zahl.start} Startseiten, ${zahl.such} Suchregister`);
 const rahmen = zahl.mitRahmen;
 if (rahmen < KLINKE.rahmen) fail(`nur ${rahmen} Seiten mit Navigation erkannt, erwartet mindestens ${KLINKE.rahmen} — hat sich das Markup der Leisten geaendert?`);
 if (zahl.start !== 2) fail(`Startseiten gefunden: ${zahl.start} statt 2`);

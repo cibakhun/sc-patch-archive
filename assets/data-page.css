@@ -80,7 +80,10 @@ body {
      klebt (.as-jump in ArmorSets.astro). assets/data-search.js setzt die
      gemessene Hoehe; hier steht der Startwert je Breitenstufe fuer den
      ersten Blick und ohne Skript, gemessen 24.11.2026 bei einzeiligem Pfad:
-     70,2 px bis 820 px, 59,7 px bis 1199 px, darueber zweizeilig 91,8 px. */
+     70,2 px bis 820 px, darueber 59,7 px. Seit dem 05.12.2026 ist die
+     Leiste bei jeder Breite einzeilig (die Bereichsleiste ist weg); bis
+     dahin stand sie ab 1200 px zweizeilig bei 91,8 px. Nachgemessen am
+     05.12.2026: 59,7 px bei 900, 1199, 1200, 1440 und 1920 px. */
   --dp-bar-h: calc(70.2rem / 18);
 
   /* Die beiden Tonfarben der Seite. ALLE Regeln unten lesen --tone-1 /
