@@ -1,6 +1,6 @@
 # Items in 3D: Bäcker und Wächter
 
-Die Modelle hinter „In 3D ansehen“ (nur im Vorschau-Bau) entstehen auf dem
+Die Modelle hinter „In 3D ansehen“ (seit 05.12.2026 auch live) entstehen auf dem
 Betreiber-Rechner aus der Spielinstallation und liegen in einem eigenen
 Speicher (`base` in `src/data/item-3d.json`), nicht im Repo.
 
@@ -141,7 +141,7 @@ Seit dem 03.12.2026 trägt jede Karte der Items-Werkbank, deren Item ein
 Modell hat, oben rechts ein kleines Standbild davon (Krisz: „damit man die
 items gleich aus der liste erkennt“). `bilder.mjs` rendert es in Chromium
 mit Software-WebGL und derselben Bühne wie „In 3D ansehen“ (Licht, Lage,
-erster Blick aus `assets/hangar-item3d.js`), ohne Hintergrund, auf die
+erster Blick aus `assets/item3d.js`), ohne Hintergrund, auf die
 sichtbaren Pixel zugeschnitten, 192 Pixel, WebP; lange flache Teile
 (Geschütze, Gewehre) stehen schräg. Das Bild heißt wie sein Modell
 (`b<Fassung>/<stamm>.webp`, der Stamm trägt die Inhaltskennung des Modells),
@@ -151,13 +151,15 @@ Bilder bricht nichts: die neuen Modelle fehlen in der Bildliste der
 Werkbank und zeigen ihr Kategorie-Zeichen, und `verify:item3d` [7] meldet
 sie als WARNUNG, bis die drei Schritte oben gelaufen sind.
 
-Seit dem 05.12.2026 sind die Vorschaubilder auch live (Krisz: „die
-vorschaubilder sollen live gehen“), „In 3D ansehen“ bleibt im Vorschau-Bau.
-Die Werkbank liest sie darum aus einer eigenen Liste, `/item-bilder.json`,
-die beide Bauten erzeugen (`src/lib/item3d.ts`): je Item mit Bild nur die
-Kennung (Bild `<ordner><id>.<kennung>.webp`) oder, wenn das Modell anders
-heißt, der ganze Stamm, keine Modell-Pfade. Die Modell-Liste
-`/hangar-item3d.json` lädt erst mit dem ersten geöffneten Item.
+Seit dem 05.12.2026 sind die Vorschaubilder und „In 3D ansehen“ auch live
+(Krisz: „die vorschaubilder sollen live gehen“, „wieso kein 3d?“); nur der
+Hangar bleibt im Vorschau-Bau. Der Betrachter heißt darum `assets/item3d.js`
+(nicht mehr `hangar-*`, das der Live-Bau wegräumt), die Modell-Liste der
+Werkbank `/item3d.json`. Die Vorschaubilder liest die Werkbank aus einer
+eigenen, kleinen Liste `/item-bilder.json` (`src/lib/item3d.ts`): je Item mit
+Bild nur die Kennung (Bild `<ordner><id>.<kennung>.webp`) oder, wenn das
+Modell anders heißt, der ganze Stamm. Sie lädt mit dem Katalog, die
+Modell-Liste erst mit dem ersten geöffneten Item.
 Fallen dabei die Items mit Bild unter die Klinke (`MIN_BILDER`, 6100), ist
 es ein FEHLER: dann erst die drei Schritte, dann liefern.
 Zeigt ein Modell gerendert kein einziges Pixel (etwa nur Glas), schreibt

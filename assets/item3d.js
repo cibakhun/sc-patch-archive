@@ -4,10 +4,10 @@
 // zeigt (data-i3d-model wechselt), dazu mehrere Teile auf einmal: andere
 // Farben nebeneinander oder ein ganzes Set getragen (data-i3d-modelle und
 // data-i3d-art, siehe auftrag()). Wird erst
-// beim Klick auf „In 3D ansehen“ geladen und nur im Vorschau-Bau
-// ausgeliefert: der Name beginnt mit hangar-, darum räumt
-// scripts/_hangar-switch.mjs die Datei aus dem Live-Bau, und
-// verify:hangar-schalter [2] reißt, wenn eine Live-Seite sie lädt.
+// beim Klick auf „In 3D ansehen“ geladen, in beiden Bauten (seit dem
+// 05.12.2026; vorher hieß die Datei hangar-item3d.js und blieb wie der
+// Hangar im Vorschau-Bau). verify:item3d [1] prüft, dass jeder Dialog sie
+// unter diesem Namen mit passender Kennung lädt.
 //
 // Das Modell kommt aus dem eigenen Speicher (src/lib/item3d.ts) als
 // Draco-gepacktes glTF, die Texturen liegen als .webp daneben. Keine

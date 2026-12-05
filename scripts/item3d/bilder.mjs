@@ -18,7 +18,7 @@
 // Ablage selbst; Protokoll <out>/bilder.jsonl, ein abgebrochener Lauf setzt
 // fort. Gerendert wird in Chromium mit Software-WebGL, mit derselben Bühne
 // wie „In 3D ansehen“ (einrichten, anordnen, blickRichtung, abstandFuer aus
-// assets/hangar-item3d.js), nur enger gerahmt und ohne Hintergrund.
+// assets/item3d.js), nur enger gerahmt und ohne Hintergrund.
 //
 // Danach lädt scripts/item3d/upload.mjs <out> die Bilder hoch (liest
 // bilder.jsonl), und der zweite Aufruf schreibt die Liste der Seite: jeder
@@ -211,7 +211,7 @@ function starteServer({ lokal, basis }) {
     const sende = (code, body, typ) => { res.writeHead(code, { 'content-type': typ ?? 'text/plain' }); res.end(body); };
     try {
       if (pfad === '/__bilder.html') return sende(200, SEITE, TYPEN['.html']);
-      if (pfad === '/assets/hangar-item3d.js') return sende(200, readFileSync(join(ROOT, 'assets', 'hangar-item3d.js')), TYPEN['.js']);
+      if (pfad === '/assets/item3d.js') return sende(200, readFileSync(join(ROOT, 'assets', 'item3d.js')), TYPEN['.js']);
       if (pfad.startsWith('/vendor/')) {
         const p = innen(vendor, pfad.slice('/vendor/'.length));
         if (!p || !existsSync(p) || !statSync(p).isFile()) return sende(404, 'fehlt');
@@ -250,7 +250,7 @@ try {
   const THREE = await import('three');
   const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
   const { DRACOLoader } = await import('three/addons/loaders/DRACOLoader.js');
-  const { einrichten, anordnen, blickRichtung, abstandFuer } = await import('/assets/hangar-item3d.js');
+  const { einrichten, anordnen, blickRichtung, abstandFuer } = await import('/assets/item3d.js');
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(1);
   const scene = einrichten(renderer);
