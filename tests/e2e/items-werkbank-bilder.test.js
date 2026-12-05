@@ -6,14 +6,15 @@
 // Lauf wie items-werkbank-3d.test.js: die GEBAUTE Seite im Pruefstand, darin
 // das Konfigurations-Skript und assets/items-werkbank.js aus der Quelle;
 // Katalog, Bildliste (/item-bilder.json) und Modell-Liste
-// (/hangar-item3d.json) aus dem Fixture. Die Bilder selbst laedt der
+// (/item3d.json) aus dem Fixture. Die Bilder selbst laedt der
 // Pruefstand nicht; ein Ladefehler wird als error-Ereignis am Bild
 // nachgestellt.
 //
-// Die Bildliste gibt es in beiden Bauten, die Modell-Liste und den Dialog
-// „In 3D ansehen“ nur im Vorschau-Bau (src/lib/item3d.ts). Der Test stellt
-// die Seiten-Einstellung je Fall selbst ein (opt.vorschau), gleich welcher
-// Bau in dist/ liegt; was der Bau wirklich traegt, prueft verify:item3d.
+// Bildliste, Modell-Liste und der Dialog „In 3D ansehen“ gibt es seit dem
+// 05.12.2026 in beiden Bauten (src/lib/item3d.ts). Der Test stellt die
+// Seiten-Einstellung je Fall selbst ein (opt.ohne3d: eine Seite ohne
+// Modelle), gleich welcher Bau in dist/ liegt; was der Bau wirklich traegt,
+// prueft verify:item3d.
 import { test, describe } from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -25,7 +26,7 @@ const DIST = path.resolve('dist');
 const SKRIPT = '/assets/items-werkbank.js';
 const QUELLE = fs.readFileSync(path.resolve('assets/items-werkbank.js'), 'utf8');
 const BUENDEL = new Map();
-const LISTE = '/hangar-item3d.json';
+const LISTE = '/item3d.json';
 const BLISTE = '/item-bilder.json';
 const ABLAGE = 'https://ablage.test/';
 const seitePfad = (lang) => (lang === 'de' ? 'de/items.html' : 'items.html');
@@ -44,7 +45,7 @@ const ITEMS = [
   { id: 'corbel-legs', name: 'Corbel Legs', category: RUESTUNG, obtain: [] },
   { id: 'corbel-arms', name: 'Corbel Arms', category: RUESTUNG, obtain: [] },
 ];
-// Modelle (nur Vorschau-Bau): alle ausser den Armen.
+// Modelle: alle ausser den Armen.
 const MODELLE = {
   'corbel-helmet': ['m/corbel-helmet.0a1b2c3d.glb', 300],
   'corbel-core': ['m/corbel-core.11111111.glb', 300],
@@ -60,10 +61,10 @@ const SOLL = {
 };
 
 // Der Dialog „In 3D ansehen“ wie in items-werkbank-3d.test.js (dort prueft
-// Test 1, dass die Kopie dem gebauten gleicht). Im Vorschau-Fall bringt der
-// Test ihn mit, im Live-Fall nimmt er ihn heraus.
+// Test 1, dass die Kopie dem gebauten gleicht). Der Test bringt ihn mit,
+// ausser bei opt.ohne3d.
 function dialogKopie() {
-  return `<dialog class="i3d" data-i3d aria-label="In 3D ansehen" data-src="/assets/hangar-item3d.js?v=kopie" data-i3d-liste="${LISTE}?v=probe"` +
+  return `<dialog class="i3d" data-i3d aria-label="In 3D ansehen" data-src="/assets/item3d.js?v=kopie" data-i3d-liste="${LISTE}?v=probe"` +
     ' data-open="In 3D ansehen" data-title="{name} in 3D" data-size="{mb} MB" data-loading="…" data-fail="…" data-no-gl="…">' +
     '<div class="i3d__box"><header class="i3d__kopf"><p class="i3d__titel" data-i3d-name></p><button type="button" class="i3d__zu" data-i3d-zu></button></header>' +
     '<div class="i3d__buehne" data-i3d-stage><p class="i3d__status" data-i3d-status role="status"></p></div>' +
@@ -87,9 +88,9 @@ function mitAbrufen(code) {
  * Oeffnet die Werkbank mit dem Fixture.
  * opt.bilder: Inhalt der Bildliste (Standard BILDLISTE), opt.ohneBilder:
  * keine Seiten-Einstellung bilderListe, opt.bilderSpaeter: die Bildliste
- * antwortet erst, wenn der Test sie freigibt, opt.vorschau: wie der
- * Vorschau-Bau mit Modell-Liste und Dialog (sonst wie live: keins von
- * beiden), opt.item: dieses Item gleich geoeffnet (?item=).
+ * antwortet erst, wenn der Test sie freigibt, opt.ohne3d: ohne Modell-Liste
+ * und Dialog (sonst wie gebaut: beides), opt.item: dieses Item gleich
+ * geoeffnet (?item=).
  */
 async function seite(opt = {}) {
   const lang = opt.sprache || 'de';
@@ -116,7 +117,7 @@ async function seite(opt = {}) {
     umbau: (name, code) => {
       if (name === SKRIPT) return mitAbrufen(QUELLE);
       const ohneDialog = 'document.querySelectorAll(\'dialog[data-i3d]\').forEach(function (d) { d.remove(); });';
-      const modelle = opt.vorschau
+      const modelle = !opt.ohne3d
         ? `${ohneDialog} document.body.insertAdjacentHTML('beforeend', ${JSON.stringify(dialogKopie())});
            window.__WZI.i3dListe = ${JSON.stringify(`${LISTE}?v=probe`)};`
         : `${ohneDialog} window.__WZI.i3dListe = null;`;
@@ -146,7 +147,7 @@ async function seite(opt = {}) {
 // Zusicherungen vergleichen nie Elemente selbst: eine rote haengte sonst
 // das ganze Dokument an die Meldung, und der Bericht liefe aus dem Speicher.
 describe('Werkbank: Vorschaubilder auf den Karten', () => {
-  test('1. Live: Items mit Bild tragen es oben in der Karte, die anderen nicht; keine Modell-Liste', async () => {
+  test('1. Items mit Bild tragen es oben in der Karte, die anderen nicht; anfangs laedt nur die Bildliste', async () => {
     const s = await seite();
     for (const id of ['corbel-helmet', 'corbel-legs']) {
       const b = s.bild(id);
@@ -170,7 +171,7 @@ describe('Werkbank: Vorschaubilder auf den Karten', () => {
       assert.ok(s.karte(id).querySelector('.wz-z'), `${id}: Kategorie-Zeichen fehlt`);
     }
     assert.ok(s.doc.getElementById('wz-gitter').classList.contains('mit-bildern'));
-    assert.deepStrictEqual(s.abrufe(), [`${BLISTE}?v=probe`], 'live: nur die Bildliste');
+    assert.deepStrictEqual(s.abrufe(), [`${BLISTE}?v=probe`], 'anfangs nur die Bildliste, die Modell-Liste erst mit dem ersten Item');
     assert.deepStrictEqual(s.p.fehler, []);
   });
 
@@ -224,22 +225,22 @@ describe('Werkbank: Vorschaubilder auf den Karten', () => {
     assert.deepStrictEqual(s.p.fehler, []);
   });
 
-  test('6. Vorschau: die Bildliste laedt mit dem Katalog, die Modell-Liste erst mit dem ersten geoeffneten Item', async () => {
-    const s = await seite({ vorschau: true });
+  test('6. Die Bildliste laedt mit dem Katalog, die Modell-Liste erst mit dem ersten geoeffneten Item', async () => {
+    const s = await seite();
     assert.deepStrictEqual(s.abrufe(), [`${BLISTE}?v=probe`]);
-    assert.ok(s.bild('corbel-helmet'), 'Vorschau ohne Bild');
-    const o = await seite({ vorschau: true, item: 'corbel-helmet' });
+    assert.ok(s.bild('corbel-helmet'), 'ohne Bild');
+    const o = await seite({ item: 'corbel-helmet' });
     assert.deepStrictEqual(o.abrufe().sort(), [`${BLISTE}?v=probe`, `${LISTE}?v=probe`].sort());
-    assert.ok(o.doc.querySelector('#wz-blatt-inh [data-i3d-zeige="corbel-helmet"]'), 'Vorschau: Knopf „In 3D ansehen“ fehlt');
+    assert.ok(o.doc.querySelector('#wz-blatt-inh [data-i3d-zeige="corbel-helmet"]'), 'Knopf „In 3D ansehen“ fehlt');
     assert.deepStrictEqual(o.p.fehler, []);
   });
 
-  test('7. Live mit geoeffnetem Item: Bild ja, Modell-Liste und Knopf „In 3D ansehen“ nein', async () => {
-    const s = await seite({ item: 'corbel-helmet' });
+  test('7. Seite ohne Modelle, Item geoeffnet: Bild ja, Modell-Liste und Knopf „In 3D ansehen“ nein', async () => {
+    const s = await seite({ ohne3d: true, item: 'corbel-helmet' });
     assert.ok(s.bild('corbel-helmet'));
     assert.deepStrictEqual(s.abrufe(), [`${BLISTE}?v=probe`]);
-    assert.ok(!s.doc.querySelector('[data-i3d-zeige]'), 'live: Knopf „In 3D ansehen“');
-    assert.ok(!s.doc.querySelector('dialog[data-i3d]'), 'live: 3D-Dialog');
+    assert.ok(!s.doc.querySelector('[data-i3d-zeige]'), 'ohne Modelle: Knopf „In 3D ansehen“');
+    assert.ok(!s.doc.querySelector('dialog[data-i3d]'), 'ohne Modelle: 3D-Dialog');
     assert.deepStrictEqual(s.p.fehler, []);
   });
 

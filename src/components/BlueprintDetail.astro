@@ -20,7 +20,6 @@ import { bauplanZusatz, bauplanZwillinge, blueprintSeo } from '../lib/itemSeo';
 import { patchesMentioning } from '../lib/patchMentions';
 import Item3d from './Item3d.astro';
 import { item3dFor } from '../lib/item3d';
-import { HAS_HANGAR } from '../lib/seo';
 import { bwT } from '../i18n/bezugswegeText';
 import { fill } from '../i18n/itemText';
 import { fremdLang, MISSIONSTEXT_LANG } from '../i18n/spieltext';
@@ -162,9 +161,9 @@ const meldenHref = `${href('/feedback.html', lang)}?wert=${encodeURIComponent(As
       stand nur am Seitenende; ?bp= oeffnet den Planer mit diesem Blueprint.
       Vor den Kennzahlen, weil er dahinter bei 320x640 unter die Falz rutschte. */}
   {/* data-bp-item: welches Item dieser Blueprint herstellt — verify:item3d
-      leitet daraus ab, welches Modell hier stehen muss (oder keins). Nur im
-      Vorschau-Bau, wo es die 3D-Ansicht gibt. */}
-  <div class="dp-cta" slot="hero" data-bp-item={HAS_HANGAR ? linkedItem?.id : undefined}>
+      leitet daraus ab, welches Modell hier stehen muss (oder keins). In
+      beiden Bauten, wie die 3D-Ansicht (seit 05.12.2026). */}
+  <div class="dp-cta" slot="hero" data-bp-item={linkedItem?.id}>
     <a class="dp-btn" href={href(plannerPath(bp), lang)}>{t('bpOpenPlanner')} →</a>
     <span class="dp-note">{t('bpPlannerHint')}</span>
     {/* Wie sieht das Ergebnis aus? Hinter dem Hinweis, der zum Planer gehoert. */}

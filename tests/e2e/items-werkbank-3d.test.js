@@ -5,15 +5,15 @@
 //
 // Lauf wie items-werkbank.test.js: die GEBAUTE Seite im Pruefstand, darin
 // das Konfigurations-Skript und das KANONISCHE assets/items-werkbank.js; der
-// Katalog und die Modell-Liste (/hangar-item3d.json) aus dem Fixture. Der
+// Katalog und die Modell-Liste (/item3d.json) aus dem Fixture. Der
 // Betrachter selbst (WebGL) laeuft hier nicht: an seiner Stelle steht ein
 // Modul, das sich merkt, was der Dialog bei jedem zeige() bestellt. Wie der
 // Betrachter die Teile stellt, prueft item3d-ansichten.test.js.
 //
-// Den Dialog gibt es nur im Vorschau-Bau (src/lib/item3d.ts). Im Live-Bau
-// bringt der Test eine Kopie mit (DIALOG_KOPIE); dass sie dem gebauten
-// Dialog gleicht, prueft Test 1, sobald ein Vorschau-Bau vorliegt, und dass
-// der gebaute Dialog die Auswahl traegt, verify:item3d [6].
+// Den Dialog gibt es seit dem 05.12.2026 in beiden Bauten (src/lib/item3d.ts).
+// Fehlt er im gebauten Stand (aelterer Bau), bringt der Test eine Kopie mit
+// (DIALOG_KOPIE); dass sie dem gebauten Dialog gleicht, prueft Test 1, und
+// dass der gebaute Dialog die Auswahl traegt, verify:item3d [6].
 import { test, describe } from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -26,7 +26,7 @@ const DIST = path.resolve('dist');
 const SKRIPT = '/assets/items-werkbank.js';
 const QUELLE = fs.readFileSync(path.resolve('assets/items-werkbank.js'), 'utf8');
 const BUENDEL = new Map();
-const LISTE = '/hangar-item3d.json';
+const LISTE = '/item3d.json';
 const ABLAGE = 'https://ablage.test/';
 
 // Der Dialog, wie Item3dDialog.astro ihn baut, mit allem, was die Werkbank
@@ -37,7 +37,7 @@ const DIALOG_KOPIE = {
 };
 function dialogKopie(lang) {
   const t = DIALOG_KOPIE[lang];
-  return `<dialog class="i3d" data-i3d aria-label="${t.open}" data-src="/assets/hangar-item3d.js?v=kopie" data-i3d-liste="${LISTE}?v=kopie"` +
+  return `<dialog class="i3d" data-i3d aria-label="${t.open}" data-src="/assets/item3d.js?v=kopie" data-i3d-liste="${LISTE}?v=kopie"` +
     ` data-open="${t.open}" data-title="${t.title}" data-size="${t.size}" data-loading="…" data-fail="${t.fail}" data-no-gl="…">` +
     '<div class="i3d__box"><header class="i3d__kopf"><p class="i3d__titel" data-i3d-name></p><button type="button" class="i3d__zu" data-i3d-zu></button></header>' +
     '<div class="i3d__buehne" data-i3d-stage><p class="i3d__status" data-i3d-status role="status"></p></div>' +
@@ -100,7 +100,7 @@ const url = (id) => ABLAGE + MODELLE[id][0];
 
 /**
  * Oeffnet die Werkbank mit dem Fixture und dem Blatt von opt.item.
- * opt.kopie: die Kopie des Dialogs statt des gebauten (im Live-Bau immer).
+ * opt.kopie: die Kopie des Dialogs statt des gebauten (ohne gebauten Dialog immer).
  */
 async function seite(opt = {}) {
   const lang = opt.sprache || 'de';
@@ -160,8 +160,8 @@ async function seite(opt = {}) {
 }
 
 describe('Werkbank: Auswahl im 3D-Dialog', () => {
-  test('1. Die Kopie des Dialogs gleicht dem gebauten (nur im Vorschau-Bau pruefbar)', (t) => {
-    if (!gebautHatDialog('de')) { t.diagnostic('Live-Bau: kein gebauter Dialog, die Tests laufen mit der Kopie'); return; }
+  test('1. Die Kopie des Dialogs gleicht dem gebauten', (t) => {
+    if (!gebautHatDialog('de')) { t.diagnostic('gebauter Stand ohne Dialog (aelterer Bau): die Tests laufen mit der Kopie'); return; }
     const haken = (html) => {
       const { document } = parseHTML(`<!doctype html><html><body>${html}</body></html>`);
       const d = document.querySelector('dialog[data-i3d]');
@@ -324,11 +324,11 @@ describe('Werkbank: Auswahl im 3D-Dialog', () => {
     assert.deepStrictEqual(h.p.fehler, []);
   });
 
-  test('11. Mit der Kopie des Dialogs laeuft dasselbe (wie im Live-Bau)', async () => {
+  test('11. Mit der Kopie des Dialogs laeuft dasselbe', async () => {
     const s = await seite({ item: 'corbel-legs-raider-camo', kopie: true });
     await s.oeffne3d();
     assert.strictEqual(s.reihen().length, 4);
-    assert.strictEqual(s.letzte().src, '/assets/hangar-item3d.js?v=kopie');
+    assert.strictEqual(s.letzte().src, '/assets/item3d.js?v=kopie');
     assert.deepStrictEqual(s.p.fehler, []);
   });
 });

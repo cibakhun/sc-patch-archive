@@ -2364,9 +2364,9 @@
     }
   }
 
-  // „In 3D ansehen“ (nur Vorschau-Bau, src/lib/item3d.ts): der Dialog steht
+  // „In 3D ansehen“ (src/lib/item3d.ts): der Dialog steht
   // einmal in der Seite (Item3dDialog.astro) und zeigt nacheinander das
-  // jeweils gewaehlte Item; der Betrachter (assets/hangar-item3d.js) laedt
+  // jeweils gewaehlte Item; der Betrachter (assets/item3d.js) laedt
   // erst beim ersten Oeffnen. Welche Items ein Modell haben, sagt die Liste
   // (C.i3dListe); sie laedt mit dem ersten geoeffneten Item, und der Knopf
   // erscheint im Blatt, sobald sie da ist. Scheitert der Abruf, versucht es
