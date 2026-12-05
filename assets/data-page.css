@@ -285,17 +285,18 @@ body {
 .dp-search:focus-visible { outline: 2px solid var(--tone-1); outline-offset: 2px; }
 .dp-search[aria-busy='true'] { color: var(--tone-1); border-color: var(--tone-1); }
 
-/* ---------- Bereichsleiste, Konto, Discord, Menue (UX-Audit A2) ----------
+/* ---------- Konto, Discord, Menue (UX-Audit A2) ----------
 
    Die Datenblaetter hatten nur Wortmarke, Pfad, Suche und Sprache: wer auf
    einem Item-Blatt landet (die meistbesuchte Seitenart), sah keinen anderen
-   Bereich der Seite und kein Konto. Jetzt dieselben Bereiche und Namen wie
-   die volle Navigation, aus src/lib/bereiche.ts.
+   Bereich der Seite und kein Konto. Jetzt dasselbe Menue wie die volle
+   Navigation, aus src/lib/bereiche.ts. Die Bereichsleiste, die ab 1200 px
+   in der ersten Zeile stand (der Pfad darunter in einer zweiten), ist seit
+   dem 05.12.2026 weg (Krisz, Antwort „Die Linkleiste in der Mitte“): die
+   Leiste ist bei jeder Breite einzeilig.
 
-   Drei Stufen:
-     ab 1200 px  Zeile 1: Wortmarke, Bereiche, Suche, Sprache, Konto,
-                 Discord, Menue. Zeile 2: der Pfad.
-     821–1199    eine Zeile: Wortmarke, Pfad, Suche, Sprache, Konto,
+   Zwei Stufen:
+     ab 821 px   eine Zeile: Wortmarke, Pfad, Suche, Sprache, Konto,
                  Discord, Menue. Die Bereiche stehen im Menue.
      bis 820     eine Zeile: Wortmarke, Pfad, Suche, Menue. Sprache, Konto
                  und Discord stehen im Menue — die klebende Leiste bleibt
@@ -313,8 +314,6 @@ body {
 .dp-bar > .dp-acct,
 .dp-bar > .dp-discord,
 .dp-bar > .dp-menu { order: 2; }
-
-.dp-areas { display: none; }
 
 .dp-acct {
   display: inline-flex;
@@ -458,47 +457,7 @@ body {
 }
 .dp-menu__set a:hover { color: var(--tone-1); border-color: var(--tone-1); }
 
-@media (min-width: 1200px) {
-  .dp-bar { padding-top: 0.55rem; padding-bottom: 0.4rem; }
-  .dp-areas {
-    display: flex;
-    align-items: center;
-    gap: 0.2rem;
-    flex: 1;
-    min-width: 0;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .dp-areas a {
-    display: block;
-    padding: 0.3rem 0.55rem;
-    font-family: var(--font-ui);
-    font-weight: 600;
-    font-size: var(--fs-7);
-    color: var(--muted);
-    text-decoration: none;
-    white-space: nowrap;
-  }
-  .dp-areas a:hover { color: var(--text); }
-  .dp-areas a[aria-current='true'] {
-    color: var(--text);
-    text-decoration: underline 2px color-mix(in srgb, var(--tone-1) 70%, transparent);
-    text-underline-offset: 0.5em;
-  }
-  .dp-bar > .dp-crumbs {
-    order: 3;
-    flex: 1 0 100%;
-    margin-top: 0.45rem;
-    padding-top: 0.35rem;
-    border-top: 1px solid var(--line-soft);
-  }
-  /* Sprungmarken: die Leiste ist hier zweizeilig und klebt. */
-  .dp :where([id]) { scroll-margin-top: 6.5rem; }
-  .dp { --dp-bar-h: calc(91.8rem / 18); }
-}
-
-@media (min-width: 821px) and (max-width: 1199px) {
+@media (min-width: 821px) {
   .dp :where([id]) { scroll-margin-top: 4.5rem; }
   .dp { --dp-bar-h: calc(59.7rem / 18); }
 }
@@ -518,12 +477,10 @@ body {
 /* Im Hangar-Terminal steht die Seite unter der Leiste des Terminals: dort
    bleibt nur der Pfad (Startlink, Suche und Sprache nimmt TERM_CSS in
    assets/hangar-terminal.js heraus, verify:hangar-orte [4]). */
-html[data-vb-terminal] .dp-bar > .dp-areas,
 html[data-vb-terminal] .dp-bar > .dp-acct,
 html[data-vb-terminal] .dp-bar > .dp-discord,
 html[data-vb-terminal] .dp-bar > .dp-menu { display: none !important; }
 html[data-vb-terminal] .dp-local { display: none !important; }
-html[data-vb-terminal] .dp-bar > .dp-crumbs { margin-top: 0; padding-top: 0; border-top: 0; }
 
 /* ---------- Rumpf ---------- */
 
