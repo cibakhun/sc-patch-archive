@@ -371,7 +371,11 @@ export const CHECKS = [
     // m/….glb gesetzt -> 4 FEHLER [7] (dazu „1 Werte sind kein Bildname“);
     // bilderListe in de/items.html auf null -> 1 FEHLER [7]; die Liste
     // entfernt -> 2 FEHLER [7] („dist/item-bilder.json fehlt“). Gruen: 6127
-    // Bilder, 2 von 2 Werkbank-Seiten zeigen darauf.
+    // Bilder, 2 von 2 Werkbank-Seiten zeigen darauf. Im Vorschau-Bau
+    // derselben Lieferung: dist/hangar-item3d.json wieder ein bilder-Feld
+    // gegeben -> 3 FEHLER [6] („hat die Felder base,bilder,items, erwartet
+    // genau base,items“, dazu die Kennung je Sprache), exit 1,
+    // zurueckgespielt, sha256 wie vorher.
   },
   {
     // Neuzugang (24.11.2026): Items in 3D, die Modelle selbst. Anlass: ein
