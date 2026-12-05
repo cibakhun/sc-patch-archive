@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
-import { SONSTIGES_REGELN, sonstigesEinordnen, kategorieAngleichen, kategorieFuer } from '../../scripts/lib/kategorie-ordnung.mjs';
+import { SONSTIGES_REGELN, KATEGORIE_UMZUEGE, sonstigesEinordnen, kategorieAngleichen, kategorieUmziehen, kategorieFuer } from '../../scripts/lib/kategorie-ordnung.mjs';
 
 const db = JSON.parse(readFileSync('assets/universal-items.json', 'utf8'));
 
@@ -104,4 +104,28 @@ test('Jede Regel hat ihren Anlass und trifft noch etwas im Katalog (Zombie-Waech
     assert.ok(r.anlass && r.anlass.trim(), `Regel ${ix} ohne Anlass`);
     assert.ok(treffer[ix] > 0, `Regel ${ix} (${r.anlass}) trifft nichts mehr im Katalog`);
   });
+});
+
+test('Kategorien des Spiels ziehen als Ganzes um (Animus-Rakete unter Munition)', () => {
+  // Krisz 05.12.2026, Karte „Wo soll die Animus-Rakete stehen?“: „Unter Munition“.
+  assert.strictEqual(kategorieFuer('Attachment / Missile', 'Animus Missile'), 'Ammo / Missiles');
+  // Gegenbeispiele: die anderen Aufsaetze und die Schiffsraketen bleiben, wo sie sind.
+  for (const c of ['Attachment / Magazine', 'Attachment / Barrel', 'Vehiclegear / Weapons / Missiles', 'Weapons / Missile Launcher']) {
+    assert.strictEqual(kategorieUmziehen(c), c, c);
+  }
+  let geprueft = 0;
+  for (const u of KATEGORIE_UMZUEGE) {
+    assert.ok(u.anlass && u.anlass.trim(), `Umzug ${u.von} ohne Anlass`);
+    assert.ok(!db.items.some((i) => i.category === u.von), `${u.von} traegt wieder Items: node scripts/kategorien-nachziehen.mjs ausfuehren`);
+    // Am Katalog nachgemessen: jedes Item mit dem Spieltyp des Umzugs steht am Ziel.
+    const vomTyp = db.items.filter((i) => i.game?.gameType === u.spiel.gameType && i.game?.subType === u.spiel.subType);
+    // Zombie-Waechter: verschwindet der Spieltyp, hat der Umzug keinen Anlass mehr.
+    assert.ok(vomTyp.length > 0, `Umzug ${u.von}: kein Item mit ${u.spiel.gameType}/${u.spiel.subType} mehr im Katalog`);
+    for (const i of vomTyp) {
+      geprueft++;
+      assert.strictEqual(i.category, u.nach, `${i.name}: ${i.category} statt ${u.nach}`);
+    }
+  }
+  console.log(`kategorie-ordnung: ${KATEGORIE_UMZUEGE.length} Umzug, ${geprueft} Items am Ziel nachgemessen`);
+  assert.ok(geprueft >= 1, 'kein Item am Ziel eines Umzugs');
 });

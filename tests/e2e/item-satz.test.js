@@ -19,6 +19,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { KATEGORIE_UMZUEGE } from '../../scripts/lib/kategorie-ordnung.mjs';
 
 async function bundle(entries) {
   const { buildSync } = await import('esbuild');
@@ -33,7 +34,7 @@ async function bundle(entries) {
   return import(pathToFileURL(file).href);
 }
 
-const M = await bundle(['src/lib/itemSeo.ts', 'src/lib/items.ts']);
+const M = await bundle(['src/lib/itemSeo.ts', 'src/lib/items.ts', 'src/lib/lesbar.ts', 'src/lib/itemKategorien.ts']);
 const ITEMS = M.db.items;
 
 describe('Item-Einleitung EN', () => {
@@ -66,5 +67,30 @@ describe('Item-Einleitung EN', () => {
       const lead = M.itemSeo(i, 'en').lead;
       assert.ok(!/\bThe The\b/.test(lead), `${i.name}: ${lead.slice(0, 80)}`);
     }
+  });
+});
+
+describe('Item-Einleitung umgezogener Spieltypen', () => {
+  // Krisz 05.12.2026 („Unter Munition“): die Animus-Rakete steht unter Munition,
+  // das Spiel fuehrt sie als „Missile Weapon Attachment“. Der Satz nannte den
+  // Spieltyp und widersprach damit Kopfzeile und Krumen; er nennt jetzt die
+  // Kategorie (src/lib/itemSeo.ts, umgezogenerTyp).
+  test('der Satz nennt die neue Kategorie, nicht den Spieltyp', () => {
+    let geprueft = 0;
+    for (const u of KATEGORIE_UMZUEGE) {
+      const typ = ITEMS.filter((i) => i.game?.gameType === u.spiel.gameType && i.game?.subType === u.spiel.subType);
+      assert.ok(typ.length > 0, `Umzug ${u.von}: kein Item mit ${u.spiel.gameType}/${u.spiel.subType}`);
+      for (const i of typ) {
+        for (const lang of ['de', 'en']) {
+          const lead = M.itemSeo(i, lang).lead;
+          geprueft++;
+          // Der Spieltyp („Weapon Attachment“) steht nicht im Satz, die neue Kategorie schon.
+          assert.ok(!lead.includes(M.lesbarerBezeichner(u.spiel.gameType)), `${i.name} (${lang}): ${lead.slice(0, 120)}`);
+          assert.ok(lead.includes(M.kategorieTitel(u.nach, lang)), `${i.name} (${lang}) nennt „${M.kategorieTitel(u.nach, lang)}“ nicht: ${lead.slice(0, 120)}`);
+        }
+      }
+    }
+    console.log(`item-satz: ${geprueft} Einleitungen umgezogener Spieltypen geprueft`);
+    assert.ok(geprueft >= 2, `nur ${geprueft} Einleitungen geprueft`);
   });
 });
