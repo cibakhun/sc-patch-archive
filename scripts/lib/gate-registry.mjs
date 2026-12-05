@@ -317,7 +317,7 @@ export const CHECKS = [
     script: 'scripts/verify-item3d.mjs',
     rail: 'A',
     checks:
-      '„In 3D ansehen“ steht genau im Vorschau-Bau: live keine Seite mit 3D-Dialog oder Modell-Ablage; in der Vorschau eine wohlgeformte Modell-Liste (Dateiname = Id des Items oder eine fruehere, die nginx/umzuege.conf auf das Item umleitet), auf jeder Item-Seite (EN und DE) eines gelisteten Items genau ein Dialog mit genau dieser Datei und auf keiner anderen, Blueprint-Seiten genau mit dem Modell ihres Ergebnis-Items (data-bp-item) oder ohne Dialog, Betrachter und Umgebungslicht in dist/; die Items-Werkbank (EN und DE) mit genau einem Dialog ohne festes Modell, der wie ihre Seiten-Einstellung auf die Modell-Liste dist/hangar-item3d.json zeigt (Kennung passt zum Inhalt, Inhalt = src/data/item-3d.json mit der Ablage des Baus), der Dialog der Werkbank mit der Auswahl (data-i3d-wahl), keine andere Seite mit Liste, live keine Liste; die Liste traegt die Vorschaubilder der Karten (bilder: Ordner und Items mit Modell ohne Bild) genau wie aus src/data/item-bild.json folgt, item-bild.json wohlgeformt (kein Stamm zugleich mit Bild und benannt leer), Items ohne Bild (ausser benannt leer: gerendert ohne sichtbares Pixel) und veraltete Staemme als WARNUNG; Klinken fuer Item-Seiten, Blueprint-Seiten mit Ergebnis-Item, Modelle und Items mit Vorschaubild',
+      '„In 3D ansehen“ steht genau im Vorschau-Bau: live keine Seite mit 3D-Dialog oder Modell-Ablage; in der Vorschau eine wohlgeformte Modell-Liste (Dateiname = Id des Items oder eine fruehere, die nginx/umzuege.conf auf das Item umleitet), auf jeder Item-Seite (EN und DE) eines gelisteten Items genau ein Dialog mit genau dieser Datei und auf keiner anderen, Blueprint-Seiten genau mit dem Modell ihres Ergebnis-Items (data-bp-item) oder ohne Dialog, Betrachter und Umgebungslicht in dist/; die Items-Werkbank (EN und DE) mit genau einem Dialog ohne festes Modell, der wie ihre Seiten-Einstellung auf die Modell-Liste dist/hangar-item3d.json zeigt (Kennung passt zum Inhalt, Inhalt = src/data/item-3d.json mit der Ablage des Baus), der Dialog der Werkbank mit der Auswahl (data-i3d-wahl), die Modell-Liste genau mit base und items, keine andere Seite mit Liste, live keine Liste; in BEIDEN Bauten die Bildliste dist/item-bilder.json der Vorschaubilder (genau base, ordner, bilder; je Item Kennung oder Stamm, nie ein Pfad oder Modell) genau wie aus src/data/item-3d.json und src/data/item-bild.json folgt, beide Werkbank-Seiten zeigen mit passender Kennung darauf (bilderListe), item-bild.json wohlgeformt (kein Stamm zugleich mit Bild und benannt leer), Items ohne Bild (ausser benannt leer: gerendert ohne sichtbares Pixel) und veraltete Staemme als WARNUNG; Klinken fuer Item-Seiten, Blueprint-Seiten mit Ergebnis-Item, Modelle und Items mit Vorschaubild',
     // [2] seit IA C8 (24.11.2026): ein Modell darf die fruehere Id seines
     // Items im Dateinamen tragen, wenn nginx/umzuege.conf genau diese Adresse
     // auf das Item umleitet (6 nach dem Zusammenlegen, z. B. lynx-legs ->
@@ -361,6 +361,17 @@ export const CHECKS = [
     // fehlen“, dazu [6] Kennung je Sprache); dazu bilder.ordner auf "../x/"
     // -> zusaetzlich FEHLER [7] („bilder.ordner "../x/", erwartet "b1/"“);
     // je exit 1, zurueckgespielt, wieder nur die Klinke rot.
+    // Seit dem 05.12.2026 (Krisz: „die vorschaubilder sollen live gehen“)
+    // prueft [7] in beiden Bauten die eigene Bildliste dist/item-bilder.json
+    // statt bilder in der Modell-Liste. VORGEFUEHRT ROT im Live-Bau derselben
+    // Lieferung (je exit 1, zurueckgespielt, sha256 wie vorher): in
+    // dist/item-bilder.json einen Eintrag gestrichen und einen auf eine
+    // andere Kennung gesetzt -> 3 FEHLER [7] („1 fehlen … 1 mit anderem
+    // Bild“, dazu die Kennung beider Werkbank-Seiten); einen Wert auf
+    // m/….glb gesetzt -> 4 FEHLER [7] (dazu „1 Werte sind kein Bildname“);
+    // bilderListe in de/items.html auf null -> 1 FEHLER [7]; die Liste
+    // entfernt -> 2 FEHLER [7] („dist/item-bilder.json fehlt“). Gruen: 6127
+    // Bilder, 2 von 2 Werkbank-Seiten zeigen darauf.
   },
   {
     // Neuzugang (24.11.2026): Items in 3D, die Modelle selbst. Anlass: ein

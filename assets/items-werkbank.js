@@ -926,15 +926,14 @@
     return out + esc(t.slice(pos));
   }
 
-  // Vorschaubild der Karte (nur Vorschau-Bau): ein Standbild des 3D-Modells
-  // oben rechts, damit man das Item schon in der Liste erkennt (Krisz
-  // 03.12.2026). Welche Items eins haben, sagt die Modell-Liste (bilder:
-  // Ordner und Items ohne Bild, src/lib/item3d.ts); sie laedt darum gleich
-  // mit dem Katalog. Items ohne Bild behalten nur ihr Kategorie-Zeichen.
-  // Das Bild kommt aus der Modell-Ablage, die nur an VerseBase-Seiten
-  // ausliefert: crossorigin schickt dafuer die Herkunft mit. Laedt ein Bild
-  // nicht, faellt die Karte still auf das Zeichen zurueck.
-  var BILDER = null;
+  // Vorschaubild der Karte: ein Standbild des 3D-Modells oben rechts, damit
+  // man das Item schon in der Liste erkennt (Krisz 03.12.2026, live seit
+  // 05.12.2026). Welche Items eins haben, sagt die Bildliste (C.bilderListe,
+  // src/lib/item3d.ts); sie laedt mit dem Katalog. Items ohne Bild behalten
+  // nur ihr Kategorie-Zeichen. Das Bild kommt aus der Ablage, die nur an
+  // VerseBase-Seiten ausliefert: crossorigin schickt dafuer die Herkunft mit.
+  // Laedt ein Bild nicht, faellt die Karte still auf das Zeichen zurueck.
+  var BILDER = null, bilderLaeuft = null;
   function bildVon(it) { return (BILDER && BILDER[it.id]) || null; }
   function bildHtml(url) {
     return '<img class="wz-k__bild" src="' + esc(url) + '" alt="" width="84" height="84" loading="lazy" decoding="async" crossorigin="anonymous" draggable="false">';
@@ -964,6 +963,34 @@
     }
     b.remove();
   }, true);
+  // Bildliste: { base, ordner, bilder: { id: wert } }; wert ist die
+  // Kennung (8 hex, Datei <id>.<kennung>.webp) oder der ganze Stamm.
+  function ladeBilder() {
+    if (!C.bilderListe || BILDER || bilderLaeuft) return;
+    bilderLaeuft = fetch(C.bilderListe)
+      .then(function (r) {
+        if (!r.ok) throw new Error('bilder http ' + r.status);
+        return r.json();
+      })
+      .then(function (l) {
+        var basis = String((l && l.base) || ''), ordner = l && l.ordner, je = (l && l.bilder) || {};
+        if (!/^(?:https:\/\/|\/)/.test(basis) || typeof ordner !== 'string' || !/^[a-z0-9]+\/$/.test(ordner)) return;
+        if (basis.slice(-1) !== '/') basis += '/';
+        var bm = karte(), n = 0;
+        Object.keys(je).forEach(function (id) {
+          var v = String(je[id]);
+          if (!/^[a-z0-9][a-z0-9.-]*$/.test(id)) return;
+          var stamm = /^[0-9a-f]{8}$/.test(v) ? id + '.' + v : /^[a-z0-9][a-z0-9.-]*$/.test(v) ? v : '';
+          if (stamm) { bm[id] = basis + ordner + stamm + '.webp'; n++; }
+        });
+        // Leere Liste (noch kein Bild gerendert): Liste ohne Bildspalte.
+        if (!n) return;
+        BILDER = bm;
+        bilderNachtragen();
+      })
+      .catch(function () { /* ohne Bilder: Karten zeigen ihr Zeichen */ })
+      .then(function () { bilderLaeuft = null; });
+  }
 
   // Bergbau: Vorteile und Nachteile als Marken auf der Karte, Vorteile zuerst
   function wirkMarken(it) {
@@ -2341,9 +2368,9 @@
   // einmal in der Seite (Item3dDialog.astro) und zeigt nacheinander das
   // jeweils gewaehlte Item; der Betrachter (assets/hangar-item3d.js) laedt
   // erst beim ersten Oeffnen. Welche Items ein Modell haben, sagt die Liste
-  // (C.i3dListe); sie laedt mit dem Katalog (sie traegt auch die
-  // Vorschaubilder der Karten), und der Knopf erscheint im Blatt, sobald sie
-  // da ist. Scheitert der Abruf, versucht es das naechste Item neu.
+  // (C.i3dListe); sie laedt mit dem ersten geoeffneten Item, und der Knopf
+  // erscheint im Blatt, sobald sie da ist. Scheitert der Abruf, versucht es
+  // das naechste Item neu.
   var I3D_DLG = C.i3dListe ? document.querySelector('dialog[data-i3d]') : null;
   var I3D = null, i3dLaeuft = null, i3dBetrachter = null;
   function ladeI3d() {
@@ -2363,18 +2390,6 @@
           if (Array.isArray(e) && typeof e[0] === 'string' && e[0]) m[id] = { url: basis + e[0], kb: Number(e[1]) || 0 };
         });
         I3D = m;
-        // Vorschaubilder: je Modell <ordner><stamm>.webp, ausser den genannten.
-        var b = l && l.bilder;
-        if (b && typeof b.ordner === 'string' && /^[a-z0-9]+\/$/.test(b.ordner)) {
-          var ohne = karte(), bm = karte();
-          (Array.isArray(b.ohne) ? b.ohne : []).forEach(function (id) { ohne[id] = 1; });
-          Object.keys(items).forEach(function (id) {
-            var st = /^m\/([a-z0-9][a-z0-9.-]*)\.glb$/.exec(String(items[id] && items[id][0]));
-            if (st && !ohne[id]) bm[id] = basis + b.ordner + st[1] + '.webp';
-          });
-          BILDER = bm;
-          bilderNachtragen();
-        }
       })
       .catch(function () { i3dLaeuft = null; });
     return i3dLaeuft;
@@ -3297,7 +3312,7 @@
   function ladeKatalog() {
     ladeFehler = false;
     el.gitter.setAttribute('aria-busy', 'true');
-    ladeI3d();
+    ladeBilder();
     // Der Suchkern laedt neben dem Katalog, der aber hoechstens SUCHE_FRIST
     // auf ihn wartet; fehlt er, sucht die Werkbank nach Teilstuecken wie
     // zuvor, kommt er spaeter, greift er dann (ladeSuche).
