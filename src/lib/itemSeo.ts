@@ -19,6 +19,7 @@ import { blueprints, craftTime, itemForBlueprint, resourceNames } from './crafti
 import { bwT } from '../i18n/bezugswegeText';
 import { datumLang } from './datenstand';
 import { kategorieTitel } from './itemKategorien';
+import { KATEGORIE_UMZUEGE } from '../../scripts/lib/kategorie-ordnung.mjs';
 
 /* ---------- Gleichnamige Seiten (UX-Audit D7) ---------- */
 
@@ -136,8 +137,19 @@ export function acquisition(i: Item): 'buy' | 'loot' | 'exclusive' | 'none' {
  */
 const wurfTyp = (g: NonNullable<Item['game']>) => g.gameType === 'Grenade' || g.subType === 'Grenade';
 
+/**
+ * Spieltypen, deren Items auf der Seite woanders stehen
+ * (scripts/lib/kategorie-ordnung.mjs, KATEGORIE_UMZUEGE). Die Animus-Rakete
+ * fuehrt das Spiel als „Missile Weapon Attachment“, die Seite unter Munition
+ * (Krisz 05.12.2026) — der Satz nennt dann die Kategorie, sonst widerspraeche
+ * er Kopfzeile und Krumen.
+ */
+const umgezogenerTyp = (g: NonNullable<Item['game']>) =>
+  KATEGORIE_UMZUEGE.some((u) => u.spiel.gameType === g.gameType && u.spiel.subType === g.subType);
+
 /** Traegt das Item einen lesbaren Spieltyp (Weapon, Cooler …)? Sonst gilt die Kategorie. */
-const ausSpieltyp = (i: Item) => !!i.game?.gameType && !/^Char_/.test(i.game.gameType) && !wurfTyp(i.game);
+const ausSpieltyp = (i: Item) =>
+  !!i.game?.gameType && !/^Char_/.test(i.game.gameType) && !wurfTyp(i.game) && !umgezogenerTyp(i.game);
 
 /**
  * "Ballistic Cannon" — die Gattung laut Spieldaten, sonst die Kategorie mit

@@ -228,6 +228,8 @@ const TYPE_CAT = {
   // wurfArt mit der Minen-Komponente. Diese Zeile ist nur der Rueckfall.
   Grenade: () => waffenKategorie('Grenade', []),
   WeaponMining: () => 'Utility / Mining Tools',
+  // „Attachment / Missile“ (die Rakete des Animus) zieht bei der Ausgabe
+  // nach „Ammo / Missiles“ um: scripts/lib/kategorie-ordnung.mjs.
   WeaponAttachment: (s) => s && s !== 'UNDEFINED' ? `Attachment / ${s}` : 'Attachment',
   WeaponGun: (s) => s === 'Rocket' ? 'Vehiclegear / Weapons / Rockets' : 'Vehiclegear / Weapons / Guns',
   Turret: () => 'Vehiclegear / Weapons / Turrets',

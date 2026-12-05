@@ -20,6 +20,10 @@ type Namen = { de: string; en: string };
 
 /** Unterkategorien (voller Kategoriepfad aus den Daten). */
 const BLATT: Record<string, Namen> = {
+  // Die Rakete des Animus-Raketenwerfers (Krisz 05.12.2026: „Unter Munition“,
+  // scripts/lib/kategorie-ordnung.mjs KATEGORIE_UMZUEGE). Ungelenkt, daher
+  // „Raketen“ und nicht „Lenkraketen“ wie bei den Schiffsraketen.
+  'Ammo / Missiles': { de: 'Raketen', en: 'Missiles' },
   'Armour / Arms': { de: 'Arme', en: 'Arms' },
   'Armour / Backpacks': { de: 'Rucksäcke', en: 'Backpacks' },
   'Armour / Core': { de: 'Oberkörper', en: 'Core' },
@@ -30,7 +34,6 @@ const BLATT: Record<string, Namen> = {
   'Attachment / BottomAttachment': { de: 'Unterlauf', en: 'Underbarrel' },
   'Attachment / IronSight': { de: 'Visiere', en: 'Sights' },
   'Attachment / Magazine': { de: 'Magazine', en: 'Magazines' },
-  'Attachment / Missile': { de: 'Lenkflugkörper', en: 'Missile' },
   'Attachment / Utility': { de: 'Zubehör', en: 'Utility' },
   'Clothing / Backpacks': { de: 'Rucksäcke', en: 'Backpacks' },
   'Clothing / Footwear': { de: 'Schuhe', en: 'Footwear' },
@@ -156,7 +159,7 @@ export const ZEICHEN_BLATT: Record<string, string> = {
   'Armour / Arms': 'arms', 'Armour / Backpacks': 'pack', 'Armour / Core': 'core',
   'Armour / Helmets': 'helm', 'Armour / Legs': 'legs', 'Armour / Undersuits': 'suit',
   'Attachment / Barrel': 'barrel', 'Attachment / BottomAttachment': 'grip', 'Attachment / IronSight': 'scope',
-  'Attachment / Magazine': 'clip', 'Attachment / Missile': 'missile', 'Attachment / Utility': 'gadget',
+  'Attachment / Magazine': 'clip', 'Attachment / Utility': 'gadget', 'Ammo / Missiles': 'missile',
   'Clothing / Backpacks': 'pack', 'Clothing / Footwear': 'shoe', 'Clothing / Gloves': 'glove',
   'Clothing / Hats': 'hat', 'Clothing / Jackets': 'jacket', 'Clothing / Legwear': 'pants', 'Clothing / Shirts': 'shirt',
   'Other / Appearance': 'face', 'Other / Decorations': 'deko', 'Other / Flair': 'deko',
