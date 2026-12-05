@@ -207,18 +207,17 @@ const deckItem = (key: string): DeckItem[] => {
     external: z.extern || undefined,
   }];
 };
-// Seit UX-Audit A2: eine Gruppe je Bereich, in der Reihenfolge der Leiste,
-// dazu Konto & Service. Das Menue zeigt damit dieselbe Liste wie die
-// Bereichsleiste (ab 1280 px sichtbar) und wie das Handy-Menue der
-// Datenblaetter, nur mit allen Seiten je Bereich.
+// Seit UX-Audit A2: eine Gruppe je Bereich, in der Reihenfolge von
+// src/lib/bereiche.ts, dazu Konto & Service. Das Menue ist seit dem
+// 05.12.2026 die einzige Navigation im Kopf: die Bereichsleiste in der Mitte
+// der Kopfzeile ist weg (Krisz, Karte „Welches Menue oben im Header soll
+// weg?“, Antwort „Die Linkleiste in der Mitte“). Gleiche Liste wie das Menue
+// der Datenblaetter, verify:ia [2] gleicht beide ab.
 const BEREICHE_HIER = bereiche(lang);
 const deckGroups: DeckGroup[] = [
   ...BEREICHE_HIER.map((b) => ({ id: b.key, label: b.name, items: b.seiten.flatMap((s) => deckItem(s.key)) })),
   { id: 'account', label: t('nav.deck.grp.account'), items: dienste(lang).flatMap((z) => deckItem(z.key)) },
 ];
-// Die Bereichsleiste in der Kopfzeile (Desktop ab 1280 px): ein Eintrag je
-// Bereich, markiert, wenn die Seite darin liegt.
-const leiste = BEREICHE_HIER.map((b) => ({ key: b.key, href: b.href, label: b.kurz, full: b.name, current: hier?.bereich === b.key }));
 // Die Staffelung läuft jetzt PRO GRUPPE, nicht über alle Gruppen hinweg:
 // --gseq (Gruppenindex) und --seq (Zeilenindex innerhalb der Gruppe) werden
 // direkt beim Rendern gesetzt. Ein durchlaufender Zähler ließ die letzte
@@ -258,16 +257,6 @@ const acctLiteSrc = `/assets/account-lite.js?v=${acctLiteVer}`;
       <span>VerseBase</span>
     </a>
   </div>
-  {/* Bereichsleiste (UX-Audit A2): dieselben sieben Bereiche wie das Menue
-      und die Datenblaetter, aus src/lib/bereiche.ts. Sichtbar ab 1280 px;
-      darunter traegt das Menue sie. Steht im DOM direkt hinter der
-      Wortmarke, damit die Tab-Reihenfolge am Desktop der Lesereihenfolge
-      folgt (Wortmarke, Bereiche, Konto, Sprache, Suche, Menue). */}
-  <ul class="snav__areas" role="list">
-    {leiste.map((b) => (
-      <li><a href={b.href} data-area={b.key} aria-current={b.current ? 'true' : undefined} title={b.label !== b.full ? b.full : undefined}>{b.label}</a></li>
-    ))}
-  </ul>
   <div class="snav__left">
     <a
       class="snav__acct js-nav-acct"
@@ -673,74 +662,32 @@ const acctLiteSrc = `/assets/account-lite.js?v=${acctLiteVer}`;
     justify-self: end;
   }
   /* ---- Feste Plaetze im Raster (UX-Audit A2) ----
-     Die Wortmarke steht im DOM vor der Bereichsleiste und den beiden
-     Gruppen, damit die Tab-Reihenfolge am Desktop der Lesereihenfolge folgt.
-     Unter 1280 px bleibt das Bild wie vorher: links Konto und Sprache, mittig
-     die Wortmarke, rechts Suche und Menue. */
+     Die Wortmarke steht im DOM vor den beiden Gruppen, damit die
+     Tab-Reihenfolge am Desktop der Lesereihenfolge folgt.
+     Unter 1280 px: links Konto und Sprache, mittig die Wortmarke, rechts
+     Suche und Menue. */
   .snav__left { grid-column: 1; grid-row: 1; }
   .snav__center { grid-column: 2; grid-row: 1; }
   .snav__right { grid-column: 3; grid-row: 1; }
-  .snav__areas { display: none; }
-  /* Ab 1280 px: Wortmarke links, die sieben Bereiche in der Mitte, Konto,
-     Sprache, Suche, Discord und Menue rechts. 89 % der Besucher kommen am
-     Desktop, und dort stand die ganze Navigation hinter „Menue“ (IA B2).
-     Platz: bei 1280 px bleiben nach Wortmarke und Bedienknoepfen rund 540 px,
-     die Bereiche brauchen ~500. Deshalb wandern ab hier die Tastenkappen der
-     Suche (Strg K gilt weiter) aus der Leiste, und der Menueknopf zeigt nur
-     sein Zeichen. Der Partikel-Schalter steht seit UX-Audit A7 bei jeder
-     Breite nur noch im Menue, neben der Sprache. */
+  /* Ab 1280 px: Wortmarke links, Konto, Sprache, Suche, Discord und Menue
+     rechts, die Mitte bleibt frei. Bis zum 05.12.2026 standen dort die
+     sieben Bereiche als Linkleiste; Krisz hat sie herausgenommen (Karte
+     „Welches Menue oben im Header soll weg?“, Antwort „Die Linkleiste in der
+     Mitte“). Navigiert wird ueber den Menueknopf. Darum traegt er hier
+     wieder sein Wort „Menue“ und die Suche ihre Tastenkappen wie unter
+     1280 px: der Platz, fuer den beide weichen mussten, ist frei. Die Kappe
+     „Esc“ des offenen Zustands steht damit wieder ueber dem Platz des
+     Menuetexts und im Rahmen (der Fehler vom 03.12.2026 kam daher, dass
+     der Text fehlte; browser-smoke probeMenueKnopf misst 1280 und 1920).
+     Die Zeile behaelt die Hoehe, die ihr die Bereichslinks gaben (2.25rem):
+     sonst bestimmte der Kontoknopf mit seinem 1-px-Rahmen die Hoehe, und
+     die Kopfleiste wuechse auf grossen Schirmen nicht mehr genau mit
+     (browser-smoke probeGrossbild, 3840 px: 113,8 statt 116,1 px). */
   @media (min-width: 1280px) {
     .snav { grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 1.1rem; }
-    .snav__center { grid-column: 1; justify-self: start; }
-    .snav__areas { grid-column: 2; grid-row: 1; justify-self: center; display: flex; align-items: center; gap: 0.1rem; min-width: 0; margin: 0; padding: 0; list-style: none; }
+    .snav__center { grid-column: 1; justify-self: start; display: flex; align-items: center; min-height: 2.25rem; }
     .snav__left { grid-column: 3; }
     .snav__right { grid-column: 4; }
-    .snav__search kbd { display: none; }
-    /* Menuetext mit Knopf-Praefix, sonst gewinnt die spaetere Grundregel
-       .snav__menu-txt (gleiche Spezifitaet) und er stuende weiter da.
-       Die Kappe „Esc“ des offenen Zustands geht mit: sie steht absolut am
-       rechten Rand ueber dem Platz des Menuetexts und ist breiter als der
-       Knopf ohne ihn. So ragte sie 8 px links aus dem Rahmen und lag ueber
-       dem X (Krisz, 03.12.2026). Offen zeigt der Knopf hier nur das X; den
-       Hinweis „Esc Schliessen“ traegt der Fuss des Menues. */
-    .snav__menu-btn .snav__menu-txt--open,
-    .snav__menu-btn .snav__menu-txt--close { display: none; }
-  }
-  .snav__areas a {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    min-height: 2.25rem;
-    padding: 0 0.6rem;
-    font-family: var(--font-ui, sans-serif);
-    font-weight: 600;
-    font-size: var(--fs-9);
-    letter-spacing: var(--ls-4);
-    white-space: nowrap;
-    color: var(--muted, #8a99b8);
-    text-decoration: none;
-    transition: color var(--dur-fast) var(--ease-ui);
-  }
-  .snav__areas a:hover,
-  .snav__areas a:focus-visible { color: var(--text, #e8eefc); }
-  /* Der Bereich, in dem die Seite liegt: heller und unterstrichen. Kein
-     Akzent: der eine Akzentpunkt der Leiste bleibt die Wortmarke. */
-  .snav__areas a[aria-current] { color: var(--text, #e8eefc); }
-  .snav__areas a[aria-current]::after {
-    content: '';
-    position: absolute;
-    left: 0.6rem;
-    right: 0.6rem;
-    bottom: 0.15rem;
-    height: 2px;
-    background: currentColor;
-    opacity: 0.55;
-  }
-  /* Bis 1400 px sind es nur rund 20 px Luft je Seite: die Bereichslinks
-     ruecken etwas enger. */
-  @media (min-width: 1280px) and (max-width: 1399px) {
-    .snav__areas a { padding: 0 0.42rem; }
-    .snav__areas a[aria-current]::after { left: 0.42rem; right: 0.42rem; }
   }
   .snav__search {
     display: inline-flex;
