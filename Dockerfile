@@ -54,7 +54,7 @@ RUN npm run build
 # den letzten guten Stand.
 RUN npm run gate
 
-FROM nginx:alpine@sha256:785835ea65db4bba6f021acc0f3be91b0fef76a53fe41f8588c6698d2aed0606
+FROM nginx:alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
 # Testpilot-Tuersteher (Phase 14 Plan 01, D-23): dasselbe Blech wie live, nur
 # der Schalter unten entscheidet, ob er greift. OHNE Bedingung installiert —
 # D-23 verlangt ausdruecklich dasselbe Image fuer live und Vorschau; ein
