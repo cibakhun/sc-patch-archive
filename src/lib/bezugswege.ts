@@ -10,6 +10,7 @@
 //   Finden     Loot-Zeilen (bestaetigt / eigene Recherche / unbekannt)
 //   Herstellen Bauplan + die Missionen, die ihn geben (oder: Quelle unbekannt)
 //   Wikelo     Tauschgeschaefte, die das Item GEBEN (verlangen ist kein Weg)
+//   Missionslohn  Missionen, die das fertige Item bei Erfolg auszahlen (src/lib/missionLohn.ts)
 //   Ab Werk    Schiffe, auf denen das Teil serienmaessig sitzt
 //   Sonderweg  Exklusiv-Zeilen (Promo, Concierge …)
 //   Spielermarkt  Durchschnitt der Spieler-Angebote auf UEX, nur fuer Items,
@@ -26,6 +27,7 @@ import {
   type SternSystem, type StockShip,
 } from './itemLinks';
 import { marktFuer, type MarktEintrag } from './uexMarkt';
+import { missionenMitLohn } from './missionLohn';
 
 export interface KaufGruppe {
   /** null = Ort ohne sichere Systemangabe */
@@ -58,6 +60,8 @@ export interface Bezugswege {
   } | null;
   /** Wikelo-Tauschgeschaefte, die das Item geben */
   wikelo: number;
+  /** Missionen, die das fertige Item bei Erfolg auszahlen (kein Bauplan, kein Loot) */
+  missionLohn: MissionsWeg[];
   abWerk: StockShip[];
   /** Schiffsgebundenes Teil: kommt mit diesem Schiff (D6), nur ohne abWerk */
   schiff: StockShip[];
@@ -254,13 +258,32 @@ export function bezugswege(item: Item, lang: Locale): Bezugswege {
   const herstellen = bp ? { bp, missionen: missionsWege(bp, lang), wikelo: wikeloBlueprintTrades(bp.name) } : null;
 
   const wikelo = wikeloTrades(item)?.reward ?? 0;
+  const missionLohn = lohnWege(item, lang);
   const abWerk = stockShips(item);
   const schiff = abWerk.length ? [] : schiffeZumTeil(item);
-  const sonderweg = rows.filter((o) => o.kind === 'exclusive');
+  // Das allgemeine Loot-Tag „InGameReward" sagt nur: kommt als Belohnung im
+  // Spiel. Nennen die Spieldaten die Mission, steht sie selbst da — das Etikett
+  // daneben wiederholte nur ungenauer (Most Special Wolf, 21.12.2026). Die
+  // benannten Tags (InGameReward.Wikelo …) bleiben: sie sagen mehr.
+  const sonderweg = rows.filter((o) => o.kind === 'exclusive' && !(missionLohn.length && o.reason === 'InGameReward'));
   const markt = marktFuer(item);
 
-  const anzahl = [kaufen, finden, herstellen, wikelo > 0, abWerk.length > 0, schiff.length > 0, sonderweg.length > 0, markt].filter(Boolean).length;
-  return { kaufen, finden, herstellen, wikelo, abWerk, schiff, sonderweg, markt, anzahl };
+  const anzahl = [kaufen, finden, herstellen, wikelo > 0, missionLohn.length > 0, abWerk.length > 0, schiff.length > 0, sonderweg.length > 0, markt].filter(Boolean).length;
+  return { kaufen, finden, herstellen, wikelo, missionLohn, abWerk, schiff, sonderweg, markt, anzahl };
+}
+
+/** Missionen, die das Item auszahlen, als Wege wie beim Bauplan (Name mit Zusatz, einmal je Name). */
+export function lohnWege(item: Item, lang: Locale): MissionsWeg[] {
+  const seen = new Set<string>();
+  const out: MissionsWeg[] = [];
+  for (const m of missionenMitLohn(item)) {
+    const label = missionVollname(m, lang);
+    const k = label.toLowerCase();
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push({ slug: m.slug, label, titel: missionName(m).titel, zusatz: missionZusatz(m, lang), seite: true });
+  }
+  return out.sort((a, b) => a.label.localeCompare(b.label, 'en'));
 }
 
 /* ---------- Rezept-Materialien: kaufen und zerlegen (UX-Audit D8) ---------- */
@@ -355,7 +378,8 @@ export function materialWege(material: string, ohne?: string | null): MaterialWe
 //         stattdessen tun kannst“ auf dem Blatt. Eine Zeichenkette statt
 //         eines Objekts (rund 8 statt 17 KB je Seite): Eintraege durch „;“,
 //         je Eintrag „<Index>:<Kaufpreis ab><Marken>“, Preis weggelassen,
-//         wenn nicht kaufbar; Marken f finden, s ab Werk, w Wikelo.
+//         wenn nicht kaufbar; Marken f finden, s ab Werk, w Wikelo,
+//         m Missionsbelohnung (das fertige Item, nicht der Bauplan).
 //         Beispiel „18:1097f;21:fs“. Nur Rezepte mit mindestens einem Weg.
 export interface WerkbankWege {
   wik: number[];
@@ -372,7 +396,7 @@ export function werkbankWege(): WerkbankWege {
     if (!it || !pageItemIds.has(it.id)) continue;
     const w = bezugswege(it, 'en');
     const finden = !!w.finden && (w.finden.bestaetigt.length > 0 || w.finden.recherche.length > 0);
-    const marken = (finden ? 'f' : '') + (w.abWerk.length ? 's' : '') + (w.wikelo > 0 ? 'w' : '');
+    const marken = (finden ? 'f' : '') + (w.abWerk.length ? 's' : '') + (w.wikelo > 0 ? 'w' : '') + (w.missionLohn.length ? 'm' : '');
     const ab = w.kaufen?.ab && w.kaufen.ab > 0 ? String(Math.round(w.kaufen.ab)) : '';
     if (ab || marken) ohne.push(`${b.index}:${ab}${marken}`);
   }

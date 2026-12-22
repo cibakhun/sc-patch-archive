@@ -166,6 +166,9 @@ for (const i of items) {
   }
 }
 
+/** Katalog-Item zu einer Record-Id (guid, Alias oder Ausfuehrung); null = keins. */
+export const itemForGuid = (guid: string): Item | null => itemByGuid.get(guid)?.item ?? null;
+
 /**
  * 11 Blueprint-Namen kommen doppelt vor (gleiches Item in zwei Varianten).
  * Der zweite und jeder weitere bekommt ein "-2"/"-3"-Suffix, damit die URL

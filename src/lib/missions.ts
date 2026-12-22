@@ -30,6 +30,23 @@ export interface BlueprintPool {
   chance: number | null;
   blueprints: { name: string; weight: number }[];
 }
+/**
+ * Ein Item, das der Vertrag bei Erfolg auszahlt (ContractResult_Item /
+ * _ItemsWeighting). `guid` ist der EntityClassDefinition-Record — dieselbe
+ * Referenz, die am Item als `game.guid` steht; verknuepft wird nur darueber,
+ * nie ueber den Namen. `name` ist der Anzeigename aus dem Spiel, nur Etikett.
+ * Kein Bauplan und kein Loot: die stehen in `blueprints` bzw. am Item.
+ */
+export interface MissionRewardItem {
+  guid: string;
+  cls: string;
+  name: string | null;
+  amount: number;
+  /** nur, wenn die Angebote der Familie verschieden viel zahlen */
+  amountMax?: number;
+  /** nur, wenn nicht jedes Angebot der Familie dieses Item gibt */
+  inVariants?: number;
+}
 export interface MissionVariant {
   key: string;
   source: 'broker' | 'contract';
@@ -92,6 +109,7 @@ export interface Mission {
   factionNames: string[];
   rewardMin: number;
   rewardMax: number;
+  rewardItems: MissionRewardItem[];
   lawful: boolean;
   unlawful: boolean;
   tutorial: boolean;
@@ -122,6 +140,19 @@ export interface MissionsDb {
 export const db = DB as unknown as MissionsDb;
 export const missions = db.missions;
 export const missionBySlug = new Map(missions.map((m) => [m.slug, m]));
+
+/** Item-Referenz (game.guid) -> Missionen, die dieses Item bei Erfolg auszahlen. */
+export const missionsByRewardGuid = (() => {
+  const by = new Map<string, Mission[]>();
+  for (const m of missions) {
+    for (const it of m.rewardItems ?? []) {
+      const list = by.get(it.guid);
+      if (list) list.push(m);
+      else by.set(it.guid, [m]);
+    }
+  }
+  return by;
+})();
 
 /* ---------- Lesbare, unterscheidbare Namen (UX-Audit F1) ---------- */
 // Einmal fuer alle Missionen gerechnet: der Zusatz einer Mission haengt
@@ -266,10 +297,16 @@ export function rewardLabel(m: Mission, lang: Locale): string | null {
  * „variiert" mit dem Grund als Hinweis; feste Betraege und Spannen wie
  * bisher. `zahl` sagt, ob ein Betrag dasteht (fuer die Zahlschrift).
  */
-export function belohnung(m: Pick<Mission, 'rewardMin' | 'rewardMax' | 'calcReward'>, lang: Locale): { text: string; zahl: boolean; hinweis: string | null } {
+export function belohnung(m: Pick<Mission, 'rewardMin' | 'rewardMax' | 'calcReward'> & Partial<Pick<Mission, 'rewardItems'>>, lang: Locale): { text: string; zahl: boolean; hinweis: string | null } {
   if (m.rewardMax) {
     const t = m.rewardMin !== m.rewardMax ? `${uec(m.rewardMin, lang)} – ${uec(m.rewardMax, lang)}` : uec(m.rewardMax, lang);
     return { text: `${t} aUEC`, zahl: true, hinweis: null };
+  }
+  // Lohn nur in Items: die Liste steht im Abschnitt „Belohnung: Items".
+  if (m.rewardItems?.length && !m.calcReward) {
+    return lang === 'de'
+      ? { text: 'Items', zahl: false, hinweis: 'Kein aUEC-Betrag: der Auftrag zahlt in Items.' }
+      : { text: 'Items', zahl: false, hinweis: 'No aUEC amount: the contract pays in items.' };
   }
   if (m.calcReward) {
     return lang === 'de'

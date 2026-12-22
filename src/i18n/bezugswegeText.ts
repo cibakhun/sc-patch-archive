@@ -46,6 +46,10 @@ export const BEZUGSWEGE_UI = {
     wikeloOne: 'Wikelo gibt es für ein Tauschgeschäft.',
     wikeloMany: 'Wikelo gibt es für {n} Tauschgeschäfte.',
     wikeloOpen: 'Zum Tauschgeschäft',
+    // Missionslohn: das fertige Item, nicht der Bauplan (21.12.2026)
+    missionReward: 'Missionsbelohnung',
+    missionRewardOne: 'Diese Mission zahlt es bei Abschluss aus:',
+    missionRewardMany: 'Diese Missionen zahlen es bei Abschluss aus:',
     // Ab Werk
     stock: 'Ab Werk',
     stockOne: 'Serienmäßig auf {name}.',
@@ -81,6 +85,7 @@ export const BEZUGSWEGE_UI = {
     bpNextItemFind: 'als Loot finden',
     bpNextItemStock: 'ab Werk auf Schiffen',
     bpNextItemWikelo: 'bei Wikelo tauschen',
+    bpNextItemMission: 'als Missionsbelohnung',
     bpNextItemOpen: 'So bekommst du das Item',
     bpNextReport: 'Weißt du, woher der Bauplan kommt? Ein Hinweis mit dieser Seite hilft allen.',
     // D4: Die Spieldaten nennen die Chance des Pools, nicht die des Bauplans.
@@ -158,6 +163,9 @@ export const BEZUGSWEGE_UI = {
     wikeloOne: 'Wikelo gives it for one trade.',
     wikeloMany: 'Wikelo gives it for {n} trades.',
     wikeloOpen: 'Open trade',
+    missionReward: 'Mission reward',
+    missionRewardOne: 'This mission pays it out on completion:',
+    missionRewardMany: 'These missions pay it out on completion:',
     stock: 'Stock',
     stockOne: 'Fitted as standard on the {name}.',
     stockMany: 'Fitted as standard on {n} ships and vehicles, e.g. {names}.',
@@ -187,6 +195,7 @@ export const BEZUGSWEGE_UI = {
     bpNextItemFind: 'find as loot',
     bpNextItemStock: 'stock on ships',
     bpNextItemWikelo: 'trade with Wikelo',
+    bpNextItemMission: 'as a mission reward',
     bpNextItemOpen: 'How to get the item',
     bpNextReport: 'Do you know where the blueprint comes from? A hint with this page helps everyone.',
     twinPrices: 'with prices',

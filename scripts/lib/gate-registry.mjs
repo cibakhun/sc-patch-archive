@@ -1548,6 +1548,36 @@ export const CHECKS = [
       'jede Mission traegt auf ihrem Blatt, im Seitentitel und auf ihrer Karte in der Liste einen lesbaren Namen ohne Marke ({…}, Pille, interner Bezeichner), und hoechstens 8 Seiten je Sprache teilen Namen samt Zusatzzeile mit einer anderen (Sperrklinke); jede Karte verlinkt genau ein Blatt und traegt dessen Namen samt Zusatz, jedes Blatt hat genau eine Karte; Klinke fuer gelesene Blaetter je Sprache',
   },
   {
+    // Neuzugang 21.12.2026 (Most Special Wolf): liest dist/ als Text und
+    // src/data/missions.json. Kein env-Feld: kein git, kein Netz, kein
+    // Kindprozess.
+    // VORGEFUEHRT ROT am 21.12.2026 gegen den Live-Bau dieser Lieferung,
+    // sechs Eingriffe, je Datei zurueckgelegt und per sha256 geprueft:
+    // #lohn-items auf /missionen/most-special-wolf umbenannt, Karte
+    // Missionsbelohnung auf /items/antium-arms-midnight-sun entfernt und
+    // „In-game event reward" eingesetzt, data-quelle auf
+    // /de/crafting/antium-arms-midnight-sun umgesetzt, Missionslink auf
+    // /de/items/antium-core-midnight-sun auf salvage-contractor umgebogen,
+    // Tutorial-Lohn auf „not listed" gesetzt, armor-with-vanduul in den
+    // Daten ohne Item-Lohn (alter Importer): 20 FEHLER, jeder Eingriff
+    // gefangen, dazu die Klinke [4] (77 < 80). Gruen danach.
+    // Fall [7] „nur aUEC" seit 22.12.2026 auf black-box-recover (der
+    // Tutorial-Fall gehoerte zu einem getrennt gelieferten Lohn-Fix):
+    // vorgefuehrt rot, 9.000 -> 8.000 aUEC in beiden Blaettern, 2 FEHLER.
+    // Nach Review (PR #557) geschaerft und vorgefuehrt rot: Missionslink mit
+    // fremdem Ziel bei richtigem Marker, Lohn-Eintrag mit zweitem Item-Link,
+    // Karte ohne eine der zahlenden Missionen — 4 FEHLER, alle gefangen.
+    // Rueckweg [7] liest seither den Link IN der Karte: Wolf-Link umgebogen,
+    // Wolf-Marker ausserhalb der Karte eingesetzt — 2 FEHLER. Ein Link nur
+    // mit data-href statt href gilt nicht als Link: vorgefuehrt rot, 5 FEHLER.
+    id: 'verify:missionslohn',
+    npm: 'verify:missionslohn',
+    script: 'scripts/verify-missionslohn.mjs',
+    rail: 'A',
+    checks:
+      'jede Item-Belohnung einer Mission traegt Record-Referenz, Klasse und Menge (Klinke fuer Missionen mit Item-Lohn), „Most Special Wolf" zahlt auf 4.10.3 genau seine sechs Items und kein aUEC; jedes Missionsblatt beider Sprachen listet im Abschnitt #lohn-items genau die Referenzen der Daten und verlinkt ein Item-Blatt genau dann, wenn die Referenz eins hat (kein Namensraten); jedes Item-Blatt hat die Karte Missionsbelohnung genau dann, wenn eine Mission es auszahlt, und verlinkt nur solche Missionen; kein Item-Blatt sagt „In-game event reward"; Item-Lohn steht nie im Blueprint-Abschnitt, und /crafting/antium-arms-midnight-sun bleibt „Quelle unbekannt"; die Belohnung im Kopf stimmt fuer nur aUEC, nichts genannt, nur Items und Items mit Bauplan; Klinken fuer Missions- und Item-Blaetter',
+  },
+  {
     // Neuzugang 24.11.2026 (UX-Audit A9, IA-Vorschlag V13), ~12 s: liest
     // dist/ als Text und buendelt src/lib/bereiche.ts mit esbuild (dessen
     // Dienst ist der einzige Kindprozess, wie bei verify:crafting). Kein
