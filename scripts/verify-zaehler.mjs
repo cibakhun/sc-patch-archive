@@ -127,10 +127,14 @@ const MIN_EXTERN_MARKEN = 2;
 // Hilfe-Marken (2 je ToolHelp, 22 Hilfen), 4 Trefferbereiche (Item Finder +
 // Crafting je Sprache; seit 26.11.2026 die Items-Seite statt des Finders), 356 Video-Fassaden (Klinke wie verify:vorklick 340),
 // 960 Bild-Ausloeser auf Patch-, Themen- und Schiffsseiten.
+// Seit 22.12.2026 (oeffentliche 3D-Modelle aus, Schalter VB_3D): 734. Ohne
+// Modell hat ein Schiff mit Bildern nur noch einen Ansichtsmodus, der
+// Umschalter samt #btnimg entfaellt dort (226 Knoepfe, DE und EN) — wie
+// vorher schon bei Schiffen ohne Modell. Mit VB_3D=1 wieder 960.
 const MIN_HILFE_MARKEN = 44;
 const MIN_TREFFER_BEREICHE = 4;
 const MIN_VIDEO_FASSADEN = 340;
-const MIN_BILD_AUSLOESER = 900;
+const MIN_BILD_AUSLOESER = 700;
 // Messluecken (UX-Audit K6, 24.11.2026, Build der Aenderung): 4
 // Download-Bereiche (Onepager + Bilder je Sprache) um 2 x 291 Links mit
 // download-Attribut; 3 Stellen, die treffer-offen selbst melden

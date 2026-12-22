@@ -203,6 +203,35 @@ eine Fremd-API aus, baut die Seite mit dem letzten guten Schnappschuss weiter.
 Wie die Live-Datenbank gesichert und zurückgespielt wird, steht in
 [`betrieb/datenbank-backup.md`](betrieb/datenbank-backup.md).
 
+### Öffentliche 3D-Modelle (Schalter `VB_3D`)
+
+Seit dem 22.12.2026 zeigt und liefert die Seite keine öffentlichen
+3D-Modelle aus (Betreiberentscheid): kein „In 3D ansehen“ auf Item- und
+Blueprint-Seiten und in der Items-Werkbank, kein Hologramm auf dem
+Datenblatt, keine Modell-Liste `/item3d.json`, keine Betrachter und keine
+Schiffsnetze unter `/holo/`. Vorschaubilder, Schiffsbilder, Videos und alle
+Daten bleiben; die Konsole des Datenblatts arbeitet ohne Hologramm weiter.
+Der Hangar im Vorschau-Bau ist davon unberührt.
+
+Code, Liste (`src/data/item-3d.json`), Netze (`public/holo/`) und die Modelle
+im Speicher bleiben erhalten. Der Schalter ist ein Bau-Argument, kein
+Besucher-Schalter, und steht in beiden Bauten auf aus:
+
+| Wo | aus (Standard) | an |
+|---|---|---|
+| Bau | `VB_3D` leer | `VB_3D=1` (lokal als Umgebungsvariable, im Image `--build-arg VB_3D=1`) |
+| Stempel | `dist/build.json` `"public3d": false` | `"public3d": true` |
+| Speicher `items.verse-base.com` | Modelle `/m/` und Texturen `/t/` gesperrt, Vorschaubilder offen | alles offen |
+
+Zurückholen heißt also zwei Schritte, beide mit Absicht: das Bau-Argument
+setzen und die Sperre beim Speicher aufheben. Erst dann zeigt `npm run
+check:3d-aus` (nach dem Deploy, vom Entwicklungsrechner aus) den neuen Stand.
+Lokal ausprobieren: `$env:VB_3D = '1'; npm.cmd run build; npm.cmd run gate`.
+
+Die Tore: `verify:3d-schalter` prüft das gebaute `dist/` in beide
+Richtungen, `verify:item3d` richtet sich nach dem Stempel, `check:3d-aus`
+fragt die laufende Seite und den Speicher, auch unter den alten Adressen.
+
 ## Daten
 
 Alle Daten liegen als Schnappschuss im Repo (`src/data/`, `assets/*.json`).
