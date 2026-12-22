@@ -208,8 +208,9 @@ const lohnKarte = (html) => {
   const ende = [html.indexOf('<li class="bw-weg', a + 1), html.indexOf('</section>', a)].filter((x) => x > 0);
   return html.slice(a, ende.length ? Math.min(...ende) : undefined);
 };
-// Missionslinks der Karte als [_, href, slug].
-const lohnAnker = (karteHtml) => [...karteHtml.matchAll(/<a\b[^>]*\bhref="([^"]+)"[^>]*\bdata-lohn-mission="([^"]+)"[^>]*>/g)];
+// Missionslinks der Karte als [_, href, slug]. Attributgrenze (\s) statt
+// Wortgrenze: \b passte auch in `data-href` (Review PR #557).
+const lohnAnker = (karteHtml) => [...karteHtml.matchAll(/<a\b[^>]*?\shref="([^"]+)"[^>]*?\sdata-lohn-mission="([^"]+)"[^>]*>/g)];
 const itemsGeprueft = { en: 0, de: 0 };
 const itemsMitLohnJe = { en: 0, de: 0 };
 for (const { lang, pre } of SPRACHEN) {
