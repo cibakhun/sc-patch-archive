@@ -109,6 +109,9 @@ const itemWege = (() => {
   if (w.finden && (w.finden.bestaetigt.length || w.finden.recherche.length)) out.push(bt('bpNextItemFind'));
   if (w.abWerk.length) out.push(bt('bpNextItemStock'));
   if (w.wikelo > 0) out.push(bt('bpNextItemWikelo'));
+  // Missionslohn ist das fertige Item: er widerlegt „Quelle unbekannt" fuer
+  // den BAUPLAN nicht, er ist ein Weg zum Item (21.12.2026, Antium Midnight Sun).
+  if (w.missionLohn.length) out.push(bt('bpNextItemMission'));
   return out;
 })();
 // D4: Pool statt „100 %" — die Chance gilt dem Pool, nicht diesem Bauplan.

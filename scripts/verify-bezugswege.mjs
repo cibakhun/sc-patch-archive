@@ -824,7 +824,7 @@ need(!missionsNameFalsch.length, `${missionsNameFalsch.length} Missionslink(s) m
 console.log('\n[17] Crafting-Werkbank: Materialname fuehrt zu den Fundorten wie auf dem Bauplan-Blatt, Quelle ohne Mission und Wikelo wie dort');
 {
   const TEXTE = ['bpSourceTitle', 'bpSourceUnknown', 'bpSourceUnknownText', 'bpSourceWikelo', 'bpSourceWikeloText', 'bpNextTitle',
-    'bpNextItem', 'bpNextItemBuy', 'bpNextItemFind', 'bpNextItemStock', 'bpNextItemWikelo', 'bpNextItemOpen', 'bpNextReport', 'report'];
+    'bpNextItem', 'bpNextItemBuy', 'bpNextItemFind', 'bpNextItemStock', 'bpNextItemWikelo', 'bpNextItemMission', 'bpNextItemOpen', 'bpNextReport', 'report'];
   const appPfad = join(DIST, 'assets/crafting-app.js');
   const app = existsSync(appPfad) ? readFileSync(appPfad, 'utf8') : '';
   for (const marke of ['cdb-mine', "'?mineral='", 'data-quelle="unbekannt"', 'data-quelle="wikelo"', 'data-quelle-weg="wikelo"', 'data-hinweis']) {
@@ -870,7 +870,8 @@ console.log('\n[17] Crafting-Werkbank: Materialname fuehrt zu den Fundorten wie 
       else if (soll !== ist) anderesZiel.push(`${name} (Blatt ${soll || 'kein Fundort'}, Werkbank ${ist || 'kein Link'})`);
     }
     const ohne = w.ohne ? w.ohne.split(';') : [];
-    const ohneKaputt = ohne.filter((x) => !/^\d+:\d*[fsw]*$/.test(x) || /^\d+:$/.test(x));
+    // m = Missionsbelohnung (das fertige Item, seit 21.12.2026)
+    const ohneKaputt = ohne.filter((x) => !/^\d+:\d*[fswm]*$/.test(x) || /^\d+:$/.test(x));
     const texte = TEXTE.filter((k) => typeof cfg.wegeT?.[k] !== 'string' || !cfg.wegeT[k].trim());
     console.log(`    /${pre}topics/crafting.html: Materialname als Fundort-Link ${mitLink} von ${abbaubar}   ohne Mission mit Weg ${ohne.length} (Blaetter ${blattOhneMitWeg}, Klinke ${KLINKEN.werkbankOhneMission})   Wikelo-Bauplaene ${w.wik.length} (Blaetter ${blattWikelo})`);
     console.log(`      Fundort-Link fehlt — Soll: 0   Ist: ${ohneLink.length}   anderer Fundort als das Blatt — Soll: 0   Ist: ${anderesZiel.length}   Texte fehlen — Soll: 0   Ist: ${texte.length}`);

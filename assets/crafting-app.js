@@ -1833,8 +1833,8 @@
   var WEGT = CFG.wegeT || {};
   var WEGE_OHNE = {};
   if (WEGE && WEGE.ohne) WEGE.ohne.split(';').forEach(function (e) {
-    var m = /^(\d+):(\d*)([fsw]*)$/.exec(e);
-    if (m) WEGE_OHNE[m[1]] = { ab: +m[2] || 0, f: m[3].indexOf('f') >= 0, s: m[3].indexOf('s') >= 0, w: m[3].indexOf('w') >= 0 };
+    var m = /^(\d+):(\d*)([fswm]*)$/.exec(e);
+    if (m) WEGE_OHNE[m[1]] = { ab: +m[2] || 0, f: m[3].indexOf('f') >= 0, s: m[3].indexOf('s') >= 0, w: m[3].indexOf('w') >= 0, m: m[3].indexOf('m') >= 0 };
   });
   function fuell(s, werte) { return String(s || '').replace(/\{(\w+)\}/g, function (a, k) { return werte[k] != null ? werte[k] : a; }); }
   // Woher kommt der Bauplan: mit Mission nur der Wikelo-Tausch, falls es ihn
@@ -1859,6 +1859,7 @@
       if (o.f) wege.push(WEGT.bpNextItemFind);
       if (o.s) wege.push(WEGT.bpNextItemStock);
       if (o.w) wege.push(WEGT.bpNextItemWikelo);
+      if (o.m) wege.push(WEGT.bpNextItemMission);
       var id = itemSheetId(i);
       h += '<li>' + esc(fuell(WEGT.bpNextItem, { wege: wege.join(', ') })) + ' <a data-quelle-weg="item" href="' + esc(WEGE.items + '?item=' + encodeURIComponent(id || b.name)) + '">' + esc(WEGT.bpNextItemOpen) + wi('arrow') + '</a></li>';
     }

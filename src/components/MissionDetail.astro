@@ -14,6 +14,7 @@ import { ICON_BLUEPRINT } from '../lib/icons';
 import { lesbarerRufBereich } from '../lib/lesbar';
 import { blueprintPath, blueprintsByMission, blueprintListLabels, itemForBlueprint } from '../lib/crafting';
 import { itemPath, pageItemIds, displayName } from '../lib/items';
+import { lohnZiel } from '../lib/missionLohn';
 import { href, useTranslations } from '../i18n/ui';
 import type { Locale } from '../i18n/ui';
 import { versioned } from '../lib/assetVersion';
@@ -85,6 +86,9 @@ const S = {
     bpH: 'Blueprints', bpChance: 'Chance',
     bpP: 'Diese Mission kann Blueprints abwerfen. Welcher davon fällt, entscheidet der Zufall — du bekommst nicht die ganze Liste.',
     bpItem: 'Item', bpItemT: 'Item-Datenblatt: %s',
+    lohnH: 'Belohnung: Items', lohnKurz: 'Items',
+    lohnP: 'Das zahlt der Auftrag bei Abschluss aus: fertige Items, keine Baupläne.',
+    lohnTeil: 'in %k% von %n% Angeboten',
     srcBroker: 'Missionsbrett', srcContract: 'Contract-Manager',
     srcNote: 'Es gibt zwei Missionssysteme: das ältere Missionsbrett und den Contract-Manager, in den CIG gerade migriert. Blueprints und Gilden gibt es nur im zweiten.',
     rec: 'Datensatz',
@@ -119,6 +123,9 @@ const S = {
     bpH: 'Blueprints', bpChance: 'Chance',
     bpP: 'This mission can drop blueprints. Which one drops is chance-based — you do not get the whole list.',
     bpItem: 'Item', bpItemT: 'Item data sheet: %s',
+    lohnH: 'Reward items', lohnKurz: 'Items',
+    lohnP: 'Paid out when you complete the contract: finished items, not blueprints.',
+    lohnTeil: 'in %k% of %n% offers',
     srcBroker: 'Mission board', srcContract: 'Contract Manager',
     srcNote: 'There are two mission systems: the older mission board and the Contract Manager that CIG is migrating to. Blueprints and guilds exist only in the latter.',
     rec: 'Record',
@@ -157,6 +164,16 @@ const craftedLabels = blueprintListLabels(craftedHere, lang);
 const craftedItems = craftedHere.map((b) => {
   const it = itemForBlueprint(b);
   return it && pageItemIds.has(it.id) ? it : null;
+});
+// Item-Lohn (21.12.2026): verlinkt nur ueber die Record-Referenz, sonst steht
+// der Spielname als Text da (src/lib/missionLohn.ts).
+const lohnItems = (m.rewardItems ?? []).map((it) => {
+  const ziel = lohnZiel(it);
+  const name = ziel.art === 'item' ? displayName(ziel.item, lang) : (it.name ?? it.cls);
+  const href = ziel.art === 'item' ? L(itemPath(ziel.item)) : ziel.art === 'schiff' ? L(`/schiffe/${ziel.id}.html`) : null;
+  const menge = it.amountMax != null ? `${it.amount}–${it.amountMax}× ` : it.amount > 1 ? `${it.amount}× ` : '';
+  const teil = it.inVariants != null ? S.lohnTeil.replace('%k%', String(it.inVariants)).replace('%n%', String(m.count)) : null;
+  return { name, href, menge, teil, guid: it.guid, spielname: ziel.art !== 'item' };
 });
 const srcLabel = m.sources.map((s) => (s === 'broker' ? S.srcBroker : S.srcContract)).join(' + ');
 const legal = m.lawful && m.unlawful ? S.mixed : m.lawful ? S.lawful : S.unlawful;
@@ -304,6 +321,13 @@ const t = useTranslations(lang);
               <dd>{giverLinks.map((f, i) => <>{i > 0 && ', '}{f.href ? <a class="md__fact" href={f.href}>{f.n}</a> : f.n}</>)}</dd>
             </div>
           )}
+          {/* Nur neben einem Geldlohn: sonst sagt das Feld Belohnung schon „Items". */}
+          {lohnItems.length > 0 && (m.rewardMax > 0 || m.calcReward) && (
+            <div>
+              <dt>{S.lohnKurz}</dt>
+              <dd><a class="md__fact" href="#lohn-items">{lohnItems.length}</a></dd>
+            </div>
+          )}
           {craftedHere.length > 0 && (
             <div>
               <dt>{S.bpH}</dt>
@@ -389,6 +413,28 @@ const t = useTranslations(lang);
           </dl>
         </details>
       </section>
+
+      {/* Item-Lohn — was der Auftrag bei Abschluss auszahlt. Eigener
+          Abschnitt, NICHT bei den Blueprints: ein fertiges Item ist kein
+          Bauplan (die Antium-Arme sind Lohn von „Most Special Wolf", ihr
+          Bauplan bleibt trotzdem ohne Quelle). */}
+      {lohnItems.length > 0 && (
+        <section class="md__sec" id="lohn-items">
+          <h2 class="md__h2">{S.lohnH} <span class="md__n">{lohnItems.length}</span></h2>
+          <p class="md__p">{S.lohnP}</p>
+          <ul class="md__tags">
+            {lohnItems.map((x) => (
+              <li class="md__tag md__tag--lohn" data-lohn-guid={x.guid}>
+                {x.menge}
+                {x.href
+                  ? <a href={x.href} lang={x.spielname ? fremdLang(lang, MISSIONSTEXT_LANG) : undefined}>{x.name}</a>
+                  : <span lang={fremdLang(lang, MISSIONSTEXT_LANG)}>{x.name}</span>}
+                {x.teil && <span class="md__dim"> · {x.teil}</span>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {/* Blueprints — die Antwort auf "wirft die was ab?"
 
@@ -790,6 +836,9 @@ const t = useTranslations(lang);
   /* Blueprint-Namen verlinken auf ihre Rezeptseite, bleiben aber Tag-optik. */
   .md__tag--bp a { color: inherit; text-decoration: none; }
   .md__tag--bp a:hover { text-decoration: underline; }
+  /* Item-Lohn: verlinkte Items von reinem Text (Sonderschiffe, Scrip)
+     unterscheidbar — ohne eigene Farbe, nur Unterstreichung. */
+  .md__tag--lohn a { color: inherit; text-decoration: underline; text-underline-offset: 0.2em; }
   .md__tag--bp { display: inline-flex; align-items: center; gap: .45rem; }
   /* Item-Link im Bauplan-Chip: eigene kleine Flaeche, damit sie am Telefon
      nicht mit dem Rezept-Link zusammenfaellt. */
