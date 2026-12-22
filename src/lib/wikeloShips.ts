@@ -13,7 +13,7 @@ for (const v of (vehiclesSnapshot as { vehicles: { id: string; name: string; man
 }
 const KATALOG = new Set((vehiclesSnapshot as { vehicles: { id: string }[] }).vehicles.map((v) => v.id));
 const POWER_SUIT_ID = new Map(Object.entries(POWER_SUITS).map(([id, cls]) => [cls.toLowerCase(), id]));
-function schiffZurKlasse(cls: string): string | null {
+export function schiffZurKlasse(cls: string): string | null {
   const k = cls.toLowerCase();
   const ps = POWER_SUIT_ID.get(k);
   if (ps) return ps;

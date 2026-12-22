@@ -403,7 +403,8 @@ const EXCLUSIVE_LABEL = {
   'InGameReward.GoblinGathering': 'Goblin Gathering event reward',
   'InGameReward.Luminalia': 'Luminalia event reward',
   'InGameReward.CleanAir': 'Clean Air event reward',
-  InGameReward: 'In-game event reward',
+  // Nur „InGameReward": Event ODER Mission — „event" behauptete mehr (21.12.2026).
+  InGameReward: 'In-game reward',
 };
 let purgedLootRows = 0, purgedGuides = 0, exclusiveRows = 0;
 for (const e of byName.values()) {

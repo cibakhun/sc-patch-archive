@@ -15,6 +15,8 @@
 //           m   Missionen, die ihn geben: [Zahl, [Titel, Zusatz] …], die
 //               ersten drei wie in „So bekommst du es“ (missionsWege)
 //           hw  Wikelo-Tausche, die den Bauplan geben
+//           ml  Missionen, die das fertige Item auszahlen: [Zahl, [Titel,
+//               Zusatz, Slug] …], die ersten drei wie im Blatt (lohnWege)
 //           w   Wikelo-Tausche, die das Item geben; wm die, die es verlangen
 //           s   ab Werk: [[Schiffsname, 1 = Raumschiff / 0 = Fahrzeug] …]
 //           sp  schiffsgebundenes Teil: Schiffsnamen (nur ohne s)
@@ -37,7 +39,7 @@ import { createHash } from 'node:crypto';
 import type { Locale } from '../i18n/ui';
 import { armorSets, items, pageItemIds, relatedItems, type Item } from './items';
 import { recipeForItem } from './crafting';
-import { missionsWege } from './bezugswege';
+import { lohnWege, missionsWege } from './bezugswege';
 import { inFracturingCalc, schiffeZumTeil, shopSystem, stockShips, wikeloBlueprintTrades, wikeloTrades } from './itemLinks';
 import { shipIdForVehicleItem } from './vehicleItems';
 import { itemZusatz, itemZwillinge } from './itemSeo';
@@ -49,6 +51,7 @@ export const MISSIONEN_OFFEN = 3;
 
 type Eintrag = {
   h?: 1; m?: [number, ...[string, string][]]; hw?: number;
+  ml?: [number, ...[string, string, string][]];
   w?: number; wm?: number;
   s?: [string, 0 | 1][]; sp?: string[];
   f?: 1; v?: 1;
@@ -75,6 +78,10 @@ async function eintrag(it: Item, lang: Locale): Promise<Eintrag | null> {
     }
     const hw = wikeloBlueprintTrades(bp.name);
     if (hw > 0) e.hw = hw;
+  }
+  const ml = lohnWege(it, lang);
+  if (ml.length) {
+    e.ml = [ml.length, ...ml.slice(0, MISSIONEN_OFFEN).map((m): [string, string, string] => [m.titel, m.zusatz, m.slug])];
   }
   const wk = wikeloTrades(it);
   if (wk?.reward) e.w = wk.reward;

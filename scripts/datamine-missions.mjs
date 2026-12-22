@@ -621,12 +621,71 @@ function contractRep(list) {
   return out;
 }
 
+// Anzeigename einer EntityClassDefinition — dieselbe Kette wie in
+// datamine-wikelo.mjs/datamine-crafting.mjs: AttachDef-Name, dann die
+// Konvention @item_Name<Klasse>, dann die Kurzform. Kein Name -> null; der
+// Name ist nur Beschriftung, verknuepft wird ueber die Record-Referenz.
+const itemNameCache = new Map();
+function entityName(ref) {
+  if (!ref?.__ref) return null;
+  if (itemNameCache.has(ref.__ref)) return itemNameCache.get(ref.__ref);
+  const rec = db.recordById.get(ref.__ref);
+  let out = null;
+  if (rec) {
+    try {
+      const e = db.readRecord(rec, { typed: true, maxDepth: 6 });
+      const attach = (e?.Components ?? []).find((c) => c?.__type === 'SAttachableComponentParams')?.AttachDef;
+      out = loc(attach?.Localization?.Name) ?? loc('@item_Name' + shortName(rec)) ?? loc(attach?.Localization?.ShortName) ?? null;
+    } catch { /* Name bleibt null */ }
+  }
+  itemNameCache.set(ref.__ref, out);
+  return out;
+}
+const rewardItem = (ref, amount) => ({
+  guid: ref.__ref,
+  cls: shortName(ref),
+  name: entityName(ref),
+  amount: Number.isInteger(amount) && amount > 0 ? amount : 1,
+});
+
+// Selbstauskunft der Item-Belohnungen (Anlass 21.12.2026: „Most Special Wolf"
+// gibt vier Antium-Teile, ein LMG und eine L-21 — die Seite nannte keins davon,
+// weil dieser Zweig ContractResult_Item/_ItemsWeighting nie las).
+const itemLohn = { item: 0, weighting: 0, nichtErfolg: 0, leer: 0, auswahl: 0, mietschiff: 0 };
+
 // contractResults -> Belohnungen. Der Baum ist polymorph (ContractResultBase),
 // __type sagt, was drinsteckt.
+//
+// missionResults[0] ist der Erfolg (bei 315 der 318 Item-Ergebnisse in 4.10.3
+// gesetzt; die uebrigen drei greifen nur bei anderem Ausgang). Gezaehlt wird
+// nur, was der Erfolg auszahlt — ein Item fuer Abbruch oder Scheitern ist kein
+// Lohn.
 function contractResults(node) {
-  const out = { uec: 0, calculated: false, blueprints: [], bpChance: null, rep: [] };
+  const out = { uec: 0, calculated: false, blueprints: [], bpChance: null, rep: [], items: [] };
   for (const r of node?.contractResults ?? []) {
     if (!r) continue;
+    const erfolg = Array.isArray(r.missionResults) ? r.missionResults[0] === true : true;
+    if (r.__type === 'ContractResult_Item' || r.__type === 'ContractResult_ItemsWeighting') {
+      if (!erfolg) { itemLohn.nichtErfolg++; continue; }
+    }
+    if (r.__type === 'ContractResult_Item' && r.entityClass?.__ref) {
+      itemLohn.item++;
+      out.items.push(rewardItem(r.entityClass, r.amount));
+    } else if (r.__type === 'ContractResult_ItemsWeighting') {
+      itemLohn.weighting++;
+      const gruppen = (r.itemAwardStructure ?? []).filter((g) => (g?.awards ?? []).length);
+      // Mehrere gewichtete Gruppen = das Spiel zieht EINE davon. „Du bekommst
+      // all das" waere dann falsch; ohne Modell fuer die Auswahl bleibt die
+      // Liste leer (gezaehlt), statt mehr zu versprechen. 4.10.3: 0 Faelle.
+      if (!gruppen.length) { itemLohn.leer++; continue; }
+      if (gruppen.length > 1) { itemLohn.auswahl++; continue; }
+      for (const a of gruppen[0].awards) {
+        if (a?.entityClass?.__ref) out.items.push(rewardItem(a.entityClass, a.amountToAward));
+      }
+    } else if (r.__type === 'ContractResult_VehicleRental') {
+      // Leihschiff auf Zeit, kein Besitz — kein Item-Lohn.
+      itemLohn.mietschiff++;
+    }
     // ContractResult_CalculatedReward fuehrt KEINE Zahl — der Lohn entsteht zur
     // Laufzeit aus der Schwierigkeit. "0" waere hier gelogen ("keine Belohnung"),
     // also merken und die UI "wird berechnet" sagen lassen.
@@ -645,6 +704,13 @@ function contractResults(node) {
       if (f) out.rep.push(f.id);
     }
   }
+  // Dasselbe Item aus zwei Ergebnissen: eine Zeile mit der Summe.
+  const jeGuid = new Map();
+  for (const it of out.items) {
+    const da = jeGuid.get(it.guid);
+    if (da) da.amount += it.amount; else jeGuid.set(it.guid, { ...it });
+  }
+  out.items = [...jeGuid.values()];
   return out;
 }
 
@@ -768,6 +834,7 @@ for (const gen of byStruct('ContractGenerator')) {
         faction: hFaction?.id ?? null, factionName: hFaction?.name ?? null,
         rankMin: mn?.name ?? null, rankMax: mx?.name ?? null,
         uec: res.uec,
+        rewardItems: res.items,
         calcReward: res.calculated,
         blueprints: res.blueprints,
         bpChance: res.bpChance,
@@ -791,7 +858,8 @@ for (const gen of byStruct('ContractGenerator')) {
 }
 console.log(`contracts: ${genCount} Generatoren -> ${contracts.length} eigenstaendig + ${brokerLinked.size} an Brett-Eintraege gebunden`);
 console.log(`  mit Blueprints: ${contracts.filter((c) => c.blueprints.length).length}`);
-console.log(`orte (Quelle 3+4, Contract/subContract/Handler-Praereqisite): ${ortQuelleContract} Treffer gesamt`);
+console.log(`  Item-Lohn: ${itemLohn.item} ContractResult_Item + ${itemLohn.weighting} _ItemsWeighting gelesen | nur bei anderem Ausgang: ${itemLohn.nichtErfolg} | ohne Items: ${itemLohn.leer} | gewichtete Auswahl (nicht abgebildet): ${itemLohn.auswahl} | Leihschiff: ${itemLohn.mietschiff}`);
+console.log(`  mit Item-Lohn: ${contracts.filter((c) => c.rewardItems.length).length} eigenstaendig + ${[...brokerLinked.values()].filter((c) => c.rewardItems.length).length} an Brett-Eintraegen`);console.log(`orte (Quelle 3+4, Contract/subContract/Handler-Praereqisite): ${ortQuelleContract} Treffer gesamt`);
 console.log(`  Feldart: localityAvailable (Quelle 4, E-1) ${vierteQuelleLocality} | locationAvailable (Quelle 3) ${vierteQuelleLocation}`);
 console.log(`  Ebene: Contract ${vierteQuelleContractEbene} | subContract ${vierteQuelleSubContractEbene} (E-1, bisher ungelesen) | Handler ${vierteQuelleHandlerEbene}`);
 
@@ -851,6 +919,7 @@ for (const r of brokers) {
     org: ctr?.org ?? null,
     blueprints: ctr?.blueprints ?? [],
     bpChance: ctr?.bpChance ?? null,
+    rewardItems: ctr?.rewardItems ?? [],
     file: r.fileName,
     titleKey: typeof d.title === 'string' ? d.title : null,
     title: label,
@@ -951,6 +1020,7 @@ for (const c of contracts) {
     // nur unter anderem Namen als beim Missionsbrett.
     locality: c.locality, localityName: c.localityName, places: c.places ?? [],
     reward: { uec: c.uec ?? 0, max: 0, currency: 'UEC', plusBonuses: false },
+    rewardItems: c.rewardItems ?? [],
     calcReward: !!c.calcReward,
     buyIn: 0,
     difficulty: null,
@@ -1033,6 +1103,24 @@ for (const list of famKeys.map((k) => famMap.get(k))) {
   // "rank-cargo-haul"-Slug wird statt Klammersalat.
   const slugBase = String(head.title ?? head.key).replace(/\{[^}]*\}/g, ' ');
   const rewards = list.map((e) => e.reward.uec).filter((n) => n > 0);
+  // Item-Lohn der Familie, verknuepft ueber die Record-Referenz (guid), nie
+  // ueber den Namen. `inVariants` steht nur, wenn nicht jedes Angebot es gibt.
+  const lohnItems = new Map();
+  for (const e of list) {
+    for (const it of e.rewardItems ?? []) {
+      const da = lohnItems.get(it.guid);
+      if (da) {
+        da.amount = Math.min(da.amount, it.amount);
+        da.amountMax = Math.max(da.amountMax, it.amount);
+        da.inVariants++;
+      } else lohnItems.set(it.guid, { ...it, amountMax: it.amount, inVariants: 1 });
+    }
+  }
+  const rewardItems = [...lohnItems.values()].map(({ amountMax, inVariants, ...it }) => ({
+    ...it,
+    ...(amountMax !== it.amount ? { amountMax } : {}),
+    ...(inVariants < list.length ? { inVariants } : {}),
+  }));
   const allRep = [];
   for (const e of list) for (const r of e.rep) allRep.push(r);
   // Ablauf: die reichhaltigste Variante gewinnt. Eine Union waere Fantasie —
@@ -1072,6 +1160,7 @@ for (const list of famKeys.map((k) => famMap.get(k))) {
     factionNames: uniq(allRep.map((r) => r.factionName)),
     rewardMin: rewards.length ? Math.min(...rewards) : 0,
     rewardMax: rewards.length ? Math.max(...rewards) : 0,
+    rewardItems,
     lawful: list.some((e) => e.lawful),
     unlawful: list.some((e) => !e.lawful),
     tutorial: list.every((e) => e.tutorial),
@@ -1176,6 +1265,9 @@ const out = {
       withFlow: entries.filter((e) => e.flow.steps.length || e.flow.rules.length).length,
       withBlueprints: families.filter((f) => f.blueprints.length).length,
       blueprintPools: bpPools.size,
+      withRewardItems: families.filter((f) => f.rewardItems.length).length,
+      rewardItemLines: families.reduce((n, f) => n + f.rewardItems.length, 0),
+      rewardItemsOhneName: families.reduce((n, f) => n + f.rewardItems.filter((it) => !it.name).length, 0),
       dynamicTitles: entries.filter((e) => e.titleDynamic).length,
       noTitle: entries.filter((e) => e.noTitle).length,
       // D-01: Familien mit nichtleerem localities[] (nach Filterung von

@@ -166,8 +166,11 @@ function zeilenPaare(s, tag, ortRe) {
 /** Was das gebaute Datenblatt beantwortet. */
 function blattAntworten(html) {
   const bw = ab(html, 'id="so-bekommst-du-es"', '</section>') ?? '';
-  // Bis zum Ende der Wege-Liste: die Missionszeilen enden selbst mit </li>.
-  const her = ab(bw, 'data-weg="herstellen"', '</section>') ?? '';
+  // Nur die Herstellen-Karte: bis zur naechsten Karte (<li class="bw-weg…),
+  // die Missionszeilen sind klassenlose <li>. Bis </section> gelesen, zaehlte
+  // die Liste der Missionsbelohnung-Karte mit, wenn der Bauplan keine
+  // eigenen Missionen hat.
+  const her = ab(bw, 'data-weg="herstellen"', '<li class="bw-weg') ?? '';
   const herUl = ab(her, 'bw-zeilen--links', '</ul>') ?? '';
   const mehr = /#missionen"[^>]*>\+\s*([\d.,]+)/.exec(herUl);
   const misLi = (herUl.match(/<li\b/g) ?? []).length;
