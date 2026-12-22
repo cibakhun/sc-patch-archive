@@ -98,7 +98,7 @@
 
   // Zwilling von isIndexable() in src/lib/items.ts (wie im Finder).
   // verify:werkbank-items [14] haelt beide gegen dist/items/ fest.
-  var ALLTAGSWERTE = { tempMin: 1, tempMax: 1, storageScu: 1 };
+  var ALLTAGSWERTE = { tempMin: 1, tempMax: 1, storageScu: 1, radiation: 1 };
   function statKeys(st) {
     var r = [];
     if (st) for (var k in st) if (Object.prototype.hasOwnProperty.call(st, k)) r.push(k);

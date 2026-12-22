@@ -1,15 +1,15 @@
 {
   "source": "Star Citizen Data.p4k -> ObjectContainers/PU/system/stanton/aaronhalo.socpak (aaronhalo.xml bounds + gotopoint + aaronhalo.soc Ring) — eigene Extraktion",
-  "gameVersion": "4.10.3-live.13220821",
-  "editorBuildChangelist": "12157308",
+  "gameVersion": "5.0.0-live.13468618",
+  "editorBuildChangelist": "13064286",
   "units": "km",
   "innerEdgeKm": 19597600,
   "middleKm": 20495200,
   "outerEdgeKm": 21392800,
-  "outerRadiusKm": 21392800,
-  "verticalHalfThicknessKm": 5000,
+  "outerRadiusKm": 0,
+  "verticalHalfThicknessKm": 0,
   "ring": {
-    "gameVersion": "4.10.3-live.13220821",
+    "gameVersion": "5.0.0-live.13468618",
     "fingerabdruck": "b50eca67d00bdd10",
     "innerRadiusKm": 19597600,
     "outerRadiusKm": 21392800,
@@ -24,14 +24,14 @@
   },
   "raw": {
     "minBoundsM": [
-      -21392799744,
-      -21392799744,
-      -5000000
+      0,
+      0,
+      0
     ],
     "maxBoundsM": [
-      21392799744,
-      21392799744,
-      5000000
+      0,
+      0,
+      0
     ],
     "gotoM": [
       19597600000,

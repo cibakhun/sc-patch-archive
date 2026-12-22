@@ -12,7 +12,8 @@
          Record-Referenz (32 hex), Klasse, Menge >= 1; ohne Spielnamen nur
          WARNUNG. Klinke fuer Missionen mit Item-Lohn.
      [2] Anker „Most Special Wolf": genau die sechs Referenzen, kein aUEC —
-         scharf nur auf dem Stand 4.10.3, sonst WARNUNG (Anker erneuern).
+         scharf auf den nachgesehenen Staenden (4.10.3, 5.0.0), sonst WARNUNG
+(Anker erneuern).
      [3] Jedes Missionsblatt beider Sprachen: der Abschnitt #lohn-items
          listet genau die Referenzen der Daten (data-lohn-guid); ein Eintrag
          verlinkt genau dann ein Item-Blatt, wenn die Referenz eins hat, und
@@ -46,7 +47,13 @@ const DIST = arg('--dist') ? resolve(arg('--dist')) : resolve(ROOT, 'dist');
 // Gemessen 21.12.2026 (4.10.3-live.13220821): 174 Missionsfamilien mit
 // Item-Lohn, 83 Items mit eigenem Blatt, die eine Mission auszahlt;
 // 1.366 Missionsblaetter je Sprache. Luft wie bei verify:missionstitel.
-const MIN_MISSIONEN_MIT_ITEMS = 170;
+// 170 -> 162 am 22.12.2026 (5.0.0-live.13468618, gemessen 162): 18 Familien
+// mit Scrip-Lohn gibt es nicht mehr (6 x Council Scrip, 12 x MG Scrip, u. a.
+// eliminate-annoyance, vip-client-needs-protection), 6 kommen dazu (Wikelo:
+// ironclad-fight-better, ironclad-work-harder, pitbull-no-bark,
+// starlite-shine-brighter, tiburon-you-want; tools-stolen-from-teachs).
+// Keine Familie, die es noch gibt, hat ihren Item-Lohn verloren.
+const MIN_MISSIONEN_MIT_ITEMS = 162;
 const MIN_ITEMS_MIT_LOHN = 80;
 const MIN_SEITEN = 1335;
 // So viele Missionen stehen offen in der Karte (src/components/Bezugswege.astro).
@@ -143,16 +150,19 @@ const WOLF = {
   eb41b67063dbd0867dd5eb9041a132be: 'Kruger L-21 Wolf Wikelo War Special',
 };
 const wolf = missions.find((m) => m.slug === 'most-special-wolf');
-if (patch.startsWith('sc-alpha-4.10.3')) {
+// Staende, gegen die der Anker nachgesehen ist: 4.10.3 (21.12.2026) und
+// 5.0.0-live.13468618 (22.12.2026: dieselben sechs Referenzen, kein aUEC).
+const ANKER_STAENDE = ['sc-alpha-4.10.3', 'sc-alpha-5.0.0'];
+if (ANKER_STAENDE.some((s) => patch.startsWith(s))) {
   if (!wolf) F('[2] most-special-wolf fehlt in missions.json');
   else {
     const ist = new Map(wolf.rewardItems.map((it) => [it.guid, it.name]));
     const soll = Object.keys(WOLF);
     if (ist.size !== soll.length || soll.some((g) => ist.get(g) !== WOLF[g])) F(`[2] most-special-wolf: Item-Lohn ${JSON.stringify([...ist.values()])}, erwartet ${JSON.stringify(Object.values(WOLF))}`);
-    if (wolf.rewardMax !== 0 || wolf.calcReward) F(`[2] most-special-wolf: zahlt laut Daten aUEC (${wolf.rewardMax}, calc ${wolf.calcReward}) — 4.10.3 zahlt keins`);
+    if (wolf.rewardMax !== 0 || wolf.calcReward) F(`[2] most-special-wolf: zahlt laut Daten aUEC (${wolf.rewardMax}, calc ${wolf.calcReward}) — ${patch} zahlt keins`);
   }
 } else {
-  W(`[2] Datenstand ${patch} ist nicht 4.10.3 — Anker „Most Special Wolf" gegen den neuen Stand erneuern`);
+  W(`[2] Datenstand ${patch} ist keiner von ${ANKER_STAENDE.join(', ')} — Anker „Most Special Wolf" gegen den neuen Stand erneuern`);
   if (wolf && !wolf.rewardItems.length) F('[2] most-special-wolf hat keinen Item-Lohn mehr — Importer oder Vertrag pruefen');
 }
 

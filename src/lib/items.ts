@@ -431,7 +431,10 @@ export const setsByManufacturer = (() => {
 // Kleidungsstuecken; allein tragen sie keine eigene Seite, solange das Teil
 // weder zu kaufen noch laut Spiel zu finden ist (sonst 218 neue Blaetter ganz
 // ohne Weg je Sprache, verify:bezugswege [10]). Im Finder stehen sie mit Werten.
-const ALLTAGSWERTE = new Set(['tempMin', 'tempMax', 'storageScu']);
+// Seit 5.0 (Datenlauf 22.12.2026) traegt Kleidung dazu einen Strahlungswert
+// (`radiation`, wie der Temperaturbereich ein Umgebungsschutz); ohne ihn hier
+// entstanden rund 180 Blaetter ganz ohne Weg je Sprache.
+const ALLTAGSWERTE = new Set(['tempMin', 'tempMax', 'storageScu', 'radiation']);
 function nurAlltagswerte(g: ItemGame): boolean {
   const keys = [g.stats, ...(g.variants ?? []).map((v) => v.stats)].flatMap((st) => Object.keys(st ?? {}));
   return keys.length > 0 && keys.every((k) => ALLTAGSWERTE.has(k));

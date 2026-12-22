@@ -1120,7 +1120,10 @@ for (const e of [...byName.values()].sort((a, b) => a.best.name.localeCompare(b.
   const handwaffe = (x) => x.gameType === 'WeaponPersonal' || x.gameType === 'Grenade';
   if (!handwaffe(e.best)) continue;
   const mit = e.ausf?.length ? e.ausf.flatMap((a) => a.recs) : [e.best];
-  for (const x of [e.best, ...mit.filter((x) => x !== e.best)]) if (handwaffe(x)) waffenNachweis.push(nachweisZeile(x, e.best));
+  // Records, die den Namen nur leihen (record-art.mjs), stehen nicht im
+  // Nachweis: sie vertreten keine Seite und werden nicht eingeordnet (5.0:
+  // die Level-Falle gpi_tripmine_laser_behr unter „ADO-5 Laser Mine").
+  for (const x of [e.best, ...mit.filter((x) => x !== e.best && !nichtSpieler(x.file))]) if (handwaffe(x)) waffenNachweis.push(nachweisZeile(x, e.best));
 }
 
 for (const it of items) {

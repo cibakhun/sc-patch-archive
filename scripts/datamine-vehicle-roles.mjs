@@ -101,6 +101,7 @@ const CAREER_LEGACY = {
   'aegs-javelin': 'combat', // Rohwert @vehicle_class_destroyer (Rollen- statt Berufswert); eigene Rolle destroyer
   'anvl-paladin': 'combat', // Rohwert @item_ShipFocus_Gunship (Alt-Schema); eigene Rolle gunship (alt)
   'drak-pitbull': 'combat', // Rohwert @vehicle_class_snubfighter (Rollen- statt Berufswert); eigene Rolle snubfighter
+  'gama-hyun': 'multirole', // 5.0 (22.12.2026): Rohwert @vehicle_class_generalist (Rollen- statt Berufswert); eigene Rolle generalist
 };
 
 // ---- D-06: Verbundrollen → atomare Bestandteile ----
@@ -159,6 +160,10 @@ const ROLE_FAMILY = {
   heavyrefuelling: 'betankung', lightrefueling: 'betankung',
   // mehrzweck (2)
   generalist: 'mehrzweck', modular: 'mehrzweck',
+  // 5.0 (22.12.2026): zwei neue Rohrollen ohne passende Familie — Grey's MFC
+  // (@vehicle_class_fabrication) und MISC Raptor (@vehicle_class_cleaning).
+  // Ohne Familie stuende keins der beiden unter einer Rolle im Filter.
+  fabrication: 'mehrzweck', cleaning: 'mehrzweck',
 };
 
 // ---- Belegpflicht (ROADMAP-Erfolgskriterium 3) ----

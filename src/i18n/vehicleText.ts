@@ -81,6 +81,9 @@ const ROLE_DE_GAPFILL: Record<string, string> = {
   startersalvage: 'Starter / Leichtes Bergungsschiff',
   recovery: 'Bergungs- und Rettungsschiff',
   snubcarrier: 'Annexträger',
+  // 5.0 (22.12.2026): neue Rohrollen ohne deutsche Fassung (MFC, Raptor).
+  fabrication: 'Fertigung',
+  cleaning: 'Reinigung',
 };
 
 // Familien-Slug -> Beschriftung (D-05). 18 Einträge, Erhebungsstand

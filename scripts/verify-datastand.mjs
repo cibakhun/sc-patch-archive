@@ -127,20 +127,22 @@ const HANDPFLEGE = [];
 // 12913470): Loot-Fundorte neu aufgenommen, Klinke auf diesem Stand.
 // 24.11.2026, Datenlauf auf den Hotfix 4.10.3 (Client CL 13220821): alle
 // dreizehn Staende gemeinsam von CL 13165946 auf 13220821 gehoben.
+// 22.12.2026, Datenlauf auf 5.0.0 LIVE (Client CL 13468618, Build 5.0.205.33738):
+// alle dreizehn Staende gemeinsam von CL 13220821 auf 13468618 gehoben.
 const KLINKEN = {
-  'Loot-Fundorte': 13220821,
-  'Aaron-Halo': 13220821,
-  'Stanton-Anker': 13220821,
-  Missionen: 13220821,
-  Mining: 13220821,
-  Crafting: 13220821,
-  'Item-Katalog': 13220821,
-  Refinery: 13220821,
-  Zerlegung: 13220821,
-  Wikelo: 13220821,
-  Ausbeute: 13220821,
-  Fahrzeuge: 13220821,
-  Methoden: 13220821,
+  'Loot-Fundorte': 13468618,
+  'Aaron-Halo': 13468618,
+  'Stanton-Anker': 13468618,
+  Missionen: 13468618,
+  Mining: 13468618,
+  Crafting: 13468618,
+  'Item-Katalog': 13468618,
+  Refinery: 13468618,
+  Zerlegung: 13468618,
+  Wikelo: 13468618,
+  Ausbeute: 13468618,
+  Fahrzeuge: 13468618,
+  Methoden: 13468618,
 };
 
 // Toleranz des Kreuzvergleichs (Zusicherung 5) — anders als eine Klinke eine

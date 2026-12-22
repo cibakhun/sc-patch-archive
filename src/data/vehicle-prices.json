@@ -1,8 +1,8 @@
 {
- "fetchedAt": "2026-11-14",
+ "fetchedAt": "2026-12-22",
  "source": "UEX Corp (uexcorp.space)",
- "matched": 182,
- "buyable": 182,
+ "matched": 181,
+ "buyable": 180,
  "prices": {
   "anvl-hawk": {
    "buy": [
@@ -166,15 +166,15 @@
    ],
    "rent": [
     {
-     "price": 18633,
-     "shop": "Traveler Area 18",
-     "where": "Area 18",
+     "price": 18632,
+     "shop": "Traveler Orison",
+     "where": "Orison",
      "system": "Stanton"
     },
     {
      "price": 18633,
-     "shop": "Traveler Orison",
-     "where": "Orison",
+     "shop": "Traveler Area 18",
+     "where": "Area 18",
      "system": "Stanton"
     }
    ]
@@ -190,15 +190,15 @@
    ],
    "rent": [
     {
-     "price": 13892,
-     "shop": "Traveler Area 18",
-     "where": "Area 18",
+     "price": 13891,
+     "shop": "Traveler Orison",
+     "where": "Orison",
      "system": "Stanton"
     },
     {
      "price": 13892,
-     "shop": "Traveler Orison",
-     "where": "Orison",
+     "shop": "Traveler Area 18",
+     "where": "Area 18",
      "system": "Stanton"
     }
    ]
@@ -786,6 +786,12 @@
    "rent": [
     {
      "price": 27165,
+     "shop": "Traveler Orison",
+     "where": "Orison",
+     "system": "Stanton"
+    },
+    {
+     "price": 27165,
      "shop": "Teach's Levski",
      "where": "Levski",
      "system": "Nyx"
@@ -794,12 +800,6 @@
      "price": 27166,
      "shop": "Traveler Area 18",
      "where": "Area 18",
-     "system": "Stanton"
-    },
-    {
-     "price": 27166,
-     "shop": "Traveler Orison",
-     "where": "Orison",
      "system": "Stanton"
     }
    ]
@@ -1001,6 +1001,18 @@
     },
     {
      "price": 223256,
+     "shop": "Vantage HUR-L1",
+     "where": "HUR-L1 Green Glade Station",
+     "system": "Stanton"
+    },
+    {
+     "price": 223256,
+     "shop": "Traveler Seraphim",
+     "where": "Seraphim Station",
+     "system": "Stanton"
+    },
+    {
+     "price": 223256,
      "shop": "Vantage ARC-L4",
      "where": "ARC-L4 Faint Glen Station",
      "system": "Stanton"
@@ -1085,20 +1097,8 @@
     },
     {
      "price": 223257,
-     "shop": "Vantage HUR-L1",
-     "where": "HUR-L1 Green Glade Station",
-     "system": "Stanton"
-    },
-    {
-     "price": 223257,
      "shop": "Vantage HUR-L2",
      "where": "HUR-L2 Faithful Dream Station",
-     "system": "Stanton"
-    },
-    {
-     "price": 223257,
-     "shop": "Traveler Seraphim",
-     "where": "Seraphim Station",
      "system": "Stanton"
     },
     {
@@ -1168,28 +1168,6 @@
      "system": "Nyx"
     }
    ]
-  },
-  "argo-mpuv": {
-   "buy": [
-    {
-     "price": 314213,
-     "shop": "New Deal Lorville",
-     "where": "Lorville",
-     "system": "Stanton"
-    }
-   ],
-   "rent": []
-  },
-  "argo-mpuv-transport": {
-   "buy": [
-    {
-     "price": 359100,
-     "shop": "New Deal Lorville",
-     "where": "Lorville",
-     "system": "Stanton"
-    }
-   ],
-   "rent": []
   },
   "argo-raft": {
    "buy": [
@@ -1755,6 +1733,12 @@
     },
     {
      "price": 9525,
+     "shop": "Traveler Seraphim",
+     "where": "Seraphim Station",
+     "system": "Stanton"
+    },
+    {
+     "price": 9525,
      "shop": "Traveler Tressler",
      "where": "Port Tressler",
      "system": "Stanton"
@@ -1769,6 +1753,12 @@
      "price": 9525,
      "shop": "Traveler Nyx Gateway (Stanton)",
      "where": "Nyx Gateway",
+     "system": "Stanton"
+    },
+    {
+     "price": 9525,
+     "shop": "Traveler Orison",
+     "where": "Orison",
      "system": "Stanton"
     },
     {
@@ -1791,20 +1781,8 @@
     },
     {
      "price": 9526,
-     "shop": "Traveler Seraphim",
-     "where": "Seraphim Station",
-     "system": "Stanton"
-    },
-    {
-     "price": 9526,
      "shop": "Traveler Area 18",
      "where": "Area 18",
-     "system": "Stanton"
-    },
-    {
-     "price": 9526,
-     "shop": "Traveler Orison",
-     "where": "Orison",
      "system": "Stanton"
     },
     {
@@ -1887,6 +1865,12 @@
     },
     {
      "price": 2598,
+     "shop": "Vantage HUR-L1",
+     "where": "HUR-L1 Green Glade Station",
+     "system": "Stanton"
+    },
+    {
+     "price": 2598,
      "shop": "Vantage CRU-L1",
      "where": "CRU-L1 Ambitious Dream Station",
      "system": "Stanton"
@@ -1937,12 +1921,6 @@
      "price": 2599,
      "shop": "Vantage MIC-L5",
      "where": "MIC-L5 Modern Icarus Station",
-     "system": "Stanton"
-    },
-    {
-     "price": 2599,
-     "shop": "Vantage HUR-L1",
-     "where": "HUR-L1 Green Glade Station",
      "system": "Stanton"
     },
     {
@@ -2247,6 +2225,12 @@
     },
     {
      "price": 73237,
+     "shop": "Vantage HUR-L1",
+     "where": "HUR-L1 Green Glade Station",
+     "system": "Stanton"
+    },
+    {
+     "price": 73237,
      "shop": "Vantage CRU-L1",
      "where": "CRU-L1 Ambitious Dream Station",
      "system": "Stanton"
@@ -2261,6 +2245,12 @@
      "price": 73237,
      "shop": "Traveler Baijini",
      "where": "Baijini Point",
+     "system": "Stanton"
+    },
+    {
+     "price": 73237,
+     "shop": "Traveler Seraphim",
+     "where": "Seraphim Station",
      "system": "Stanton"
     },
     {
@@ -2337,12 +2327,6 @@
     },
     {
      "price": 73238,
-     "shop": "Vantage HUR-L1",
-     "where": "HUR-L1 Green Glade Station",
-     "system": "Stanton"
-    },
-    {
-     "price": 73238,
      "shop": "Vantage HUR-L2",
      "where": "HUR-L2 Faithful Dream Station",
      "system": "Stanton"
@@ -2358,12 +2342,6 @@
      "shop": "Traveler Stanton Gateway (Pyro)",
      "where": "Stanton Gateway",
      "system": "Pyro"
-    },
-    {
-     "price": 73238,
-     "shop": "Traveler Seraphim",
-     "where": "Seraphim Station",
-     "system": "Stanton"
     },
     {
      "price": 73238,
@@ -2603,7 +2581,14 @@
      "system": "Stanton"
     }
    ],
-   "rent": []
+   "rent": [
+    {
+     "price": 254016,
+     "shop": "Regal NBIS",
+     "where": "New Babbage",
+     "system": "Stanton"
+    }
+   ]
   },
   "rsi-constellation-aquila": {
    "buy": [
@@ -2672,7 +2657,14 @@
      "system": "Nyx"
     }
    ],
-   "rent": []
+   "rent": [
+    {
+     "price": 160876,
+     "shop": "Regal NBIS",
+     "where": "New Babbage",
+     "system": "Stanton"
+    }
+   ]
   },
   "rsi-scorpius": {
    "buy": [
@@ -2742,15 +2734,15 @@
      "system": "Stanton"
     },
     {
-     "price": 2599,
-     "shop": "Traveler Area 18",
-     "where": "Area 18",
+     "price": 2598,
+     "shop": "Traveler Orison",
+     "where": "Orison",
      "system": "Stanton"
     },
     {
      "price": 2599,
-     "shop": "Traveler Orison",
-     "where": "Orison",
+     "shop": "Traveler Area 18",
+     "where": "Area 18",
      "system": "Stanton"
     }
    ]
@@ -3090,96 +3082,6 @@
     }
    ]
   },
-  "argo-mpuv-1t": {
-   "buy": [
-    {
-     "price": 395010,
-     "shop": "New Deal Lorville",
-     "where": "Lorville",
-     "system": "Stanton"
-    },
-    {
-     "price": 415800,
-     "shop": "Teach's Levski",
-     "where": "Levski",
-     "system": "Nyx"
-    }
-   ],
-   "rent": [
-    {
-     "price": 9875,
-     "shop": "Vantage Lorville",
-     "where": "Lorville",
-     "system": "Stanton"
-    },
-    {
-     "price": 9876,
-     "shop": "Traveler Pyro Gateway (Stanton)",
-     "where": "Pyro Gateway",
-     "system": "Stanton"
-    },
-    {
-     "price": 9876,
-     "shop": "Traveler Everus",
-     "where": "Everus Harbor",
-     "system": "Stanton"
-    },
-    {
-     "price": 10395,
-     "shop": "Traveler Baijini",
-     "where": "Baijini Point",
-     "system": "Stanton"
-    },
-    {
-     "price": 10395,
-     "shop": "Traveler Stanton Gateway (Pyro)",
-     "where": "Stanton Gateway",
-     "system": "Pyro"
-    },
-    {
-     "price": 10395,
-     "shop": "Traveler Seraphim",
-     "where": "Seraphim Station",
-     "system": "Stanton"
-    },
-    {
-     "price": 10395,
-     "shop": "Traveler Tressler",
-     "where": "Port Tressler",
-     "system": "Stanton"
-    },
-    {
-     "price": 10395,
-     "shop": "Traveler Terra Gateway (Stanton)",
-     "where": "Terra Gateway",
-     "system": "Stanton"
-    },
-    {
-     "price": 10395,
-     "shop": "Traveler Nyx Gateway (Stanton)",
-     "where": "Nyx Gateway",
-     "system": "Stanton"
-    },
-    {
-     "price": 10395,
-     "shop": "Traveler Pyro Gateway (Nyx)",
-     "where": "Pyro Gateway",
-     "system": "Nyx"
-    },
-    {
-     "price": 10395,
-     "shop": "Traveler Stanton Gateway (Nyx)",
-     "where": "Stanton Gateway",
-     "system": "Nyx"
-    },
-    {
-     "price": 10395,
-     "shop": "Traveler Nyx Gateway (Pyro)",
-     "where": "Nyx Gateway",
-     "system": "Pyro"
-    }
-   ]
-  },
   "aegs-sabre-peregrine": {
    "buy": [
     {
@@ -3427,12 +3329,6 @@
    "rent": [
     {
      "price": 28350,
-     "shop": "Teach's Levski",
-     "where": "Levski",
-     "system": "Nyx"
-    },
-    {
-     "price": 28350,
      "shop": "Traveler Area 18",
      "where": "Area 18",
      "system": "Stanton"
@@ -3544,6 +3440,12 @@
      "shop": "Vantage Stanton Gateway (Pyro)",
      "where": "Stanton Gateway",
      "system": "Pyro"
+    },
+    {
+     "price": 49612,
+     "shop": "Teach's Levski",
+     "where": "Levski",
+     "system": "Nyx"
     }
    ]
   },
@@ -3763,7 +3665,7 @@
   "misc-starlancer-tac": {
    "buy": [
     {
-     "price": 13381200,
+     "price": 12712100,
      "shop": "New Deal Lorville",
      "where": "Lorville",
      "system": "Stanton"
@@ -3781,6 +3683,12 @@
    "buy": [
     {
      "price": 71820,
+     "shop": "New Deal Lorville",
+     "where": "Lorville",
+     "system": "Stanton"
+    },
+    {
+     "price": 71820,
      "shop": "Buy and Fly Checkmate",
      "where": "Checkmate Station",
      "system": "Pyro"
@@ -3796,12 +3704,6 @@
      "shop": "Buy and Fly Orbituary",
      "where": "Orbituary",
      "system": "Pyro"
-    },
-    {
-     "price": 75600,
-     "shop": "New Deal Lorville",
-     "where": "Lorville",
-     "system": "Stanton"
     }
    ],
    "rent": []
@@ -4414,6 +4316,12 @@
     },
     {
      "price": 121197,
+     "shop": "New Deal Lorville",
+     "where": "Lorville",
+     "system": "Stanton"
+    },
+    {
+     "price": 121197,
      "shop": "Buy and Fly Orbituary",
      "where": "Orbituary",
      "system": "Pyro"
@@ -4423,12 +4331,6 @@
      "shop": "Buy and Fly Checkmate",
      "where": "Checkmate Station",
      "system": "Pyro"
-    },
-    {
-     "price": 127575,
-     "shop": "New Deal Lorville",
-     "where": "Lorville",
-     "system": "Stanton"
     }
    ],
    "rent": []
@@ -4471,6 +4373,12 @@
      "price": 223256,
      "shop": "Vantage Lorville",
      "where": "Lorville",
+     "system": "Stanton"
+    },
+    {
+     "price": 223256,
+     "shop": "Vantage HUR-L1",
+     "where": "HUR-L1 Green Glade Station",
      "system": "Stanton"
     },
     {
@@ -4543,12 +4451,6 @@
      "price": 223257,
      "shop": "Vantage HUR-L2",
      "where": "HUR-L2 Faithful Dream Station",
-     "system": "Stanton"
-    },
-    {
-     "price": 223257,
-     "shop": "Vantage HUR-L1",
-     "where": "HUR-L1 Green Glade Station",
      "system": "Stanton"
     },
     {
@@ -4702,7 +4604,7 @@
   "misc-starlite": {
    "buy": [
     {
-     "price": 1058400,
+     "price": 1005480,
      "shop": "New Deal Lorville",
      "where": "Lorville",
      "system": "Stanton"
@@ -4719,7 +4621,7 @@
   "aegs-tiburon": {
    "buy": [
     {
-     "price": 37001700,
+     "price": 35151600,
      "shop": "New Deal Lorville",
      "where": "Lorville",
      "system": "Stanton"
@@ -4845,6 +4747,94 @@
     }
    ],
    "rent": []
+  },
+  "argo-mpuv": {
+   "buy": [
+    {
+     "price": 49850,
+     "shop": "Teach's Levski",
+     "where": "Levski",
+     "system": "Nyx"
+    }
+   ],
+   "rent": []
+  },
+  "argo-mpuv-1t": {
+   "buy": [],
+   "rent": [
+    {
+     "price": 1246,
+     "shop": "Traveler Baijini",
+     "where": "Baijini Point",
+     "system": "Stanton"
+    },
+    {
+     "price": 1246,
+     "shop": "Traveler Nyx Gateway (Stanton)",
+     "where": "Nyx Gateway",
+     "system": "Stanton"
+    },
+    {
+     "price": 9875,
+     "shop": "Vantage Lorville",
+     "where": "Lorville",
+     "system": "Stanton"
+    },
+    {
+     "price": 9876,
+     "shop": "Traveler Pyro Gateway (Stanton)",
+     "where": "Pyro Gateway",
+     "system": "Stanton"
+    },
+    {
+     "price": 9876,
+     "shop": "Traveler Everus",
+     "where": "Everus Harbor",
+     "system": "Stanton"
+    },
+    {
+     "price": 10395,
+     "shop": "Traveler Stanton Gateway (Pyro)",
+     "where": "Stanton Gateway",
+     "system": "Pyro"
+    },
+    {
+     "price": 10395,
+     "shop": "Traveler Seraphim",
+     "where": "Seraphim Station",
+     "system": "Stanton"
+    },
+    {
+     "price": 10395,
+     "shop": "Traveler Tressler",
+     "where": "Port Tressler",
+     "system": "Stanton"
+    },
+    {
+     "price": 10395,
+     "shop": "Traveler Terra Gateway (Stanton)",
+     "where": "Terra Gateway",
+     "system": "Stanton"
+    },
+    {
+     "price": 10395,
+     "shop": "Traveler Pyro Gateway (Nyx)",
+     "where": "Pyro Gateway",
+     "system": "Nyx"
+    },
+    {
+     "price": 10395,
+     "shop": "Traveler Stanton Gateway (Nyx)",
+     "where": "Stanton Gateway",
+     "system": "Nyx"
+    },
+    {
+     "price": 10395,
+     "shop": "Traveler Nyx Gateway (Pyro)",
+     "where": "Nyx Gateway",
+     "system": "Pyro"
+    }
+   ]
   }
  }
 }

@@ -3711,6 +3711,147 @@
       ],
       "fixesNote": "The official notes for 4.10.3 carry no separate bug fix list.",
       "wipe": "No wipe. Long Term Persistence preserved, starting funds 20,000 aUEC."
+    },
+    "5-0-0": {
+      "tagline": "What changed in our catalogue with Alpha 5.0.0 LIVE, counted against 4.10.3. What CIG changed is in the official patch notes.",
+      "summary": "This page is our own overview, not a copy of the official patch notes. It counts what changed in the VerseBase catalogues with game version Alpha 5.0.0 LIVE (build 13468618) compared with Alpha 4.10.3. Seven vehicles are new in the catalogue, and four former special editions are no longer separate vehicles in the game. The mission catalogue grows from 1,366 to 1,544 mission families, the blueprint catalogue from 1,634 to 1,721. Every ship armour is now called \"Hull Armor\" in the game. Several ship weapons deal much more damage. Mining and refining are unchanged from 4.10.3. Whether the new vehicles can be bought in game for aUEC is not confirmed. Whether armour pieces can still be found at junk sites, in caves and at outposts is an open question. What CIG changed is in the official patch notes and the release thread.",
+      "dateDisplayEn": "December 22, 2026",
+      "keyFacts": [
+        {
+          "label": "Game version",
+          "value": "Alpha 5.0.0 LIVE · build 13468618"
+        },
+        {
+          "label": "Vehicles in the catalogue",
+          "value": "235 → 238 · 7 new, 4 no longer a separate vehicle"
+        },
+        {
+          "label": "Mission families",
+          "value": "1,366 → 1,544 · 207 new, 29 removed"
+        },
+        {
+          "label": "Blueprints",
+          "value": "1,634 → 1,721 · 87 new"
+        },
+        {
+          "label": "Items",
+          "value": "8,595 → 8,989"
+        },
+        {
+          "label": "Liveries",
+          "value": "2,121 → 2,178"
+        },
+        {
+          "label": "Mining and refining",
+          "value": "No value changes from 4.10.3"
+        }
+      ],
+      "features": [
+        {
+          "name": "New vehicles in the catalogue",
+          "system": "Ships & Vehicles",
+          "desc": "Seven vehicles are new in the game catalogue: Drake Marauder, Origin M60, Gatac Hyun, Greycat MFC, MISC RAPTOR, MISC PELICAN and Anvil HM6 Auxilia. A catalogue entry does not mean a vehicle can be bought in game for aUEC. No in-game shop is confirmed for any of the seven. HM6 Ballista Dunestalker, HM6 Ballista Snowblind, 600i 2951 Best In Show and Reclaimer 2949 Best In Show are no longer separate vehicles in the game. Their old addresses lead to the base vehicle.",
+          "facts": [
+            {
+              "label": "New in the catalogue",
+              "value": "7"
+            },
+            {
+              "label": "No longer a separate vehicle",
+              "value": "4"
+            },
+            {
+              "label": "Buyable for aUEC",
+              "value": "not confirmed"
+            }
+          ]
+        },
+        {
+          "name": "Missions",
+          "system": "Missions & Activities",
+          "desc": "The mission catalogue counts 1,544 mission families instead of 1,366. 207 are new, 29 are no longer in the game. More missions can award a blueprint: 344 instead of 326, from 221 instead of 176 blueprint pools.",
+          "facts": [
+            {
+              "label": "Mission families",
+              "value": "1,366 → 1,544"
+            },
+            {
+              "label": "Missions with a blueprint",
+              "value": "326 → 344"
+            },
+            {
+              "label": "Blueprint pools",
+              "value": "176 → 221"
+            }
+          ]
+        },
+        {
+          "name": "Crafting",
+          "system": "Crafting",
+          "desc": "87 blueprints are new, none were removed. Crafting resources go from 207 to 213. Blueprints now also name the weapon classes energy, plasma, melee and gadget.",
+          "facts": [
+            {
+              "label": "Blueprints",
+              "value": "1,634 → 1,721"
+            },
+            {
+              "label": "Resources",
+              "value": "207 → 213"
+            }
+          ]
+        },
+        {
+          "name": "Ship armour is now \"Hull Armor\"",
+          "system": "Ships & Vehicles",
+          "desc": "Up to 4.10.3 every ship armour carried the name of its ship, such as \"350r Ship Armor\". In 5.0 every ship armour is called \"Hull Armor\" in the game. VerseBase therefore lists it as one item with one version per ship. The old addresses lead there."
+        },
+        {
+          "name": "Ship weapons",
+          "system": "Combat",
+          "desc": "Several ship weapons deal much more damage per shot. Examples: the CF-337 Panther Repeater deals 117.64 instead of 43.65 energy damage per shot. The PyroBurst Scattergun of the Sabre Comet reaches 1,132 damage per second.",
+          "facts": [
+            {
+              "label": "CF-337 Panther, damage per shot",
+              "value": "43.65 → 117.64"
+            },
+            {
+              "label": "PyroBurst of the Sabre Comet",
+              "value": "1,132 damage/s"
+            }
+          ]
+        },
+        {
+          "name": "Find locations",
+          "system": "Loot",
+          "desc": "VerseBase names a confirmed find location for 3,491 items, up from 3,120. There is a new location type on Nyx I: camps, security posts, construction sites and hideouts. One question about armour is open. Since 5.0, VerseBase lists hardly any armour pieces as found at junk sites, in caves, at outposts, in drug labs, at Security Post Kareah and on boarded ships. Whether they are really gone from those places in the game has not been settled.",
+          "facts": [
+            {
+              "label": "Items with a confirmed find location",
+              "value": "3,120 → 3,491"
+            },
+            {
+              "label": "Armour at junk sites, caves, outposts",
+              "value": "unresolved"
+            }
+          ]
+        },
+        {
+          "name": "Wikelo",
+          "system": "Trade",
+          "desc": "Wikelo offers 76 trades instead of 71.",
+          "facts": [
+            {
+              "label": "Trades",
+              "value": "71 → 76"
+            }
+          ]
+        },
+        {
+          "name": "Official sources",
+          "system": "Sources",
+          "desc": "CIG publishes the full list of changes itself. The patch notes and the release thread are linked below."
+        }
+      ]
     }
   }
 }

@@ -171,8 +171,14 @@ const TEXTBESTAND_KLINKE = {
    Portgruppen; 229 Schiffe.
    11.10.2026 (4.10.2-Datenlauf): 4=181 -> 4=183 — Constellation Mk V
    Centaurus und Skylark neu im Katalog, beide mit allen vier Portgruppen;
-   231 Schiffe. */
-const WELLE1_RAIL_VERTEILUNG = { 0: 5, 1: 8, 2: 19, 3: 20, 4: 183 };
+   231 Schiffe.
+   22.12.2026 (5.0-Datenlauf, 5.0.0-live.13468618): 0=5 -> 12, 2=19 -> 17,
+   4=183 -> 181 — entfallen 600i BIS und Reclaimer Showdown (je 4) sowie
+   Ballista Dunestalker/Snowblind (je 2); neu Marauder, M60, Hyun, MFC,
+   Raptor, Raptor Cargo und Auxilia, alle sieben (noch) ohne Spielmesh und
+   darum ohne Portgruppe (0), wie die fuenf bisherigen ohne Mesh. Gemessen an
+   dist/schiffe/<id>.html. 238 Schiffe. */
+const WELLE1_RAIL_VERTEILUNG = { 0: 12, 1: 8, 2: 17, 3: 20, 4: 181 };
 
 if (!existsSync('dist')) {
   console.error(
