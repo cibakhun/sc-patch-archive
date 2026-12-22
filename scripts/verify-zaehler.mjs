@@ -73,6 +73,8 @@ import vm from 'node:vm';
 import { createHash } from 'node:crypto';
 import { parseHTML } from 'linkedom';
 import { EREIGNISSE, WERKZEUG_SEITEN, EINMAL, FILTER, EXTERN, EXTERN_HOSTS, MERKEN, HILFE_ART, DOWNLOAD, PLANER } from './lib/ereignisse.mjs';
+import { bildAusloeserDerSeite, urteilBildAusloeser, MIN_BILD_AUSLOESER, MIN_LEUCHTKASTEN_OHNE_3D } from './lib/bild-ausloeser.mjs';
+import { oeffentlich3dImArtefakt } from './lib/public3d-switch.mjs';
 
 const DIST = 'dist';
 
@@ -127,14 +129,11 @@ const MIN_EXTERN_MARKEN = 2;
 // Hilfe-Marken (2 je ToolHelp, 22 Hilfen), 4 Trefferbereiche (Item Finder +
 // Crafting je Sprache; seit 26.11.2026 die Items-Seite statt des Finders), 356 Video-Fassaden (Klinke wie verify:vorklick 340),
 // 960 Bild-Ausloeser auf Patch-, Themen- und Schiffsseiten.
-// Seit 22.12.2026 (oeffentliche 3D-Modelle aus, Schalter VB_3D): 734. Ohne
-// Modell hat ein Schiff mit Bildern nur noch einen Ansichtsmodus, der
-// Umschalter samt #btnimg entfaellt dort (226 Knoepfe, DE und EN) — wie
-// vorher schon bei Schiffen ohne Modell. Mit VB_3D=1 wieder 960.
+// Die Klinke der Bild-Ausloeser (900) und ihre Regel fuer den Bau ohne 3D
+// stehen in scripts/lib/bild-ausloeser.mjs.
 const MIN_HILFE_MARKEN = 44;
 const MIN_TREFFER_BEREICHE = 4;
 const MIN_VIDEO_FASSADEN = 340;
-const MIN_BILD_AUSLOESER = 700;
 // Messluecken (UX-Audit K6, 24.11.2026, Build der Aenderung): 4
 // Download-Bereiche (Onepager + Bilder je Sprache) um 2 x 291 Links mit
 // download-Attribut; 3 Stellen, die treffer-offen selbst melden
@@ -240,10 +239,16 @@ const externMarken = [];
 const HILFE_MARKE = /\sdata-ev-hilfe(?:="([^"]*)")?/g;
 const TREFFER_MARKE = /\sdata-ev-treffer(?:="([^"]*)")?(?=[\s>\/])/g;
 const VIDEO_AUSLOESER = /\sdata-yt="|\sdata-lb="yt:|\sid="holoytgo"/g;
-const BILD_AUSLOESER = /\sdata-lb="(?!yt:)|\sid="btnimg"/g;
 const hilfeMarken = [];
 const trefferMarken = [];
-let videoFassaden = 0, bildAusloeser = 0;
+let videoFassaden = 0;
+// Bild-Ausloeser nach dem 3D-Modus des Baus (Stempel dist/build.json).
+let mit3d;
+try { mit3d = oeffentlich3dImArtefakt(DIST); } catch (e) {
+  console.error(`verify-zaehler: ${e.message}`);
+  process.exit(1);
+}
+const bild = { leuchtkasten: 0, umschalter: 0, entfallen: 0, maengel: [] };
 // merken: was-Werte in den Aufrufen von vbEreignis('merken', { was: … }).
 const MERKEN_AUFRUF = /vbEreignis\(\s*['"]merken['"]\s*,\s*\{\s*was\s*:\s*['"]([^'"]*)['"]/g;
 const merkenAufrufe = [];
@@ -293,7 +298,11 @@ for (const s of seiten) {
   for (const m of html.matchAll(TREFFER_MARKE)) trefferMarken.push({ seite: s, wert: m[1] ?? null, gezaehlt: tags.length > 0 });
   if (tags.length) {
     videoFassaden += (html.match(VIDEO_AUSLOESER) ?? []).length;
-    bildAusloeser += (html.match(BILD_AUSLOESER) ?? []).length;
+    const b = bildAusloeserDerSeite(s, html, mit3d);
+    bild.leuchtkasten += b.leuchtkasten;
+    bild.umschalter += b.umschalter;
+    bild.entfallen += b.entfallen;
+    if (b.mangel) bild.maengel.push(`${s}: ${b.mangel}`);
   }
   for (const m of html.matchAll(MERKEN_AUFRUF)) merkenAufrufe.push({ wo: s, was: m[1] });
   for (const m of html.matchAll(PLANER_AUFRUF)) planerAufrufe.push({ wo: s, aktion: m[1] });
@@ -605,7 +614,7 @@ for (const m of trefferMarken) {
 // im Live-Bau gibt es seit K6 Teil c keine solche Seite mehr, die Zahl macht
 // eine neue sichtbar.
 const hilfeSonst = hilfeMarken.filter((m) => m.gezaehlt && !seiteZuWerkzeug(m.seite));
-console.log(`    Bedienung: Hilfe-Marken ${hilfeMarken.length} (${HILFE_ART.map((a) => `${a} ${hilfeMarken.filter((m) => m.wert === a).length}`).join(', ')}; ausserhalb der Werkzeugseiten, zaehlt als „sonst“: ${hilfeSonst.length}${hilfeSonst.length ? ` auf ${[...new Set(hilfeSonst.map((m) => m.seite))].slice(0, 3).join(', ')}` : ''})   Trefferbereiche ${trefferMarken.length}   Video-Fassaden ${videoFassaden}   Bild-Ausloeser ${bildAusloeser}   fehlerhafte Marken — Soll: 0   Ist: ${bedienFehler}`);
+console.log(`    Bedienung: Hilfe-Marken ${hilfeMarken.length} (${HILFE_ART.map((a) => `${a} ${hilfeMarken.filter((m) => m.wert === a).length}`).join(', ')}; ausserhalb der Werkzeugseiten, zaehlt als „sonst“: ${hilfeSonst.length}${hilfeSonst.length ? ` auf ${[...new Set(hilfeSonst.map((m) => m.seite))].slice(0, 3).join(', ')}` : ''})   Trefferbereiche ${trefferMarken.length}   Video-Fassaden ${videoFassaden}   Bild-Ausloeser ${bild.leuchtkasten + bild.umschalter}   fehlerhafte Marken — Soll: 0   Ist: ${bedienFehler}`);
 console.log(`    Links nach draussen auf gezaehlten Seiten: ${externLinksGesamt} (${EXTERN.map((z) => `${z} ${proZiel[z] ?? 0}`).join(', ')})   Ziel-Marken data-ev-extern: ${externMarken.length}   Hosts ohne Link — Soll: 0   Ist: ${hostOhneLink.length}   fehlerhafte Marken — Soll: 0   Ist: ${externFehler}`);
 // 7.2e Downloads (seit 24.11.2026): Bereiche nur mit freigegebener Art und
 // nur auf gezaehlten Seiten, jede Art aus DOWNLOAD an einem Bereich (sonst
@@ -1039,13 +1048,13 @@ if (kopienGeprueft < MIN_ZAEHLER_KOPIEN)
   fail(`keine Zaehler-Kopie ausgefuehrt — ohne Lauf ist [6] nicht gelaufen`);
 console.log(`    Seiten mit Ereignis-Skript: ${ereignisSeiten} (Klinke ${MIN_EREIGNIS_SEITEN})   Ereignis-Marken: ${ereignisMarken.length} (Klinke ${MIN_EREIGNIS_MARKEN})   Ereignis-Laeufe: ${probenGelaufen} (Klinke ${MIN_EREIGNIS_PROBEN})   Melde-Links: ${meldeSeiten.size} (Klinke ${MIN_MELDE_MARKEN})   Ziel-Marken extern: ${externMarken.length} (Klinke ${MIN_EXTERN_MARKEN})`);
 console.log(`    Download-Bereiche: ${downloadMarken.length} (Klinke ${MIN_DOWNLOAD_BEREICHE})   treffer-offen per Aufruf: ${trefferAufrufe.length} (Klinke ${MIN_TREFFER_AUFRUFE})`);
-console.log(`    Hilfe-Marken: ${hilfeMarken.length} (Klinke ${MIN_HILFE_MARKEN})   Trefferbereiche: ${trefferMarken.length} (Klinke ${MIN_TREFFER_BEREICHE})   Video-Fassaden: ${videoFassaden} (Klinke ${MIN_VIDEO_FASSADEN})   Bild-Ausloeser: ${bildAusloeser} (Klinke ${MIN_BILD_AUSLOESER})`);
+console.log(`    Hilfe-Marken: ${hilfeMarken.length} (Klinke ${MIN_HILFE_MARKEN})   Trefferbereiche: ${trefferMarken.length} (Klinke ${MIN_TREFFER_BEREICHE})   Video-Fassaden: ${videoFassaden} (Klinke ${MIN_VIDEO_FASSADEN})   Bild-Ausloeser: ${bild.leuchtkasten + bild.umschalter} (Leuchtkasten ${bild.leuchtkasten}${mit3d ? '' : `, Klinke ${MIN_LEUCHTKASTEN_OHNE_3D}`}; Umschalter ${bild.umschalter})${mit3d ? '' : ` + ${bild.entfallen} belegt entfallen (Bau ohne 3D)`} (Klinke ${MIN_BILD_AUSLOESER})`);
 if (hilfeMarken.length < MIN_HILFE_MARKEN) fail(`nur ${hilfeMarken.length} Hilfe-Marken data-ev-hilfe, Klinke ${MIN_HILFE_MARKEN} — ToolHelp hat die Marke verloren oder Werkzeuge ihre Hilfe; Ursache klaeren, nicht die Klinke senken`);
 if (downloadMarken.length < MIN_DOWNLOAD_BEREICHE) fail(`nur ${downloadMarken.length} Download-Bereiche data-ev-download, Klinke ${MIN_DOWNLOAD_BEREICHE} — die Downloads-Seite hat die Marke verloren, Downloads zaehlen dann nicht; Ursache klaeren, nicht die Klinke senken`);
 if (trefferAufrufe.length < MIN_TREFFER_AUFRUFE) fail(`nur ${trefferAufrufe.length} Stellen mit vbEreignis('treffer-offen'), Klinke ${MIN_TREFFER_AUFRUFE} — das Wikelo-Fenster, die Evolution-Zellen oder die Kacheln der Mining-Werkbank melden ihr Oeffnen nicht mehr; Ursache klaeren, nicht die Klinke senken`);
 if (trefferMarken.length < MIN_TREFFER_BEREICHE) fail(`nur ${trefferMarken.length} Trefferbereiche data-ev-treffer, Klinke ${MIN_TREFFER_BEREICHE} — die Items-Seite oder Crafting haben die Marke am Ergebnisraster verloren`);
 if (videoFassaden < MIN_VIDEO_FASSADEN) fail(`nur ${videoFassaden} Video-Fassaden auf gezaehlten Seiten, Klinke ${MIN_VIDEO_FASSADEN} — das Ereignis video erkennt sie an data-yt, data-lb="yt:…" und #holoytgo; haben sie ein neues Merkmal?`);
-if (bildAusloeser < MIN_BILD_AUSLOESER) fail(`nur ${bildAusloeser} Bild-Ausloeser auf gezaehlten Seiten, Klinke ${MIN_BILD_AUSLOESER} — das Ereignis bilder erkennt sie an data-lb und #btnimg; haben sie ein neues Merkmal?`);
+for (const m of urteilBildAusloeser(bild, mit3d)) fail(m);
 if (externMarken.length < MIN_EXTERN_MARKEN)
   fail(`nur ${externMarken.length} Ziel-Marken data-ev-extern, Klinke ${MIN_EXTERN_MARKEN} — der Stripe-Knopf der Unterstuetzen-Seite hat seine Marke verloren, Spenden ueber Stripe zaehlen dann nicht; Ursache klaeren, nicht die Klinke senken`);
 if (ereignisSeiten < MIN_EREIGNIS_SEITEN)
