@@ -1567,6 +1567,8 @@ export const CHECKS = [
     // Nach Review (PR #557) geschaerft und vorgefuehrt rot: Missionslink mit
     // fremdem Ziel bei richtigem Marker, Lohn-Eintrag mit zweitem Item-Link,
     // Karte ohne eine der zahlenden Missionen — 4 FEHLER, alle gefangen.
+    // Rueckweg [7] liest seither den Link IN der Karte: Wolf-Link umgebogen,
+    // Wolf-Marker ausserhalb der Karte eingesetzt — 2 FEHLER.
     id: 'verify:missionslohn',
     npm: 'verify:missionslohn',
     script: 'scripts/verify-missionslohn.mjs',
