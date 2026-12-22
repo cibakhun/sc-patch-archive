@@ -1,0 +1,142 @@
+/* ============================================================
+   check-3d-aus.mjs — liefert die laufende Seite keine 3D-Modelle mehr aus?
+
+   Seit dem 22.12.2026 zeigt die Seite ohne VB_3D=1 keine oeffentlichen
+   3D-Modelle (scripts/lib/public3d-switch.mjs). verify:3d-schalter prueft
+   das am gebauten dist/. Dieses Skript prueft, was danach wirklich
+   ausgeliefert wird, und zwar auch die Adressen, die frueher ausgeliefert
+   wurden und in Lesezeichen, Suchmaschinen oder fremden Seiten stehen
+   koennen:
+
+     [1] der Stempel /build.json nennt public3d:false
+     [2] die bekannten alten Adressen antworten nicht mehr mit 200:
+         Schiffsnetz, Hologramm-Betrachter, Item-Betrachter, Modell-Liste
+         (gemessen am 22.12.2026 auf verse-base.com, Stand bc94ef0) und ein
+         Item-Modell im Speicher; beim Modell so angefragt, wie es der
+         Betrachter im Browser tat (mit Origin und Referer der Seite)
+     [3] Datenblatt EN/DE eines Schiffs und eine Item-Seite EN/DE antworten
+         mit 200 und tragen keinen 3D-Verweis (DREI_D_VERWEISE); das
+         Datenblatt traegt seine Konsolendaten (#holodata mit Ports, ohne
+         Modell-Adresse)
+     [4] 2D bleibt: die Werkbank nennt ihre Bildliste, die Bildliste
+         antwortet mit 200, und ein Vorschaubild im Speicher antwortet
+         mit 200 (wieder wie im Browser angefragt)
+
+   Selbstauskunft: wie viele Adressen gefragt wurden, mit Klinke.
+   Netz noetig, deshalb Schiene C. Gegen die Vorschau braucht es den
+   Ausweis des Testpilot-Tors (--cookie), sonst antwortet jede Seite 302.
+
+     node scripts/check-3d-aus.mjs [--base https://verse-base.com] [--cookie "<Cookie-Zeile>"]
+   ============================================================ */
+import { DREI_D_VERWEISE } from './lib/public3d-switch.mjs';
+
+const arg = (n) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : null; };
+const BASE = (arg('--base') ?? 'https://verse-base.com').replace(/\/$/, '');
+const COOKIE = arg('--cookie');
+const SPEICHER = 'https://items.verse-base.com';
+
+const ALT = [
+  { pfad: '/holo/aegs-gladius.glb?v=b800b266', was: 'Schiffsnetz (Datenblatt Gladius)' },
+  { pfad: '/holo/aegs-gladius.glb', was: 'Schiffsnetz ohne Kennung' },
+  { pfad: '/assets/holo-viewer.js?v=ece9350c', was: 'Hologramm-Betrachter' },
+  { pfad: '/assets/item3d.js?v=54639068', was: 'Item-Betrachter' },
+  { pfad: '/item3d.json?v=b54ae019', was: 'Modell-Liste der Werkbank' },
+  { pfad: '/item3d.json', was: 'Modell-Liste ohne Kennung' },
+];
+const MODELL = `${SPEICHER}/m/10-series-greatsword-cannon.f13dbbc6.glb`;
+const VORSCHAUBILD = `${SPEICHER}/b1/10-series-greatsword-cannon.f13dbbc6.webp`;
+const SCHIFF = ['/schiffe/aegs-gladius.html', '/de/schiffe/aegs-gladius.html'];
+const ITEM = ['/items/10-series-greatsword-cannon.html', '/de/items/10-series-greatsword-cannon.html'];
+const MIN_ADRESSEN = 15;
+
+const fehler = [];
+const fail = (m) => fehler.push(m);
+let gefragt = 0;
+
+const kopf = (extra = {}) => ({ 'user-agent': 'vb-check-3d-aus', ...(COOKIE ? { cookie: COOKIE } : {}), ...extra });
+const wieImBrowser = { origin: 'https://verse-base.com', referer: 'https://verse-base.com/items.html' };
+
+async function frage(url, { methode = 'GET', extra } = {}) {
+  gefragt++;
+  try {
+    return await fetch(url, { method: methode, redirect: 'manual', headers: kopf(extra), signal: AbortSignal.timeout(20000) });
+  } catch (e) {
+    fail(`${url}: keine Antwort (${e.message})`);
+    return null;
+  }
+}
+const kantenSperre = (r) => r && (r.status === 401 || r.status === 403 || r.status === 429) && !r.headers.get('content-type')?.includes('json');
+
+console.log(`check-3d-aus: ${BASE}`);
+
+// [1]
+{
+  const r = await frage(`${BASE}/build.json`);
+  if (r?.status !== 200) fail(`[1] /build.json: ${r?.status ?? 'keine Antwort'} statt 200 — Stempel nicht lesbar${kantenSperre(r) ? ' (Kantensperre? vom Entwicklungsrechner aus fahren)' : ''}`);
+  else {
+    const s = await r.json();
+    if (s.public3d !== false) fail(`[1] /build.json nennt public3d=${JSON.stringify(s.public3d)}, erwartet false (Stand ${s.kurz})`);
+    console.log(`  [1] Stempel ${s.kurz}: public3d=${JSON.stringify(s.public3d)}`);
+  }
+}
+
+// [2]
+{
+  const ergebnis = [];
+  for (const a of ALT) {
+    const r = await frage(BASE + a.pfad, { methode: 'HEAD' });
+    if (!r) continue;
+    ergebnis.push(`${a.pfad} ${r.status}`);
+    if (r.status === 200) fail(`[2] ${a.pfad} (${a.was}) antwortet noch mit 200`);
+  }
+  const m = await frage(MODELL, { methode: 'HEAD', extra: wieImBrowser });
+  if (m) {
+    ergebnis.push(`Speicher /m/ ${m.status}`);
+    if (m.status === 200) fail(`[2] ${MODELL} (Item-Modell im Speicher) antwortet noch mit 200 — Regel beim Speicher fehlt (docs/entwicklung.md, „Oeffentliche 3D-Modelle“)`);
+  }
+  console.log(`  [2] alte Adressen: ${ergebnis.join(', ')}`);
+}
+
+// [3]
+{
+  const HOLODATA = /<script[^>]*id="holodata"[^>]*>([\s\S]*?)<\/script>/;
+  for (const p of [...SCHIFF, ...ITEM]) {
+    const r = await frage(BASE + p);
+    if (r?.status !== 200) { fail(`[3] ${p}: ${r?.status ?? 'keine Antwort'} statt 200`); continue; }
+    const html = await r.text();
+    const treffer = DREI_D_VERWEISE.filter(([, re]) => re.test(html)).map(([was]) => was);
+    if (treffer.length) fail(`[3] ${p}: ${treffer.join(', ')}`);
+    if (SCHIFF.includes(p)) {
+      let d = null;
+      try { d = JSON.parse(HOLODATA.exec(html)?.[1] ?? 'null'); } catch { fail(`[3] ${p}: #holodata ist kein JSON`); }
+      if (!d?.ports?.length) fail(`[3] ${p}: #holodata ohne Ports — die Konsolendaten fehlen`);
+      else if (d.url) fail(`[3] ${p}: #holodata nennt noch eine Modell-Adresse (${d.url})`);
+      console.log(`  [3] ${p}: ${treffer.length} 3D-Verweise, ${d?.ports?.length ?? 0} Ports in #holodata`);
+    } else console.log(`  [3] ${p}: ${treffer.length} 3D-Verweise`);
+  }
+}
+
+// [4]
+{
+  const r = await frage(`${BASE}/items.html`);
+  const html = r?.status === 200 ? await r.text() : '';
+  const liste = /"bilderListe":"([^"]+)"/.exec(html)?.[1];
+  if (!liste) fail(`[4] /items.html: ${r?.status ?? 'keine Antwort'}, keine Bildliste (bilderListe) gefunden`);
+  else {
+    const b = await frage(BASE + liste);
+    if (b?.status !== 200) fail(`[4] ${liste}: ${b?.status ?? 'keine Antwort'} statt 200`);
+  }
+  const v = await frage(VORSCHAUBILD, { methode: 'HEAD', extra: wieImBrowser });
+  if (v && v.status !== 200) fail(`[4] ${VORSCHAUBILD} (Vorschaubild, 2D): ${v.status} statt 200`);
+  console.log(`  [4] Bildliste ${liste ?? 'fehlt'}, Vorschaubild ${v?.status ?? '—'}`);
+}
+
+if (gefragt < MIN_ADRESSEN) fail(`nur ${gefragt} Adressen gefragt, Klinke ${MIN_ADRESSEN}`);
+console.log(`  Selbstauskunft: ${gefragt} Adressen gefragt (Klinke ${MIN_ADRESSEN})`);
+
+if (fehler.length) {
+  console.error(`\nFEHLER: ${fehler.length}`);
+  for (const m of fehler) console.error('  ✗ ' + m);
+  process.exit(1);
+}
+console.log('check-3d-aus: ALLE ZUSICHERUNGEN ERFUELLT ✓');

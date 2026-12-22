@@ -257,6 +257,22 @@ export const CHECKS = [
       'der Hangar steht genau im Vorschau-Bau: live keine Hangar-Seiten, -Ordner, -Modelle und -Skripte in dist/ und keine Seite, die eine Hangar-Seite verlinkt oder etwas aus /hangar/ laedt; in der Vorschau beide Sprachen, die Buchtdokumente (Klinke) und die Modelle (Klinke), und das Menue fuehrt hin; Klinke fuer gelesene Seiten',
   },
   {
+    // Neuzugang (22.12.2026): oeffentliche 3D-Modelle nur mit VB_3D=1
+    // (scripts/lib/public3d-switch.mjs, Krisz 22.12.2026). Kein env-Feld:
+    // nur dist/. Die Item-Modelle im Speicher sieht es nicht, die prueft
+    // check:3d-aus an der laufenden Seite. VORGEFUEHRT ROT am Live-Bau
+    // derselben Lieferung: mit noch gefuelltem Modellkasten in #holodata ->
+    // 1 FEHLER [3] (460 Datenblaetter), exit 1; die erste Fassung der
+    // Schiffsseite mit Rueckfall auf /assets/holo-viewer.js haette [2] auf
+    // 470 Seiten gerissen. Gruen: 19.223 Dateien gelesen, 0 Verweise.
+    id: 'verify:3d-schalter',
+    npm: 'verify:3d-schalter',
+    script: 'scripts/verify-3d-schalter.mjs',
+    rail: 'A',
+    checks:
+      'die oeffentlichen 3D-Modelle stehen genau dort, wo der Schalter VB_3D sie hinstellt (dist/build.json public3d): ohne ihn keine Modell-Liste und keine Betrachter in dist/, dist/holo/ nur, wenn der Bau den Hangar traegt, keine Seite ausser den Hangar-Seiten mit einem 3D-Verweis (Betrachter, Modell-Liste, 3D-Dialog, Knopf, Item-Modell im Speicher, Schiffsnetz, Hologramm von FleetYards, 3D-Umschalter), und die Datenblaetter behalten ihre Konsolendaten (#holodata mit Ports, ohne Modell-Adresse, Klinke); mit ihm Liste, Betrachter und Netze da und Datenblaetter mit Modell-Adresse (Klinke); Klinke fuer gelesene Seiten',
+  },
+  {
     // Neuzugang (15.11.2026): Patch-Seiten vor der Abnahme, derselbe
     // STAGING-Schalter am Artefakt. Kein env-Feld: nur dist/.
     id: 'verify:vorschau-patches',
@@ -317,7 +333,7 @@ export const CHECKS = [
     script: 'scripts/verify-item3d.mjs',
     rail: 'A',
     checks:
-      '„In 3D ansehen“ steht in beiden Bauten (seit 05.12.2026; vorher nur Vorschau wie der Hangar): ein 3D-Dialog steht nur auf Item-, Blueprint- und Werkbank-Seiten und laedt den Betrachter /assets/item3d.js mit passender Kennung, keine Seite nennt die alten Hangar-Adressen (hangar-item3d), die der Live-Bau wegraeumt; eine wohlgeformte Modell-Liste (Dateiname = Id des Items oder eine fruehere, die nginx/umzuege.conf auf das Item umleitet), auf jeder Item-Seite (EN und DE) eines gelisteten Items genau ein Dialog mit genau dieser Datei und auf keiner anderen, Blueprint-Seiten genau mit dem Modell ihres Ergebnis-Items (data-bp-item) oder ohne Dialog, Betrachter und Umgebungslicht in dist/; die Items-Werkbank (EN und DE) mit genau einem Dialog ohne festes Modell, der wie ihre Seiten-Einstellung auf die Modell-Liste dist/item3d.json zeigt (Kennung passt zum Inhalt, Inhalt = genau base und items aus src/data/item-3d.json mit der Ablage des Baus), der Dialog der Werkbank mit der Auswahl (data-i3d-wahl), keine andere Seite mit Liste; die Bildliste dist/item-bilder.json der Vorschaubilder (genau base, ordner, bilder; je Item Kennung oder Stamm, nie ein Pfad oder Modell) genau wie aus src/data/item-3d.json und src/data/item-bild.json folgt, beide Werkbank-Seiten zeigen mit passender Kennung darauf (bilderListe), item-bild.json wohlgeformt (kein Stamm zugleich mit Bild und benannt leer), Items ohne Bild (ausser benannt leer: gerendert ohne sichtbares Pixel) und veraltete Staemme als WARNUNG; Klinken fuer Item-Seiten, Blueprint-Seiten mit Ergebnis-Item, Modelle und Items mit Vorschaubild',
+      'seit 22.12.2026 nur in einem Bau mit VB_3D=1 (dist/build.json public3d); ohne ihn nur die wohlgeformte Modell-Liste, die Vorschaubilder und keine Modell-Liste an der Werkbank (i3dListe null), die Abwesenheit des Rests prueft verify:3d-schalter. Mit VB_3D=1: „In 3D ansehen“ steht in beiden Bauten (seit 05.12.2026; vorher nur Vorschau wie der Hangar): ein 3D-Dialog steht nur auf Item-, Blueprint- und Werkbank-Seiten und laedt den Betrachter /assets/item3d.js mit passender Kennung, keine Seite nennt die alten Hangar-Adressen (hangar-item3d), die der Live-Bau wegraeumt; eine wohlgeformte Modell-Liste (Dateiname = Id des Items oder eine fruehere, die nginx/umzuege.conf auf das Item umleitet), auf jeder Item-Seite (EN und DE) eines gelisteten Items genau ein Dialog mit genau dieser Datei und auf keiner anderen, Blueprint-Seiten genau mit dem Modell ihres Ergebnis-Items (data-bp-item) oder ohne Dialog, Betrachter und Umgebungslicht in dist/; die Items-Werkbank (EN und DE) mit genau einem Dialog ohne festes Modell, der wie ihre Seiten-Einstellung auf die Modell-Liste dist/item3d.json zeigt (Kennung passt zum Inhalt, Inhalt = genau base und items aus src/data/item-3d.json mit der Ablage des Baus), der Dialog der Werkbank mit der Auswahl (data-i3d-wahl), keine andere Seite mit Liste; die Bildliste dist/item-bilder.json der Vorschaubilder (genau base, ordner, bilder; je Item Kennung oder Stamm, nie ein Pfad oder Modell) genau wie aus src/data/item-3d.json und src/data/item-bild.json folgt, beide Werkbank-Seiten zeigen mit passender Kennung darauf (bilderListe), item-bild.json wohlgeformt (kein Stamm zugleich mit Bild und benannt leer), Items ohne Bild (ausser benannt leer: gerendert ohne sichtbares Pixel) und veraltete Staemme als WARNUNG; Klinken fuer Item-Seiten, Blueprint-Seiten mit Ergebnis-Item, Modelle und Items mit Vorschaubild',
     // [2] seit IA C8 (24.11.2026): ein Modell darf die fruehere Id seines
     // Items im Dateinamen tragen, wenn nginx/umzuege.conf genau diese Adresse
     // auf das Item umleitet (6 nach dem Zusammenlegen, z. B. lynx-legs ->
@@ -2189,6 +2205,19 @@ export const CHECKS = [
       'die AUSGELIEFERTEN Antworten (eine je location-Block, 200, 301, auf der Vorschau 302, live 404) tragen Strict-Transport-Security, Content-Security-Policy, X-Frame-Options, X-Content-Type-Options und Referrer-Policy; die Richtlinie steht auf Hashes statt \'unsafe-inline\' (sonst ist nginx auf den Rueckfall gefallen), ohne \'unsafe-eval\', * und reine Schema-Quellen in script-src, mit default-src, object-src \'none\' und base-uri/frame-ancestors \'self\' oder \'none\', und jedes Inline-Skript der ausgelieferten HTML-Antworten hat seinen Hash in der Richtlinie genau dieser Antwort',
     env:
       'Netz: fetch() gegen <base>/… mit redirect:"manual" (die Kopfzeilen der 301/302 selbst zaehlen) — nur eine laufende Seite zeigt, was Cloudflare und nginx wirklich ausliefern, deshalb Schiene C. Dieselbe Cloudflare-Sperre gegen Rechenzentrums-IPs wie bei check:gate (401/403/429): --weich macht daraus eine WARNUNG, vom Entwicklungsrechner aus laeuft es streng. ZWEI ZIELE, wie check:staging/check:live beim selben Pruefer: npm-Skript check:headers fragt die Vorschau, check:headers:live die Live-Domain. Nur die Vorschau laeuft im Workflow mit (deploy-staging.yml, dort kommt der Runner durch). Vor verse-base.com sperrt Cloudflare den Runner nicht bloss, es antwortet auch SELBST — in Lauf 41294060039 kamen 10 von 14 Stichproben mit 403 zurueck und die vier uebrigen vom Cloudflare-Rand statt von nginx, was drei falsche FEHLER ergab. --weich deckt das nicht ab (es entschuldigt nur, was gar nicht durchkommt), deshalb ist der Schritt am 01.11.2026 aus deploy-image.yml entfernt worden und check:headers:live laeuft von Hand.',
+  },
+
+  {
+    // Neuzugang (22.12.2026): Gegenstueck zu verify:3d-schalter an der
+    // laufenden Seite, nach jedem Live-Deploy von hier aus.
+    id: 'check:3d-aus',
+    npm: 'check:3d-aus',
+    script: 'scripts/check-3d-aus.mjs',
+    rail: 'C',
+    checks:
+      'die laufende Seite liefert keine oeffentlichen 3D-Modelle aus: der Stempel nennt public3d:false, die bekannten alten Adressen (Schiffsnetz mit und ohne Kennung, Hologramm-Betrachter, Item-Betrachter, Modell-Liste mit und ohne Kennung, gemessen am 22.12.2026 auf verse-base.com) und ein Item-Modell im Speicher antworten nicht mit 200, Datenblatt und Item-Seite (EN und DE) antworten mit 200 ohne 3D-Verweis, das Datenblatt traegt seine Konsolendaten ohne Modell-Adresse, und 2D bleibt (Bildliste der Werkbank und ein Vorschaubild im Speicher antworten mit 200); Klinke fuer gefragte Adressen',
+    env:
+      'Netz: fetch() gegen die laufende Seite und den Speicher items.verse-base.com, deshalb Schiene C. npm-Skript fragt die Live-Domain; gegen die Vorschau mit --base und --cookie (Ausweis des Testpilot-Tors). Vor dem Deploy und solange die Einstellung des Speichers fehlt, ist es rot: so wurde es am 22.12.2026 vorgefuehrt (14 FEHLER gegen den Stand bc94ef0, die 2D-Proben gruen). Vom Entwicklungsrechner aus fahren; aus Rechenzentren sperrt Cloudflare (siehe check:headers).',
   },
 
   {

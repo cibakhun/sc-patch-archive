@@ -1,8 +1,12 @@
 # Items in 3D: Bäcker und Wächter
 
-Die Modelle hinter „In 3D ansehen“ (seit 05.12.2026 auch live) entstehen auf dem
-Betreiber-Rechner aus der Spielinstallation und liegen in einem eigenen
-Speicher (`base` in `src/data/item-3d.json`), nicht im Repo.
+Die Modelle hinter „In 3D ansehen“ (vom 05.12. bis 22.12.2026 auch live)
+entstehen auf dem Betreiber-Rechner aus der Spielinstallation und liegen in
+einem eigenen Speicher (`base` in `src/data/item-3d.json`), nicht im Repo.
+
+Seit dem 22.12.2026 zeigt die Seite sie nur in einem Bau mit `VB_3D=1`
+(`scripts/lib/public3d-switch.mjs`, Ablauf in `docs/entwicklung.md`,
+„Öffentliche 3D-Modelle“). Bis dahin keine neuen Backläufe.
 
 | Datei | Aufgabe |
 |---|---|
