@@ -1564,6 +1564,9 @@ export const CHECKS = [
     // Fall [7] „nur aUEC" seit 22.12.2026 auf black-box-recover (der
     // Tutorial-Fall gehoerte zu einem getrennt gelieferten Lohn-Fix):
     // vorgefuehrt rot, 9.000 -> 8.000 aUEC in beiden Blaettern, 2 FEHLER.
+    // Nach Review (PR #557) geschaerft und vorgefuehrt rot: Missionslink mit
+    // fremdem Ziel bei richtigem Marker, Lohn-Eintrag mit zweitem Item-Link,
+    // Karte ohne eine der zahlenden Missionen — 4 FEHLER, alle gefangen.
     id: 'verify:missionslohn',
     npm: 'verify:missionslohn',
     script: 'scripts/verify-missionslohn.mjs',

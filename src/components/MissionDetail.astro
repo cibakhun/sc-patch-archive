@@ -173,7 +173,9 @@ const lohnItems = (m.rewardItems ?? []).map((it) => {
   const href = ziel.art === 'item' ? L(itemPath(ziel.item)) : ziel.art === 'schiff' ? L(`/schiffe/${ziel.id}.html`) : null;
   const menge = it.amountMax != null ? `${it.amount}–${it.amountMax}× ` : it.amount > 1 ? `${it.amount}× ` : '';
   const teil = it.inVariants != null ? S.lohnTeil.replace('%k%', String(it.inVariants)).replace('%n%', String(m.count)) : null;
-  return { name, href, menge, teil, guid: it.guid, spielname: ziel.art !== 'item' };
+  // Item- wie Spielnamen sind englisch (displayName = Spielname): lang="en"
+  // auf deutschen Seiten fuer beide.
+  return { name, href, menge, teil, guid: it.guid };
 });
 const srcLabel = m.sources.map((s) => (s === 'broker' ? S.srcBroker : S.srcContract)).join(' + ');
 const legal = m.lawful && m.unlawful ? S.mixed : m.lawful ? S.lawful : S.unlawful;
@@ -427,7 +429,7 @@ const t = useTranslations(lang);
               <li class="md__tag md__tag--lohn" data-lohn-guid={x.guid}>
                 {x.menge}
                 {x.href
-                  ? <a href={x.href} lang={x.spielname ? fremdLang(lang, MISSIONSTEXT_LANG) : undefined}>{x.name}</a>
+                  ? <a href={x.href} lang={fremdLang(lang, MISSIONSTEXT_LANG)}>{x.name}</a>
                   : <span lang={fremdLang(lang, MISSIONSTEXT_LANG)}>{x.name}</span>}
                 {x.teil && <span class="md__dim"> · {x.teil}</span>}
               </li>

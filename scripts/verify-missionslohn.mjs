@@ -49,6 +49,8 @@ const DIST = arg('--dist') ? resolve(arg('--dist')) : resolve(ROOT, 'dist');
 const MIN_MISSIONEN_MIT_ITEMS = 170;
 const MIN_ITEMS_MIT_LOHN = 80;
 const MIN_SEITEN = 1335;
+// So viele Missionen stehen offen in der Karte (src/components/Bezugswege.astro).
+const MISSIONEN_OFFEN = 3;
 
 const fehler = [];
 const warnung = [];
@@ -114,7 +116,7 @@ for (const i of ITEMS) for (const v of i.game?.variants ?? []) {
   for (const a of v.guidAliases ?? []) if (!itemByGuid.has(a)) itemByGuid.set(a, i);
 }
 const itemSeite = (id, pre) => `${pre}items/${id}.html`;
-const hatItemSeite = (id) => existsSync(join(DIST, itemSeite(id, '')));
+const hatItemSeite = (id, pre) => existsSync(join(DIST, itemSeite(id, pre)));
 
 /* ---------- [1] Daten ---------- */
 let zeilen = 0;
@@ -176,10 +178,14 @@ for (const { lang, pre } of SPRACHEN) {
     if (ist.size !== soll.size || [...soll].some((g) => !ist.has(g))) F(`[3] ${lang}/${m.slug}: Abschnitt listet ${ist.size} Referenzen, Daten ${soll.size}`);
     for (const [, guid, inhalt] of eintraege) {
       const item = itemByGuid.get(guid);
-      const ziel = item && hatItemSeite(item.id) ? `/${itemSeite(item.id, pre)}` : null;
+      // Blatt in DIESER Sprache: ein fehlendes deutsches Blatt darf nicht als
+      // verlinkbar gelten, nur weil das englische da ist.
+      const ziel = item && hatItemSeite(item.id, pre) ? `/${itemSeite(item.id, pre)}` : null;
+      if (item && !ziel && hatItemSeite(item.id, pre ? '' : 'de/')) F(`[3] ${lang}/${m.slug}: ${guid} — Item-Blatt ${item.id} fehlt in ${lang}, in der anderen Sprache gibt es es`);
       const links = [...inhalt.matchAll(/href="([^"]+)"/g)].map((x) => x[1].replace(/\.html$/, ''));
       const itemLinks = links.filter((h) => /\/items\//.test(h));
-      if (ziel && !itemLinks.some((h) => h === ziel.replace(/\.html$/, ''))) F(`[3] ${lang}/${m.slug}: ${guid} hat das Blatt ${ziel}, der Eintrag verlinkt ${JSON.stringify(links)}`);
+      // Genau ein Item-Link, und es ist das Blatt dieser Referenz.
+      if (ziel && (itemLinks.length !== 1 || itemLinks[0] !== ziel.replace(/\.html$/, ''))) F(`[3] ${lang}/${m.slug}: ${guid} hat das Blatt ${ziel}, der Eintrag verlinkt ${JSON.stringify(links)}`);
       if (!ziel && itemLinks.length) F(`[3] ${lang}/${m.slug}: ${guid} hat kein Item-Blatt, der Eintrag verlinkt trotzdem ${itemLinks.join(', ')} (Namensraten?)`);
     }
   }
@@ -195,11 +201,15 @@ for (const m of mitItems) for (const it of m.rewardItems) {
   missionenJeItem.get(item.id).add(m.slug);
 }
 const itemsGeprueft = { en: 0, de: 0 };
-let itemsMitLohn = 0;
+const itemsMitLohnJe = { en: 0, de: 0 };
 for (const { lang, pre } of SPRACHEN) {
   for (const i of ITEMS) {
     const html = seite(itemSeite(i.id, pre));
-    if (!html) continue;
+    if (!html) {
+      // Fehlt das Blatt nur in einer Sprache, faellt es hier nicht still heraus.
+      if (missionenJeItem.has(i.id) && hatItemSeite(i.id, pre ? '' : 'de/')) F(`[4] ${lang}/items/${i.id}: Blatt fehlt, in der anderen Sprache gibt es es (Mission zahlt es aus)`);
+      continue;
+    }
     itemsGeprueft[lang]++;
     if (/In-game event reward|Belohnung aus einem Spiel-Event/.test(html)) F(`[5] ${lang}/items/${i.id}: nennt noch „In-game event reward"`);
     const soll = missionenJeItem.get(i.id);
@@ -207,21 +217,47 @@ for (const { lang, pre } of SPRACHEN) {
     if (soll && !karte) { F(`[4] ${lang}/items/${i.id}: ${soll.size} Mission(en) zahlen es aus (${[...soll].slice(0, 3).join(', ')}), die Karte Missionsbelohnung fehlt`); continue; }
     if (!soll && karte) { F(`[4] ${lang}/items/${i.id}: Karte Missionsbelohnung ohne Mission in den Daten`); continue; }
     if (!soll) continue;
-    if (lang === 'en') itemsMitLohn++;
-    const verlinkt = [...html.matchAll(/data-lohn-mission="([^"]+)"/g)].map((x) => x[1]);
+    itemsMitLohnJe[lang]++;
+    // Die Karte: bis zur naechsten Karte oder zum Ende des Abschnitts.
+    const a = html.indexOf('data-weg="missionslohn"');
+    const ende = [html.indexOf('<li class="bw-weg', a + 1), html.indexOf('</section>', a)].filter((x) => x > 0);
+    const karteHtml = html.slice(a, ende.length ? Math.min(...ende) : undefined);
+    // Jeder Marker sitzt an einem echten Link, und der zeigt auf genau diese
+    // Mission in dieser Sprache.
+    const marker = (karteHtml.match(/data-lohn-mission=/g) ?? []).length;
+    const anker = [...karteHtml.matchAll(/<a\b[^>]*\bhref="([^"]+)"[^>]*\bdata-lohn-mission="([^"]+)"[^>]*>/g)];
+    if (anker.length !== marker) F(`[4] ${lang}/items/${i.id}: ${marker} Missionsmarker, aber ${anker.length} Links mit Ziel`);
+    const verlinkt = [];
+    for (const [, href, s] of anker) {
+      verlinkt.push(s);
+      const soll_href = `/${pre}missionen/${s}.html`;
+      if (href !== soll_href) F(`[4] ${lang}/items/${i.id}: Link fuer ${s} zeigt auf ${href}, erwartet ${soll_href}`);
+      if (!soll.has(s)) F(`[4] ${lang}/items/${i.id}: verlinkt ${s}, die das Item nicht auszahlt`);
+    }
     if (!verlinkt.length) F(`[4] ${lang}/items/${i.id}: Karte Missionsbelohnung ohne Missionslink`);
-    for (const s of verlinkt) if (!soll.has(s)) F(`[4] ${lang}/items/${i.id}: verlinkt ${s}, die das Item nicht auszahlt`);
+    // Vollstaendig: die ersten MISSIONEN_OFFEN verlinkt, der Rest als „+n".
+    if (new Set(verlinkt).size !== verlinkt.length) F(`[4] ${lang}/items/${i.id}: Mission doppelt verlinkt`);
+    const offen = Math.min(MISSIONEN_OFFEN, soll.size);
+    if (verlinkt.length !== offen) F(`[4] ${lang}/items/${i.id}: ${verlinkt.length} Missionen verlinkt, erwartet ${offen} von ${soll.size}`);
+    const rest = soll.size - verlinkt.length;
+    const mehr = /\+\s*([\d.,]+)/.exec(ohneTags(karteHtml));
+    if (rest > 0 && (!mehr || Number(mehr[1].replace(/[.,]/g, '')) !== rest)) F(`[4] ${lang}/items/${i.id}: ${rest} weitere Mission(en), die Karte nennt ${mehr ? mehr[1] : 'keine'}`);
+    if (rest <= 0 && mehr) F(`[4] ${lang}/items/${i.id}: Karte nennt „+${mehr[1]}", es gibt keine weiteren Missionen`);
   }
 }
-if (itemsMitLohn < MIN_ITEMS_MIT_LOHN) F(`[4] nur ${itemsMitLohn} Item-Blaetter mit Missionsbelohnung (Klinke ${MIN_ITEMS_MIT_LOHN})`);
+for (const { lang } of SPRACHEN) if (itemsMitLohnJe[lang] < MIN_ITEMS_MIT_LOHN) F(`[4] ${lang}: nur ${itemsMitLohnJe[lang]} Item-Blaetter mit Missionsbelohnung (Klinke ${MIN_ITEMS_MIT_LOHN})`);
+const itemsMitLohn = itemsMitLohnJe.en;
 
 /* ---------- [6] Trennung vom Bauplan ---------- */
 const BP_TEXT = { en: 'as a mission reward', de: 'als Missionsbelohnung' };
 for (const { lang, pre } of SPRACHEN) {
   const bp = seite(`${pre}crafting/antium-arms-midnight-sun.html`);
-  if (!bp) { W(`[6] ${lang}: /crafting/antium-arms-midnight-sun fehlt — Fall nicht pruefbar`); continue; }
-  if (!bp.includes('data-quelle="unbekannt"')) F(`[6] ${lang}/crafting/antium-arms-midnight-sun: sagt nicht mehr „Quelle unbekannt" — ein Item-Lohn ist kein Bauplan`);
-  if (!ohneTags(bp).includes(BP_TEXT[lang])) F(`[6] ${lang}/crafting/antium-arms-midnight-sun: „${BP_TEXT[lang]}" fehlt bei den Wegen zum fertigen Item`);
+  if (!bp) W(`[6] ${lang}: /crafting/antium-arms-midnight-sun fehlt — Fall nicht pruefbar`);
+  else {
+    if (!bp.includes('data-quelle="unbekannt"')) F(`[6] ${lang}/crafting/antium-arms-midnight-sun: sagt nicht mehr „Quelle unbekannt" — ein Item-Lohn ist kein Bauplan`);
+    if (!ohneTags(bp).includes(BP_TEXT[lang])) F(`[6] ${lang}/crafting/antium-arms-midnight-sun: „${BP_TEXT[lang]}" fehlt bei den Wegen zum fertigen Item`);
+  }
+  // Unabhaengig vom Anker: Item-Lohn steht nie im Blueprint-Abschnitt.
   for (const m of mitItems) {
     const html = seite(`${pre}missionen/${m.slug}.html`);
     const bpSec = html && abschnitt(html, 'blueprints');
@@ -263,7 +299,7 @@ for (const { lang, pre } of SPRACHEN) {
 console.log(`verify:missionslohn — Artefakt ${DIST}, Daten ${patch || '?'}`);
 console.log(`  [1] ${mitItems.length} Missionen mit Item-Lohn, ${zeilen} Zeilen (Klinke ${MIN_MISSIONEN_MIT_ITEMS})`);
 console.log(`  [3] Missionsblaetter: en ${gelesen.en}, de ${gelesen.de} (Klinke ${MIN_SEITEN})`);
-console.log(`  [4] Item-Blaetter: en ${itemsGeprueft.en}, de ${itemsGeprueft.de}; mit Missionsbelohnung ${itemsMitLohn} (Klinke ${MIN_ITEMS_MIT_LOHN})`);
+console.log(`  [4] Item-Blaetter: en ${itemsGeprueft.en}, de ${itemsGeprueft.de}; mit Missionsbelohnung en ${itemsMitLohnJe.en}, de ${itemsMitLohnJe.de} (Klinke ${MIN_ITEMS_MIT_LOHN})`);
 console.log(`  [7] ${faelle} Fall-Seiten geprueft`);
 for (const w of warnung) console.log(`WARNUNG: ${w}`);
 for (const f of fehler) console.error(`FEHLER: ${f}`);
