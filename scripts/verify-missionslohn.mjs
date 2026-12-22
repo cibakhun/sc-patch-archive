@@ -200,6 +200,16 @@ for (const m of mitItems) for (const it of m.rewardItems) {
   if (!missionenJeItem.has(item.id)) missionenJeItem.set(item.id, new Set());
   missionenJeItem.get(item.id).add(m.slug);
 }
+// Die Karte Missionsbelohnung: bis zur naechsten Karte oder zum Ende des
+// Abschnitts; leer, wenn es sie nicht gibt.
+const lohnKarte = (html) => {
+  const a = html.indexOf('data-weg="missionslohn"');
+  if (a < 0) return '';
+  const ende = [html.indexOf('<li class="bw-weg', a + 1), html.indexOf('</section>', a)].filter((x) => x > 0);
+  return html.slice(a, ende.length ? Math.min(...ende) : undefined);
+};
+// Missionslinks der Karte als [_, href, slug].
+const lohnAnker = (karteHtml) => [...karteHtml.matchAll(/<a\b[^>]*\bhref="([^"]+)"[^>]*\bdata-lohn-mission="([^"]+)"[^>]*>/g)];
 const itemsGeprueft = { en: 0, de: 0 };
 const itemsMitLohnJe = { en: 0, de: 0 };
 for (const { lang, pre } of SPRACHEN) {
@@ -218,14 +228,11 @@ for (const { lang, pre } of SPRACHEN) {
     if (!soll && karte) { F(`[4] ${lang}/items/${i.id}: Karte Missionsbelohnung ohne Mission in den Daten`); continue; }
     if (!soll) continue;
     itemsMitLohnJe[lang]++;
-    // Die Karte: bis zur naechsten Karte oder zum Ende des Abschnitts.
-    const a = html.indexOf('data-weg="missionslohn"');
-    const ende = [html.indexOf('<li class="bw-weg', a + 1), html.indexOf('</section>', a)].filter((x) => x > 0);
-    const karteHtml = html.slice(a, ende.length ? Math.min(...ende) : undefined);
+    const karteHtml = lohnKarte(html);
     // Jeder Marker sitzt an einem echten Link, und der zeigt auf genau diese
     // Mission in dieser Sprache.
     const marker = (karteHtml.match(/data-lohn-mission=/g) ?? []).length;
-    const anker = [...karteHtml.matchAll(/<a\b[^>]*\bhref="([^"]+)"[^>]*\bdata-lohn-mission="([^"]+)"[^>]*>/g)];
+    const anker = lohnAnker(karteHtml);
     if (anker.length !== marker) F(`[4] ${lang}/items/${i.id}: ${marker} Missionsmarker, aber ${anker.length} Links mit Ziel`);
     const verlinkt = [];
     for (const [, href, s] of anker) {
@@ -289,10 +296,14 @@ for (const f of FAELLE) {
     if (f.bp != null && f.bp !== !!abschnitt(html, 'blueprints')) F(`[7] ${lang}/${m.slug} (${f.was}): Abschnitt #blueprints ${f.bp ? 'fehlt' : 'steht da'}`);
   }
 }
-// Rueckweg des Ankers: das Blatt der Antium-Arme fuehrt zur Mission.
+// Rueckweg des Ankers: die Karte Missionsbelohnung der Antium-Arme fuehrt
+// per echtem Link zur Mission in derselben Sprache (nicht nur ein Marker
+// irgendwo auf der Seite; Review PR #557).
 for (const { lang, pre } of SPRACHEN) {
   const html = seite(itemSeite('antium-arms-midnight-sun', pre));
-  if (html && !html.includes('data-lohn-mission="most-special-wolf"')) F(`[7] ${lang}/items/antium-arms-midnight-sun: kein Link auf most-special-wolf`);
+  if (!html) { F(`[7] ${lang}/items/antium-arms-midnight-sun fehlt`); continue; }
+  const ok = lohnAnker(lohnKarte(html)).some(([, href, s]) => s === 'most-special-wolf' && href === `/${pre}missionen/most-special-wolf.html`);
+  if (!ok) F(`[7] ${lang}/items/antium-arms-midnight-sun: Karte Missionsbelohnung verlinkt most-special-wolf nicht`);
 }
 
 /* ---------- Bericht ---------- */
