@@ -263,7 +263,8 @@ const holoAllNp = !!holoData && holoData.ports.length > 0 && holoNp === holoData
 
 const shipCode = d.manufacturer ?? d.makerCode ?? t('ship.code.ship');
 // Kopf-Modi (Umschalter): Video (kuratiertes Commercial) · Bilder (Slideshow) · Holo (3D)
-// holoAvail deckt sich mit der Bedingung, unter der das Holodata-Script unten ausgegeben wird.
+// holoAvail: es gibt ein Modell. #holodata steht immer da (ohne Modell mit url null),
+// denn auch der Rail-Umschalter haengt daran.
 const holoAvail = !!(holoData || holoUrl);
 const hasGallery = gallery.length > 0;
 const stageModeCount = (hasVideo ? 1 : 0) + (hasGallery ? 1 : 0) + (holoAvail ? 1 : 0);
@@ -2676,16 +2677,14 @@ span.sd__ref{color:var(--muted)}
        fuers Hauptskript weiter unten, dass es jetzt sicher umhaengen darf. */
     <script is:inline>document.getElementById('holo')?.classList.add('has-console');</script>
   )}
-  {(holoData || holoUrl) && (
-    <script
-      type="application/json"
-      id="holodata"
-      is:inline
-      set:html={jsonForScript(
-        holoData ?? { url: holoUrl, mesh: null, ax: null, ports: [], groups: [], defaultOn: [], kinds: {}, grpLabels: {}, icons: {}, masse: null, loc, finder: L('/items.html') }
-      )}
-    />
-  )}
+  <script
+    type="application/json"
+    id="holodata"
+    is:inline
+    set:html={jsonForScript(
+      holoData ?? { url: holoUrl, mesh: null, ax: null, ports: [], groups: [], defaultOn: [], kinds: {}, grpLabels: {}, icons: {}, masse: null, loc, finder: L('/items.html') }
+    )}
+  />
 
   <!-- Kennwerte -->
   <div class="holo__bar">
@@ -2751,7 +2750,7 @@ span.sd__ref{color:var(--muted)}
       // Dieselbe Rangfolge wie #holodata unten: das eigene Modell vor FleetYards.
       huelle: holoData ? 'eigen' : holoUrl ? 'fleetyards' : null,
       wiki: zeigtWiki,
-      bild: hero?.api ? (d.image?.source ?? 'starcitizen.tools') : null,
+      bild: hero?.api ? (d.image?.source ?? 'starcitizen.tools') : gallery[0]?.src.includes('fleetyards.net') ? 'FleetYards' : null,
     })} />
   </div>
 </main>
@@ -3189,7 +3188,7 @@ span.sd__ref{color:var(--muted)}
     else if (ytPlayer && ytReady) { try { ytPlayer.mute(); ytPlayer.playVideo(); } catch (e) {} }
   });
 
-  // ---------- Holo (nur wenn Holodaten vorhanden) ----------
+  // ---------- Konsole und Holo (3D nur, wenn cfg.url ein Modell nennt) ----------
   var dataEl = document.getElementById('holodata');
   if (dataEl) {
     var cfg = JSON.parse(dataEl.textContent);
@@ -3520,7 +3519,7 @@ span.sd__ref{color:var(--muted)}
         });
     };
 
-    autoHolo = start; // Eskalationsziel, wenn alle Galerie-Bilder tot sind
+    if (cfg.url) autoHolo = start; // Eskalationsziel, wenn alle Galerie-Bilder tot sind
     // #btn3d bleibt als Modusumschaltung aktiv, DARF weiterhin laden, aber
     // ist ab jetzt ein Rueckfallweg, kein Hauptweg mehr (16-04-PLAN.md Task
     // 3, AENDERUNG 1): wer auf Video/Bilder umgeschaltet hatte und dann
@@ -3547,7 +3546,9 @@ span.sd__ref{color:var(--muted)}
     // Erfolgskriterium 5 fuer jedes Schiff ohne Video/Galerie (das war die
     // grosse Mehrheit): 0 Byte Netzverkehr beim Seitenaufruf war fuer diese
     // Schiffe vorher nie erreichbar.
-    if (holoSec && typeof IntersectionObserver !== 'undefined') {
+    if (!cfg.url) {
+      // Kein Modell: nur die Rail schaltet, geladen wird nichts.
+    } else if (holoSec && typeof IntersectionObserver !== 'undefined') {
       var loadObserver = new IntersectionObserver(
         function (entries) {
           for (var oi = 0; oi < entries.length; oi++) {

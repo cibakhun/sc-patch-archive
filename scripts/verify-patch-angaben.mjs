@@ -473,7 +473,7 @@ const STAND_WAS = {
 const FY_TEILE = [['lackierungen', 'Lackierungen', 'paints'], ['varianten', 'Varianten', 'variants'], ['leihschiffe', 'Leihschiffe', 'loaners'], ['huelle', '3D-Hülle', '3D hull']];
 const UEX_NAME = ['UEX Corp', 'https://uexcorp.space'];
 const STAND_NAME = { 'uex-items': UEX_NAME, 'uex-markt': UEX_NAME, 'uex-schiffe': UEX_NAME, 'uex-erze': UEX_NAME, fleetyards: ['FleetYards', 'https://fleetyards.net'], wiki: ['starcitizen.tools', 'https://starcitizen.tools'] };
-// Zeilen ohne Stand: fester Text (bild nennt die Bildquelle des Datensatzes).
+// Zeilen ohne Stand: fester Text (bild nennt die Quelle des Kopfbilds: Datensatz, sonst FleetYards).
 const STAND_QUELLTEXT = {
   fundorte: ['eigene Recherche', 'own research'],
   'shop-schnappschuss': ['eigener Shop-Schnappschuss ohne Datum, nur wo UEX das Item nicht führt', 'own shop snapshot, undated, only where UEX does not list the item'],
