@@ -2,7 +2,7 @@
  "fetchedAt": "2026-12-22",
  "source": "FleetYards.net",
  "matched": 232,
- "holoCount": 232,
+ "holoCount": 224,
  "holoInherited": 8,
  "extras": {
   "orig-100i": {
@@ -1235,7 +1235,7 @@
   },
   "argo-atls-geo-ikti-ntls": {
    "fySlug": "argo-atls-ikti-akuma",
-   "holo": "https://api.fleetyards.net/files/blobs/redirect/eyJfcmFpbHMiOnsiZGF0YSI6ImVkOTNkMTcyLWNiOWQtNGY3Yy05NDE0LWYzOGUzZWQ5OGFlYiIsInB1ciI6ImJsb2JfaWQifX0=--649a9bf03e5ae7673cd59b6484367d224d57aa7e/flight_holo.glb/",
+   "holo": null,
    "storeImage": "https://api.fleetyards.net/files/blobs/redirect/eyJfcmFpbHMiOnsiZGF0YSI6IjM5Nzc2Yjg0LTM2MjktNDI1MS05NjNjLWU2YTUyYTZlYjFkMCIsInB1ciI6ImJsb2JfaWQifX0=--a178cc7206c3451f304119c8183f5c699f70da29/source.jpg/",
    "paints": [],
    "variants": [
@@ -6358,7 +6358,7 @@
   },
   "anvl-auxilia": {
    "fySlug": "anvl-hm6-auxilia",
-   "holo": "https://api.fleetyards.net/files/blobs/redirect/eyJfcmFpbHMiOnsiZGF0YSI6IjJiYzI2ZTEyLTdkZmUtNDZiMi04MTkyLTZjNDhjNTdkZDIzNyIsInB1ciI6ImJsb2JfaWQifX0=--96c3dffddfb690e1bf0a53e04bbf6c89cc64487b/flight_holo.glb/",
+   "holo": null,
    "storeImage": "https://api.fleetyards.net/files/blobs/redirect/eyJfcmFpbHMiOnsiZGF0YSI6ImY3NjU2Y2FiLWRmMjgtNGY5ZC05ZmYzLTZiMWNmNDY2OTg4ZSIsInB1ciI6ImJsb2JfaWQifX0=--fbdf218d6af68a6edc89f703e9e54f6e3a66c65b/flight_angled_colored.webp/",
    "paints": [],
    "variants": [],
@@ -6660,7 +6660,7 @@
   },
   "gama-hyun": {
    "fySlug": "gama-hyun",
-   "holo": "https://api.fleetyards.net/files/blobs/redirect/eyJfcmFpbHMiOnsiZGF0YSI6ImY3YzEwMjY3LTVmZWYtNGI0Yy05MTI0LTgzZWViZGMyOTZmOCIsInB1ciI6ImJsb2JfaWQifX0=--4802038171fd95d1b030ba240ac23e0830bc83f8/flight_holo.glb/",
+   "holo": null,
    "storeImage": "https://api.fleetyards.net/files/blobs/redirect/eyJfcmFpbHMiOnsiZGF0YSI6IjY3MGM5NDE0LWQ5MmYtNGE4NC1hMDhmLTNhNjQ2Yjg1ZjI4YyIsInB1ciI6ImJsb2JfaWQifX0=--a5a3b68f188fe69236704f5fea2af25282c95e97/source.jpg/",
    "paints": [
     {
@@ -7281,7 +7281,7 @@
   },
   "orig-m60": {
    "fySlug": "orig-m60",
-   "holo": "https://api.fleetyards.net/files/blobs/redirect/eyJfcmFpbHMiOnsiZGF0YSI6IjliY2Q0OWRiLWFmZmYtNGIxYS04ODBmLTViMzNmMjI0NWFlZSIsInB1ciI6ImJsb2JfaWQifX0=--203b08c0af1d2ef46492029bce152142b2b85021/flight_holo.glb/",
+   "holo": null,
    "storeImage": "https://api.fleetyards.net/files/blobs/redirect/eyJfcmFpbHMiOnsiZGF0YSI6IjFkMTJmMmMzLTUzYmUtNGY3OC05YjRhLWM0OThjMTRhODgyZSIsInB1ciI6ImJsb2JfaWQifX0=--4131eb0ae0ac14467991610b671aeb3362860f59/source.jpg/",
    "paints": [
     {
@@ -7369,7 +7369,7 @@
   },
   "drak-marauder": {
    "fySlug": "drak-marauder",
-   "holo": "https://api.fleetyards.net/files/blobs/redirect/eyJfcmFpbHMiOnsiZGF0YSI6ImRkNDhjYmUxLWExYWMtNDk4MS1hODdjLWZhZGEwNGEyZWE2MyIsInB1ciI6ImJsb2JfaWQifX0=--e6e554dcba995e37a5f61641b4120fd73e725531/flight_holo.glb/",
+   "holo": null,
    "storeImage": "https://api.fleetyards.net/files/blobs/redirect/eyJfcmFpbHMiOnsiZGF0YSI6IjA5NmZmOWIxLTM2MzUtNDk0NS1iMGNhLThlODEwNzRiODBmOSIsInB1ciI6ImJsb2JfaWQifX0=--805b537f21a2bf3d93024d0f647770c40dbf1fbc/source.jpg/",
    "paints": [
     {
@@ -7538,7 +7538,7 @@
   },
   "grin-mfc": {
    "fySlug": "grin-mfc",
-   "holo": "https://api.fleetyards.net/files/blobs/redirect/eyJfcmFpbHMiOnsiZGF0YSI6IjMwZGY0OTY0LWI3Y2ItNGEwYS04Yjg1LWYyNDZkMDBjMWFkMCIsInB1ciI6ImJsb2JfaWQifX0=--f3cafe069d30d6bea636887507f9f3cd502aca5e/flight_holo.glb/",
+   "holo": null,
    "storeImage": "https://api.fleetyards.net/files/blobs/redirect/eyJfcmFpbHMiOnsiZGF0YSI6ImQ3YTQwODcxLTc2ODgtNGQxYi1iZDFhLWNhMGFhYjk2Y2M0OCIsInB1ciI6ImJsb2JfaWQifX0=--482d6be0ab43d6713de5a1de9efb8b0519d75d43/flight_angled_colored.webp/",
    "paints": [],
    "variants": [],
@@ -8276,7 +8276,7 @@
   },
   "misc-raptor-cargo": {
    "fySlug": "misc-pelican",
-   "holo": "https://api.fleetyards.net/files/blobs/redirect/eyJfcmFpbHMiOnsiZGF0YSI6ImQ2YTU0MzRkLTcwZjMtNGNjYS1hOWYwLTY0MzQwZmQzMGUxMCIsInB1ciI6ImJsb2JfaWQifX0=--27692d21f9a3fd3131d8e5f01cb35548b0e2c755/flight_holo.glb/",
+   "holo": null,
    "storeImage": "https://api.fleetyards.net/files/blobs/redirect/eyJfcmFpbHMiOnsiZGF0YSI6IjZiOGU0Y2M0LTZhNmEtNDg2Yy1iNjRmLTYwNWQzNzg5NDNhYiIsInB1ciI6ImJsb2JfaWQifX0=--47fb196f522920da029f71356cb52716e99b88e8/flight_angled_colored.webp/",
    "paints": [],
    "variants": [],
@@ -8757,7 +8757,7 @@
   },
   "misc-raptor": {
    "fySlug": "misc-raptor",
-   "holo": "https://api.fleetyards.net/files/blobs/redirect/eyJfcmFpbHMiOnsiZGF0YSI6IjRkMDRlNDRkLTU2N2ItNDkxOS1iODhkLWYxYmQyODU0NmU5NyIsInB1ciI6ImJsb2JfaWQifX0=--7335ac3cb9e535e89332b998d643786f13b82be2/flight_holo.glb/",
+   "holo": null,
    "storeImage": "https://api.fleetyards.net/files/blobs/redirect/eyJfcmFpbHMiOnsiZGF0YSI6IjA1MjQ1Y2EwLTUzZGMtNDY4MC05YzAwLTg1NWNhZWEzZjJlOSIsInB1ciI6ImJsb2JfaWQifX0=--9943f4eeb6acca8c927c5217640c3b91a1779aee/source.jpg/",
    "paints": [],
    "variants": [],
