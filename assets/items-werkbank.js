@@ -2321,6 +2321,15 @@
   }
   function wegZustandZurueck(oben, z) {
     if (!z) return;
+    // Bringt die Datei erst die zahlende Mission, wandert die einzige Zeile
+    // des Sonderwegs in den Missionslohn: offen und Fokus gehen mit.
+    var nachLohn = function (art) {
+      return art === 'sonderweg' && !oben.querySelector('[data-wegpanel="sonderweg"]') &&
+        oben.querySelector('[data-wegpanel="missionslohn"]') ? 'missionslohn' : art;
+    };
+    z.weg = nachLohn(z.weg);
+    z.fokus = nachLohn(z.fokus);
+    z.ganz = z.ganz.map(nachLohn);
     // Nur einen offenen Weg zurueckholen: war keiner offen, stimmt schon,
     // was wegeHtml() aus dem Gemerkten zeichnet (auch ein Weg, den erst die
     // Datei bringt, etwa Herstellen).

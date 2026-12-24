@@ -176,13 +176,17 @@ for (const { lang, pre } of SPRACHEN) {
     if (marken !== eintraege.length) F(`[3] ${lang}/${m.slug}: ${marken} data-lohn-guid, aber ${eintraege.length} lesbare Eintraege — Markup geaendert?`);
     const ist = new Set(eintraege.map((e) => e[1]));
     if (ist.size !== soll.size || [...soll].some((g) => !ist.has(g))) F(`[3] ${lang}/${m.slug}: Abschnitt listet ${ist.size} Referenzen, Daten ${soll.size}`);
+    // Das Set oben verschluckt Doppel: genau ein Eintrag je Referenz (Review PR #558).
+    if (eintraege.length !== soll.size) F(`[3] ${lang}/${m.slug}: ${eintraege.length} Eintraege fuer ${soll.size} Referenzen — doppelt gelistet?`);
     for (const [, guid, inhalt] of eintraege) {
       const item = itemByGuid.get(guid);
       // Blatt in DIESER Sprache: ein fehlendes deutsches Blatt darf nicht als
       // verlinkbar gelten, nur weil das englische da ist.
       const ziel = item && hatItemSeite(item.id, pre) ? `/${itemSeite(item.id, pre)}` : null;
       if (item && !ziel && hatItemSeite(item.id, pre ? '' : 'de/')) F(`[3] ${lang}/${m.slug}: ${guid} — Item-Blatt ${item.id} fehlt in ${lang}, in der anderen Sprache gibt es es`);
-      const links = [...inhalt.matchAll(/href="([^"]+)"/g)].map((x) => x[1].replace(/\.html$/, ''));
+      // Nur das href eines <a>: `data-href` oder ein href an einem anderen
+      // Element ist kein Link (Review PR #558).
+      const links = [...inhalt.matchAll(/<a\b[^>]*?\shref="([^"]+)"/g)].map((x) => x[1].replace(/\.html$/, ''));
       const itemLinks = links.filter((h) => /\/items\//.test(h));
       // Genau ein Item-Link, und es ist das Blatt dieser Referenz.
       if (ziel && (itemLinks.length !== 1 || itemLinks[0] !== ziel.replace(/\.html$/, ''))) F(`[3] ${lang}/${m.slug}: ${guid} hat das Blatt ${ziel}, der Eintrag verlinkt ${JSON.stringify(links)}`);
@@ -200,11 +204,23 @@ for (const m of mitItems) for (const it of m.rewardItems) {
   if (!missionenJeItem.has(item.id)) missionenJeItem.set(item.id, new Set());
   missionenJeItem.get(item.id).add(m.slug);
 }
-// Die Karte Missionsbelohnung: bis zur naechsten Karte oder zum Ende des
-// Abschnitts; leer, wenn es sie nicht gibt.
+// Die Karte Missionsbelohnung: bis zum schliessenden </li> ihres eigenen
+// <li>, verschachtelte Listen mitgezaehlt; ein Link in einem Geschwister-<li>
+// gehoert nicht dazu (Review PR #558). Ist das Ende so nicht zu finden, bis
+// zur naechsten Karte oder zum Ende des Abschnitts. Leer ohne Karte.
 const lohnKarte = (html) => {
   const a = html.indexOf('data-weg="missionslohn"');
   if (a < 0) return '';
+  const start = html.lastIndexOf('<li', a);
+  if (start >= 0 && !html.slice(start, a).includes('>')) {
+    const re = /<li[\s>]|<\/li>/g;
+    re.lastIndex = a;
+    let tiefe = 1;
+    for (let m; (m = re.exec(html)); ) {
+      tiefe += m[0] === '</li>' ? -1 : 1;
+      if (tiefe === 0) return html.slice(a, m.index);
+    }
+  }
   const ende = [html.indexOf('<li class="bw-weg', a + 1), html.indexOf('</section>', a)].filter((x) => x > 0);
   return html.slice(a, ende.length ? Math.min(...ende) : undefined);
 };
