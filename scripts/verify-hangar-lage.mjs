@@ -258,7 +258,8 @@ async function main() {
   const daneben = mitSitz.filter((s) => res.get(s.id).innen.tris && !res.get(s.id).sitz.ok);
   const sitzOk = mitSitz.filter((s) => res.get(s.id).sitz.ok).length;
   // Nur exakt dokumentierte Sitz-Messungen der abgezogenen Varianten zaehlen ab.
-  const sitzKlinke = klinke.sitzOk == null ? null : klinke.sitzOk - lackabgang.filter((id) => K[id]?.gemessen?.sitz?.ok === true).length;
+  const sitzAbgang = lackabgang.filter((id) => K[id]?.gemessen?.sitz?.ok === true).length;
+  const sitzKlinke = klinke.sitzOk == null ? null : klinke.sitzOk - sitzAbgang;
   const ohneSitz = innen.filter((s) => !res.get(s.id).sitz && res.get(s.id).innen.tris).map((s) => s.id);
   const ausn3 = innen.filter((s) => K[s.id]?.ausnahmeSitz).map((s) => s.id);
   sollIst(`jeder Innenraum mit Dreiecken am Pilotensitz, ohne Sitzangabe nur mit benannter Ausnahme, mindestens ${sitzKlinke ?? '—'} Sitze mit Innenraum`,
@@ -353,8 +354,10 @@ async function main() {
     const aussen1 = sinkt('aussen1', ab1.length, klinke.aussen1);
     const mitInseln = sinkt('mitInseln', lose.length, klinke.mitInseln);
     const mitRagt = sinkt('mitRagt', ragend.length, klinke.mitRagt);
-    let sitzK = sitzOk;
-    if (klinke.sitzOk != null && sitzOk < klinke.sitzOk) { if (ANLASS) sitzK = sitzOk; else { steigt.push(`sitzOk ${klinke.sitzOk} → ${sitzOk}`); sitzK = klinke.sitzOk; } }
+    // Der gespeicherte historische Zaehler und die Messungen bleiben vollstaendig.
+    for (const id of lackabgang) if (K[id]) schiffe[id] = K[id];
+    let sitzK = sitzOk + sitzAbgang;
+    if (klinke.sitzOk != null && sitzOk < sitzKlinke && !ANLASS) { steigt.push(`sitzOk ${klinke.sitzOk} → ${sitzOk}`); sitzK = klinke.sitzOk; }
     if (hart.length) {
       console.error(`\nverify-hangar-lage: nicht nachgezogen, ${hart.length} FEHLER, die keine Klinke heilt:\n`);
       for (const f of hart) console.error(`  · ${f}`);

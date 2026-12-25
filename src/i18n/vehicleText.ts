@@ -84,7 +84,7 @@ const ROLE_DE_GAPFILL: Record<string, string> = {
   // 5.0 (22.12.2026): neue Rohrollen ohne deutsche Fassung (MFC, Raptor).
   fabrication: 'Fertigung',
   cleaning: 'Reinigung',
-  lightcarrier: 'Leichter Traeger',
+  lightcarrier: 'Leichter Träger',
 };
 
 // Familien-Slug -> Beschriftung (D-05). 18 Einträge, Erhebungsstand
