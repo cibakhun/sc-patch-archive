@@ -136,6 +136,7 @@ for (const m of missions) {
     if (!/^[0-9a-f]{32}$/.test(it.guid ?? '')) F(`[1] ${m.slug}: Item-Lohn ohne gueltige Referenz (${JSON.stringify(it.guid)})`);
     if (!it.cls) F(`[1] ${m.slug}: Item-Lohn ${it.guid} ohne Klasse`);
     if (!Number.isInteger(it.amount) || it.amount < 1) F(`[1] ${m.slug}: Item-Lohn ${it.cls} mit Menge ${it.amount}`);
+    if (it.amountMax != null && (!Number.isInteger(it.amountMax) || it.amountMax < it.amount)) F(`[1] ${m.slug}: Item-Lohn ${it.cls} mit Obergrenze ${it.amountMax} unter/ohne gueltige Menge ${it.amount}`);
     if (!it.name) W(`[1] ${m.slug}: Item-Lohn ${it.cls} ohne Spielnamen — die Seite zeigt die Klasse`);
   }
   itemLohn.set(m, lohn);
@@ -296,7 +297,9 @@ for (const { lang, pre } of SPRACHEN) {
     itemsGeprueft[lang]++;
     if (/In-game event reward|Belohnung aus einem Spiel-Event/.test(html)) F(`[5] ${lang}/items/${i.id}: nennt noch „In-game event reward"`);
     const soll = missionenJeItem.get(i.id);
-    const karte = html.includes('data-weg="missionslohn"');
+    const karten = (html.match(/<li\b[^>]*\sdata-weg="missionslohn"/g) ?? []).length;
+    const karte = karten > 0;
+    if (karten > 1) F(`[4] ${lang}/items/${i.id}: ${karten} Karten Missionsbelohnung, erwartet hoechstens eine`);
     if (soll && !karte) { F(`[4] ${lang}/items/${i.id}: ${soll.size} Mission(en) zahlen es aus (${[...soll].slice(0, 3).join(', ')}), die Karte Missionsbelohnung fehlt`); continue; }
     if (!soll && karte) { F(`[4] ${lang}/items/${i.id}: Karte Missionsbelohnung ohne Mission in den Daten`); continue; }
     if (!soll) continue;
