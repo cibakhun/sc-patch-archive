@@ -18,7 +18,7 @@
     "check:gate": "node scripts/check-gate.mjs --base https://staging.verse-base.com",
     "check:headers": "node scripts/check-headers.mjs --base https://staging.verse-base.com",
     "check:headers:live": "node scripts/check-headers.mjs --base https://verse-base.com",
-    "check:3d-aus": "node scripts/check-3d-aus.mjs --base https://verse-base.com",
+    "check:3d-aus": "node scripts/check-3d-aus.mjs",
     "verify": "node scripts/_verify.mjs",
     "verify:wiring": "node scripts/verify-wiring.mjs",
     "verify:metrics": "node scripts/verify-metrics.mjs",

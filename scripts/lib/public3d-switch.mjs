@@ -50,6 +50,7 @@ export const DREI_D_HOLO_DIR = 'holo/';
 export const DREI_D_VERWEISE = [
   ['Item-Betrachter', /\/assets\/item3d\.js/],
   ['Modell-Liste', /\/item3d\.json/],
+  ['Alte Hangar-Modell-Liste', /\/(?:assets\/)?hangar-item3d\.(?:json|js)/],
   ['3D-Dialog', /<dialog\b[^>]*\bdata-i3d\b/],
   ['Knopf „In 3D ansehen“', /\bdata-i3d-auf\b/],
   ['Item-Modell im Speicher', /items\.verse-base\.com\/m\//],

@@ -79,6 +79,7 @@ test('Tor: jeder 3D-Verweis auf einer Seite ist rot, auf einer Hangar-Seite nich
   const beispiele = {
     'Item-Betrachter': '<dialog data-src="/assets/item3d.js?v=1"></dialog>',
     'Modell-Liste': '{"i3dListe":"/item3d.json?v=1"}',
+    'Alte Hangar-Modell-Liste': '/hangar-item3d.json',
     '3D-Dialog': '<dialog class="i3d" data-i3d aria-label="x"></dialog>',
     'Knopf „In 3D ansehen“': '<button data-i3d-auf>3D</button>',
     'Item-Modell im Speicher': 'https://items.verse-base.com/m/p4-ar.0123abcd.glb',
@@ -164,7 +165,8 @@ test('Betriebsprobe: privates Hangar-Netz, echter Listeneintrag und Cache-Varian
         return send(JSON.stringify({ base: cdn + '/', ordner: 'b1/', bilder: process.env.MOCK_EMPTY ? {} : { exemplar: 'aabbccdd' } }));
       if (u.pathname === '/b1/exemplar.aabbccdd.webp') {
         if (h.get('origin') !== base) throw Error('falscher Herkunftskontext');
-        return send('RIFF0000WEBP', 200, { 'content-type': 'image/webp' });
+        return send('RIFF0000WEBP', 200, { 'content-type': 'image/webp',
+                    ...(process.env.MOCK_NO_CORS ? {} : { 'access-control-allow-origin': base }) });
       }
       if (u.pathname.startsWith('/t/') && process.env.MOCK_OPEN && !h.has('range')) return send('offen');
       if (u.pathname.startsWith('/schiffe/') || u.pathname.startsWith('/de/schiffe/'))
@@ -181,6 +183,9 @@ test('Betriebsprobe: privates Hangar-Netz, echter Listeneintrag und Cache-Varian
   const ohneBild = run(args, { MOCK_EMPTY: '1' });
   assert.equal(ohneBild.status, 1);
   assert.match(ohneBild.stderr, /Bildliste leer/);
+  const ohneCors = run(args, { MOCK_NO_CORS: '1' });
+  assert.equal(ohneCors.status, 1);
+  assert.match(ohneCors.stderr, /Browser-CORS/);
   const offeneTextur = run(args, { MOCK_OPEN: '1' });
   assert.equal(offeneTextur.status, 1);
   assert.match(offeneTextur.stderr, /Speicherprobe \/t\/.*HTTP 200/);

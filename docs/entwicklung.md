@@ -227,6 +227,18 @@ Zurückholen heißt also zwei Schritte, beide mit Absicht: das Bau-Argument
 setzen und die Sperre beim Speicher aufheben. Nach dem Abschalten prüft npm run check:3d-aus vom Entwicklungsrechner aus die laufende Seite. Nach der Wiederaktivierung den 3D-Dialog und ein Schiffsmodell im Browser öffnen.
 Lokal ausprobieren: `$env:VB_3D = '1'; npm.cmd run build; npm.cmd run gate`.
 
+Ablauf beim Abschalten: zuerst den Site-Bau ohne öffentliches 3D auf Staging abnehmen
+(2D, Testpilot-Tor für private Hangar-Netze und keine öffentlichen 3D-Verweise).
+Den Speicher dabei noch nicht ändern: Solange Live 3D zeigt, würden die Dialoge
+sonst ins Leere laufen. In Live zuerst den Site-Bau ohne öffentliche Dialoge
+bereitstellen und den Build-Stempel prüfen, dann die beiden Speicherpfade sperren
+und die Live-Prüfung fahren. Dazwischen sind Direktlinks noch erreichbar; erst nach
+beiden Schritten ist die Abschaltung abgeschlossen. Scheitert der Site-Wechsel,
+die unveränderte Speicher-Konfiguration lassen. Scheitert die Sperre, den 3D-freien
+Site-Bau stehen lassen und bei der Sperre fortsetzen. Einen alten 3D-Bau nicht als
+Rollback ausrollen: Stattdessen ein bekannt funktionierendes 3D-freies Image wählen.
+Die Speichersperre nicht für einen gewöhnlichen Site-Rollback öffnen.
+
 Die Tore: `verify:3d-schalter` prüft das gebaute `dist/` in beide
 Richtungen, `verify:item3d` richtet sich nach dem Stempel, `check:3d-aus`
 fragt die laufende Seite und den Speicher, auch unter den alten Adressen.

@@ -164,11 +164,13 @@ console.log(`check-3d-aus: ${BASE}`);
       const [id, wert] = eintrag;
       const stamm = /^[0-9a-f]{8}$/.test(wert) ? id + '.' + wert : wert;
       const v = await frage(s.base + s.ordner + stamm + '.webp', { extra: wieImBrowser });
-      if (v?.status === 200 && v.headers.get('content-type')?.startsWith('image/webp')) {
+      const cors = v?.headers.get('access-control-allow-origin');
+      if (v?.status === 200 && (cors === '*' || cors === wieImBrowser.origin) &&
+          v.headers.get('content-type')?.startsWith('image/webp')) {
         const d = Buffer.from(await v.arrayBuffer());
         geprueft = d.length >= 12 && d.toString('ascii', 0, 4) === 'RIFF' && d.toString('ascii', 8, 12) === 'WEBP';
       }
-      if (!geprueft) fail('[4] Bild aus der ausgelieferten Liste ist kein abrufbares WebP');
+      if (!geprueft) fail('[4] Bild aus der ausgelieferten Liste ist kein abrufbares WebP mit Browser-CORS');
     }
   }
   console.log('  [4] Bildliste und ein tatsächlich referenziertes Bild: ' + (geprueft ? 'OK' : 'FEHLER'));
