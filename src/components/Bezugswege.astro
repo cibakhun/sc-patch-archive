@@ -130,6 +130,18 @@ const mStufe = (s: MarktStufe) => (m && (m.stufen.length > 1 || s.stufe !== 0) ?
           <a class="bw-link" href={wikeloHref}>{t('wikeloOpen')} →</a>
         </li>
       )}
+      {w.missionLohn.length > 0 && (
+        <li class="bw-weg" data-weg="missionslohn">
+          <span class="bw-art">{t('missionReward')}</span>
+          <span class="bw-neben">{w.missionLohn.length === 1 ? t('missionRewardOne') : t('missionRewardMany')}</span>
+          <ul class="bw-zeilen bw-zeilen--links">
+            {w.missionLohn.slice(0, MISSIONEN_OFFEN).map((m) => (
+              <li><a href={href(`/missionen/${m.slug}.html`, lang)} data-lohn-mission={m.slug}><span lang={fremdLang(lang, MISSIONSTEXT_LANG)}>{m.titel}</span>{m.zusatz && ` (${m.zusatz})`}</a></li>
+            ))}
+            {w.missionLohn.length > MISSIONEN_OFFEN && <li>{fill(t('craftMore'), { n: num(w.missionLohn.length - MISSIONEN_OFFEN, lang) })}</li>}
+          </ul>
+        </li>
+      )}
       {w.abWerk.length > 0 && (
         <li class="bw-weg" data-weg="ab-werk">
           <span class="bw-art">{t('stock')}</span>

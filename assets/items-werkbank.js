@@ -2034,6 +2034,17 @@
     if (kn.length) ch += '<div class="wzb-akt">' + kn.join('') + '</div>';
     return ch;
   }
+  // Missionsbelohnung: Missionen, die das fertige Item bei Abschluss
+  // auszahlen (ml = [Zahl, [Titel, Zusatz, Slug] …], die ersten drei). Als
+  // Text wie die Missionen zum Bauplan: aus der Werkbank fuehrt kein Link
+  // auf ein Blatt (verify:werkbank-items [11]).
+  function lohnHtml(ml) {
+    var h = '<p class="wzb-wp__n">' + esc(ml[0] === 1 ? bw('missionRewardOne') : bw('missionRewardMany')) + '</p>';
+    h += '<ul class="wzb-wp__z" data-lohn="' + ml[0] + '">' + ml.slice(1).map(function (x) {
+      return '<li data-lohn-mission="' + esc(x[2]) + '"><span lang="en">' + esc(x[0]) + '</span>' + (x[1] ? esc(' (' + x[1] + ')') : '') + '</li>';
+    }).join('') + (ml[0] > MISSIONEN_OFFEN ? '<li>' + esc(fuell(bw('craftMore'), { n: fmt(ml[0] - MISSIONEN_OFFEN) })) + '</li>' : '') + '</ul>';
+    return h;
+  }
   function herstellenNachtragen(it, oben) {
     if (!WEGE || !CRAFT || !oben || !oben.isConnected) return;
     var e = WEGE.i[it._i] || {};
@@ -2096,7 +2107,15 @@
   function wegeHtml(it, e) {
     var zeilen = zeilenVon(it);
     var jeWeg = { kaufen: [], finden: [], sonderweg: [] }, rest = [];
-    zeilen.forEach(function (o, i) { var k = zeilenWeg(o); (jeWeg[k] || rest).push(i); });
+    var lohnZeilen = [];
+    zeilen.forEach(function (o, i) {
+      // Wie das Datenblatt (bezugswege.ts): ist die Mission bekannt, die das
+      // Item auszahlt, steht sie als eigener Weg da statt des
+      // allgemeinen Tags; die Zeile selbst steht in ihrem Feld (die Tabelle
+      // des Blatts fuehrt sie weiter).
+      if (e.ml && o.kind === 'exclusive' && o.reason === 'InGameReward') { lohnZeilen.push(i); return; }
+      var k = zeilenWeg(o); (jeWeg[k] || rest).push(i);
+    });
     var offen = merkLies(AUF_WEG);
     var kn = [], pn = [];
     function weg(art, icon, name, wert, inhalt) {
@@ -2140,6 +2159,10 @@
     if (e.w) {
       weg('wikelo', 'gem', w('wkWikelo'), e.w === 1 ? w('wvTausch') : fuell(w('wvTausche'), { n: fmt(e.w) }),
         '<p class="wzb-wp__n">' + esc(e.w === 1 ? bw('wikeloOne') : fuell(bw('wikeloMany'), { n: fmt(e.w) })) + '</p><div class="wzb-akt">' + knopfLink(wikeloHref(it), bw('wikeloOpen'), 'gem') + '</div>');
+    }
+    if (e.ml) {
+      weg('missionslohn', 'mission', bw('missionReward'), e.ml[0] === 1 ? w('wvMission') : fuell(w('wvMissionen'), { n: fmt(e.ml[0]) }),
+        lohnHtml(e.ml) + (lohnZeilen.length ? quellenListe(it, 'missionslohn', lohnZeilen) : ''));
     }
     if (e.s && e.s.length) weg('ab-werk', 'ship', bw('stock'), fuell(w('wvVerbaut'), { n: fmt(e.s.length) }), werkAlsHtml(it) + serieHtml(e));
     if (e.sp && e.sp.length) {
@@ -2298,6 +2321,25 @@
   }
   function wegZustandZurueck(oben, z) {
     if (!z) return;
+    // Bringt die Datei erst die zahlende Mission, wandert die einzige Zeile
+    // des Sonderwegs in den Missionslohn: offen und Fokus gehen mit.
+    var nachLohn = function (art) {
+      return art === 'sonderweg' && !oben.querySelector('[data-wegpanel="sonderweg"]') &&
+        oben.querySelector('[data-wegpanel="missionslohn"]') ? 'missionslohn' : art;
+    };
+    var vorherOffen = z.weg, vorherFokus = z.fokus;
+    z.weg = nachLohn(z.weg);
+    if (z.weg !== vorherOffen && merkLies(AUF_WEG) === vorherOffen) merkSchreib(AUF_WEG, z.weg);
+    z.fokus = nachLohn(z.fokus);
+    if (z.fokus !== vorherFokus) {
+      // Die Zeilennummer aus dem Katalog bleibt beim Verschieben erhalten.
+      var fokusNachLohn = function (selector) {
+        return selector && selector.replace(/\[data-(liste|wegpanel)="sonderweg"\]/g, '[data-$1="missionslohn"]');
+      };
+      z.genau = fokusNachLohn(z.genau);
+      z.ersatz = fokusNachLohn(z.ersatz);
+    }
+    z.ganz = z.ganz.map(nachLohn);
     // Nur einen offenen Weg zurueckholen: war keiner offen, stimmt schon,
     // was wegeHtml() aus dem Gemerkten zeichnet (auch ein Weg, den erst die
     // Datei bringt, etwa Herstellen).
