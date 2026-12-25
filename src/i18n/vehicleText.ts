@@ -59,10 +59,10 @@ const TURRET_EN: Record<string, string> = {
   'Punktverteidigung (PDC)': 'Point defense (PDC)',
 };
 
-// Rollenschlüssel ohne deutsche CIG-Fassung (D-13, ROLE-07). 17 Einträge,
+// Rollenschlüssel ohne deutsche CIG-Fassung (D-13, ROLE-07). 20 Einträge,
 // Erhebungsstand 02.08.2026 (05-02-PLAN.md <interfaces>). Wortlaut folgt CIGs
 // eigener Wortwahl, wie sie in aufgelösten Labels sichtbar ist. Nur DE — die
-// englische Fassung liefert CIG in jedem der 17 Fälle bereits selbst.
+// englische Fassung liefert CIG in jedem der 20 Fälle bereits selbst.
 const ROLE_DE_GAPFILL: Record<string, string> = {
   antiair: 'Flugabwehr',
   item_ShipFocus_HeavyGunship: 'Schweres Kanonenschiff',
@@ -84,6 +84,7 @@ const ROLE_DE_GAPFILL: Record<string, string> = {
   // 5.0 (22.12.2026): neue Rohrollen ohne deutsche Fassung (MFC, Raptor).
   fabrication: 'Fertigung',
   cleaning: 'Reinigung',
+  lightcarrier: 'Leichter Traeger',
 };
 
 // Familien-Slug -> Beschriftung (D-05). 18 Einträge, Erhebungsstand
@@ -196,9 +197,9 @@ export function vRole(d: VehicleData, lang: Locale): string | null {
  * Fahrzeug in der Momentaufnahme (die 4 ATLS-Einträge, D-03) oder ist das
  * Label in dieser Sprache leer, fällt die Funktion auf `vRole` zurück.
  *
- * Deutsch fehlt CIG-seitig für 17 Rollenschlüssel (D-13, ROLE-07) — dafür
+ * Deutsch fehlt CIG-seitig für 20 Rollenschlüssel (D-13, ROLE-07) — dafür
  * greift ZUERST `ROLE_DE_GAPFILL[roleKey]`, erst danach der `vRole`-Rückfall
- * (der über `fociDe` läuft). Ohne diese Reihenfolge rutschte eine der 28
+ * (der über `fociDe` läuft). Ohne diese Reihenfolge rutschte eine der 31
  * betroffenen Schiffskarten englisch auf die deutsche Seite.
  */
 export function vRoleCig(id: string, d: VehicleData, lang: Locale): string | null {

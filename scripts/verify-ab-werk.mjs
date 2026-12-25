@@ -70,8 +70,7 @@ const readJson = (p) => JSON.parse(readFileSync(p, 'utf8'));
 // vor Schritt 6 aus (build-universal-db.mjs, Schritt 5).
 // 565 -> 535 (22.12.2026, 5.0-Datenlauf 5.0.0-live.13468618): das Spiel nennt
 // jede Schiffspanzerung „Hull Armor“; 41 Seiten „<Schiff> Ship Armor“ sind dort
-// zusammengelegt (scripts/lib/item-namen-aliase.mjs), dazu „MPUV-1T/-1C Standard
-// Flight Blade“ -> „MPUV Standard Flight Blade“ (43 weg). Neu ab Werk 13, u. a.
+// zusammengelegt (scripts/lib/item-namen-aliase.mjs), dazu zwei PHB/TSB-Flight-Blade-Namen an 5.0 angepasst (43 weg). Neu ab Werk 13, u. a.
 // Hull Armor, Pelican Cargo Bed, Raptor Rubbish Pod, Salvage Arm Left/Right.
 // Kein Ab-Werk-Wissen geht verloren: „Hull Armor“ fuehrt je Ausfuehrung ihre Schiffe.
 // Gleiche Ursache fuer MIN_SEITEN 986 -> 918 und MIN_WEGE 1130 -> 1070 (EN + DE).
