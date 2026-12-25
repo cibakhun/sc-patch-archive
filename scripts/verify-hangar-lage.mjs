@@ -78,6 +78,7 @@
    (Grundsatz 5: nach oben nur per Commit, dessen Botschaft die Ursache
    nennt). Danach das Tor ohne Schalter laufen lassen.
    ============================================================ */
+import { lackabgang50 } from './lib/hangar-5-0-bestand.mjs';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { availableParallelism } from 'node:os';
@@ -116,7 +117,7 @@ async function main() {
   const KLINKE_FILE = join(ROOT, 'scripts', 'lib', 'hangar-lage-klinke.json');
   // 31.10.2026, Stand nach #276 (Komponenten an ihren Ports): alle 231
   // Schiffe der Seite mit Werkslack, 217 begehbare Innenräume
-  const KLINKE_SCHIFFE = 231, KLINKE_INNEN = 217;
+  // Die Klinken folgen unten nach dem Stage-Abgleich.
   // Spiel eines Neubaus (Dezimierung trifft andere Dreiecke): 0,3
   // Prozentpunkte. Mehr ist ein Rückfall (Gladius vor #269: 0 % außen, aber
   // 8,5 m neben dem Sitz; Cutlass Black vor #269: 9 %).
@@ -161,6 +162,10 @@ async function main() {
   }
   // Was der Viewer nicht zeichnet, zählt nicht: hiddenMaterial aus dem
   // ausgelieferten Viewer, dieselbe Regel wie dort
+  const lackabgang = lackabgang50(JSON.parse(readFileSync(join(ROOT, 'src/data/vehicles.json'), 'utf8')), stage.models);
+  const KLINKE_SCHIFFE = 231 - lackabgang.length;
+  // Drei der vier entfallenen Lackvarianten hatten einen Innenraum.
+  const KLINKE_INNEN = 217 - (lackabgang.length ? 3 : 0);
   const viewer = stage.viewer ? inDist(stage.viewer) : null;
   let vm = null;
   try { vm = viewer && existsSync(viewer) ? await import(pathToFileURL(viewer).href) : null; } catch (e) { failHart(`der Viewer ${stage.viewer} laedt nicht als Modul (${e.message})`); }
@@ -219,7 +224,7 @@ async function main() {
     })));
     say(`    ${todo.length} Schiffe gemessen (${n} Kerne, ${((Date.now() - t0) / 1000).toFixed(0)} s), ${here.length - todo.length} per Fingerabdruck aus der Klinke${known ? '' : ` (Klinke von ${klinke.werkzeug ?? '—'}, jetzt ${FASSUNG}: alle neu)`}`);
   } else say(`    alle ${here.length} Schiffe per Fingerabdruck aus der Klinke (keine Datei geaendert)`);
-  const zombies = Object.keys(K).filter((id) => !here.some((s) => s.id === id));
+  const zombies = Object.keys(K).filter((id) => !lackabgang.includes(id) && !here.some((s) => s.id === id));
   for (const id of zombies) fail(`Klinke ${id} ohne Schiff auf der Seite: mit --nachziehen streichen`);
   const neu = here.filter((s) => !K[s.id]).map((s) => s.id);
   if (neu.length) warn(`${neu.length} Schiffe ohne Klinke (${list(neu)}): --nachziehen`);
@@ -252,14 +257,16 @@ async function main() {
   const leer = mitSitz.filter((s) => !res.get(s.id).innen.tris).map((s) => s.id);
   const daneben = mitSitz.filter((s) => res.get(s.id).innen.tris && !res.get(s.id).sitz.ok);
   const sitzOk = mitSitz.filter((s) => res.get(s.id).sitz.ok).length;
+  // Nur exakt dokumentierte Sitz-Messungen der abgezogenen Varianten zaehlen ab.
+  const sitzKlinke = klinke.sitzOk == null ? null : klinke.sitzOk - lackabgang.filter((id) => K[id]?.gemessen?.sitz?.ok === true).length;
   const ohneSitz = innen.filter((s) => !res.get(s.id).sitz && res.get(s.id).innen.tris).map((s) => s.id);
   const ausn3 = innen.filter((s) => K[s.id]?.ausnahmeSitz).map((s) => s.id);
-  sollIst(`jeder Innenraum mit Dreiecken am Pilotensitz, ohne Sitzangabe nur mit benannter Ausnahme, mindestens ${klinke.sitzOk ?? '—'} Sitze mit Innenraum`,
+  sollIst(`jeder Innenraum mit Dreiecken am Pilotensitz, ohne Sitzangabe nur mit benannter Ausnahme, mindestens ${sitzKlinke ?? '—'} Sitze mit Innenraum`,
     `${mitSitz.length} Innenraeume mit Sitz: ${sitzOk} am Sitz, ${daneben.length} daneben, ${leer.length} ohne Dreiecke (Cockpit im Rumpf: ${list(leer, 4)}); mit Dreiecken ohne Sitzangabe ${ohneSitz.length}${ohneSitz.length ? ` (${ohneSitz.join(', ')})` : ''}; Ausnahmen ${ausn3.length}`);
   for (const id of ohneSitz) if (!K[id]?.ausnahmeSitz) fail(`[3] ${id}: Innenraum mit ${res.get(id).innen.tris} Dreiecken, aber kein Sitz in den Metadaten: Dann prueft nichts, ob er am Cockpit liegt. Sitze im Bau pruefen (spots kind seat aus den Helfern hardpoint_*seat*); fehlen sie im Spiel, Ausnahme mit --nachziehen --ausnahme sitz:${id}="<warum>"`);
   for (const id of ausn3) if (!ohneSitz.includes(id)) fail(`[3] ${id}: Ausnahme „${K[id].ausnahmeSitz}“ ohne Anlass, der Innenraum hat einen Sitz oder keine Dreiecke mehr: mit --nachziehen streichen`);
   for (const s of daneben) { const z = res.get(s.id).sitz; failHart(`[3] ${s.id}: am Pilotensitz ${z.name} nur ${z.nah} Dreiecke des Innenraums bis ${SITZ_R} m (naechstes ${z.abstand ?? '—'} m): Der Container sitzt neben dem Cockpit (Gladius vor #269: 8,5 m dahinter). Lage im Bau pruefen (placeContainers), beim Einsteigen ansehen`); }
-  if (klinke.sitzOk != null && sitzOk < klinke.sitzOk) fail(`[3] nur ${sitzOk} Sitze mit Innenraum, Klinke ${klinke.sitzOk}`);
+  if (sitzKlinke != null && sitzOk < sitzKlinke) fail(`[3] nur ${sitzOk} Sitze mit Innenraum, Klinke ${sitzKlinke}`);
 
   // ---- [4] ----
   say('\n[4] Lose Teile: getrennte Teile ausserhalb des Huellquaders des Rumpfs, je Schiff gegen seine Klinke');
