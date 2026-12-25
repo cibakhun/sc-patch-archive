@@ -53,13 +53,13 @@ const fehler = [];
 const fail = (m) => fehler.push(m);
 let gefragt = 0;
 
-const kopf = (extra = {}) => ({ 'user-agent': 'vb-check-3d-aus', ...(COOKIE ? { cookie: COOKIE } : {}), ...extra });
+const kopf = (url, extra = {}) => ({ 'user-agent': 'vb-check-3d-aus', ...(COOKIE && new URL(url).origin === new URL(BASE).origin ? { cookie: COOKIE } : {}), ...extra });
 const wieImBrowser = { origin: 'https://verse-base.com', referer: 'https://verse-base.com/items.html' };
 
 async function frage(url, { methode = 'GET', extra } = {}) {
   gefragt++;
   try {
-    return await fetch(url, { method: methode, redirect: 'manual', headers: kopf(extra), signal: AbortSignal.timeout(20000) });
+    return await fetch(url, { method: methode, redirect: 'manual', headers: kopf(url, extra), signal: AbortSignal.timeout(20000) });
   } catch (e) {
     fail(`${url}: keine Antwort (${e.message})`);
     return null;
@@ -87,12 +87,12 @@ console.log(`check-3d-aus: ${BASE}`);
     const r = await frage(BASE + a.pfad, { methode: 'HEAD' });
     if (!r) continue;
     ergebnis.push(`${a.pfad} ${r.status}`);
-    if (r.status === 200) fail(`[2] ${a.pfad} (${a.was}) antwortet noch mit 200`);
+    if (![404, 410].includes(r.status)) fail(`[2] ${a.pfad} (${a.was}) meldet HTTP ${r.status} statt 404/410`);
   }
-  const m = await frage(MODELL, { methode: 'HEAD', extra: wieImBrowser });
+  const m = await frage(MODELL, { extra: { ...wieImBrowser, range: 'bytes=0-0' } });
   if (m) {
     ergebnis.push(`Speicher /m/ ${m.status}`);
-    if (m.status === 200) fail(`[2] ${MODELL} (Item-Modell im Speicher) antwortet noch mit 200 — Regel beim Speicher fehlt (docs/entwicklung.md, „Oeffentliche 3D-Modelle“)`);
+    if (![403, 404, 410].includes(m.status) || m.headers.get('cf-mitigated') === 'challenge') fail(`[2] ${MODELL} (Item-Modell im Speicher) antwortet noch mit 200 — Regel beim Speicher fehlt (docs/entwicklung.md, „Oeffentliche 3D-Modelle“)`);
   }
   console.log(`  [2] alte Adressen: ${ergebnis.join(', ')}`);
 }
