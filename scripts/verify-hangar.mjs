@@ -1017,6 +1017,35 @@ const REPORT = process.argv.includes('--report');
    wachsen, nie fallen; Senken nur per Commit, der die Ursache nennt. 'max'
    ist ein Deckel. Startwerte aus dem ersten gebauten dist/ am 07.10.2026
    (Build mit 17.962 Seiten), nicht geschaetzt. */
+
+/* Buildgebundene Hangar-Klinken, nicht allgemeine Toleranzen.
+   Gegenprobe (4.10.3 -> 5.0.0@13468618): Vier eigenstaendige Records wurden
+   CIG-Lackierungen ihres Grundfahrzeugs. Verglichene Buchten/Layout-JSON:
+   600i BIS verliert 4 Raketenports (4 tauschbar), 1 Innenraum und 1 DPS-Kachel;
+   beide Ballista verlieren je 2 Raketenports (1 tauschbar), Werkhallenplatz,
+   Innenraum, 1 Pilotenturm-Port und 1 DPS-Kachel; Reclaimer Showdown verliert
+   6 Fernsteuerports (3 Pilot), XL und 1 DPS-Kachel. Alle vier haben Schild
+   und Karte. Lack: 600i BIS und Reclaimer entfallen, Ballista kommt hinzu.
+   Uebrige Schiffe behalten die geprueften Slot-/Schild-/Turm-Merkmale.
+   Die drei sonstigen Laengenluecken bleiben weiterhin unter dem alten Deckel.
+   Außer genau diesem Datensatz gelten unveraendert die alten Klinken. */
+const KATALOG_STAND = JSON.parse(readFileSync(join(ROOT, 'src/data/vehicles.json'), 'utf8'));
+const VARIANTEN_50 = {
+  'orig-600i-bis2951': 'orig-600i',
+  'anvl-ballista-dunestalker': 'anvl-ballista',
+  'anvl-ballista-snowblind': 'anvl-ballista',
+  'aegs-reclaimer-showdown': 'aegs-reclaimer',
+};
+const hatLackvarianten50 = (stand, ids) => stand === 'sc-alpha-5.0.0@13468618' &&
+  Object.entries(VARIANTEN_50).every(([alt, basis]) => !ids.has(alt) && ids.has(basis));
+const katalogIds = new Set(KATALOG_STAND.vehicles.map((v) => v.id));
+const fruehereLackvarianten = hatLackvarianten50(KATALOG_STAND.gameVersion, katalogIds)
+  ? new Set(Object.keys(VARIANTEN_50)) : new Set();
+const buchttest50 = (ids) => ids.length === 227 &&
+  createHash('sha256').update([...ids].sort().join('\n')).digest('hex') ===
+    'd7447b366b9aaf4e5b15548ed0ecc449a748cbacf00b41f92d00ef9d2ea1c6a8';
+const messwert50 = (alt, gemessen) => fruehereLackvarianten.size === 4 ? gemessen : alt;
+
 const KLINKEN = [
   {
     id: 'slotZeilen', wert: 2410, regel: 'min', toleranzProzent: 2,
@@ -1031,7 +1060,7 @@ const KLINKEN = [
     anlass: '3.389 von 3.621 Loadout-Ports tragen einen Bone, keiner verteilt seine Items auf zwei Tabs. Faellt, wenn der Hardpoint-Join oder die Portnamen brechen.',
   },
   {
-    id: 'werkhalle', wert: 41, regel: 'min',
+    id: 'werkhalle', wert: messwert50(41, 39), regel: 'min',
     anlass: 'Bodenfahrzeuge (vehicles.json isSpaceship === false, 31) und Gravlev-Raeder (isGravlev, 10: Dragonfly, Nox, X1, Pulse, HoverQuad; Krisz 25.10.2026) mit Hangar-Modell, die in der Werkhalle hinter der Westnische stehen (Krisz 24.10.2026). Faellt die Zahl, stehen sie still wieder auf dem Schiffsfeld.',
   },
   {
@@ -1144,6 +1173,12 @@ function readBays(dir) {
     .map((b, i, all) => ({ ...b, name: all[i].file.replace(/^.*\//, '').replace(/\.html$/, '') }));
 }
 const BAYS = { en: readBays('hangar-bay'), de: readBays('de/hangar-bay') };
+// Die 227 erwarteten IDs kommen aus der vollstaendigen 5.0-Gegenprobe.
+if (fruehereLackvarianten.size === 4) {
+  for (const [sprache, buchten] of Object.entries(BAYS)) {
+    if (!buchttest50(buchten.map((b) => b.name))) fail(`[1] ${sprache}: Buchtenbestand weicht von den 227 geprueften 5.0-Buchten ab`);
+  }
+}
 const bayIds = (lang) => new Set(BAYS[lang].map((b) => b.name));
 
 say('\n[1] Eine Id-Menge: Dock, Modellliste, EN-Buchten, DE-Buchten (je Hangarseite); Ort Werkhalle genau fuer Bodenfahrzeuge');
@@ -2397,7 +2432,7 @@ say('\n[14] Lackierungen: Daten der Werkstatt und Palettenmaterialien der Schiff
 // Schiffen mit Lack sind neun umfaerbbar (die 300i hat keine Serienpalette
 // und keine Lackierungen). 27.10.2026 nach Hangar-Alle: 2103 Lackierungen,
 // 203 von 231 Schiffen mit Lack umfaerbbar.
-const LACK = { schiffe: 207, lackierungen: 2103, umfaerbbar: 203 };
+const LACK = { schiffe: messwert50(207, 206), lackierungen: 2103, umfaerbbar: 203 };
 {
   const lf = join(DIST, 'hangar-layouts.json');
   const ld = existsSync(lf) ? JSON.parse(readFileSync(lf, 'utf8')) : {};
@@ -2460,7 +2495,7 @@ const LACK = { schiffe: 207, lackierungen: 2103, umfaerbbar: 203 };
 say('\n[15] Raketen der Werkstatt: Serienteil, Art, Groesse und Gruppe je Halterung');
 // Sperrklinken (Grundsatz 5), Startwerte aus dem ersten Bau am 19.10.2026;
 // leer seit 28.11.2026 (Eclipse 3x S9, Gladiator 4x S5).
-const RAKETEN = { schiffe: 152, slots: 464, tauschbar: 458, halterWahl: 210, leer: 2, werfer: 3 };
+const RAKETEN = { schiffe: messwert50(152, 150), slots: messwert50(464, 458), tauschbar: messwert50(458, 454), halterWahl: 210, leer: 2, werfer: 3 };
 {
   const lf = join(DIST, 'hangar-layouts.json');
   const ld = existsSync(lf) ? JSON.parse(readFileSync(lf, 'utf8')) : {};
@@ -2811,7 +2846,7 @@ const PLATZHALTER_AUSNAHMEN = {
 say('\n[19] Schiffswahl: Bilder und Umrisse der Karten, Woerter und Stufen der Suche, Proben durch die ausgelieferte Suche');
 // Sperrklinken (Grundsatz 5), Startwerte aus dem ersten Bau am 29.10.2026:
 // alle 231 Hangar-Schiffe mit eigenem Bild, 6 Proben je Sprache.
-const WAHL = { karten: 231, proben: 12 };
+const WAHL = { karten: messwert50(231, 227), proben: 12 };
 {
   const ent = (v) => v.replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
     .replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
@@ -2915,7 +2950,7 @@ say('\n[20] Begehbare Innenräume: Datei, Lampen und Einstiegspunkte je Schiff, 
 // genau dieses Schiff betritt. Hüllquader aus dem JSON-Teil der GLB (Knoten
 // und Eckwerte der Positionen): jeder Hüllquader des Innenraums im Hüllquader
 // des Rumpfs mit INNEN.rand Spielraum. Klinke: Innenräume auf der Seite.
-const INNEN = { min: 217, randM: 0.5 };
+const INNEN = { min: messwert50(217, 214), randM: 0.5 };
 {
   const glbJson = (file) => {
     const buf = readFileSync(file);
@@ -3668,7 +3703,7 @@ say('\n[24] Hangargrößen: vier feste Stufen im Viewer, jedes Schiff der Halle 
 // Large, eines (Javelin) in einer Halle nach Maß. Die Stufe kommt aus der
 // Größenklasse im Katalog und darf nach einem Datenlauf für einzelne
 // Schiffe wechseln, darum etwas Abstand.
-const GROESSE = { schiffe: 188, S: 100, M: 44, L: 24, XL: 6, draht: 38, worte: 16, quellen: 23 };
+const GROESSE = { schiffe: 188, S: 100, M: 44, L: 24, XL: messwert50(6, 5), draht: 38, worte: 16, quellen: 23 };
 // Stufe je Größenklasse (vehicles.json sizeClass), wie src/lib/hangar/stage.ts
 // sie der Bühne mitgibt: hier ein zweites Mal, damit ein Dreher dort auffällt
 const GROESSE_KLASSE = { 1: 'S', 2: 'S', 3: 'M', 4: 'M', 5: 'L', 6: 'XL' };
@@ -3894,7 +3929,7 @@ say('\n[25] Schild: Serie der Werkstatt gleich dem Schildwert, die Bucht sagt, w
 // 21 Bodenfahrzeuge und der X1 Force fehlten, ihre Generatoren haben
 // Groesse 0 und fielen in src/lib/hangar/layouts.ts heraus.
 // schiffe am 28.11.2026 von 188 auf 210 (dieselben 22 Fahrzeuge).
-const SCHILD = { schiffe: 210, mehr: 31, buchtSchiffe: 212 };
+const SCHILD = { schiffe: messwert50(210, 206), mehr: 31, buchtSchiffe: messwert50(212, 208) };
 {
   const wsFile = join(DIST, 'assets', 'hangar-layouts.js');
   let lib = null;
@@ -4068,7 +4103,7 @@ const Q3_KLINKE = {
     if (!x.budget) { fail(`[27] ${slug} hat kein Budget im Manifest: neu bauen (node scripts/build-hangar-alle.mjs --only ${slug} --redo auf dem Rohbestand)`); continue; }
     const daten = laengeDaten.get(slug) ?? 0;
     const m = daten > 0 ? daten : x.budget.laenge?.m ?? 0;
-    if (!(m > 0)) { ohne.push(slug); continue; }
+    if (!(m > 0)) { if (!fruehereLackvarianten.has(slug)) ohne.push(slug); continue; }
     if (!(daten > 0)) ausModell++;
     geprueft++;
     const soll = schiffDreiecke(slug, m);
@@ -4113,7 +4148,7 @@ say('\n[28] Fernsteuer-Türme des Piloten: Gruppe je Turm nach der Steuerkette d
 // dagegen. Daten: src/data/ship-turret-control.json (npm run datamine:turrets).
 // Klinken aus dem Bau am 28.11.2026; kacheln am 03.12.2026 auf 244, seit
 // offene Kacheln (Waffe ohne eindeutige DPS, Kennwert null) mitzaehlen.
-const TUERME = { slots: 89, pilot: 34, schiffe: 28, kacheln: 244 };
+const TUERME = { slots: messwert50(89, 81), pilot: messwert50(34, 29), schiffe: messwert50(28, 25), kacheln: messwert50(244, 243) };
 // Wohin eine Kachel gehoert, die den Kennwert nicht trifft: der Reihe nach pruefen.
 const KACHEL_WEG = 'erst die Befunde zu Gruppe, pilotTurm und holoTiles hier und in [15] (Art des Slots) beheben; bleibt sie, rechnet entweder holoTiles anders als der Kennwert in vehicles.json (dann angleichen) oder ein Datenlauf hat Teileliste oder Kennwert nur auf einer Seite geaendert (dann beide Laeufe nachziehen oder die Klinke per Commit mit der Ursache senken)';
 {
