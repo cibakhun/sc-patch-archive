@@ -2321,6 +2321,25 @@
   }
   function wegZustandZurueck(oben, z) {
     if (!z) return;
+    // Bringt die Datei erst die zahlende Mission, wandert die einzige Zeile
+    // des Sonderwegs in den Missionslohn: offen und Fokus gehen mit.
+    var nachLohn = function (art) {
+      return art === 'sonderweg' && !oben.querySelector('[data-wegpanel="sonderweg"]') &&
+        oben.querySelector('[data-wegpanel="missionslohn"]') ? 'missionslohn' : art;
+    };
+    var vorherOffen = z.weg, vorherFokus = z.fokus;
+    z.weg = nachLohn(z.weg);
+    if (z.weg !== vorherOffen && merkLies(AUF_WEG) === vorherOffen) merkSchreib(AUF_WEG, z.weg);
+    z.fokus = nachLohn(z.fokus);
+    if (z.fokus !== vorherFokus) {
+      // Die Zeilennummer aus dem Katalog bleibt beim Verschieben erhalten.
+      var fokusNachLohn = function (selector) {
+        return selector && selector.replace(/\[data-(liste|wegpanel)="sonderweg"\]/g, '[data-$1="missionslohn"]');
+      };
+      z.genau = fokusNachLohn(z.genau);
+      z.ersatz = fokusNachLohn(z.ersatz);
+    }
+    z.ganz = z.ganz.map(nachLohn);
     // Nur einen offenen Weg zurueckholen: war keiner offen, stimmt schon,
     // was wegeHtml() aus dem Gemerkten zeichnet (auch ein Weg, den erst die
     // Datei bringt, etwa Herstellen).
