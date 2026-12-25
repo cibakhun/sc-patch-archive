@@ -31,8 +31,13 @@
 import { DREI_D_VERWEISE } from './lib/public3d-switch.mjs';
 
 const arg = (n) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : null; };
-const BASE = (arg('--base') ?? 'https://verse-base.com').replace(/\/$/, '');
+const explizitesZiel = arg('--base');
+const BASE = (explizitesZiel ?? 'https://verse-base.com').replace(/\/$/, '');
 const COOKIE = arg('--cookie');
+if (COOKIE !== null && (!explizitesZiel || BASE !== 'https://staging.verse-base.com')) {
+  console.error('check-3d-aus: --cookie ist nur mit --base https://staging.verse-base.com erlaubt.');
+  process.exit(1);
+}
 const SPEICHER = 'https://items.verse-base.com';
 
 const ALT = [

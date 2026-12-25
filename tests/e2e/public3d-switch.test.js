@@ -147,7 +147,7 @@ test('Tor: Bau mit 3D ohne Modelle ist rot; Stempel ohne Wert bricht ab', () => 
 
 test('Betriebsprobe: privates Hangar-Netz, echter Listeneintrag und Cache-Varianten', () => {
   const mock = '(' + (() => {
-    const base = 'https://staging.example.test';
+    const base = 'https://staging.verse-base.com';
     const cdn = 'https://items.verse-base.com';
     const send = (body, status = 200, headers = {}) => new Response(body, { status, headers });
     globalThis.fetch = async (target, options) => {
@@ -176,7 +176,13 @@ test('Betriebsprobe: privates Hangar-Netz, echter Listeneintrag und Cache-Varian
     };
   }).toString() + ')()';
   const args = ['--import', 'data:text/javascript;base64,' + Buffer.from(mock).toString('base64'),
-    'scripts/check-3d-aus.mjs', '--base', 'https://staging.example.test', '--cookie', 'probe=wert'];
+    'scripts/check-3d-aus.mjs', '--base', 'https://staging.verse-base.com', '--cookie', 'probe=wert'];
+  const ohneZiel = run([...args.slice(0, 3), '--cookie', 'probe=wert']);
+  assert.equal(ohneZiel.status, 1);
+  assert.match(ohneZiel.stderr, /--cookie ist nur mit --base/);
+  const liveZiel = run(args.map((a) => a === 'https://staging.verse-base.com' ? 'https://verse-base.com' : a));
+  assert.equal(liveZiel.status, 1);
+  assert.match(liveZiel.stderr, /--cookie ist nur mit --base/);
   const gut = run(args);
   assert.equal(gut.status, 0, gut.stderr);
   assert.match(gut.stdout, /36 Adressen/);
