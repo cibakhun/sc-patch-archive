@@ -143,3 +143,45 @@ test('Tor: Bau mit 3D ohne Modelle ist rot; Stempel ohne Wert bricht ab', () => 
   assert.match(s.stderr, /public3d=undefined statt true\/false/);
   assert.throws(() => oeffentlich3dImArtefakt(b.d), /Neu bauen/);
 });
+
+test('Betriebsprobe: privates Hangar-Netz, echter Listeneintrag und Cache-Varianten', () => {
+  const mock = '(' + (() => {
+    const base = 'https://staging.example.test';
+    const cdn = 'https://items.verse-base.com';
+    const send = (body, status = 200, headers = {}) => new Response(body, { status, headers });
+    globalThis.fetch = async (target, options) => {
+      const u = new URL(target);
+      const h = new Headers(options.headers);
+      if (u.origin === cdn && h.has('cookie')) throw Error('Ausweis an Speicher gesendet');
+      if (u.pathname === '/build.json') return send(JSON.stringify({ staging: true, public3d: false }));
+      if (u.pathname.startsWith('/holo/')) {
+        return h.has('cookie')
+          ? send(null, 200, { 'content-type': 'model/gltf-binary' })
+          : send(null, 302, { location: '/gate.html?next=%2Fholo%2F' });
+      }
+      if (u.pathname === '/items.html') return send('<script>{"bilderListe":"/item-bilder.json?v=1"}</script>');
+      if (u.pathname === '/item-bilder.json' && u.search)
+        return send(JSON.stringify({ base: cdn + '/', ordner: 'b1/', bilder: process.env.MOCK_EMPTY ? {} : { exemplar: 'aabbccdd' } }));
+      if (u.pathname === '/b1/exemplar.aabbccdd.webp') {
+        if (h.get('origin') !== base) throw Error('falscher Herkunftskontext');
+        return send('RIFF0000WEBP', 200, { 'content-type': 'image/webp' });
+      }
+      if (u.pathname.startsWith('/t/') && process.env.MOCK_OPEN && !h.has('range')) return send('offen');
+      if (u.pathname.startsWith('/schiffe/') || u.pathname.startsWith('/de/schiffe/'))
+        return send('<script id="holodata">{"ports":[1]}</script>');
+      if (u.pathname.endsWith('.html')) return send('ok');
+      return send(null, 403);
+    };
+  }).toString() + ')()';
+  const args = ['--import', 'data:text/javascript;base64,' + Buffer.from(mock).toString('base64'),
+    'scripts/check-3d-aus.mjs', '--base', 'https://staging.example.test', '--cookie', 'probe=wert'];
+  const gut = run(args);
+  assert.equal(gut.status, 0, gut.stderr);
+  assert.match(gut.stdout, /36 Adressen/);
+  const ohneBild = run(args, { MOCK_EMPTY: '1' });
+  assert.equal(ohneBild.status, 1);
+  assert.match(ohneBild.stderr, /Bildliste leer/);
+  const offeneTextur = run(args, { MOCK_OPEN: '1' });
+  assert.equal(offeneTextur.status, 1);
+  assert.match(offeneTextur.stderr, /Speicherprobe \/t\/.*HTTP 200/);
+});

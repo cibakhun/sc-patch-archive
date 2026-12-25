@@ -154,6 +154,7 @@ const alle = (dir, out = []) => {
 // und keine Seite nennt die alten Hangar-Adressen (assets/hangar-item3d.js,
 // hangar-item3d.json): assets/hangar-*.js raeumt der Live-Bau weg
 // (scripts/lib/hangar-switch.mjs), der Knopf bliebe dort tot.
+if (existsSync(join(DIST, 'hangar-item3d.json'))) fail('[1] dist/hangar-item3d.json: alte Modell-Liste im Bau (heute /item3d.json)');
 if (oeffentlich) {
   const BETRACHTER = 'assets/item3d.js';
   let betrachterKennung = null;
@@ -186,7 +187,6 @@ if (oeffentlich) {
   if (falsch.length > 5) fail(`[1] … und ${falsch.length - 5} weitere Seiten mit falschem Betrachter`);
   for (const s of anderswo.slice(0, 5)) fail(`[1] ${s}: 3D-Dialog ausserhalb der Item-, Blueprint- und Werkbank-Seiten`);
   if (anderswo.length > 5) fail(`[1] … und ${anderswo.length - 5} weitere Seiten mit Dialog am falschen Ort`);
-  if (existsSync(join(DIST, 'hangar-item3d.json'))) fail('[1] dist/hangar-item3d.json: alte Modell-Liste im Bau (heute /item3d.json)');
   console.log(`  [1] ${gelesen} Seiten gelesen (${vorschau ? 'Vorschau' : 'live'}): ${mitDialogen} mit 3D-Dialog, ${anderswo.length} davon ausserhalb der Item-, Blueprint- und Werkbank-Seiten, ${falsch.length} mit anderem Betrachter als ${sollSrc}, ${alt.length} mit alter Hangar-Adresse`);
 }
 

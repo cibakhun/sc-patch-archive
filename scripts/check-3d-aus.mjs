@@ -50,22 +50,23 @@ const SPEICHER_3D = [
   '/t/4983c79ec340307c.webp',
   '/t/dd59606e724f6449.webp',
 ];
-const VORSCHAUBILD = `${SPEICHER}/b1/10-series-greatsword-cannon.f13dbbc6.webp`;
+
 const SCHIFF = ['/schiffe/aegs-gladius.html', '/de/schiffe/aegs-gladius.html'];
 const ITEM = ['/items/10-series-greatsword-cannon.html', '/de/items/10-series-greatsword-cannon.html'];
-const MIN_ADRESSEN = 19;
+const MIN_ADRESSEN = 34;
 
 const fehler = [];
 const fail = (m) => fehler.push(m);
 let gefragt = 0;
+let hangarVorschau = false;
 
-const kopf = (url, extra = {}) => ({ 'user-agent': 'vb-check-3d-aus', ...(COOKIE && new URL(url).origin === new URL(BASE).origin ? { cookie: COOKIE } : {}), ...extra });
+const kopf = (url, extra = {}, ohneCookie = false) => ({ 'user-agent': 'vb-check-3d-aus', ...(!ohneCookie && COOKIE && new URL(url).origin === new URL(BASE).origin ? { cookie: COOKIE } : {}), ...extra });
 const wieImBrowser = { origin: new URL(BASE).origin, referer: BASE + '/items.html' };
 
-async function frage(url, { methode = 'GET', extra } = {}) {
+async function frage(url, { methode = 'GET', extra, ohneCookie = false } = {}) {
   gefragt++;
   try {
-    return await fetch(url, { method: methode, redirect: 'manual', headers: kopf(url, extra), signal: AbortSignal.timeout(20000) });
+    return await fetch(url, { method: methode, redirect: 'manual', headers: kopf(url, extra, ohneCookie), signal: AbortSignal.timeout(20000) });
   } catch (e) {
     fail(`${url}: keine Antwort (${e.message})`);
     return null;
@@ -81,6 +82,7 @@ console.log(`check-3d-aus: ${BASE}`);
   if (r?.status !== 200) fail(`[1] /build.json: ${r?.status ?? 'keine Antwort'} statt 200 — Stempel nicht lesbar${kantenSperre(r) ? ' (Kantensperre? vom Entwicklungsrechner aus fahren)' : ''}`);
   else {
     const s = await r.json();
+    hangarVorschau = s.staging === true;
     if (s.public3d !== false) fail(`[1] /build.json nennt public3d=${JSON.stringify(s.public3d)}, erwartet false (Stand ${s.kurz})`);
     console.log(`  [1] Stempel ${s.kurz}: public3d=${JSON.stringify(s.public3d)}`);
   }
@@ -92,17 +94,31 @@ console.log(`check-3d-aus: ${BASE}`);
   for (const a of ALT) {
     const r = await frage(BASE + a.pfad, { methode: 'HEAD' });
     if (!r) continue;
+    if (hangarVorschau && a.pfad.startsWith('/holo/')) {
+      if (r.status !== 200 || !r.headers.get('content-type')?.includes('model/gltf-binary')) {
+        fail('[2] Privates Hangar-Netz mit Testpilot-Zugang nicht erreichbar: ' + a.pfad + ' HTTP ' + r.status);
+      }
+      const gast = await frage(BASE + a.pfad, { methode: 'HEAD', ohneCookie: true });
+      const ziel = gast?.headers.get('location');
+      const gate = ziel ? new URL(ziel, BASE) : null;
+      if (gast?.status !== 302 || gate?.origin !== new URL(BASE).origin || gate?.pathname !== '/gate.html') {
+        fail('[2] Hangar-Netz ohne Ausweis nicht nachweislich am Testpilot-Tor: ' + a.pfad);
+      }
+      continue;
+    }
     ergebnis.push(`${a.pfad} ${r.status}`);
     if (![403, 404, 410].includes(r.status) || r.headers.get('cf-mitigated') === 'challenge') fail(`[2] ${a.pfad} (${a.was}) meldet HTTP ${r.status} statt einer eindeutigen Sperre (403/404/410)`);
   }
   for (const pfad of SPEICHER_3D) {
-    const m = await frage(SPEICHER + pfad, { extra: { ...wieImBrowser, range: 'bytes=0-0' } });
-    if (!m) continue;
-    ergebnis.push(pfad + ' ' + m.status);
-    if (![403, 404, 410].includes(m.status) || m.headers.get('cf-mitigated') === 'challenge') {
-      fail('[2] Speicherpfad ' + pfad + ' ist nicht nachweislich gesperrt: HTTP ' + m.status);
+    for (const extra of [{}, wieImBrowser, { range: 'bytes=0-0' }, { ...wieImBrowser, range: 'bytes=0-0' }]) {
+      const m = await frage(SPEICHER + pfad, { extra });
+      if (!m) continue;
+      ergebnis.push(pfad + ' ' + m.status);
+      if (![403, 404, 410].includes(m.status) || m.headers.get('cf-mitigated') === 'challenge') {
+        fail('[2] Speicherprobe ' + pfad + ' liefert keine eindeutige Sperrantwort: HTTP ' + m.status);
+      }
+      await m.body?.cancel();
     }
-    await m.body?.cancel();
   }
   console.log(`  [2] alte Adressen: ${ergebnis.join(', ')}`);
 }
@@ -131,14 +147,31 @@ console.log(`check-3d-aus: ${BASE}`);
   const r = await frage(`${BASE}/items.html`);
   const html = r?.status === 200 ? await r.text() : '';
   const liste = /"bilderListe":"([^"]+)"/.exec(html)?.[1];
-  if (!liste) fail(`[4] /items.html: ${r?.status ?? 'keine Antwort'}, keine Bildliste (bilderListe) gefunden`);
-  else {
-    const b = await frage(BASE + liste);
-    if (b?.status !== 200) fail(`[4] ${liste}: ${b?.status ?? 'keine Antwort'} statt 200`);
+  const listeUrl = liste ? new URL(liste, BASE) : null;
+  let geprueft = false;
+  if (listeUrl?.origin !== new URL(BASE).origin || listeUrl?.pathname !== '/item-bilder.json') {
+    fail('[4] Keine gültige eigene Bildliste in /items.html');
+  } else {
+    const b = await frage(listeUrl.href);
+    let s = null;
+    if (b?.status === 200) { try { s = await b.json(); } catch { /* unbrauchbare Bildliste */ } }
+    const bilder = Object.entries(s?.bilder ?? {});
+    const eintrag = bilder.find(([id, wert]) => /^[a-z0-9_-]+$/i.test(id) &&
+      typeof wert === 'string' && /^[a-z0-9_.-]+$/i.test(wert));
+    if (s?.base !== SPEICHER + '/' || !/^b[0-9]+\/$/.test(s?.ordner ?? '') || !eintrag) {
+      fail('[4] Bildliste leer, ungültig oder ohne gültigen Eintrag');
+    } else {
+      const [id, wert] = eintrag;
+      const stamm = /^[0-9a-f]{8}$/.test(wert) ? id + '.' + wert : wert;
+      const v = await frage(s.base + s.ordner + stamm + '.webp', { extra: wieImBrowser });
+      if (v?.status === 200 && v.headers.get('content-type')?.startsWith('image/webp')) {
+        const d = Buffer.from(await v.arrayBuffer());
+        geprueft = d.length >= 12 && d.toString('ascii', 0, 4) === 'RIFF' && d.toString('ascii', 8, 12) === 'WEBP';
+      }
+      if (!geprueft) fail('[4] Bild aus der ausgelieferten Liste ist kein abrufbares WebP');
+    }
   }
-  const v = await frage(VORSCHAUBILD, { methode: 'HEAD', extra: wieImBrowser });
-  if (v && v.status !== 200) fail(`[4] ${VORSCHAUBILD} (Vorschaubild, 2D): ${v.status} statt 200`);
-  console.log(`  [4] Bildliste ${liste ?? 'fehlt'}, Vorschaubild ${v?.status ?? '—'}`);
+  console.log('  [4] Bildliste und ein tatsächlich referenziertes Bild: ' + (geprueft ? 'OK' : 'FEHLER'));
 }
 
 if (gefragt < MIN_ADRESSEN) fail(`nur ${gefragt} Adressen gefragt, Klinke ${MIN_ADRESSEN}`);
@@ -149,4 +182,4 @@ if (fehler.length) {
   for (const m of fehler) console.error('  ✗ ' + m);
   process.exit(1);
 }
-console.log('check-3d-aus: ALLE ZUSICHERUNGEN ERFUELLT ✓');
+console.log('check-3d-aus: Stichproben bestanden; allgemeine CDN-Praefixsperre separat in Cloudflare belegen ✓');
