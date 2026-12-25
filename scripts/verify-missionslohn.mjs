@@ -111,26 +111,36 @@ for (const i of ITEMS) {
   if (g.guid && !itemByGuid.has(g.guid)) itemByGuid.set(g.guid, i);
   for (const a of g.guidAliases ?? []) if (!itemByGuid.has(a)) itemByGuid.set(a, i);
 }
+const variantenGuids = new Set();
 for (const i of ITEMS) for (const v of i.game?.variants ?? []) {
-  if (v.guid) itemByGuid.set(v.guid, i);
-  for (const a of v.guidAliases ?? []) if (!itemByGuid.has(a)) itemByGuid.set(a, i);
+  if (v.guid) { itemByGuid.set(v.guid, i); variantenGuids.add(v.guid); }
+  for (const a of v.guidAliases ?? []) if (!variantenGuids.has(a)) {
+    itemByGuid.set(a, i);
+    variantenGuids.add(a);
+  }
 }
 const itemSeite = (id, pre) => `${pre}items/${id}.html`;
 const hatItemSeite = (id, pre) => existsSync(join(DIST, itemSeite(id, pre)));
 
 /* ---------- [1] Daten ---------- */
 let zeilen = 0;
-const mitItems = missions.filter((m) => (m.rewardItems ?? []).length);
+const itemLohn = new Map();
+const lohnVon = (m) => itemLohn.get(m) ?? [];
 for (const m of missions) {
   if (!Array.isArray(m.rewardItems)) { F(`[1] ${m.slug}: rewardItems fehlt (Datenlauf vor dem 21.12.2026?)`); continue; }
-  for (const it of m.rewardItems) {
+  const lohn = [];
+  for (const [i, it] of m.rewardItems.entries()) {
+    if (!it || typeof it !== "object" || Array.isArray(it)) { F(`[1] ${m.slug}: Item-Lohn an Position ${i + 1} ist kein Objekt`); continue; }
+    lohn.push(it);
     zeilen++;
     if (!/^[0-9a-f]{32}$/.test(it.guid ?? '')) F(`[1] ${m.slug}: Item-Lohn ohne gueltige Referenz (${JSON.stringify(it.guid)})`);
     if (!it.cls) F(`[1] ${m.slug}: Item-Lohn ${it.guid} ohne Klasse`);
     if (!Number.isInteger(it.amount) || it.amount < 1) F(`[1] ${m.slug}: Item-Lohn ${it.cls} mit Menge ${it.amount}`);
     if (!it.name) W(`[1] ${m.slug}: Item-Lohn ${it.cls} ohne Spielnamen — die Seite zeigt die Klasse`);
   }
+  itemLohn.set(m, lohn);
 }
+const mitItems = missions.filter((m) => lohnVon(m).length);
 if (mitItems.length < MIN_MISSIONEN_MIT_ITEMS) F(`[1] nur ${mitItems.length} Missionen mit Item-Lohn (Klinke ${MIN_MISSIONEN_MIT_ITEMS}) — liest der Importer ContractResult_Item noch?`);
 
 /* ---------- [2] Anker ---------- */
@@ -143,17 +153,18 @@ const WOLF = {
   eb41b67063dbd0867dd5eb9041a132be: 'Kruger L-21 Wolf Wikelo War Special',
 };
 const wolf = missions.find((m) => m.slug === 'most-special-wolf');
+const wolfItems = lohnVon(wolf);
 if (patch.startsWith('sc-alpha-4.10.3')) {
   if (!wolf) F('[2] most-special-wolf fehlt in missions.json');
   else {
-    const ist = new Map(wolf.rewardItems.map((it) => [it.guid, it.name]));
+    const ist = new Map(wolfItems.map((it) => [it.guid, it.name]));
     const soll = Object.keys(WOLF);
     if (ist.size !== soll.length || soll.some((g) => ist.get(g) !== WOLF[g])) F(`[2] most-special-wolf: Item-Lohn ${JSON.stringify([...ist.values()])}, erwartet ${JSON.stringify(Object.values(WOLF))}`);
     if (wolf.rewardMax !== 0 || wolf.calcReward) F(`[2] most-special-wolf: zahlt laut Daten aUEC (${wolf.rewardMax}, calc ${wolf.calcReward}) — 4.10.3 zahlt keins`);
   }
 } else {
   W(`[2] Datenstand ${patch} ist nicht 4.10.3 — Anker „Most Special Wolf" gegen den neuen Stand erneuern`);
-  if (wolf && !wolf.rewardItems.length) F('[2] most-special-wolf hat keinen Item-Lohn mehr — Importer oder Vertrag pruefen');
+  if (wolf && !wolfItems.length) F('[2] most-special-wolf hat keinen Item-Lohn mehr — Importer oder Vertrag pruefen');
 }
 
 /* ---------- [3] Missionsblaetter ---------- */
@@ -164,7 +175,7 @@ for (const { lang, pre } of SPRACHEN) {
     if (!html) { F(`[3] ${lang}: Missionsblatt ${m.slug} fehlt`); continue; }
     gelesen[lang]++;
     const sec = abschnitt(html, 'lohn-items');
-    const soll = new Set((m.rewardItems ?? []).map((it) => it.guid));
+    const soll = new Set(lohnVon(m).map((it) => it.guid));
     if (!soll.size) {
       if (sec) F(`[3] ${lang}/${m.slug}: Abschnitt #lohn-items ohne Item-Lohn in den Daten`);
       continue;
@@ -176,13 +187,17 @@ for (const { lang, pre } of SPRACHEN) {
     if (marken !== eintraege.length) F(`[3] ${lang}/${m.slug}: ${marken} data-lohn-guid, aber ${eintraege.length} lesbare Eintraege — Markup geaendert?`);
     const ist = new Set(eintraege.map((e) => e[1]));
     if (ist.size !== soll.size || [...soll].some((g) => !ist.has(g))) F(`[3] ${lang}/${m.slug}: Abschnitt listet ${ist.size} Referenzen, Daten ${soll.size}`);
+    // Das Set oben verschluckt Doppel: genau ein Eintrag je Referenz (Review PR #558).
+    if (eintraege.length !== soll.size) F(`[3] ${lang}/${m.slug}: ${eintraege.length} Eintraege fuer ${soll.size} Referenzen — doppelt gelistet?`);
     for (const [, guid, inhalt] of eintraege) {
       const item = itemByGuid.get(guid);
       // Blatt in DIESER Sprache: ein fehlendes deutsches Blatt darf nicht als
       // verlinkbar gelten, nur weil das englische da ist.
       const ziel = item && hatItemSeite(item.id, pre) ? `/${itemSeite(item.id, pre)}` : null;
       if (item && !ziel && hatItemSeite(item.id, pre ? '' : 'de/')) F(`[3] ${lang}/${m.slug}: ${guid} — Item-Blatt ${item.id} fehlt in ${lang}, in der anderen Sprache gibt es es`);
-      const links = [...inhalt.matchAll(/href="([^"]+)"/g)].map((x) => x[1].replace(/\.html$/, ''));
+      // Nur das href eines <a>: `data-href` oder ein href an einem anderen
+      // Element ist kein Link (Review PR #558).
+      const links = [...inhalt.matchAll(/<a\b[^>]*?\shref="([^"]+)"/g)].map((x) => x[1].replace(/\.html$/, ''));
       const itemLinks = links.filter((h) => /\/items\//.test(h));
       // Genau ein Item-Link, und es ist das Blatt dieser Referenz.
       if (ziel && (itemLinks.length !== 1 || itemLinks[0] !== ziel.replace(/\.html$/, ''))) F(`[3] ${lang}/${m.slug}: ${guid} hat das Blatt ${ziel}, der Eintrag verlinkt ${JSON.stringify(links)}`);
@@ -194,17 +209,29 @@ for (const { lang, pre } of SPRACHEN) {
 
 /* ---------- [4] + [5] Item-Blaetter ---------- */
 const missionenJeItem = new Map(); // item.id -> Set(slug)
-for (const m of mitItems) for (const it of m.rewardItems) {
+for (const m of mitItems) for (const it of lohnVon(m)) {
   const item = itemByGuid.get(it.guid);
   if (!item) continue;
   if (!missionenJeItem.has(item.id)) missionenJeItem.set(item.id, new Set());
   missionenJeItem.get(item.id).add(m.slug);
 }
-// Die Karte Missionsbelohnung: bis zur naechsten Karte oder zum Ende des
-// Abschnitts; leer, wenn es sie nicht gibt.
+// Die Karte Missionsbelohnung: bis zum schliessenden </li> ihres eigenen
+// <li>, verschachtelte Listen mitgezaehlt; ein Link in einem Geschwister-<li>
+// gehoert nicht dazu (Review PR #558). Ist das Ende so nicht zu finden, bis
+// zur naechsten Karte oder zum Ende des Abschnitts. Leer ohne Karte.
 const lohnKarte = (html) => {
   const a = html.indexOf('data-weg="missionslohn"');
   if (a < 0) return '';
+  const start = html.lastIndexOf('<li', a);
+  if (start >= 0 && !html.slice(start, a).includes('>')) {
+    const re = /<li[\s>]|<\/li>/g;
+    re.lastIndex = a;
+    let tiefe = 1;
+    for (let m; (m = re.exec(html)); ) {
+      tiefe += m[0] === '</li>' ? -1 : 1;
+      if (tiefe === 0) return html.slice(a, m.index);
+    }
+  }
   const ende = [html.indexOf('<li class="bw-weg', a + 1), html.indexOf('</section>', a)].filter((x) => x > 0);
   return html.slice(a, ende.length ? Math.min(...ende) : undefined);
 };
@@ -274,7 +301,7 @@ for (const { lang, pre } of SPRACHEN) {
 }
 
 /* ---------- [7] Faelle im Kopf ---------- */
-const unbekannt = missions.find((m) => !m.rewardMax && !m.calcReward && !(m.rewardItems ?? []).length);
+const unbekannt = missions.find((m) => !m.rewardMax && !m.calcReward && !lohnVon(m).length);
 const FAELLE = [
   { slug: 'black-box-recover', was: 'nur aUEC', en: /^9,000 aUEC/, de: /^9\.000 aUEC/, lohn: false },
   { slug: unbekannt?.slug, was: 'nichts genannt', en: /not listed/, de: /nicht genannt/, lohn: false },
