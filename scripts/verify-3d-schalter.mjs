@@ -31,7 +31,7 @@
 
      node scripts/verify-3d-schalter.mjs [--dist <Ordner>] [--klinke-seiten <n>] [--klinke-datenblaetter <n>]
    ============================================================ */
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, readdirSync } from 'node:fs';
 import { resolve, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DREI_D_DIST_FILES, DREI_D_HOLO_DIR, DREI_D_VERWEISE, oeffentlich3dImArtefakt } from './lib/public3d-switch.mjs';
@@ -125,7 +125,25 @@ if (!oeffentlich) {
   for (const f of ['item3d.json', 'assets/item3d.js', 'assets/holo-viewer.js']) {
     if (!existsSync(resolve(DIST, f))) fail(`[4] dist/${f} fehlt im Bau mit VB_3D=1`);
   }
-  const netze = dateien.filter((f) => f.startsWith(DREI_D_HOLO_DIR) && f.endsWith('.glb')).length;
+  const netzDateien = dateien.filter((f) => f.startsWith(DREI_D_HOLO_DIR) && f.endsWith('.glb'));
+  let netze = 0;
+  for (const f of netzDateien) {
+    const fd = openSync(resolve(DIST, f), 'r');
+    try {
+      const header = Buffer.alloc(20);
+      const n = readSync(fd, header, 0, header.length, 0);
+      if (n !== header.length || header.toString('ascii', 0, 4) !== 'glTF' ||
+          header.readUInt32LE(4) !== 2 || header.readUInt32LE(8) !== fstatSync(fd).size ||
+          header.readUInt32LE(12) < 4 || header.readUInt32LE(12) + 20 > header.readUInt32LE(8) ||
+          header.toString('ascii', 16, 20) !== 'JSON') {
+        fail('[4] Ungültiger GLB-Kopf: dist/' + f);
+      } else {
+        netze++;
+      }
+    } finally {
+      closeSync(fd);
+    }
+  }
   if (netze < 200) fail(`[4] dist/${DREI_D_HOLO_DIR} hat ${netze} Netze, Klinke 200`);
   if (mitAdresse < MIN_DATENBLAETTER) fail(`[4] ${mitAdresse} Datenblaetter mit Modell-Adresse, Klinke ${MIN_DATENBLAETTER}`);
   console.log(`  [4] Betrachter und Liste nachgesehen, ${netze} Netze, ${mitAdresse} von ${datenblaetter} Datenblaettern mit Modell-Adresse (Klinke ${MIN_DATENBLAETTER})`);

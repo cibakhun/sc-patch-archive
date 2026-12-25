@@ -130,9 +130,12 @@ test('Tor: Konsolendaten verloren oder Modell-Adresse uebrig ist rot', () => {
 test('Tor: Bau mit 3D ohne Modelle ist rot; Stempel ohne Wert bricht ab', () => {
   const a = probe({ stempel: { staging: false, public3d: true } });
   run(['scripts/_3d-switch.mjs', '--dist', a.d]);
+  a.put('holo/ungueltig.glb', 'kein GLB');
   const r = tor(a.d);
   assert.equal(r.status, 1);
   assert.match(r.stderr, /\[4\] dist\/item3d\.json fehlt im Bau mit VB_3D=1/);
+
+  assert.match(r.stderr, /Ungültiger GLB-Kopf/);
 
   const b = probe({ stempel: { staging: false } });
   const s = tor(b.d);

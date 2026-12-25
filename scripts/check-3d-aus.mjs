@@ -43,18 +43,24 @@ const ALT = [
   { pfad: '/item3d.json?v=b54ae019', was: 'Modell-Liste der Werkbank' },
   { pfad: '/item3d.json', was: 'Modell-Liste ohne Kennung' },
 ];
-const MODELL = `${SPEICHER}/m/10-series-greatsword-cannon.f13dbbc6.glb`;
+const SPEICHER_3D = [
+  '/m/10-series-greatsword-cannon.f13dbbc6.glb',
+  '/m/11-series-broadsword-cannon.be6d116c.glb',
+  '/m/a03-akuma-sniper-rifle.8d630161.glb', // alte Modellliste 34b08852f
+  '/t/4983c79ec340307c.webp',
+  '/t/dd59606e724f6449.webp',
+];
 const VORSCHAUBILD = `${SPEICHER}/b1/10-series-greatsword-cannon.f13dbbc6.webp`;
 const SCHIFF = ['/schiffe/aegs-gladius.html', '/de/schiffe/aegs-gladius.html'];
 const ITEM = ['/items/10-series-greatsword-cannon.html', '/de/items/10-series-greatsword-cannon.html'];
-const MIN_ADRESSEN = 15;
+const MIN_ADRESSEN = 19;
 
 const fehler = [];
 const fail = (m) => fehler.push(m);
 let gefragt = 0;
 
 const kopf = (url, extra = {}) => ({ 'user-agent': 'vb-check-3d-aus', ...(COOKIE && new URL(url).origin === new URL(BASE).origin ? { cookie: COOKIE } : {}), ...extra });
-const wieImBrowser = { origin: 'https://verse-base.com', referer: 'https://verse-base.com/items.html' };
+const wieImBrowser = { origin: new URL(BASE).origin, referer: BASE + '/items.html' };
 
 async function frage(url, { methode = 'GET', extra } = {}) {
   gefragt++;
@@ -87,12 +93,16 @@ console.log(`check-3d-aus: ${BASE}`);
     const r = await frage(BASE + a.pfad, { methode: 'HEAD' });
     if (!r) continue;
     ergebnis.push(`${a.pfad} ${r.status}`);
-    if (![404, 410].includes(r.status)) fail(`[2] ${a.pfad} (${a.was}) meldet HTTP ${r.status} statt 404/410`);
+    if (![403, 404, 410].includes(r.status) || r.headers.get('cf-mitigated') === 'challenge') fail(`[2] ${a.pfad} (${a.was}) meldet HTTP ${r.status} statt einer eindeutigen Sperre (403/404/410)`);
   }
-  const m = await frage(MODELL, { extra: { ...wieImBrowser, range: 'bytes=0-0' } });
-  if (m) {
-    ergebnis.push(`Speicher /m/ ${m.status}`);
-    if (![403, 404, 410].includes(m.status) || m.headers.get('cf-mitigated') === 'challenge') fail(`[2] ${MODELL} (Item-Modell im Speicher) antwortet noch mit 200 — Regel beim Speicher fehlt (docs/entwicklung.md, „Oeffentliche 3D-Modelle“)`);
+  for (const pfad of SPEICHER_3D) {
+    const m = await frage(SPEICHER + pfad, { extra: { ...wieImBrowser, range: 'bytes=0-0' } });
+    if (!m) continue;
+    ergebnis.push(pfad + ' ' + m.status);
+    if (![403, 404, 410].includes(m.status) || m.headers.get('cf-mitigated') === 'challenge') {
+      fail('[2] Speicherpfad ' + pfad + ' ist nicht nachweislich gesperrt: HTTP ' + m.status);
+    }
+    await m.body?.cancel();
   }
   console.log(`  [2] alte Adressen: ${ergebnis.join(', ')}`);
 }

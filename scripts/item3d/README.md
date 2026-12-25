@@ -6,7 +6,7 @@ einem eigenen Speicher (`base` in `src/data/item-3d.json`), nicht im Repo.
 
 Seit dem 22.12.2026 zeigt die Seite sie nur in einem Bau mit `VB_3D=1`
 (`scripts/lib/public3d-switch.mjs`, Ablauf in `docs/entwicklung.md`,
-„Öffentliche 3D-Modelle“). Bis dahin keine neuen Backläufe.
+„Öffentliche 3D-Modelle“). Backläufe bleiben bei Änderungen der Spieldaten erforderlich; der Schalter steuert nur den öffentlichen Build.
 
 | Datei | Aufgabe |
 |---|---|

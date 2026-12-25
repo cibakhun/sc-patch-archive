@@ -283,7 +283,7 @@ const stageModeCount = (hasVideo ? 1 : 0) + (hasGallery ? 1 : 0) + (holoAvail ? 
 // statt das Schiff, und die Rail zeigte auf nichts. Der Umschalter
 // Video/Bilder/3D BLEIBT bestehen (siehe .holo__toggle unten) -- das
 // kuratierte Marketing-Video ist einen Klick entfernt, kein Datenverlust.
-const defaultMode: 'video' | 'img' | 'holo' = holoAvail ? 'holo' : hasVideo ? 'video' : hasGallery ? 'img' : 'holo';
+const defaultMode: 'video' | 'img' | 'holo' = holoAvail ? 'holo' : hasVideo ? 'video' : 'img';
 const metaDesc = t('ship.meta.desc')
   .replace('%name%', d.name)
   .replace('%maker%', d.manufacturer ?? t('ship.maker.unknown'));

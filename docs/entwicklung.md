@@ -224,8 +224,7 @@ Besucher-Schalter, und steht in beiden Bauten auf aus:
 | Speicher `items.verse-base.com` | Modelle `/m/` und Texturen `/t/` gesperrt, Vorschaubilder offen | alles offen |
 
 Zurückholen heißt also zwei Schritte, beide mit Absicht: das Bau-Argument
-setzen und die Sperre beim Speicher aufheben. Erst dann zeigt `npm run
-check:3d-aus` (nach dem Deploy, vom Entwicklungsrechner aus) den neuen Stand.
+setzen und die Sperre beim Speicher aufheben. Nach dem Abschalten prüft npm run check:3d-aus vom Entwicklungsrechner aus die laufende Seite. Nach der Wiederaktivierung den 3D-Dialog und ein Schiffsmodell im Browser öffnen.
 Lokal ausprobieren: `$env:VB_3D = '1'; npm.cmd run build; npm.cmd run gate`.
 
 Die Tore: `verify:3d-schalter` prüft das gebaute `dist/` in beide
