@@ -192,6 +192,13 @@ test('Betriebsprobe: privates Hangar-Netz, echter Listeneintrag und Cache-Varian
   const ohneCors = run(args, { MOCK_NO_CORS: '1' });
   assert.equal(ohneCors.status, 1);
   assert.match(ohneCors.stderr, /Browser-CORS/);
+  const nurSite = run([...args, '--staging-site-only'], { MOCK_OPEN: '1' });
+  assert.equal(nurSite.status, 0, nurSite.stderr);
+  assert.match(nurSite.stdout, /Staging-Site bestanden/);
+  assert.match(nurSite.stdout, /16 Adressen/);
+  const siteOhneAusweis = run([...args.slice(0, -2), '--staging-site-only']);
+  assert.equal(siteOhneAusweis.status, 1);
+  assert.match(siteOhneAusweis.stderr, /braucht das ausdrückliche Staging-Ziel/);
   const offeneTextur = run(args, { MOCK_OPEN: '1' });
   assert.equal(offeneTextur.status, 1);
   assert.match(offeneTextur.stderr, /Speicherprobe \/t\/.*HTTP 200/);

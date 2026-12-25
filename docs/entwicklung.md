@@ -229,6 +229,9 @@ Lokal ausprobieren: `$env:VB_3D = '1'; npm.cmd run build; npm.cmd run gate`.
 
 Ablauf beim Abschalten: zuerst den Site-Bau ohne öffentliches 3D auf Staging abnehmen
 (2D, Testpilot-Tor für private Hangar-Netze und keine öffentlichen 3D-Verweise).
+Dazu die Betriebsprüfung mit ausdrücklichem Staging-Ziel, gültigem Testpilot-Ausweis
+und `--staging-site-only` ausführen. Dieser Modus prüft weiterhin die 2D-Bilder,
+aber nicht die gemeinsame 3D-Speichersperre; für Live ist er nicht verfügbar.
 Den Speicher dabei noch nicht ändern: Solange Live 3D zeigt, würden die Dialoge
 sonst ins Leere laufen. In Live zuerst den Site-Bau ohne öffentliche Dialoge
 bereitstellen und den Build-Stempel prüfen, dann die beiden Speicherpfade sperren

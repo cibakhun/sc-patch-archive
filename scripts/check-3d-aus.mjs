@@ -34,6 +34,11 @@ const arg = (n) => { const i = process.argv.indexOf(n); return i > 0 ? process.a
 const explizitesZiel = arg('--base');
 const BASE = (explizitesZiel ?? 'https://verse-base.com').replace(/\/$/, '');
 const COOKIE = arg('--cookie');
+const nurStagingSite = process.argv.includes('--staging-site-only');
+if (nurStagingSite && (!explizitesZiel || BASE !== 'https://staging.verse-base.com' || !COOKIE)) {
+  console.error('check-3d-aus: --staging-site-only braucht das ausdrückliche Staging-Ziel und einen Testpilot-Ausweis.');
+  process.exit(1);
+}
 if (COOKIE !== null && (!explizitesZiel || BASE !== 'https://staging.verse-base.com')) {
   console.error('check-3d-aus: --cookie ist nur mit --base https://staging.verse-base.com erlaubt.');
   process.exit(1);
@@ -58,7 +63,7 @@ const SPEICHER_3D = [
 
 const SCHIFF = ['/schiffe/aegs-gladius.html', '/de/schiffe/aegs-gladius.html'];
 const ITEM = ['/items/10-series-greatsword-cannon.html', '/de/items/10-series-greatsword-cannon.html'];
-const MIN_ADRESSEN = 34;
+const MIN_ADRESSEN = nurStagingSite ? 16 : 34;
 
 const fehler = [];
 const fail = (m) => fehler.push(m);
@@ -88,6 +93,7 @@ console.log(`check-3d-aus: ${BASE}`);
   else {
     const s = await r.json();
     hangarVorschau = s.staging === true;
+    if (nurStagingSite && !hangarVorschau) fail('[1] Erwartet wurde ein Staging-Bau mit privatem Hangar');
     if (s.public3d !== false) fail(`[1] /build.json nennt public3d=${JSON.stringify(s.public3d)}, erwartet false (Stand ${s.kurz})`);
     console.log(`  [1] Stempel ${s.kurz}: public3d=${JSON.stringify(s.public3d)}`);
   }
@@ -114,7 +120,8 @@ console.log(`check-3d-aus: ${BASE}`);
     ergebnis.push(`${a.pfad} ${r.status}`);
     if (![403, 404, 410].includes(r.status) || r.headers.get('cf-mitigated') === 'challenge') fail(`[2] ${a.pfad} (${a.was}) meldet HTTP ${r.status} statt einer eindeutigen Sperre (403/404/410)`);
   }
-  for (const pfad of SPEICHER_3D) {
+  if (nurStagingSite) console.log('  [2] Gemeinsame 3D-Speicherpfade bis zum Live-Wechsel nicht geprüft');
+  for (const pfad of nurStagingSite ? [] : SPEICHER_3D) {
     for (const extra of [{}, wieImBrowser, { range: 'bytes=0-0' }, { ...wieImBrowser, range: 'bytes=0-0' }]) {
       const m = await frage(SPEICHER + pfad, { extra });
       if (!m) continue;
@@ -189,4 +196,5 @@ if (fehler.length) {
   for (const m of fehler) console.error('  ✗ ' + m);
   process.exit(1);
 }
-console.log('check-3d-aus: Stichproben bestanden; allgemeine CDN-Praefixsperre separat in Cloudflare belegen ✓');
+if (nurStagingSite) console.log('check-3d-aus: Staging-Site bestanden; gemeinsame 3D-Speichersperre nicht geprüft');
+else console.log('check-3d-aus: Stichproben bestanden; allgemeine CDN-Praefixsperre separat in Cloudflare belegen ✓');
