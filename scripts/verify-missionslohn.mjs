@@ -167,6 +167,15 @@ if (patch.startsWith('sc-alpha-4.10.3')) {
   if (wolf && !wolfItems.length) F('[2] most-special-wolf hat keinen Item-Lohn mehr — Importer oder Vertrag pruefen');
 }
 
+function pruefeLohnText(lang, m, it, inhalt) {
+  const menge = it.amountMax != null ? it.amount + "–" + it.amountMax + "×" : it.amount > 1 ? it.amount + "×" : "";
+  const sichtbar = inhalt.split("<", 1)[0].trim();
+  if (sichtbar !== menge) F(`[3] ${lang}/${m.slug}: ${it.guid} — Menge „${sichtbar}“, erwartet „${menge}“`);
+  const teil = it.inVariants == null ? "" : lang === "de" ? `· in ${it.inVariants} von ${m.count} Angeboten` : `· in ${it.inVariants} of ${m.count} offers`;
+  const zusatz = [...inhalt.matchAll(/<span class="md__dim"[^>]*>([\s\S]*?)<\/span>/g)].map((x) => ohneTags(x[1]));
+  if (zusatz.length !== Number(!!teil) || (teil && zusatz[0] !== teil)) F(`[3] ${lang}/${m.slug}: ${it.guid} — Angebotszusatz passt nicht, erwartet „${teil}“`);
+}
+
 /* ---------- [3] Missionsblaetter ---------- */
 const gelesen = { en: 0, de: 0 };
 for (const { lang, pre } of SPRACHEN) {
@@ -175,7 +184,7 @@ for (const { lang, pre } of SPRACHEN) {
     if (!html) { F(`[3] ${lang}: Missionsblatt ${m.slug} fehlt`); continue; }
     gelesen[lang]++;
     const sec = abschnitt(html, 'lohn-items');
-    const soll = new Set(lohnVon(m).map((it) => it.guid));
+    const soll = new Map(lohnVon(m).map((it) => [it.guid, it]));
     if (!soll.size) {
       if (sec) F(`[3] ${lang}/${m.slug}: Abschnitt #lohn-items ohne Item-Lohn in den Daten`);
       continue;
@@ -186,10 +195,12 @@ for (const { lang, pre } of SPRACHEN) {
     const marken = (sec.match(/data-lohn-guid=/g) ?? []).length;
     if (marken !== eintraege.length) F(`[3] ${lang}/${m.slug}: ${marken} data-lohn-guid, aber ${eintraege.length} lesbare Eintraege — Markup geaendert?`);
     const ist = new Set(eintraege.map((e) => e[1]));
-    if (ist.size !== soll.size || [...soll].some((g) => !ist.has(g))) F(`[3] ${lang}/${m.slug}: Abschnitt listet ${ist.size} Referenzen, Daten ${soll.size}`);
+    if (ist.size !== soll.size || [...soll.keys()].some((g) => !ist.has(g))) F(`[3] ${lang}/${m.slug}: Abschnitt listet ${ist.size} Referenzen, Daten ${soll.size}`);
     // Das Set oben verschluckt Doppel: genau ein Eintrag je Referenz (Review PR #558).
     if (eintraege.length !== soll.size) F(`[3] ${lang}/${m.slug}: ${eintraege.length} Eintraege fuer ${soll.size} Referenzen — doppelt gelistet?`);
     for (const [, guid, inhalt] of eintraege) {
+      const lohn = soll.get(guid);
+      if (lohn) pruefeLohnText(lang, m, lohn, inhalt);
       const item = itemByGuid.get(guid);
       // Blatt in DIESER Sprache: ein fehlendes deutsches Blatt darf nicht als
       // verlinkbar gelten, nur weil das englische da ist.
@@ -208,13 +219,47 @@ for (const { lang, pre } of SPRACHEN) {
 }
 
 /* ---------- [4] + [5] Item-Blaetter ---------- */
-const missionenJeItem = new Map(); // item.id -> Set(slug)
+const missionenJeGuid = new Map();
 for (const m of mitItems) for (const it of lohnVon(m)) {
-  const item = itemByGuid.get(it.guid);
-  if (!item) continue;
-  if (!missionenJeItem.has(item.id)) missionenJeItem.set(item.id, new Set());
-  missionenJeItem.get(item.id).add(m.slug);
+  if (!missionenJeGuid.has(it.guid)) missionenJeGuid.set(it.guid, []);
+  missionenJeGuid.get(it.guid).push(m.slug);
 }
+// Wie missionenMitLohn / lohnWege: Reihenfolge der GUIDs, dann Titel-Dedupe
+// und Sortierung. Der Titel aus dem Missionsblatt enthält den echten Vollnamen.
+const missionenJeItem = new Map();
+for (const i of ITEMS) {
+  const g = i.game;
+  if (!g) continue;
+  const guids = [g.guid, ...(g.guidAliases ?? [])];
+  for (const v of g.variants ?? []) guids.push(v.guid, ...(v.guidAliases ?? []));
+  const slugs = new Set(guids.filter(Boolean).flatMap((guid) => missionenJeGuid.get(guid) ?? []));
+  if (slugs.size) missionenJeItem.set(i.id, slugs);
+}
+const NAMEN_JE_SPRACHE = { en: new Map(), de: new Map() };
+function lohnTitel(slug, lang, pre) {
+  const cache = NAMEN_JE_SPRACHE[lang];
+  if (cache.has(slug)) return cache.get(slug);
+  const html = seite(`${pre}missionen/${slug}.html`) ?? "";
+  const titel = /<title>([\s\S]*?) (?:—|-) Star(?:-| )Citizen(?:-| )Mission \| VerseBase<\/title>/.exec(html);
+  // Astro schützt u.a. Apostrophe, Anführungszeichen und & in Titeln.
+  const text = titel ? titel[1].replace(/&(?:#(x[0-9a-f]+|[0-9]+)|(amp|quot|apos|lt|gt|nbsp));/gi, (s, num, name) => {
+    if (!num) return ({ amp: "&", quot: "\u0022", apos: "\u0027", lt: "<", gt: ">", nbsp: " " })[name.toLowerCase()];
+    const cp = num[0].toLowerCase() === "x" ? Number.parseInt(num.slice(1), 16) : Number(num);
+    return cp <= 0x10ffff ? String.fromCodePoint(cp) : s;
+  }) : null;
+  if (!text) F(`[4] ${lang}/missionen/${slug}: Vollname im Seitentitel fehlt`);
+  cache.set(slug, text);
+  return text;
+}
+function offeneLohnMissionen(slugs, lang, pre) {
+  const namen = new Map();
+  for (const slug of slugs) {
+    const name = lohnTitel(slug, lang, pre);
+    if (name && !namen.has(name.toLowerCase())) namen.set(name.toLowerCase(), { slug, name });
+  }
+  return [...namen.values()].sort((a, b) => a.name.localeCompare(b.name, "en")).map((e) => e.slug);
+}
+
 // Die Karte Missionsbelohnung: bis zum schliessenden </li> ihres eigenen
 // <li>, verschachtelte Listen mitgezaehlt; ein Link in einem Geschwister-<li>
 // gehoert nicht dazu (Review PR #558). Ist das Ende so nicht zu finden, bis
@@ -272,9 +317,10 @@ for (const { lang, pre } of SPRACHEN) {
     if (!verlinkt.length) F(`[4] ${lang}/items/${i.id}: Karte Missionsbelohnung ohne Missionslink`);
     // Vollstaendig: die ersten MISSIONEN_OFFEN verlinkt, der Rest als „+n".
     if (new Set(verlinkt).size !== verlinkt.length) F(`[4] ${lang}/items/${i.id}: Mission doppelt verlinkt`);
-    const offen = Math.min(MISSIONEN_OFFEN, soll.size);
-    if (verlinkt.length !== offen) F(`[4] ${lang}/items/${i.id}: ${verlinkt.length} Missionen verlinkt, erwartet ${offen} von ${soll.size}`);
-    const rest = soll.size - verlinkt.length;
+    const erwartet = offeneLohnMissionen(soll, lang, pre);
+    const offen = erwartet.slice(0, MISSIONEN_OFFEN);
+    if (verlinkt.length !== offen.length || verlinkt.some((slug, n) => slug !== offen[n])) F(`[4] ${lang}/items/${i.id}: sichtbare Missionen ${verlinkt.join(", ")}, erwartet ${offen.join(", ")}`);
+    const rest = erwartet.length - offen.length;
     const mehr = /\+\s*([\d.,]+)/.exec(ohneTags(karteHtml));
     if (rest > 0 && (!mehr || Number(mehr[1].replace(/[.,]/g, '')) !== rest)) F(`[4] ${lang}/items/${i.id}: ${rest} weitere Mission(en), die Karte nennt ${mehr ? mehr[1] : 'keine'}`);
     if (rest <= 0 && mehr) F(`[4] ${lang}/items/${i.id}: Karte nennt „+${mehr[1]}", es gibt keine weiteren Missionen`);
