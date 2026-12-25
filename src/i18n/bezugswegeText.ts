@@ -48,8 +48,8 @@ export const BEZUGSWEGE_UI = {
     wikeloOpen: 'Zum Tauschgeschäft',
     // Missionslohn: das fertige Item, nicht der Bauplan (21.12.2026)
     missionReward: 'Missionsbelohnung',
-    missionRewardOne: 'Diese Mission zahlt es bei Abschluss aus:',
-    missionRewardMany: 'Diese Missionen zahlen es bei Abschluss aus:',
+    missionRewardOne: 'Diese Mission kann das Item als Belohnung auszahlen:',
+    missionRewardMany: 'Diese Missionen können das Item als Belohnung auszahlen:',
     // Ab Werk
     stock: 'Ab Werk',
     stockOne: 'Serienmäßig auf {name}.',
@@ -164,8 +164,8 @@ export const BEZUGSWEGE_UI = {
     wikeloMany: 'Wikelo gives it for {n} trades.',
     wikeloOpen: 'Open trade',
     missionReward: 'Mission reward',
-    missionRewardOne: 'This mission pays it out on completion:',
-    missionRewardMany: 'These missions pay it out on completion:',
+    missionRewardOne: 'This mission can award this item:',
+    missionRewardMany: 'These missions can award this item:',
     stock: 'Stock',
     stockOne: 'Fitted as standard on the {name}.',
     stockMany: 'Fitted as standard on {n} ships and vehicles, e.g. {names}.',
