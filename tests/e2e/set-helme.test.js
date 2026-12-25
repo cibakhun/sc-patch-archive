@@ -156,7 +156,7 @@ test('Im Datenstand stehen die bekannten Helme bei ihrem Set, kein Helm-Set einz
   // 5.0 (22.12.2026): „argus" ist wieder eine Set-Id, aber fuer eine neue Helm-Reihe
   // ohne Ruestung im eigenen Stamm (vgl_armor_light_helmet_04_*: Deepwell, Shubin II-A,
   // Stratum, Suresteel). Die alten Argus-Helme (Stamm 01_01) stehen weiter bei TrueDef-Pro.
-  assert.ok(!helmIn('argus').some((n) => n === 'Argus Helmet' || /^Argus Helmet [A-Z][a-z]+\//.test(n)),
+  assert.deepEqual([...helmIn('argus')].sort(), ['Argus Helmet Deepwell', 'Argus Helmet Shubin II-A', 'Argus Helmet Stratum', 'Argus Helmet Suresteel'],
     `Helm-Set argus traegt alte Argus-Helme: ${helmIn('argus').join(', ')}`);
   for (const [set, helm] of [['adp', 'Balor HCH Helmet Aqua'], ['pab-1', 'CBH-3 Helmet'], ['orc-mkv', 'G-2 Helmet'], ['citadel', 'Fortifier Helmet'],
     ['citadel-se', 'Fortifier Helmet'], ['lynx', 'Oracle Helmet'], ['inquisitor', 'Morningstar Helmet'], ['macflex', 'Horizon Helmet'], ['truedef-pro', 'Argus Helmet'],

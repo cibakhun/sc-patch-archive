@@ -175,7 +175,7 @@ const TEXTBESTAND_KLINKE = {
    22.12.2026 (5.0-Datenlauf, 5.0.0-live.13468618): 0=5 -> 12, 2=19 -> 17,
    4=183 -> 181 — entfallen 600i BIS und Reclaimer Showdown (je 4) sowie
    Ballista Dunestalker/Snowblind (je 2); neu Marauder, M60, Hyun, MFC,
-   Raptor, Raptor Cargo und Auxilia, alle sieben (noch) ohne Spielmesh und
+   Raptor, Pelican und Auxilia, alle sieben (noch) ohne Spielmesh und
    darum ohne Portgruppe (0), wie die fuenf bisherigen ohne Mesh. Gemessen an
    dist/schiffe/<id>.html. 238 Schiffe. */
 const WELLE1_RAIL_VERTEILUNG = { 0: 12, 1: 8, 2: 17, 3: 20, 4: 181 };

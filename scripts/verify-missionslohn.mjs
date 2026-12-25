@@ -152,8 +152,8 @@ const WOLF = {
 const wolf = missions.find((m) => m.slug === 'most-special-wolf');
 // Staende, gegen die der Anker nachgesehen ist: 4.10.3 (21.12.2026) und
 // 5.0.0-live.13468618 (22.12.2026: dieselben sechs Referenzen, kein aUEC).
-const ANKER_STAENDE = ['sc-alpha-4.10.3', 'sc-alpha-5.0.0'];
-if (ANKER_STAENDE.some((s) => patch.startsWith(s))) {
+const ANKER_STAENDE = ['sc-alpha-4.10.3@13220821', 'sc-alpha-5.0.0@13468618'];
+if (ANKER_STAENDE.includes(patch)) {
   if (!wolf) F('[2] most-special-wolf fehlt in missions.json');
   else {
     const ist = new Map(wolf.rewardItems.map((it) => [it.guid, it.name]));

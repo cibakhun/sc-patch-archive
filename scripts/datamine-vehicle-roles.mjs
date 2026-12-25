@@ -78,7 +78,7 @@ function normKey(raw) {
 
 // ---- D-04: Beruf (vehicleCareer) — kanonische Beschriftung je Berufsschlüssel ----
 // Berufswerte laut RESEARCH.md/05-CONTEXT.md, direkt aus dem normalisierten
-// @vehicle_focus_*-Rohwert. Gilt für ALLE Fahrzeuge (auch die 4 Altwert-Fälle
+// @vehicle_focus_*-Rohwert. Gilt für ALLE Fahrzeuge (auch die 5 Altwert-Fälle
 // unten via CAREER_LEGACY) — so bleibt die Kartenbeschriftung unabhängig davon,
 // welcher Rohwert ursprünglich im Berufsfeld stand.
 const CAREER_LABEL = {
@@ -92,8 +92,8 @@ const CAREER_LABEL = {
   ground: { de: 'Boden', en: 'Ground' },
 };
 
-// D-04/Plan-02-Interfaces „Altwerte im Berufsfeld — genau 4 Schiffe, namentlich":
-// diese 4 ids tragen im Berufsfeld einen Alt- oder Rollenwert statt eines
+// D-04/Plan-02-Interfaces „Altwerte im Berufsfeld — urspruenglich 4 Schiffe, namentlich":
+// diese 5 ids tragen im Berufsfeld einen Alt- oder Rollenwert statt eines
 // echten @vehicle_focus_*-Werts (Erhebungsstand 02.08.2026, per id, nicht per
 // Rohwert — der Rohwert allein wäre für andere Fahrzeuge nicht eindeutig).
 const CAREER_LEGACY = {
@@ -169,7 +169,7 @@ const ROLE_FAMILY = {
 // ---- Belegpflicht (ROADMAP-Erfolgskriterium 3) ----
 // Kopffeld, das je Achse den Bauteil-/Feldnamen nennt, aus dem der Wert stammt.
 const SOURCES = {
-  career: 'VehicleComponentParams.vehicleCareer (Localization/<sprache>/global.ini); 4 Altwerte auf ihren kanonischen Berufsschlüssel gemappt (CAREER_LEGACY)',
+  career: 'VehicleComponentParams.vehicleCareer (Localization/<sprache>/global.ini); 5 Altwerte auf ihren kanonischen Berufsschlüssel gemappt (CAREER_LEGACY)',
   role: 'VehicleComponentParams.vehicleRole (Localization/<sprache>/global.ini); 8 Verbundrollen in atomare Bestandteile zerlegt (ROLE_COMPOUND), Familien aus ROLE_FAMILY (D-05/D-06)',
   signature: 'SSCSignatureSystemParams.radarProperties.baseSignatureParams.signatures[0..2] (IR/EM/RQ); 0 bedeutet "nicht angegeben" und wird als null abgelegt (D-07)',
   'feat.cargo': 'src/data/vehicles.json cargoSCU > 0',
