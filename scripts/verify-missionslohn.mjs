@@ -120,7 +120,7 @@ const hatItemSeite = (id, pre) => existsSync(join(DIST, itemSeite(id, pre)));
 
 /* ---------- [1] Daten ---------- */
 let zeilen = 0;
-const mitItems = missions.filter((m) => (m.rewardItems ?? []).length);
+const mitItems = missions.filter((m) => Array.isArray(m.rewardItems) && m.rewardItems.length);
 for (const m of missions) {
   if (!Array.isArray(m.rewardItems)) { F(`[1] ${m.slug}: rewardItems fehlt (Datenlauf vor dem 21.12.2026?)`); continue; }
   for (const it of m.rewardItems) {
@@ -143,17 +143,18 @@ const WOLF = {
   eb41b67063dbd0867dd5eb9041a132be: 'Kruger L-21 Wolf Wikelo War Special',
 };
 const wolf = missions.find((m) => m.slug === 'most-special-wolf');
+const wolfItems = Array.isArray(wolf?.rewardItems) ? wolf.rewardItems : [];
 if (patch.startsWith('sc-alpha-4.10.3')) {
   if (!wolf) F('[2] most-special-wolf fehlt in missions.json');
   else {
-    const ist = new Map(wolf.rewardItems.map((it) => [it.guid, it.name]));
+    const ist = new Map(wolfItems.map((it) => [it.guid, it.name]));
     const soll = Object.keys(WOLF);
     if (ist.size !== soll.length || soll.some((g) => ist.get(g) !== WOLF[g])) F(`[2] most-special-wolf: Item-Lohn ${JSON.stringify([...ist.values()])}, erwartet ${JSON.stringify(Object.values(WOLF))}`);
     if (wolf.rewardMax !== 0 || wolf.calcReward) F(`[2] most-special-wolf: zahlt laut Daten aUEC (${wolf.rewardMax}, calc ${wolf.calcReward}) — 4.10.3 zahlt keins`);
   }
 } else {
   W(`[2] Datenstand ${patch} ist nicht 4.10.3 — Anker „Most Special Wolf" gegen den neuen Stand erneuern`);
-  if (wolf && !wolf.rewardItems.length) F('[2] most-special-wolf hat keinen Item-Lohn mehr — Importer oder Vertrag pruefen');
+  if (wolf && !wolfItems.length) F('[2] most-special-wolf hat keinen Item-Lohn mehr — Importer oder Vertrag pruefen');
 }
 
 /* ---------- [3] Missionsblaetter ---------- */
