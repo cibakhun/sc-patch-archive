@@ -111,9 +111,13 @@ for (const i of ITEMS) {
   if (g.guid && !itemByGuid.has(g.guid)) itemByGuid.set(g.guid, i);
   for (const a of g.guidAliases ?? []) if (!itemByGuid.has(a)) itemByGuid.set(a, i);
 }
+const variantenGuids = new Set();
 for (const i of ITEMS) for (const v of i.game?.variants ?? []) {
-  if (v.guid) itemByGuid.set(v.guid, i);
-  for (const a of v.guidAliases ?? []) if (!itemByGuid.has(a)) itemByGuid.set(a, i);
+  if (v.guid) { itemByGuid.set(v.guid, i); variantenGuids.add(v.guid); }
+  for (const a of v.guidAliases ?? []) if (!variantenGuids.has(a)) {
+    itemByGuid.set(a, i);
+    variantenGuids.add(a);
+  }
 }
 const itemSeite = (id, pre) => `${pre}items/${id}.html`;
 const hatItemSeite = (id, pre) => existsSync(join(DIST, itemSeite(id, pre)));
