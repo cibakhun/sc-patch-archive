@@ -399,6 +399,8 @@ const EXCLUSIVE_LABEL = {
   SubscriberFlair: 'Subscriber flair',
   TwitchDrop: 'Twitch drop',
   ReferralProgram: 'Referral program reward',
+  // 5.0: Tag LootGeneration.CannotGenerateAsLoot.Unique (Geodusk Boots, RB-CX4 Prosthetics)
+  Unique: 'Unique item',
   'InGameReward.Wikelo': "Wikelo's Emporium reward",
   'InGameReward.GoblinGathering': 'Goblin Gathering event reward',
   'InGameReward.Luminalia': 'Luminalia event reward',

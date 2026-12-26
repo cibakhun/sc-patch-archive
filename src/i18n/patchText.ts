@@ -33,6 +33,7 @@ export function eraLabel(era: string, lang: Locale): string {
  * die auf Deutsch verfasst sind — die brauchen eine EN-Fassung.
  */
 const CODENAME_EN: Record<string, string> = {
+  '5-0-0': 'Catalogue Update 5.0',
   '4-0-1': 'Stability & Save Stanton II',
 };
 export function codenameLabel(id: string, codename: string, lang: Locale): string {

@@ -121,7 +121,11 @@ const DIST = resolve(ROOT, 'dist');
 const KLINKEN = {
   itemBlaetter: 11500, mitMission: 1350, bauplanSeiten: 3200, fahrzeugBlaetter: 350, katalogItems: 8500,
   poolTabellen: 1350, materialSeiten: 3200, schiffsteile: 48, bezugsTabellen: 10850,
-  waffenBlaetter: 700, missionsNamen: 10700,
+  // missionsNamen 10700 -> 10600 (22.12.2026, 5.0-Datenlauf): die Bauplan-Pools
+  // der Missionen sind neu verteilt — 3.798 -> 3.702 Verweise Bauplan -> Mission
+  // (assets/crafting-db.json), obwohl mehr Bauplaene eine Mission nennen (694 -> 762);
+  // auf den Seiten 10.834 -> 10.670 Links.
+  waffenBlaetter: 700, missionsNamen: 10600,
   // [16] IA C8 26.11.2026: Flugblaetter (PHB/TSB) mit Flugwerten, beide
   // Sprachen. Steigt mit dem Datenlauf, der den Typ FlightController liest.
   flugblaetter: 128,
@@ -137,7 +141,12 @@ const KLINKEN = {
 // (vor dem Datenlauf mit Flugblaettern und Identitaet 232 = 116 je Sprache) und
 // Blaetter mit dem Hinweis „nicht im Spiel" (erwartet nach dem Datenlauf:
 // 11 Items, die kein Record im Spiel traegt, je Sprache).
-const DECKEN = { ohneWeg: 144, ohneTechDaten: 0, nichtImSpiel: 22 };
+// nichtImSpiel 22 -> 28 (22.12.2026, 5.0-Datenlauf 5.0.0-live.13468618): drei
+// Items tragen in 5.0 keinen Record mehr, Bezugsquellen nennen sie aber noch —
+// ORC-mkX Helmet (XenoThreat v2), ORC-mkX Legs (XenoThreat v2), Hyun MiningSack.
+// Umbenennungen sind ueber scripts/lib/item-namen-aliase.mjs zusammengelegt
+// (Schiffspanzerungen -> „Hull Armor“, MPUV-Flight-Blades), nicht hier geduldet.
+const DECKEN = { ohneWeg: 144, ohneTechDaten: 0, nichtImSpiel: 28 };
 
 const fail = [];
 const need = (cond, msg) => { if (!cond) fail.push(msg); };

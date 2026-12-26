@@ -270,7 +270,8 @@ console.log(`   Armour-Blueprints geprueft: ${armourBps.length} | mit Ton: ${arm
 // 913 -> 916: drei neue Ruestungs-Bauplaene im 4.10-Datenlauf 27.08.2026.
 // 916 -> 926 im 4.10.2-Datenlauf 11.10.2026: das Monolith-Set (Helm, Torso, Arme, Beine,
 // Rucksack, je normal und "Shadowflux") ist neu.
-need(armourBps.length === 937, `Armour-Blueprints: erwartet 937, gemessen ${armourBps.length}`);
+// 937 -> 942 im 5.0-Datenlauf 22.12.2026 (5.0.0-live.13468618): fuenf neue Ruestungs-Bauplaene.
+need(armourBps.length === 942, `Armour-Blueprints: erwartet 942, gemessen ${armourBps.length}`);
 need(armourWithTone === 0, `${armourWithTone} Armour-Blueprints mit Ton`);
 
 /* ---------- 6) Abdeckung ---------- */
@@ -389,7 +390,8 @@ console.log(`   Chip-Reihen (mind. 1 Angabe): ${totalWithSpec} | Groesse: ${tota
 // 1599 -> 1600 am 03.12.2026: die Tankduese RN-7s ist ein Item (vorher stand
 // unter dem Namen nur der Tankarm der Starfarer); ihr Bauplan findet sie und
 // traegt Groesse 1.
-need(totalWithSpec === 1600, `Chip-Reihen: erwartet 1600, gemessen ${totalWithSpec}`);
+// 1600 -> 1675 im 5.0-Datenlauf 22.12.2026: 87 neue Bauplaene (1634 -> 1721), Bilanz 75 mit und 12 ohne Angabe.
+need(totalWithSpec === 1675, `Chip-Reihen: erwartet 1675, gemessen ${totalWithSpec}`);
 // 1513 statt 1510 seit dem 07.08.2026: die Crafting-Schicht leitet die Groesse
 // nicht mehr selbst aus `g.size` ab, sondern nimmt `itemSizes()` aus items.ts.
 // Damit tragen auch die mehrdeutigen Anzeigenamen ihre Groessen — GVSR
@@ -398,7 +400,8 @@ need(totalWithSpec === 1600, `Chip-Reihen: erwartet 1600, gemessen ${totalWithSp
 // deshalb +3 und nicht +5.
 // 1593 -> 1599 am 26.11.2026: dieselben sechs Tankduesen wie bei den Chip-Reihen.
 // 1599 -> 1600 am 03.12.2026: die Tankduese RN-7s wie bei den Chip-Reihen.
-need(totalSize === 1600, `Groesse: erwartet 1600, gemessen ${totalSize}`);
+// 1600 -> 1674 im 5.0-Datenlauf 22.12.2026: wie die Chip-Reihen, eine neue Reihe ohne Groesse.
+need(totalSize === 1674, `Groesse: erwartet 1674, gemessen ${totalSize}`);
 // 315 statt 1509 seit dem 07.08.2026: der Grade erscheint nur noch bei den
 // fuenf Bauteilarten, bei denen er im Spiel etwas unterscheidet (Kraftwerk 71,
 // Kuehler 70, Schild 62, Radar 55, Quantenantrieb 57 = 315). Zuvor trugen 1194
@@ -420,8 +423,10 @@ need(
 // Pfad-Ton nur noch, wo der Pfad ihn liefert: 103 -> 99, genau die 99
 // Schiffswaffen aus Abschnitt 7; die vier uebrigen Karten finden ihr Item per
 // guid und tragen dessen Klasse (408 + 79 + 4 = 491).
-need(totalTone === 590, `Ton: erwartet 590, gemessen ${totalTone}`);
-need(toneFromClass === 491, `Ton aus game.class: erwartet 491, gemessen ${toneFromClass}`);
+// 590 -> 626 und 491 -> 527 im 5.0-Datenlauf 22.12.2026: 36 Karten mehr, alle aus game.class,
+// darunter die vier in 5.0 neuen Klassen Energy, Plasma, Melee und Gadget (VALID_TONES).
+need(totalTone === 626, `Ton: erwartet 626, gemessen ${totalTone}`);
+need(toneFromClass === 527, `Ton aus game.class: erwartet 527, gemessen ${toneFromClass}`);
 need(toneFromPath === 99, `Ton aus dem Pfad: erwartet 99, gemessen ${toneFromPath}`);
 // 62 -> 65 im 4.10-Datenlauf 27.08.2026. Zusammen mit 1540 Chip-Reihen ergibt
 // das genau die 1.605 Bauplaene — die Selbstprobe eine Zeile tiefer haelt beide
@@ -430,7 +435,8 @@ need(toneFromPath === 99, `Ton aus dem Pfad: erwartet 99, gemessen ${toneFromPat
 // 77 -> 41 am 19.11.2026: dieselben 36 Bauplaene wie bei den Chip-Reihen.
 // 41 -> 35 am 26.11.2026: dieselben sechs Tankduesen wie bei den Chip-Reihen.
 // 35 -> 34 am 03.12.2026: die Tankduese RN-7s wie bei den Chip-Reihen.
-need(totalNone === 34, `ohne jede Angabe: erwartet 34, gemessen ${totalNone}`);
+// 34 -> 46 im 5.0-Datenlauf 22.12.2026: Bilanz der 87 neuen Bauplaene, s. Chip-Reihen.
+need(totalNone === 46, `ohne jede Angabe: erwartet 46, gemessen ${totalNone}`);
 need(totalWithSpec + totalNone === craftDb.blueprints.length, `Selbstkonsistenz: ${totalWithSpec} + ${totalNone} != ${craftDb.blueprints.length}`);
 
 /* ---------- 10) Zwei gleiche Chips nebeneinander ---------- */
@@ -472,10 +478,14 @@ console.log(`   gleichnamige Gruppen: ${dupGroups.length} | Beschriftungssaetze 
 /* ---------- 9) Wertebereich Ton ---------- */
 console.log('9) Wertebereich Ton …');
 // 9 -> 12 am 03.12.2026: die drei Energie-Klassen der Handwaffen (s. o.).
+// 12 -> 16 am 22.12.2026 (5.0.0-live.13468618): neue Bauplaene tragen die
+// Spielzeile „Class: Energy" (Verdict LMG), „Class: Plasma" (Hellion Pistol),
+// „Class: Melee" (FSK-8 Combat Knife) und „Class: Gadget" (MaxLift Tractor Beam).
 const VALID_TONES = new Set([
   'Ballistic', 'Civilian', 'Military', 'Industrial', 'Laser',
   'Stealth', 'Competition', 'Electron', 'Distortion',
   'Energy (Laser)', 'Energy (Electron)', 'Energy (Plasma)',
+  'Energy', 'Plasma', 'Melee', 'Gadget',
 ]);
 let toneRangeChecked = 0, toneRangeBad = 0;
 const toneDist = {};

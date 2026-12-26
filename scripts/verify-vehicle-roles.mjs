@@ -27,7 +27,8 @@ const need = (cond, msg) => { if (!cond) fail.push(msg); };
 // 07.10.2026: 223 -> 225 — Sabre Raven EX und S-65 Stingray neu aufgenommen
 // (extract-hardpoints.mjs --add; beide fehlten wegen des zirkulaeren Katalogs).
 // 11.10.2026 (4.10.2-Datenlauf): 225 -> 227 — Constellation Mk V Centaurus und Skylark neu aufgenommen (extract-hardpoints.mjs --add).
-const MIN_MATCHED = 227;
+// 22.12.2026 (5.0-Datenlauf, 5.0.0-live.13468618): 227 -> 230 — sieben neu (Marauder, M60, Hyun, MFC, Raptor, Raptor Cargo, Auxilia), vier als eigene Records entfallen (600i BIS, Ballista Dunestalker/Snowblind, Reclaimer Showdown).
+const MIN_MATCHED = 230;
 
 console.log(`\n=== A) Join-Rate gegen src/data/vehicles.json ===`);
 const vehIds = new Set(veh.vehicles.map((v) => v.id));
@@ -74,11 +75,15 @@ console.log(`\n=== F) 18 Rollenfamilien tragen genau den erhobenen Stand (D-05, 
 // 07.10.2026: jaeger 63 -> 65 (Raven EX + Stingray, beide mediumfighter).
 // 11.10.2026 (4.10.2-Datenlauf): jaeger 65 -> 66 (Skylark, snubfighter), frachttransport 35 -> 36 und
 // kanonenschiff 9 -> 10 (Mk V Centaurus, "Medium Freight / Gun Ship").
+// 22.12.2026 (5.0-Datenlauf): jaeger 66 -> 68 (Marauder mediumfighter, M60 interceptor), frachttransport 36 -> 37 (Raptor Cargo),
+// passagiere 16 -> 15, erkundung bleibt 27 (Greycat MTC jetzt pathfinder statt passenger; 600i BIS entfallen),
+// bodenkampf 11 -> 9 (Ballista Dunestalker/Snowblind entfallen), bergung 6 -> 5 (Reclaimer Showdown entfallen),
+// mehrzweck 3 -> 7 (Hyun und Auxilia generalist, MFC fabrication, Raptor cleaning; s. ROLE_FAMILY).
 const FAMILY_WANT = {
-  jaeger: 66, frachttransport: 36, erkundung: 27, passagiere: 16, rennen: 17,
-  einsteiger: 12, bodenkampf: 11, kanonenschiff: 9, medizin: 7, bomber: 6,
-  truppentransport: 6, bergung: 6, abriegelung: 5, bergbau: 5, grosskampfschiff: 6,
-  'daten-wissenschaft': 3, betankung: 3, mehrzweck: 3,
+  jaeger: 68, frachttransport: 37, erkundung: 27, passagiere: 15, rennen: 17,
+  einsteiger: 12, bodenkampf: 9, kanonenschiff: 9, medizin: 7, bomber: 6,
+  truppentransport: 6, bergung: 5, abriegelung: 5, bergbau: 5, grosskampfschiff: 6,
+  'daten-wissenschaft': 3, betankung: 3, mehrzweck: 7,
 };
 const familyCount = {};
 for (const v of Object.values(roles.vehicles)) for (const f of v.families || []) familyCount[f] = (familyCount[f] || 0) + 1;
@@ -148,7 +153,9 @@ const groundIds = roleIds.filter((id) => (roles.vehicles[id].feat || []).include
 console.log(`  cargo: ${cargoIds.length}, ground: ${groundIds.length}`);
 // 11.10.2026 (4.10.2-Datenlauf): cargo 103 -> 104 — die Mk V Centaurus traegt ein Frachtgitter.
 need(cargoIds.length === 104, `feat=cargo: ${cargoIds.length} statt 104`);
-need(groundIds.length === 37, `feat=ground: ${groundIds.length} statt 37`);
+// 22.12.2026 (5.0-Datenlauf): ground 37 -> 39 (Ballista Dunestalker/Snowblind entfallen; MFC, Raptor, Raptor Cargo, Auxilia neu).
+// cargo bleibt 104: 600i BIS und Reclaimer Showdown entfallen, argo-mpuv-1t ohne Fracht (hiess „MPUV Tractor“ mit 16 SCU, heisst jetzt „MPUV“ mit cargoSCU 0); Hyun, MFC, Auxilia neu.
+need(groundIds.length === 39, `feat=ground: ${groundIds.length} statt 39`);
 const badFeat = roleIds.filter((id) => (roles.vehicles[id].feat || []).some((f) => f !== 'cargo' && f !== 'ground'));
 need(badFeat.length === 0, `Fahrzeuge mit unerwarteter Merkmalskennung: ${badFeat.join(', ')}`);
 
@@ -164,7 +171,9 @@ console.log(`\n=== M) Größenklasse (AttachDef.Size, Quick-Task 260802-ose): se
 // Ursache klaert — nicht stillschweigend nachziehen.
 // 07.10.2026: Groesse 2 82 -> 84 (Raven EX + Stingray).
 // 11.10.2026 (4.10.2-Datenlauf): Groesse 1 48 -> 49 (Skylark), Groesse 5 26 -> 27 (Mk V Centaurus).
-const SIZE_WANT = { 1: 49, 2: 84, 3: 38, 4: 21, 5: 27, 6: 8 };
+// 22.12.2026 (5.0-Datenlauf): 1 49 -> 53 (M60, MFC, Raptor, Raptor Cargo), 2 84 -> 85 (Marauder), 4 21 -> 20 (Ballistas entfallen, Auxilia neu),
+// 5 27 -> 28 (600i BIS entfallen, Hyun neu, Liberator jetzt 5), 6 8 -> 6 (Reclaimer Showdown entfallen, Liberator 6 -> 5).
+const SIZE_WANT = { 1: 53, 2: 85, 3: 38, 4: 20, 5: 28, 6: 6 };
 const sizeCount = {};
 for (const v of Object.values(roles.vehicles)) if (v.size != null) sizeCount[v.size] = (sizeCount[v.size] || 0) + 1;
 for (const [n, want] of Object.entries(SIZE_WANT)) {
@@ -183,8 +192,10 @@ const subTypeCount = {};
 for (const v of Object.values(roles.vehicles)) if (v.subType) subTypeCount[v.subType] = (subTypeCount[v.subType] || 0) + 1;
 console.log(`  Vehicle_Spaceship: ${subTypeCount.Vehicle_Spaceship || 0}, Vehicle_GroundVehicle: ${subTypeCount.Vehicle_GroundVehicle || 0}`);
 // 11.10.2026 (4.10.2-Datenlauf): 198 -> 200 (Mk V Centaurus, Skylark).
-need((subTypeCount.Vehicle_Spaceship || 0) === 200, `SubType Vehicle_Spaceship: ${subTypeCount.Vehicle_Spaceship || 0} statt 200`);
-need((subTypeCount.Vehicle_GroundVehicle || 0) === 27, `SubType Vehicle_GroundVehicle: ${subTypeCount.Vehicle_GroundVehicle || 0} statt 27`);
+// 22.12.2026 (5.0-Datenlauf): Spaceship 200 -> 201 (600i BIS, Reclaimer Showdown entfallen; Marauder, M60, Hyun neu),
+// GroundVehicle 27 -> 29 (Ballistas entfallen; MFC, Raptor, Raptor Cargo, Auxilia neu).
+need((subTypeCount.Vehicle_Spaceship || 0) === 201, `SubType Vehicle_Spaceship: ${subTypeCount.Vehicle_Spaceship || 0} statt 201`);
+need((subTypeCount.Vehicle_GroundVehicle || 0) === 29, `SubType Vehicle_GroundVehicle: ${subTypeCount.Vehicle_GroundVehicle || 0} statt 29`);
 
 console.log(`\n--- Zusammenfassung: ${roleIds.length}/${veh.vehicles.length} gejointe Fahrzeuge geprüft, ${roles.unmatched.length} benannte Fehlstellen, ${fail.length} Fehlschläge ---`);
 if (fail.length) {

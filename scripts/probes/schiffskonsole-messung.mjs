@@ -186,11 +186,13 @@ function holodataAus(html) {
   const m = /<script[^>]*id="holodata"[^>]*>([\s\S]*?)<\/script>/.exec(html);
   if (!m) return null;
   try {
-    return JSON.parse(m[1]);
+    return mitModell(JSON.parse(m[1]));
   } catch {
     return null;
   }
 }
+// Schiffe ganz ohne 3D-Modell tragen den Block nur fuer die Rail (url null).
+function mitModell(d) { return d.url ? d : null; }
 
 /* ---------- Messgruppe c: sichtbarer Text, GENAU das visibleText()-Verfahren
    aus scripts/verify-shipcard.mjs (Z. 111-116/247-258) — siehe Kopfkommentar,

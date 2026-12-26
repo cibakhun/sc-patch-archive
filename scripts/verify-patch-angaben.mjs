@@ -51,6 +51,7 @@
 //
 //   node scripts/verify-patch-angaben.mjs
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
+import { lackabgang50 } from './lib/hangar-5-0-bestand.mjs';
 import { resolve, dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { VORSCHAU_PATCHES } from './lib/vorschau-patches.mjs';
@@ -473,7 +474,7 @@ const STAND_WAS = {
 const FY_TEILE = [['lackierungen', 'Lackierungen', 'paints'], ['varianten', 'Varianten', 'variants'], ['leihschiffe', 'Leihschiffe', 'loaners'], ['huelle', '3D-Hülle', '3D hull']];
 const UEX_NAME = ['UEX Corp', 'https://uexcorp.space'];
 const STAND_NAME = { 'uex-items': UEX_NAME, 'uex-markt': UEX_NAME, 'uex-schiffe': UEX_NAME, 'uex-erze': UEX_NAME, fleetyards: ['FleetYards', 'https://fleetyards.net'], wiki: ['starcitizen.tools', 'https://starcitizen.tools'] };
-// Zeilen ohne Stand: fester Text (bild nennt die Bildquelle des Datensatzes).
+// Zeilen ohne Stand: fester Text (bild nennt die Quelle des Kopfbilds: Datensatz, sonst FleetYards).
 const STAND_QUELLTEXT = {
   fundorte: ['eigene Recherche', 'own research'],
   'shop-schnappschuss': ['eigener Shop-Schnappschuss ohne Datum, nur wo UEX das Item nicht führt', 'own shop snapshot, undated, only where UEX does not list the item'],
@@ -823,8 +824,17 @@ if (existsSync(DIST) && Object.keys(standSoll).length) {
   if (standFehler.length > 40) fail.push(`[6] … und ${standFehler.length - 40} weitere Befunde derselben Art`);
 
   const mitHangar = existsSync(join(DIST, 'hangar.html'));
+  // Vier ehemalige eigene Schiffe sind in diesem 5.0-Build Lackvarianten;
+  // je Sprache fehlt genau die vorberechnete Bucht. Auf Live bleibt Hangar aus.
+  const lackabgang = mitHangar ? ['hangar-bay', 'de/hangar-bay'].reduce((sum, dir) => {
+    const ordner = join(DIST, dir);
+    const buchten = existsSync(ordner) ? Object.fromEntries(readdirSync(ordner)
+      .filter((name) => name.endsWith('.html')).map((name) => [name.slice(0, -5), true])) : null;
+    return sum + lackabgang50(JSON.parse(readFileSync(join(ROOT, 'src/data/vehicles.json'), 'utf8')), buchten).length;
+  }, 0) : 0;
   for (const g of STAND_GRUPPEN) {
-    const k = g.nurMitHangar && !mitHangar ? 0 : STAND_KLINKEN[g.name] ?? 0;
+    const k = g.nurMitHangar && !mitHangar ? 0 :
+      (STAND_KLINKEN[g.name] ?? 0) - (g.bucht && lackabgang === 8 ? lackabgang : 0);
     console.log(`    ${g.name.padEnd(17)} Seiten ${String(standSeiten[g.name]).padStart(6)} (Klinke ${k})`);
     if (standSeiten[g.name] < k) fail.push(`[6] ${g.name}: nur ${standSeiten[g.name]} Seiten mit Datenstand geprueft, Klinke ${k} — Zuordnung oder Build kaputt; Ursache klaeren, nicht die Klinke senken`);
   }

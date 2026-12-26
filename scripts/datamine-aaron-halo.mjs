@@ -3,9 +3,9 @@
 // Die radiale Ausdehnung und die vertikale Dicke des Aaron-Halo sind im Spiel
 // als Object-Container definiert (nicht bloß community-vermessen):
 //   Data/ObjectContainers/PU/system/stanton/aaronhalo.socpak
-//     -> aaronhalo.xml            (ObjectContainer: min/maxBounds, in Metern)
+//     -> aaronhalo.xml            (ObjectContainer: min/maxBounds, in Metern; seit Alpha 5.0 leer, nur noch in raw)
 //     -> metadata/…gotopoint.xml  (CryXmlB: GoTo InnerEdge / Middle / OuterEdge)
-//     -> aaronhalo.soc            (CryXmlB: SAsteroidRingComponentParams des Rings)
+//     -> aaronhalo.soc            (CryXmlB: SAsteroidRingComponentParams des Rings: Aussenradius, Tiefe)
 //
 // Ausgabe: assets/aaron-halo-gamefiles.json — von src/data/precision-jump.ts
 // als game-sourced Referenz-Hülle genutzt (die feinen 10 Dichtebänder bleiben
@@ -70,8 +70,6 @@ const xml = files[Object.keys(files).find((n) => /(^|\/)aaronhalo\.xml$/i.test(n
 const maxB = /maxBounds="([^"]+)"/.exec(xml)?.[1].split(',').map(Number) ?? [];
 const minB = /minBounds="([^"]+)"/.exec(xml)?.[1].split(',').map(Number) ?? [];
 const clInfo = /editorBuildChangelist="(\d+)"/.exec(xml)?.[1] ?? null;
-const outerRadiusM = Math.abs(maxB[0]);        // radiale Ausdehnung in der Ebene
-const halfThicknessM = Math.abs(maxB[2]);      // vertikale Halbdicke (Z)
 
 // 2) GoTo-Punkte (CryXmlB): Pos-Strings "N,0,0" im Halo-Bereich, sortiert
 const goto = Object.keys(files).find((n) => /gotopoint\.xml$/i.test(n));
@@ -97,6 +95,13 @@ const ring = Object.fromEntries(RING_FELDER.map((k) => {
   return [k, k === 'composition' ? v : Number(v)];
 }));
 const fingerabdruck = ringFingerabdruck(ring);
+// Aussenradius und Halbdicke kommen aus dem Ring, nicht aus den Container-
+// Grenzen: die stehen in Alpha 5.0 auf 0,0,0. In 4.10.3 nannten beide
+// dasselbe (21.392.800 km, ±5.000 km).
+if (!(ring.outerRadiusKm > 0) || !(ring.depthKm > 0)) {
+  console.error(`FEHLER: Ring ohne brauchbare Masse (outerRadiusKm ${ring.outerRadiusKm}, depthKm ${ring.depthKm}). Nichts geschrieben.`);
+  process.exit(1);
+}
 
 const km = (m) => Math.round(m / 1000);
 // Client-Kennung (gameVersion) — ohne sie koennen verify:datastand und
@@ -133,8 +138,8 @@ const out = {
   innerEdgeKm: km(innerEdgeM),
   middleKm: km(middleM),
   outerEdgeKm: km(outerEdgeM),
-  outerRadiusKm: km(outerRadiusM),
-  verticalHalfThicknessKm: km(halfThicknessM),
+  outerRadiusKm: ring.outerRadiusKm,
+  verticalHalfThicknessKm: ring.depthKm / 2,
   ring: { gameVersion, fingerabdruck, ...ring },
   raw: { minBoundsM: minB, maxBoundsM: maxB, gotoM: uniq },
 };
@@ -146,7 +151,7 @@ writeFileSync(BAENDER, JSON.stringify(baenderNeu, null, /\n( +)"/.exec(baenderRo
 console.log(`Aaron-Halo (Spieldaten, ${Date.now() - t0} ms):`);
 console.log(`  Inner edge : ${out.innerEdgeKm.toLocaleString('en-US')} km`);
 console.log(`  Middle     : ${out.middleKm.toLocaleString('en-US')} km`);
-console.log(`  Outer edge : ${out.outerEdgeKm.toLocaleString('en-US')} km  (bounds ${out.outerRadiusKm.toLocaleString('en-US')} km)`);
+console.log(`  Outer edge : ${out.outerEdgeKm.toLocaleString('en-US')} km  (Ring ${out.outerRadiusKm.toLocaleString('en-US')} km)`);
 console.log(`  Half-thick : ${out.verticalHalfThicknessKm.toLocaleString('en-US')} km`);
 console.log(`  Ring       : ${out.ring.innerRadiusKm.toLocaleString('en-US')}–${out.ring.outerRadiusKm.toLocaleString('en-US')} km, Seed ${ring.rngSeed}, Radialfrequenz ${ring.noiseFrequencyRadial}`);
 console.log(`  Erzeugung  : Fingerabdruck ${fingerabdruck} ${bezug === fingerabdruck ? 'unveraendert' : 'als neuer Bezug uebernommen'}, geprueft ${gameVersion}`);

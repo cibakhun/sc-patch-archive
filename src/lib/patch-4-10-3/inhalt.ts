@@ -1,9 +1,10 @@
 /* ============================================================
    inhalt.ts — alles, was die Seite zu Alpha 4.10.3 sagt, einmal.
 
-   Die Seite (src/components/patches/sc-4-10-3.astro) liest nur hier. Was die
-   Spieldaten wissen, kommt aus ihnen; der Rest ist geprueftes Redaktionsgut
-   (Faktencheck 9c79ab59).
+   Die Seite (src/components/patches/sc-4-10-3.astro) liest nur hier. Die
+   Werte aus den Spieldaten sind seit dem 22.12.2026 (Datenlauf 5.0) als
+   4.10.3-Literale eingefroren (Abschnitt „Spieldaten und ihre Fassung");
+   der Rest ist geprueftes Redaktionsgut (Faktencheck 9c79ab59).
 
    Links tragen die Basisform des Pfads (/items/x.html); die Seite macht mit
    href(pfad, lang) daraus den Pfad ihrer Sprache. Externe Ziele beginnen mit
@@ -14,15 +15,8 @@
    ============================================================ */
 import { getCollection } from 'astro:content';
 import type { Locale } from '../../i18n/ui';
-import { fassung } from '../fassung';
-import { priceInfo } from '../shipExtras';
 import { pickThumb } from '../shipRenders';
-import { missionBySlug, bpCount, kurztitel } from '../missions';
-import ITEMS from '../../../assets/universal-items.json';
-import CRAFT from '../../../assets/crafting-db.json';
-import MISSIONS from '../../data/missions.json';
-import VEHICLES from '../../data/vehicles.json';
-import PRICES from '../../data/vehicle-prices.json';
+import { missionBySlug } from '../missions';
 import RSI_BILDER from '../../data/patch-4-10-3/bilder-rsi.json';
 
 /* ---------- Typen ---------- */
@@ -199,15 +193,74 @@ const ART_FOLGE: BildArt[] = ['rsi', 'holo'];
 
 /* ---------- Spieldaten und ihre Fassung ---------- */
 
-const F_ITEMS = fassung((ITEMS as { gameVersion?: string }).gameVersion, 'assets/universal-items.json gameVersion');
-const F_CRAFT = fassung((CRAFT as { version?: string }).version, 'assets/crafting-db.json version');
-const F_MISSIONS = fassung((MISSIONS as { meta?: { patch?: string } }).meta?.patch, 'src/data/missions.json meta.patch');
-const F_VEHICLES = fassung((VEHICLES as { gameVersion?: string }).gameVersion, 'src/data/vehicles.json gameVersion');
-/** Die Seite beschreibt 4.10.3: rueckt eine Datei weiter, muessen ihre Zahlen hier eingefroren werden. */
-function nur4103(f: string, wo: string): Fassung {
-  if (f !== '4.10.3') throw new Error(`patch-4-10-3/inhalt: ${wo} steht auf ${f}; die Zahlen der 4.10.3-Seite hier als Literal einfrieren`);
-  return f;
-}
+// Eingefroren am 22.12.2026, als die Datendateien auf Alpha 5.0 rueckten:
+// alles, was die Seite bis dahin aus den Daten las, steht hier als Wert aus
+// dem 4.10.3-Stand (vehicles.json / missions.json sc-alpha-4.10.3@13220821,
+// universal-items.json 4.10.3-live.13220821, crafting-db.json
+// PUBLIC-4.10.3-13220821). Links zeigen weiter auf die heutigen Seiten.
+const S4103: Fassung = '4.10.3';
+type Kenn = { crewMin: number; hullHp: number; shieldHp: number; scmSpeed: number; maxSpeed: number; cargoSCU: number };
+const KENN_4103: Record<string, Kenn> = {
+  'rsi-galaxy': { crewMin: 6, hullHp: 148700, shieldHp: 200000, scmSpeed: 145, maxSpeed: 950, cargoSCU: 64 },
+  'anvl-liberator': { crewMin: 2, hullHp: 275000, shieldHp: 211200, scmSpeed: 115, maxSpeed: 950, cargoSCU: 400 },
+  'rsi-constellation-andromeda': { crewMin: 4, hullHp: 103004, shieldHp: 100000, scmSpeed: 190, maxSpeed: 1000, cargoSCU: 96 },
+  'anvl-carrack': { crewMin: 6, hullHp: 88000, shieldHp: 144000, scmSpeed: 140, maxSpeed: 1050, cargoSCU: 456 },
+};
+/** Titel (ohne Platzhalter-Schwanz), Einstiegsrang, Zahl verschiedener Bauplaene. */
+const AUFTRAG_4103: Record<string, { titel: string; rang: string; bauplaene: number }> = {
+  'intercept-vanduul-fleet': { titel: 'Intercept Vanduul Fleet', rang: 'Veteran Contractor', bauplaene: 2 },
+  'vanduul-strike-group-detected': { titel: 'Vanduul Strike Group Detected', rang: 'Veteran Contractor', bauplaene: 0 },
+  'counterstrike-against-vanduul-raiders': { titel: 'Counterstrike Against Vanduul Raiders', rang: 'Veteran Contractor', bauplaene: 2 },
+  'draw-out-maulers': { titel: 'Draw Out Maulers', rang: 'Elite Contractor', bauplaene: 3 },
+  'interdict-vanduul-maulers': { titel: 'Interdict Vanduul Maulers', rang: 'Elite Contractor', bauplaene: 2 },
+  'seek-and-destroy-super-stingers': { titel: 'Seek and Destroy Super Stingers', rang: 'Head Contractor', bauplaene: 0 },
+  'engage-shattered-blade-and-vanduul': { titel: 'Engage Shattered Blade and Vanduul', rang: 'Veteran Contractor', bauplaene: 0 },
+  'neutralize-vanduul-and-shattered-blade-threat': { titel: 'Neutralize Vanduul and Shattered Blade Threat', rang: 'Veteran Contractor', bauplaene: 2 },
+  'stop-vanduul-and-shattered-blade-hostilities': { titel: 'Stop Vanduul and Shattered Blade Hostilities', rang: 'Veteran Contractor', bauplaene: 3 },
+  'retake-boarded-vessel': { titel: 'Retake Boarded Vessel', rang: 'Contractor', bauplaene: 0 },
+  'living-vanduul-sample': { titel: 'Living Vanduul Sample', rang: 'Jr. Contractor', bauplaene: 7 },
+  'target-shattered-blade': { titel: 'Target Shattered Blade', rang: 'Jr. Contractor', bauplaene: 2 },
+};
+/** Letzter Satz der Spielbeschreibung („The … edition …"), null = ohne. */
+const SKARNOV_SATZ_4103: Record<string, string | null> = {
+  'skarnov-rifle': null,
+  'skarnov-ferrite-rifle': 'The Ferrite edition features a deep black stain with metal accents.',
+  'skarnov-relay-rifle': 'The Relay edition features a solid metal frame with a gray details.',
+  'skarnov-sparkplug-rifle': 'The Sparkplug edition stands out with a bright metallic yellow finish along the barrel against a black frame.',
+  'skarnov-raider-camo-rifle': 'The Raider Camo edition is a combination of dark greens and browns.',
+};
+const BESTAND_4103 = { items: 8595, bauplaene: 1634, missionen: 1366, fahrzeuge: 235 };
+/** Name und Hersteller der Schiffe, die die Seite nennt, wie in 4.10.3. */
+const FAHRZEUG_4103: Record<string, { name: string; hersteller: string }> = {
+  'rsi-galaxy': { name: 'Galaxy', hersteller: 'Roberts Space Industries' },
+  'anvl-liberator': { name: 'Liberator', hersteller: 'Anvil Aerospace' },
+  'rsi-constellation-andromeda': { name: 'Constellation Mk IV Andromeda', hersteller: 'Roberts Space Industries' },
+  'anvl-carrack': { name: 'Carrack', hersteller: 'Anvil Aerospace' },
+  'argo-atls-geo-collector-grad02': { name: 'ATLS Orange Line', hersteller: 'Argo Astronautics' },
+  'argo-atls-ikti': { name: 'ATLS IKTI', hersteller: 'Banu' },
+  'argo-atls-geo-ikti': { name: 'ATLS GEO IKTI', hersteller: 'Banu' },
+  'argo-atls-geo-ikti-ntls': { name: 'ATLS IKTI Akuma', hersteller: 'Argo Astronautics' },
+  'aegs-tiburon': { name: 'Tiburon', hersteller: 'Aegis Dynamics' },
+  'misc-starlite': { name: 'MISC Starlite', hersteller: 'Musashi Industrial and Starflight Concern' },
+  'drak-ironclad': { name: 'Ironclad', hersteller: 'Drake Interplanetary' },
+  'drak-pitbull': { name: 'Pitbull', hersteller: 'Drake Interplanetary' },
+  'drak-ironclad-assault': { name: 'Ironclad Assault', hersteller: 'Drake Interplanetary' },
+  'glsn-basher': { name: 'Basher', hersteller: "Grey's Market" },
+  'orig-m80': { name: 'M80', hersteller: 'Origin Jumpworks' },
+  'gama-tyilui': { name: 'Tyilui', hersteller: 'Gatac Manufacture' },
+};
+/** aUEC-Preise je Haendler (Auswahl wie ORTE.passt), abgerufen am PREISE_VOM_4103. */
+const PREISE_VOM_4103 = '2026-11-14';
+const PREISE_4103: Record<string, Record<string, number>> = {
+  'aegs-tiburon': { lorville: 37001700 },
+  'misc-starlite': { lorville: 1058400, levski: 1058400 },
+  'drak-ironclad': { levski: 41773300 },
+  'drak-pitbull': { levski: 637875, pyro: 605982 },
+  'drak-ironclad-assault': { pyro: 42880200 },
+  'glsn-basher': { pyro: 3174190 },
+  'orig-m80': { area18: 7938000 },
+  'gama-tyilui': { area18: 9436330 },
+};
 
 const NOTES_URL = 'https://robertsspaceindustries.com/en/comm-link/Patch-Notes/21429-Star-Citizen-Alpha-4103';
 
@@ -236,8 +289,13 @@ export async function patchInhalt(lang: Locale): Promise<PatchInhalt> {
     if (!v) throw new Error(`patch-4-10-3/inhalt: Schiff ${id} fehlt im Bestand`);
     return v;
   };
-  const schiff = (id: string, t?: string): Link => ({ t: t ?? fahrzeug(id).name, h: `/schiffe/${id}.html` });
-  const sVehicles = nur4103(F_VEHICLES, 'src/data/vehicles.json');
+  const schiff = (id: string, t?: string): Link => {
+    fahrzeug(id); // Seite muss es noch geben
+    const name = t ?? FAHRZEUG_4103[id]?.name;
+    if (!name) throw new Error(`patch-4-10-3/inhalt: Name für ${id} fehlt in FAHRZEUG_4103`);
+    return { t: name, h: `/schiffe/${id}.html` };
+  };
+  const sVehicles = S4103;
 
   /* ---- Abschnitte und Kacheln ---- */
 
@@ -262,13 +320,15 @@ export async function patchInhalt(lang: Locale): Promise<PatchInhalt> {
     { art: 'new', ziel: 'ausruestung', k: T('Baupläne', 'Blueprints'), v: '+17', s: T('Raider Camo, Skarnov, Deterrent', 'Raider Camo, Skarnov, Deterrent'), link: { t: T('Baupläne', 'Blueprints'), h: '/topics/crafting.html' }, stand: '4.10.3', bilder: bilderZu('raider-camo', 'skarnov') },
   ];
 
-  /* ---- Aufträge: Titel, Rang, Ort und Baupläne aus den Missionsdaten ---- */
+  /* ---- Aufträge: Titel, Rang und Baupläne wie in 4.10.3 (AUFTRAG_4103) ---- */
 
-  const sMissions = nur4103(F_MISSIONS, 'src/data/missions.json');
+  const sMissions = S4103;
   const auftrag = (slug: string, belohnung: Link | null = null): Auftrag => {
-    const m = missionBySlug.get(slug);
-    if (!m) throw new Error(`patch-4-10-3/inhalt: Auftrag ${slug} fehlt in src/data/missions.json`);
-    return { titel: kurztitel(m.title), link: { t: kurztitel(m.title), h: `/missionen/${slug}.html` }, rang: m.ranks[0], ort: 'Nyx', auftraggeber: 'InterSec Defense Solutions', bauplaene: bpCount(m), belohnung, stand: sMissions };
+    // Die Seite muss es noch geben (Link); die Werte sind die von 4.10.3.
+    if (!missionBySlug.has(slug)) throw new Error(`patch-4-10-3/inhalt: Auftrag ${slug} fehlt in src/data/missions.json`);
+    const a = AUFTRAG_4103[slug];
+    if (!a) throw new Error(`patch-4-10-3/inhalt: Auftrag ${slug} fehlt in AUFTRAG_4103`);
+    return { titel: a.titel, link: { t: a.titel, h: `/missionen/${slug}.html` }, rang: a.rang, ort: 'Nyx', auftraggeber: 'InterSec Defense Solutions', bauplaene: a.bauplaene, belohnung, stand: sMissions };
   };
   const gruppen: AuftragsGruppe[] = [
     { typ: T('Flotten', 'Fleets'), titel: T('Verbände abfangen', 'Intercept strike groups'), text: T('Ein Vanduul-Verband steht an einem Punkt in Nyx, und nach dem ersten Schlag folgen Unterstützungswellen.', 'A Vanduul strike group sits at a point in Nyx, and support waves follow the first strike.'),
@@ -281,10 +341,12 @@ export async function patchInhalt(lang: Locale): Promise<PatchInhalt> {
       auftraege: [auftrag('retake-boarded-vessel'), auftrag('living-vanduul-sample'), auftrag('target-shattered-blade', { t: T('Bauplan Skarnov „Raider Camo“', 'Skarnov "Raider Camo" blueprint'), h: '/crafting/skarnov-raider-camo-rifle.html' })] },
   ];
 
-  /* ---- Neue Schiffe: Kennwerte aus den Fahrzeugdaten ---- */
+  /* ---- Neue Schiffe: Kennwerte wie in 4.10.3 (KENN_4103) ---- */
 
-  const kenn = (id: string) => {
-    const v = fahrzeug(id) as unknown as { crewMin: number; hullHp: number; shieldHp: number; scmSpeed: number; maxSpeed: number; cargoSCU: number };
+  const kenn = (id: string): Kenn => {
+    fahrzeug(id); // Seite muss es noch geben
+    const v = KENN_4103[id];
+    if (!v) throw new Error(`patch-4-10-3/inhalt: Kennwerte für ${id} fehlen in KENN_4103`);
     return v;
   };
   const vergleich = (id: string, mit: string): NeuesSchiff['vergleich'] => {
@@ -345,14 +407,13 @@ export async function patchInhalt(lang: Locale): Promise<PatchInhalt> {
     },
   ];
 
-  /* ---- Für aUEC: Preise aus der Preisliste, je Händler genau einer ---- */
+  /* ---- Für aUEC: Preise je Händler wie am PREISE_VOM_4103 ---- */
 
-  type Buy = { price: number; shop: string; where: string; system: string };
-  const ORTE: Record<string, { haendler: string; ort: string; passt: (b: Buy) => boolean }> = {
-    lorville: { haendler: 'New Deal', ort: 'Lorville', passt: (b) => b.where === 'Lorville' },
-    levski: { haendler: "Teach's Ship Shop", ort: 'Levski', passt: (b) => b.where === 'Levski' },
-    pyro: { haendler: 'Rundown Station', ort: T('Pyro, laut Patch Notes', 'Pyro, per the patch notes'), passt: (b) => b.system === 'Pyro' },
-    area18: { haendler: 'Astro Armada', ort: 'Area18', passt: (b) => b.where === 'Area 18' },
+  const ORTE: Record<string, { haendler: string; ort: string }> = {
+    lorville: { haendler: 'New Deal', ort: 'Lorville' },
+    levski: { haendler: "Teach's Ship Shop", ort: 'Levski' },
+    pyro: { haendler: 'Rundown Station', ort: T('Pyro, laut Patch Notes', 'Pyro, per the patch notes') },
+    area18: { haendler: 'Astro Armada', ort: 'Area18' },
   };
   const AUEC: [string, string, string[]][] = [
     ['aegs-tiburon', 'Tiburon', ['lorville']],
@@ -364,19 +425,19 @@ export async function patchInhalt(lang: Locale): Promise<PatchInhalt> {
     ['orig-m80', 'M80', ['area18']],
     ['gama-tyilui', 'Tyilui', ['area18']],
   ];
-  const preiseVom = (PRICES as { fetchedAt: string }).fetchedAt.slice(0, 10);
+  const preiseVom = PREISE_VOM_4103;
   const auecSchiffe: AuecSchiff[] = AUEC.map(([id, name, orte]) => {
     const v = fahrzeug(id);
-    const buy = (priceInfo(id)?.buy ?? []) as Buy[];
-    if (!v.manufacturer) throw new Error(`inhalt 4.10.3: ${id} ohne Hersteller in vehicles.json`);
+    const hersteller = FAHRZEUG_4103[id]?.hersteller;
+    if (!hersteller) throw new Error(`patch-4-10-3/inhalt: Hersteller für ${id} fehlt in FAHRZEUG_4103`);
     return {
-      id, name, hersteller: v.manufacturer, link: schiff(id, name),
+      id, name, hersteller, link: schiff(id, name),
       vorschau: pickThumb(v)?.src ?? null,
       angebote: orte.map((o) => {
         const ort = ORTE[o];
-        const preise = new Set(buy.filter(ort.passt).map((b) => b.price));
-        if (preise.size !== 1) throw new Error(`patch-4-10-3/inhalt: ${preise.size} aUEC-Preise für ${id} in ${ort.ort}, erwartet genau einer`);
-        return { haendler: ort.haendler, ort: ort.ort, preis: [...preise][0] };
+        const preis = PREISE_4103[id]?.[o];
+        if (preis == null) throw new Error(`patch-4-10-3/inhalt: aUEC-Preis für ${id} in ${ort.ort} fehlt in PREISE_4103`);
+        return { haendler: ort.haendler, ort: ort.ort, preis };
       }),
       bilder: bilderZu(id),
       stand: '4.10.3',
@@ -439,10 +500,9 @@ export async function patchInhalt(lang: Locale): Promise<PatchInhalt> {
     },
   ];
 
-  /* ---- Ausrüstung: Skarnov-Farben aus den Gegenstandsdaten ---- */
+  /* ---- Ausrüstung: Skarnov-Farben aus der 4.10.3-Beschreibung (SKARNOV_SATZ_4103) ---- */
 
-  const sItems = nur4103(F_ITEMS, 'assets/universal-items.json');
-  const items = new Map((ITEMS as { items: { id: string; name: string; game?: { desc?: string } }[] }).items.map((x) => [x.id, x]));
+  const sItems = S4103;
   const FARBE_DE: Record<string, string> = {
     'skarnov-ferrite-rifle': 'Tiefschwarze Beize mit Metallakzenten.',
     'skarnov-relay-rifle': 'Rahmen aus blankem Metall mit grauen Details.',
@@ -458,9 +518,8 @@ export async function patchInhalt(lang: Locale): Promise<PatchInhalt> {
   };
   const SKARNOV_NAMEN: [string, string][] = [['skarnov-rifle', 'Skarnov'], ['skarnov-ferrite-rifle', '„Ferrite“'], ['skarnov-relay-rifle', '„Relay“'], ['skarnov-sparkplug-rifle', '„Sparkplug“'], ['skarnov-raider-camo-rifle', '„Raider Camo“']];
   const skarnov: Ausfuehrung[] = SKARNOV_NAMEN.map(([id, name]) => {
-    const it = items.get(id);
-    if (!it) throw new Error(`patch-4-10-3/inhalt: Gegenstand ${id} fehlt`);
-    const satz = /The .+ edition .+\.$/.exec((it.game?.desc ?? '').split('\n\n').pop() ?? '')?.[0] ?? null;
+    if (!(id in SKARNOV_SATZ_4103)) throw new Error(`patch-4-10-3/inhalt: Gegenstand ${id} fehlt in SKARNOV_SATZ_4103`);
+    const satz = SKARNOV_SATZ_4103[id];
     return { name, link: { t: name, h: `/items/${id}.html` }, neu: true, farbe: satz && (de ? FARBE_DE[id] ?? null : satz), toene: TOENE[id] };
   });
   const camo: CamoGruppe[] = [
@@ -481,7 +540,7 @@ export async function patchInhalt(lang: Locale): Promise<PatchInhalt> {
       bilder: bilderZu('skarnov'),
     },
     {
-      id: 'raider-camo', titel: 'Raider Camo', tag: T('Baupläne', 'Blueprints'), marken: ['neu'], stand: nur4103(F_CRAFT, 'assets/crafting-db.json'),
+      id: 'raider-camo', titel: 'Raider Camo', tag: T('Baupläne', 'Blueprints'), marken: ['neu'], stand: S4103,
       text: [T('Die Tarnung „Raider Camo“ gibt es als Bauplan für drei Panzerungen, drei Schiffskanonen und den Skarnov.', '"Raider Camo" comes as a blueprint for three armour sets, three ship cannons and the Skarnov.')],
       liste: camo,
       bilder: bilderZu('raider-camo'),
@@ -526,14 +585,14 @@ export async function patchInhalt(lang: Locale): Promise<PatchInhalt> {
     },
   ];
 
-  /* ---- Bestand: 4.10.2 eingefroren, 4.10.3 aus den Daten ---- */
+  /* ---- Bestand: 4.10.2 und 4.10.3 eingefroren (BESTAND_4103) ---- */
 
-  const sCraft = nur4103(F_CRAFT, 'assets/crafting-db.json');
+  const sCraft = S4103;
   const bestandZeilen: Bestandszeile[] = [
-    { was: { t: T('Gegenstände', 'Items'), h: '/items.html' }, vorher: 9412, nachher: (ITEMS as { items: unknown[] }).items.length, vorherStand: '4.10.2', stand: sItems },
-    { was: { t: T('Baupläne', 'Blueprints'), h: '/topics/crafting.html' }, vorher: 1617, nachher: (CRAFT as { blueprints: unknown[] }).blueprints.length, vorherStand: '4.10.2', stand: sCraft },
-    { was: { t: T('Missionsfamilien', 'Mission families'), h: '/missionen.html' }, vorher: 1387, nachher: (MISSIONS as { missions: unknown[] }).missions.length, vorherStand: '4.10.2', stand: sMissions },
-    { was: { t: T('Schiffe und Fahrzeuge', 'Ships and vehicles'), h: '/schiffe.html' }, vorher: 231, nachher: (VEHICLES as { vehicles: unknown[] }).vehicles.length, vorherStand: '4.10.2', stand: sVehicles },
+    { was: { t: T('Gegenstände', 'Items'), h: '/items.html' }, vorher: 9412, nachher: BESTAND_4103.items, vorherStand: '4.10.2', stand: sItems },
+    { was: { t: T('Baupläne', 'Blueprints'), h: '/topics/crafting.html' }, vorher: 1617, nachher: BESTAND_4103.bauplaene, vorherStand: '4.10.2', stand: sCraft },
+    { was: { t: T('Missionsfamilien', 'Mission families'), h: '/missionen.html' }, vorher: 1387, nachher: BESTAND_4103.missionen, vorherStand: '4.10.2', stand: sMissions },
+    { was: { t: T('Schiffe und Fahrzeuge', 'Ships and vehicles'), h: '/schiffe.html' }, vorher: 231, nachher: BESTAND_4103.fahrzeuge, vorherStand: '4.10.2', stand: sVehicles },
   ];
   const neueFahrzeuge: Link[] = [
     schiff('rsi-galaxy', 'Galaxy'),

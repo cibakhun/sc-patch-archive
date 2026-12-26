@@ -33,6 +33,11 @@ export const NICHT_SPIELER = [
   [/_pob_/i, 'Requisite'],
   [/_hologram/i, 'Hologramm'],
   [/_generic/i, 'Requisite'],
+  // 5.0 (22.12.2026): im Level platzierte Fallen unter
+  // scitem/gameplayinteractables/ (gpi_tripmine_laser_behr unter dem Namen
+  // „ADO-5 Laser Mine"): ausgeloest ueber TriggerableDevices, ohne
+  // Minen-Komponente und ohne Tag; kein Item, das ein Spieler traegt.
+  [/^gpi_/i, 'im Level platzierte Falle'],
 ];
 
 /** Grund, warum der Record kein Spieler-Item ist, sonst null. */

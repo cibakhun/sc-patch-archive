@@ -1,12 +1,12 @@
 {
   "generator": "scripts/build-wikelo-trades.mjs",
-  "generatedAt": "2026-11-24T02:22:57.483Z",
-  "gameVersion": "4.10.3-live.13220821",
-  "patch": "4.10.3",
-  "entryCount": 71,
-  "contractCount": 71,
-  "orderLineCount": 295,
-  "curatedCount": 59,
+  "generatedAt": "2026-12-25T18:40:42.282Z",
+  "gameVersion": "5.0.0-live.13468618",
+  "patch": "5.0.0",
+  "entryCount": 76,
+  "contractCount": 76,
+  "orderLineCount": 306,
+  "curatedCount": 64,
   "curatedReviewedAt": "2026-08-28",
-  "curatedGeaendert": "2026-11-20"
+  "curatedGeaendert": "2026-12-25"
 }

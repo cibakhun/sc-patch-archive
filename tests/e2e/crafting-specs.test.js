@@ -37,13 +37,16 @@ const deHtml = fs.readFileSync(path.resolve('dist/de/topics/crafting.html'), 'ut
 // 19.11.2026: 1557 -> 1593 (Sprachdatei-Schluessel mit ",P", Ursache in scripts/verify-crafting-specs.mjs).
 // 26.11.2026: 1593 -> 1599 (6 Tankduesen tragen ihre Groesse aus dem Spiel, Ursache in scripts/verify-crafting-specs.mjs).
 // 03.12.2026: 1599 -> 1600 (die Tankduese RN-7s ist ein Item, Ursache in scripts/verify-crafting-specs.mjs).
-const TOTAL_SPEC_ROWS = 1600;
+// 5.0-Datenlauf 22.12.2026: 1600 -> 1675 (1.721 Bauplaene, Ursache in scripts/verify-crafting-specs.mjs).
+const TOTAL_SPEC_ROWS = 1675;
 // 4.10.2-Datenlauf 11.10.2026: 504 -> 506, beide aus game.class (404 -> 406,
 // s. scripts/verify-crafting-specs.mjs).
 // 4.10.3-Datenlauf 12.11.2026: 506 -> 511 (+2 game.class, +3 Raider-Camo-Kanonen aus dem Pfad).
 // 03.12.2026: 511 -> 590 (+79 Handwaffen mit Energie-Klasse aus dem Spieltext,
 // Ursache in scripts/verify-crafting-specs.mjs).
-const TOTAL_TONE_CHIPS = 590;
+// 5.0-Datenlauf 22.12.2026: 590 -> 626 (+36 aus game.class, darunter die neuen
+// Klassen Energy, Plasma, Melee, Gadget; Ursache in scripts/verify-crafting-specs.mjs).
+const TOTAL_TONE_CHIPS = 626;
 
 /** Schneidet das <article class="cbp" …>…</article> heraus, das den Karten-
  * Namen <name> als Linktext im h3.cbp__name traegt. Wirft, wenn keine
@@ -186,7 +189,7 @@ for (const [label, html] of [['EN', enHtml], ['DE', deHtml]]) {
       assert.strictEqual(count, TOTAL_SPEC_ROWS);
     });
 
-    test(`die Seite enthaelt genau ${TOTAL_TONE_CHIPS} Ton-Chips (491 aus game.class + 99 aus dem Kategorie-Pfad)`, () => {
+    test(`die Seite enthaelt genau ${TOTAL_TONE_CHIPS} Ton-Chips (527 aus game.class + 99 aus dem Kategorie-Pfad)`, () => {
       const count = (html.match(/class="tone"/g) || []).length;
       assert.strictEqual(count, TOTAL_TONE_CHIPS);
     });
@@ -218,7 +221,8 @@ for (const [label, html] of [['EN', enHtml], ['DE', deHtml]]) {
       // 913 -> 916: drei neue Ruestungs-Bauplaene im 4.10-Datenlauf 27.08.2026.
       // 916 -> 926 im 4.10.2-Datenlauf 11.10.2026: das Monolith-Set ist neu.
       // 926 -> 937 im 4.10.3-Datenlauf 12.11.2026: Raider Camo fuer Corbel, Palatino und Tailwind.
-      assert.strictEqual(cards.length, 937, `Armour-Karten: erwartet 937, gefunden ${cards.length}`);
+      // 937 -> 942 im 5.0-Datenlauf 22.12.2026: fuenf neue Ruestungs-Bauplaene (s. scripts/verify-crafting-specs.mjs).
+      assert.strictEqual(cards.length, 942, `Armour-Karten: erwartet 942, gefunden ${cards.length}`);
       const withTone = cards.filter((c) => c.includes('class="tone"'));
       assert.strictEqual(withTone.length, 0, `${withTone.length} Armour-Karten tragen dennoch einen Ton-Chip`);
     });
@@ -226,7 +230,8 @@ for (const [label, html] of [['EN', enHtml], ['DE', deHtml]]) {
     test('keine Ammo-Karte traegt einen Ton-Chip (Gegenprobe zu SC3, je Kartenausschnitt)', () => {
       const cards = cardsWithCategoryRoot(html, 'Ammo');
       // 36 -> 37 im 4.10.3-Datenlauf 12.11.2026: Skarnov Rifle Battery.
-    assert.strictEqual(cards.length, 37, `Ammo-Karten: erwartet 37, gefunden ${cards.length}`);
+      // 37 -> 44 im 5.0-Datenlauf 22.12.2026: sieben neue Munitions-Bauplaene.
+      assert.strictEqual(cards.length, 44, `Ammo-Karten: erwartet 44, gefunden ${cards.length}`);
       const withTone = cards.filter((c) => c.includes('class="tone"'));
       assert.strictEqual(withTone.length, 0, `${withTone.length} Ammo-Karten tragen dennoch einen Ton-Chip`);
     });

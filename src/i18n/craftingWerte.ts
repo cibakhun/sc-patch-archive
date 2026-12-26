@@ -107,6 +107,15 @@ export const PFADGLIEDER_DE: Readonly<Record<string, string>> = {
   Plasma: 'Plasma',
   Radiation: 'Strahlung',
   Racer: 'Rennfahrer',
+  // 5.0 (22.12.2026): neue Bauplan-Pfade fuer Waffenaufsaetze, Werfer, Messer
+  // und Werkzeug; Wortwahl wie in itemText.ts (catAttachment, catUtility) und ui.ts (arm.launchers).
+  Attachments: 'Aufsätze',
+  Barrel: 'Lauf',
+  Optics: 'Optik',
+  Underbarrel: 'Unterlauf',
+  Launcher: 'Werfer',
+  Melee: 'Nahkampf',
+  Utility: 'Werkzeug',
 };
 
 /**
@@ -128,6 +137,10 @@ export const KLASSEN_DE: Readonly<Record<string, string>> = {
   'Energy (Laser)': 'Energie (Laser)',
   'Energy (Electron)': 'Energie (Elektron)',
   'Energy (Plasma)': 'Energie (Plasma)',
+  // seit 5.0 ohne Klammer („Class: Energy", Verdict LMG), dazu Messer und Traktorstrahl
+  Energy: 'Energie',
+  Melee: 'Nahkampf',
+  Gadget: 'Gadget',
 };
 
 /** Wertname in der Sprache der Seite; Unbekanntes bleibt, wie es kommt. */

@@ -27,6 +27,7 @@ export const ITEM_UI = {
     exPromotionalItem: 'Werbe-Gegenstand — nicht im Spiel erhältlich',
     exConcierge: 'Concierge-Belohnung', exSubscriberFlair: 'Abonnenten-Flair',
     exTwitchDrop: 'Twitch-Drop', exReferralProgram: 'Belohnung des Empfehlungsprogramms',
+    exUnique: 'Einzigartiger Gegenstand',
     // Das Tag heisst nur „InGameReward" — Event ODER Mission (21.12.2026: die
     // Antium-Teile „Midnight Sun" sind Wikelo-Vertragslohn, kein Event).
     exInGameReward: 'Belohnung im Spiel',
@@ -259,6 +260,7 @@ export const ITEM_UI = {
     exPromotionalItem: 'Promotional item — not obtainable in-game',
     exConcierge: 'Concierge reward', exSubscriberFlair: 'Subscriber flair',
     exTwitchDrop: 'Twitch drop', exReferralProgram: 'Referral program reward',
+    exUnique: 'Unique item',
     exInGameReward: 'In-game reward',
     exInGameRewardWikelo: 'Wikelo’s Emporium reward',
     exInGameRewardGoblinGathering: 'Goblin Gathering reward',

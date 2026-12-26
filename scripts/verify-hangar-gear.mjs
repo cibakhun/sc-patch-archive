@@ -66,7 +66,7 @@ const FLOAT_TOL = (len) => Math.max(0.05, 0.001 * len);
 // Fusspunkt je Aufstandspunkt: tiefste Ecke im waagrechten Umkreis
 const FOOT_R = 0.5, FOOT_WARN = 0.05;
 // 25.10.2026, erster Stand: 127 Schiffe auf dem Fahrwerk, 47 waagrecht.
-const KLINKE = { fahrwerk: 127, waagrecht: 47 };
+const KLINKE = { fahrwerk: 127, waagrecht: 47 }; // 5.0-Abgleich nach dem Lesen der Stage.
 
 const findings = [];
 const say = (s) => console.log(s);
@@ -87,6 +87,16 @@ const stage = sm ? JSON.parse(sm[1]) : null;
 if (!stage) fail(`${PAGE}: keine StageConfig (#hg-stage)`);
 const models = stage?.models ?? {};
 const gear = stage?.opts?.gear ?? {};
+// Genau diese zwei waagrechten Fahrzeuge entfallen in CL 13468618: Die
+// 4.10.3-Stage hatte beide Geo-Modelle, 5.0 fuehrt sie als Ballista-Lacke.
+const katalog = JSON.parse(readFileSync(join(ROOT, 'src/data/vehicles.json'), 'utf8'));
+const ids = new Set(katalog.vehicles.map((v) => v.id));
+const ballistaLacke = ['anvl-ballista-dunestalker', 'anvl-ballista-snowblind'];
+if (katalog.gameVersion === 'sc-alpha-5.0.0@13468618' && ids.has('anvl-ballista') &&
+    Object.hasOwn(models, 'anvl-ballista') && ballistaLacke.every((id) =>
+      !ids.has(id) && !Object.hasOwn(models, id) && !Object.hasOwn(gear, `/hangar/geo/${id}.glb`))) {
+  KLINKE.waagrecht -= ballistaLacke.length;
+}
 const viewerFile = stage?.viewer ? fromUrl(stage.viewer) : null;
 let gearPlane = null, TILT_MAX = null;
 if (viewerFile && existsSync(viewerFile)) {

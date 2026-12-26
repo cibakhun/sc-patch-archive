@@ -137,7 +137,10 @@ describe('Vergleich: Daten aus dem einen Kennwert-Verzeichnis', async () => {
     const g = de.schiffe['aegs-gladius'];
     assert.equal(g.zahl.len, 21);
     assert.equal(g.zahl.scm, 226);
-    assert.equal(g.zahl.dps, 1944.5);
+    // 5.0 (22.12.2026): 1944.5 -> 4035.4. Gleiche Bewaffnung (GT-220, 2x Panther),
+    // aber neue Schadenswerte im Spiel: Panther 43,65 -> 117,64 Energie je Schuss
+    // (AmmoParams.KLWE_LaserRepeater_S3_AMMO), GT-220 32 -> 41,04.
+    assert.equal(g.zahl.dps, 4035.4);
     assert.equal(g.zahl.cargo, 0, 'Fracht 0 bleibt stehen');
     assert.equal(g.zahl.tdps, undefined, 'unbekannt faellt weg');
     assert.equal(g.text.role, 'Leichter Jäger');
