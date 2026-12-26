@@ -14,9 +14,14 @@
 //
 // ITEM3D_BASE (nur Bauzeit) zeigt die Seiten zum Ausprobieren auf eine andere
 // Ablage, etwa einen lokalen Ordner unter dist/.
+//
+// Seit dem 22.12.2026 zeigen die Seiten die Modelle nur noch mit VB_3D=1 beim
+// Bauen (src/lib/public3d.ts): ohne ihn gibt item3dFor() nie ein Modell
+// zurueck und es gibt keine Modell-Liste. Die Vorschaubilder (2D) bleiben.
 import { createHash } from 'node:crypto';
 import DATA from '../data/item-3d.json';
 import BILD from '../data/item-bild.json';
+import { HAS_PUBLIC_3D } from './public3d';
 
 // Je Item [Datei, KB]. JSON-Importe kennen keine Tupel, darum ohne Umwandlung
 // gelesen und beim Zugriff in die erwarteten Typen gebracht; die Form selbst
@@ -35,9 +40,9 @@ export interface Item3d {
   kb: number;
 }
 
-/** Das 3D-Modell eines Items, oder null (kein Modell). */
+/** Das 3D-Modell eines Items, oder null (kein Modell, oder Bau ohne VB_3D=1). */
 export function item3dFor(id: string | null | undefined): Item3d | null {
-  if (!id) return null;
+  if (!id || !HAS_PUBLIC_3D) return null;
   const e = items[id];
   return e ? { url: ITEM3D_BASE + String(e[0]), kb: Number(e[1]) } : null;
 }
@@ -96,7 +101,8 @@ export const ITEM_BILDER_URL: string | null = ITEM3D_BILDER > 0
 export const ITEM3D_LISTE_JSON = JSON.stringify({ base: ITEM3D_BASE, items });
 
 /** Adresse der Liste mit Inhaltskennung (darf lange im Zwischenspeicher
- *  bleiben), oder null, solange es kein Modell gibt. */
-export const ITEM3D_LISTE_URL: string | null = ITEM3D_ANZAHL > 0
+ *  bleiben), oder null, solange es kein Modell gibt oder der Bau keine
+ *  oeffentlichen 3D-Modelle zeigt. */
+export const ITEM3D_LISTE_URL: string | null = HAS_PUBLIC_3D && ITEM3D_ANZAHL > 0
   ? `/item3d.json?v=${createHash('sha1').update(ITEM3D_LISTE_JSON).digest('hex').slice(0, 8)}`
   : null;

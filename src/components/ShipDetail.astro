@@ -20,6 +20,7 @@ import { buildArmament, buildArmStats, crewFmt } from '../lib/shipFacts';
 import { buildVisuals } from '../lib/shipVisuals';
 import { jsonForScript } from '../lib/safeJson';
 import { HAS_HANGAR } from '../lib/seo';
+import { HAS_PUBLIC_3D } from '../lib/public3d';
 import type { Visuals } from '../lib/shipVisuals';
 import { pickHero } from '../lib/shipRenders';
 import {
@@ -263,8 +264,14 @@ const holoAllNp = !!holoData && holoData.ports.length > 0 && holoNp === holoData
 
 const shipCode = d.manufacturer ?? d.makerCode ?? t('ship.code.ship');
 // Kopf-Modi (Umschalter): Video (kuratiertes Commercial) · Bilder (Slideshow) · Holo (3D)
-// holoAvail deckt sich mit der Bedingung, unter der das Holodata-Script unten ausgegeben wird.
-const holoAvail = !!(holoData || holoUrl);
+// Das Hologramm nur mit VB_3D=1 beim Bauen (src/lib/public3d.ts, Krisz
+// 22.12.2026). Ohne ihn bleibt #holodata fuer die Konsole (Leiste, Zaehler,
+// Auslesung) stehen, aber ohne Modell-Adresse und ohne Modellkasten (mesh),
+// und der Betrachter laedt nie.
+const holoAvail = HAS_PUBLIC_3D && !!(holoData || holoUrl);
+const holoCfg = HAS_PUBLIC_3D
+  ? holoData ?? (holoUrl ? { url: holoUrl, mesh: null, ax: null, ports: [], groups: [], defaultOn: [], kinds: {}, grpLabels: {}, icons: {}, masse: null, loc, finder: L('/items.html') } : null)
+  : holoData && { ...holoData, url: null, mesh: null };
 const hasGallery = gallery.length > 0;
 const stageModeCount = (hasVideo ? 1 : 0) + (hasGallery ? 1 : 0) + (holoAvail ? 1 : 0);
 // 16-04-PLAN.md Task 3, AENDERUNG 2 (16-UI-SPEC.md Detailvertrag Punkt 7/8):
@@ -276,7 +283,7 @@ const stageModeCount = (hasVideo ? 1 : 0) + (hasGallery ? 1 : 0) + (holoAvail ? 
 // statt das Schiff, und die Rail zeigte auf nichts. Der Umschalter
 // Video/Bilder/3D BLEIBT bestehen (siehe .holo__toggle unten) -- das
 // kuratierte Marketing-Video ist einen Klick entfernt, kein Datenverlust.
-const defaultMode: 'video' | 'img' | 'holo' = holoAvail ? 'holo' : hasVideo ? 'video' : hasGallery ? 'img' : 'holo';
+const defaultMode: 'video' | 'img' | 'holo' = holoAvail ? 'holo' : hasVideo ? 'video' : 'img';
 const metaDesc = t('ship.meta.desc')
   .replace('%name%', d.name)
   .replace('%maker%', d.manufacturer ?? t('ship.maker.unknown'));
@@ -1976,7 +1983,7 @@ span.sd__ref{color:var(--muted)}
             gewaehlt ist. Sie behauptet "Komponenten-Positionen spielgetreu" —
             bei "Kaufen" oder "Rang" wird gar keine Position gezeigt, und die
             Zeile stuende als Behauptung ueber einem blanken Rumpf. */}
-        {holoData && holoData.ports.length > 0 && (
+        {holoAvail && holoData && holoData.ports.length > 0 && (
           <div class="holo__src" id="holosrc">
             <span class={holoAllNp ? 'holo__caveat' : undefined}>{holoAllNp ? t('holo.src.none' as any) : t('holo.src')}</span>
             {holoNp > 0 && !holoAllNp && <span class="holo__caveat">{t('holo.legend.np' as any)}</span>}
@@ -1987,7 +1994,7 @@ span.sd__ref{color:var(--muted)}
         class={`holo__stage${defaultMode === 'video' ? ' is-video' : ''}`}
         id="holostage"
         data-default={defaultMode}
-        data-holo-src={holoViewerSrc}
+        data-holo-src={holoAvail ? holoViewerSrc : undefined}
         data-loading={t('ship.holo.loading')}
         data-error={t('ship.holo.error')}
         data-novisual={t('ship.novisual')}
@@ -2069,7 +2076,7 @@ span.sd__ref{color:var(--muted)}
             {gallery.map((_, i) => <i class={i === 0 ? 'on' : undefined}></i>)}
           </div>
         )}
-        <div class="holo__3d" id="holo3d" aria-label={t('ship.holo.drag')}></div>
+        {holoAvail && <div class="holo__3d" id="holo3d" aria-label={t('ship.holo.drag')}></div>}
         <div class="holo__status" id="holostatus" role="status"></div>
         {/* #holoact ("Hologramm aktivieren") ersatzlos entfernt (16-04-PLAN.md
             Task 3, D-04) -- war bereits vor dieser Welle inert (hidden, siehe
@@ -2077,7 +2084,7 @@ span.sd__ref{color:var(--muted)}
             D-04: wenn das Schiff die Navigation IST, darf es nicht hinter
             einem Knopf liegen. Laden loest jetzt ausschliesslich der
             IntersectionObserver im Skriptblock unten aus. */}
-        <div class="holo__hintline" id="holohint" aria-hidden="true">{t('holo.hint')}</div>
+        {holoAvail && <div class="holo__hintline" id="holohint" aria-hidden="true">{t('holo.hint')}</div>}
         {/* Der schwebende Ebenen-Kasten (#holofilters/.holo__layers) ist
             entfallen (16-03-PLAN.md Task 1, SCHRITT 3) -- ersetzt durch die
             Rail (nav.holo__rail), die als eigener Block NACH der Buehne
@@ -2676,14 +2683,12 @@ span.sd__ref{color:var(--muted)}
        fuers Hauptskript weiter unten, dass es jetzt sicher umhaengen darf. */
     <script is:inline>document.getElementById('holo')?.classList.add('has-console');</script>
   )}
-  {(holoData || holoUrl) && (
+  {holoCfg && (
     <script
       type="application/json"
       id="holodata"
       is:inline
-      set:html={jsonForScript(
-        holoData ?? { url: holoUrl, mesh: null, ax: null, ports: [], groups: [], defaultOn: [], kinds: {}, grpLabels: {}, icons: {}, masse: null, loc, finder: L('/items.html') }
-      )}
+      set:html={jsonForScript(holoCfg)}
     />
   )}
 
@@ -2749,7 +2754,7 @@ span.sd__ref{color:var(--muted)}
       varianten: variants.length > 0,
       leihschiffe: loaners.length > 0,
       // Dieselbe Rangfolge wie #holodata unten: das eigene Modell vor FleetYards.
-      huelle: holoData ? 'eigen' : holoUrl ? 'fleetyards' : null,
+      huelle: !holoAvail ? null : holoData ? 'eigen' : holoUrl ? 'fleetyards' : null,
       wiki: zeigtWiki,
       bild: hero?.api ? (d.image?.source ?? 'starcitizen.tools') : null,
     })} />
@@ -2757,9 +2762,7 @@ span.sd__ref{color:var(--muted)}
 </main>
 
 <script is:inline src={fleetSrc} defer></script>
-<script type="importmap" is:inline>
-{"imports":{"three":"/vendor/three/three.module.min.js","three/addons/":"/vendor/three/addons/"}}
-</script>
+{holoAvail && <script type="importmap" is:inline set:html={jsonForScript({ imports: { three: '/vendor/three/three.module.min.js', 'three/addons/': '/vendor/three/addons/' } })}></script>}
 <script is:inline>
 // Kopf-Bühne mit drei Modi: Video (kuratiertes Commercial, YouTube on demand),
 // Bilder (langsame Crossfade-Slideshow aus Hero + Paints) und Holo (3D-
@@ -3450,7 +3453,7 @@ span.sd__ref{color:var(--muted)}
       loading = true;
       stage.classList.add('is-loading');
       status.textContent = loadingTpl.replace('%p%', '0');
-      import(stage.getAttribute('data-holo-src') || '/assets/holo-viewer.js')
+      import(stage.getAttribute('data-holo-src'))
         .then(function (m) {
           return m.initHolo(wrap, {
             url: cfg.url, ports: cfg.ports, mesh: cfg.mesh, ax: cfg.ax,
@@ -3520,6 +3523,9 @@ span.sd__ref{color:var(--muted)}
         });
     };
 
+    // Ohne Modell-Adresse (Bau ohne VB_3D=1, src/lib/public3d.ts) bleibt es
+    // bei der Konsole: kein Laden, kein Eskalationsziel, kein Beobachter.
+    if (cfg.url) {
     autoHolo = start; // Eskalationsziel, wenn alle Galerie-Bilder tot sind
     // #btn3d bleibt als Modusumschaltung aktiv, DARF weiterhin laden, aber
     // ist ab jetzt ein Rueckfallweg, kein Hauptweg mehr (16-04-PLAN.md Task
@@ -3565,6 +3571,7 @@ span.sd__ref{color:var(--muted)}
       // Kein IntersectionObserver im Browser: sofortiges Laden ist besser
       // als ein dauerhaft leerer Rumpf, den niemand je fuellt.
       start(false);
+    }
     }
   }
 
