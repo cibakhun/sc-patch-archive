@@ -77,7 +77,6 @@ export const NAMEN_ALIASE = [
   ['OMNI-AFS-Sapphire Helmet Alpine', 'OMNI-AFS-Sapphire Flight Helmet Alpine', 'umbenannt'],
   ['OMNI-AFS-Sapphire Helmet Jungle', 'OMNI-AFS-Sapphire Flight Helmet Jungle', 'umbenannt'],
   ['OMNI-AFS-Sapphire Helmet Slate', 'OMNI-AFS-Sapphire Flight Helmet Slate', 'umbenannt'],
-  ['Oracle', 'Oracle\u00a0Helmet', 'umbenannt'],
   ['Sol-III Helmet Aviator', 'Sol-III Flight Helmet Aviator', 'umbenannt'],
   ['Star Kitten Racing Helmet', 'Neutrino Racing Helmet Star Kitten', 'umbenannt'],
   ['SW16BR1', 'SW16BR1 “Buzzsaw” Repeater', 'umbenannt'],
@@ -138,9 +137,8 @@ export const NAMEN_ALIASE = [
   ['Starfarer Ship Armor', 'Hull Armor', 'umbenannt'],
   ['Stinger Ship Armor', 'Hull Armor', 'umbenannt'],
   ['Talisman R5 Ship Armor', 'Hull Armor', 'umbenannt'],
-  // 5.0: die Flight Blades des MPUV heissen ohne „-1T" (Record argo_mpuv_1t heisst „MPUV").
-  ['MPUV-1T PHB Flight Blade', 'MPUV PHB Flight Blade', 'umbenannt'],
-  ['MPUV-1T TSB Flight Blade', 'MPUV TSB Flight Blade', 'umbenannt'],
+  // 01.01.2027: Oracle und die zwei MPUV-1T-Quellennamen entfallen in allen drei Quellen.
+  // ALTE_ADRESSEN bleiben unten erhalten.
 ];
 
 /** Name in der Quelle (klein, getrimmt) -> Name im Spiel. */

@@ -25,7 +25,8 @@
      [3] Zombie-Waechter: jeder alte Name kommt noch in einer Quelle vor
          (src/data/loot-items.json, src/data/item-prices.json,
          assets/dismantling-items.json) — sonst Paar streichen
-     [4] Adressen: die Seite jedes Ziels ist in EN und DE Ziel einer
+     [4] Adressen: die Seite jedes Ziels (oder die belegte Kategorie bei
+         den beiden MPUV-Flugblaettern ohne Bezugsweg) ist in EN und DE Ziel einer
          Weiterleitung in nginx/umzuege.conf, und die Adresse, die der alte
          Name ergab, ist entweder die Seite des Ziels selbst oder leitet
          dorthin. Dazu jede beim Zusammenlegen verschwundene Item-Id
@@ -50,7 +51,8 @@ const DIST = arg('--dist') ? resolve(arg('--dist')) : resolve(ROOT, 'dist');
 const lies = (p) => JSON.parse(readFileSync(resolve(ROOT, p), 'utf8'));
 
 // Klinke (nur nach oben; nach unten nur per Commit, der das gestrichene Paar nennt).
-const MIN_PAARE = 101; // 24.11.2026: 12 Schreibweisen, 44 Umbenennungen; 26.11.2026: + TruBarrier Cinnabar, + Constellation-Lackierung; 22.12.2026 (5.0): + 41 Schiffspanzerungen auf „Hull Armor", + 2 MPUV-Flight-Blades
+const MIN_PAARE = 98; // 01.01.2027: Oracle und beide MPUV-1T-Quellennamen entfallen; alle 105 alten Adressen bleiben.
+// Historie: // 24.11.2026: 12 Schreibweisen, 44 Umbenennungen; 26.11.2026: + TruBarrier Cinnabar, + Constellation-Lackierung; 22.12.2026 (5.0): + 41 Schiffspanzerungen auf „Hull Armor", + 2 MPUV-Flight-Blades
 const MIN_ALTE_ADRESSEN = 105; // 24.11.2026: verschwundene Item-Ids des Zusammenlegens; 26.11.2026: + 2; 22.12.2026 (5.0): + 47
 const MIN_QUELLENNAMEN = 4000; // verschiedene Namen in den drei Quellen (24.11.2026: 4.111)
 
@@ -95,6 +97,7 @@ if (existsSync(distKatalog)) kataloge.push(['dist/assets/universal-items.json', 
 else fehler.push('[2] dist/assets/universal-items.json fehlt — erst bauen (npm run build), dann pruefen');
 let zielIds = null;
 let idNachName = null; // Katalog-Id je Spielname (aus assets/)
+let itemNachName = null;
 for (const [name, pfad] of kataloge) {
   const items = JSON.parse(readFileSync(pfad, 'utf8')).items;
   const nachName = new Map(items.map((i) => [k(i.name), i]));
@@ -107,6 +110,7 @@ for (const [name, pfad] of kataloge) {
   if (adresseOhne.length) fehler.push(`[2] ${name}: ${adresseOhne.length} verschwundene Adresse(n) ohne Ziel im Katalog — Spielname geaendert? Ziel in ALTE_ADRESSEN (scripts/lib/item-namen-aliase.mjs) und die Weiterleitung nachziehen: ${liste(adresseOhne)}`);
   if (!zielIds) zielIds = new Map(NAMEN_ALIASE.map(([von, nach]) => [von, nachName.get(k(nach))?.id ?? null]));
   if (!idNachName) idNachName = (n) => nachName.get(k(n))?.id ?? null;
+  if (!itemNachName) itemNachName = (n) => nachName.get(k(n));
 }
 
 // [3]
@@ -129,14 +133,34 @@ for (const z of readFileSync(resolve(ROOT, 'nginx/umzuege.conf'), 'utf8').split(
   if (m && !z.startsWith('#')) umzug.set(m[1], m[2]);
 }
 const empfaenger = new Set(umzug.values());
+// Die zwei belegten MPUV-Aliasziele ohne obtain/guide erhalten gemaess
+// isIndexable (src/lib/items.ts) keine Detailseite. Ihre alten Adressen
+// muessen direkt zur sprachgleichen Kategorie mit dem echten Eintrag fuehren.
+// Sobald ein Bezugsweg wiederkehrt, gilt wieder das kanonische Itemziel.
+const ohneBezugsweg = new Set(['mpuv-phb-flight-blade', 'mpuv-tsb-flight-blade']);
+function zielSeiteFuer(nach, p) {
+  const item = itemNachName?.(nach);
+  const kanonisch = `${p}/items/${item?.id}.html`;
+  if (!item || !ohneBezugsweg.has(item.id) || item.game?.gameType !== 'FlightController' ||
+      item.category !== 'Vehiclegear / Flight Blade' || !Array.isArray(item.obtain) || item.obtain.length || item.guide) return kanonisch;
+  const kategorie = `${p}/items/category/vehiclegear-flight-blade.html`;
+  const datei = resolve(DIST, kategorie.slice(1));
+  if (existsSync(resolve(DIST, kanonisch.slice(1))) || !existsSync(datei) ||
+      !readFileSync(datei, 'utf8').includes(`>${item.name}</span>`) || umzug.get(kanonisch) !== kategorie) {
+    fehler.push(`[4] ${kanonisch}: weggefallene Bezugsquelle ohne belegten Kategorienweg`);
+    return kanonisch;
+  }
+  return kategorie;
+}
+
 const adressFehler = [];
 let geprueft = 0;
-for (const [von] of NAMEN_ALIASE) {
+for (const [von, nach] of NAMEN_ALIASE) {
   const ziel = zielIds?.get(von);
   if (!ziel) continue; // fehlt schon unter [2]
   for (const p of ['', '/de']) {
     geprueft++;
-    const zielSeite = `${p}/items/${ziel}.html`;
+    const zielSeite = zielSeiteFuer(nach, p);
     if (!empfaenger.has(zielSeite)) adressFehler.push(`${zielSeite} empfaengt keine Weiterleitung`);
     const alt = `${p}/items/${slug(von)}.html`;
     if (alt !== zielSeite && umzug.get(alt) !== zielSeite) adressFehler.push(`${alt} -> ${umzug.get(alt) ?? '(keine Weiterleitung)'} statt ${zielSeite}`);
@@ -149,7 +173,7 @@ for (const [id, nach] of ALTE_ADRESSEN) {
   for (const p of ['', '/de']) {
     alteGeprueft++;
     const alt = `${p}/items/${id}.html`;
-    const zielSeite = `${p}/items/${ziel}.html`;
+    const zielSeite = zielSeiteFuer(nach, p);
     if (alt === zielSeite) adressFehler.push(`${alt} ist wieder die Seite von "${nach}" — verschwundene Adresse und Ziel gleich, ALTE_ADRESSEN pruefen`);
     else if (umzug.get(alt) !== zielSeite) adressFehler.push(`${alt} -> ${umzug.get(alt) ?? '(keine Weiterleitung)'} statt ${zielSeite}`);
   }
@@ -162,4 +186,4 @@ if (fehler.length) {
   for (const f of fehler) console.error(`  ✗ ${f}`);
   process.exit(1);
 }
-console.log(`\nverify-namen-aliase gruen — ${NAMEN_ALIASE.length} Paare: jedes Item steht unter seinem Spielnamen, jede alte Adresse fuehrt dorthin.`);
+console.log(`\nverify-namen-aliase gruen — ${NAMEN_ALIASE.length} Paare: jedes Item steht unter seinem Spielnamen, jede alte Adresse fuehrt zum Eintrag oder seiner belegten Kategorie.`);
