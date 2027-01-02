@@ -730,6 +730,15 @@ const umzugFlug = new Map(readFileSync(resolve(ROOT, 'nginx/umzuege.conf'), 'utf
   const match = /^(\S+) (\S+);$/.exec(line.trim());
   return match && !line.trim().startsWith('#') ? [[match[1], match[2]]] : [];
 }));
+// Pruefe die Abdeckung je ID und Sprache: ein zurueckgekehrtes MPUV-Blatt
+// darf keinen neuen Ausfall eines anderen Flugblatts verdecken.
+for (const item of itemNachId.values()) {
+  if (item.game?.gameType !== 'FlightController' || mpuvOhneBezugsweg.includes(item.id)) continue;
+  for (const p of ['', '/de']) {
+    const pfad = `${p}/items/${item.id}.html`;
+    need(existsSync(resolve(DIST, pfad.slice(1))), `[16] ${pfad}: nicht freigegebener Flugblatt-Ausfall`);
+  }
+}
 let flugKategorie = 0;
 const flugWertKeys = ['scmSpeed','maxSpeed','boostForward','pitch','yaw','roll'];
 for (const id of mpuvOhneBezugsweg) {

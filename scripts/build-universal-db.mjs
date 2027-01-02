@@ -290,6 +290,9 @@ for (const [name, info] of Object.entries(lootDb)) {
   if (isPlaceholder(name)) continue;
   const e = entry(name);
   setCategory(e, inferCategory(name), 2);
+  // 5.0: Die frueheren Schiffspanzerungsnamen sind Aliasquellen, keine
+  // Hangar-Dekoration. Ihre alten Loot-Angaben nicht auf Hull Armor uebertragen.
+  if (e.name === 'Hull Armor' && name !== e.name) continue;
   for (const loc of info.locations || []) { e.obtain.push({ kind: 'loot', loc }); lootRows++; }
   if (info.guide && !e.guide) e.guide = info.guide;
 }
