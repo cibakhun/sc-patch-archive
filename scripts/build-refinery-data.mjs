@@ -60,7 +60,7 @@ const ores = minerals
       name: m.name,
       code: m.code || (p && p.code) || null,
       kind: m.kind || (p && p.kind) || null,
-      weight_scu: m.weight_scu ?? (p ? p.weight_scu : null),
+      weight_scu: m.weight_scu ?? null, // UEX supplies prices, not authoritative game weight.
       rarity: m.rarity || null,
       systems: m.systems || [],
       sell: p ? p.sell : null,

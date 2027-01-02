@@ -3,6 +3,7 @@
 
    Schreibt dist/build.json:
      { "sha": "<Commit>", "kurz": "<7 Zeichen>", "staging": true|false,
+       "public3d": true|false (scripts/lib/public3d-switch.mjs),
        "supabase": { "ziel": "live"|"vorschau", "ref": "<Projekt-Ref>" },
        "gebautAm": "<ISO>" }
    und denselben Inhalt Byte fuer Byte noch einmal als dist/build.txt.
@@ -47,6 +48,7 @@ import { writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { zielImBau } from './lib/supabase-ziel.mjs';
+import { oeffentlich3dImBau } from './lib/public3d-switch.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = resolve(ROOT, 'dist');
@@ -58,6 +60,7 @@ const stempel = {
   sha,
   kurz: sha === 'dev' ? 'dev' : sha.slice(0, 7),
   staging: process.env.STAGING === '1',
+  public3d: oeffentlich3dImBau(),
   supabase: { ziel: ziel.ziel, ref: ziel.ref },
   gebautAm: new Date().toISOString(),
 };
@@ -65,4 +68,4 @@ const stempel = {
 const text = JSON.stringify(stempel, null, 2) + '\n';
 writeFileSync(resolve(DIST, 'build.json'), text);
 writeFileSync(resolve(DIST, 'build.txt'), text);
-console.log(`build.json + build.txt: ${stempel.kurz}${stempel.staging ? ' (Vorschau)' : ''} · Supabase ${ziel.ziel} (${ziel.ref}) · ${stempel.gebautAm}`);
+console.log(`build.json + build.txt: ${stempel.kurz}${stempel.staging ? ' (Vorschau)' : ''} · 3D ${stempel.public3d ? 'oeffentlich' : 'aus'} · Supabase ${ziel.ziel} (${ziel.ref}) · ${stempel.gebautAm}`);

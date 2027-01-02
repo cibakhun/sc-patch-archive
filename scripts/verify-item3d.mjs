@@ -43,6 +43,14 @@
            scripts/item3d/bilder.mjs), ausser Modellen, die gerendert kein
            Pixel zeigen (leer, benannt in item-bild.json)
 
+   Seit dem 22.12.2026 nur noch mit VB_3D=1 beim Bauen (dist/build.json
+   public3d, scripts/lib/public3d-switch.mjs). Ohne ihn entfallen [1] und
+   [3] bis [6]; dass dann kein Dialog, kein Betrachter und keine
+   Modell-Liste im Bau steht, prueft verify:3d-schalter. Es bleiben [2]
+   (die Liste, damit der Schalter jederzeit zurueck kann), [7] (die
+   Vorschaubilder sind 2D und bleiben) und
+       [8] jede Werkbank-Seite nennt keine Modell-Liste (i3dListe null)
+
    Selbstauskunft: wie viele Seiten gelesen und wie viele mit Dialog
    gefunden wurden, wie viele Bilder die Bildliste nennt, mit Klinken. Kein git, kein Netz, kein Kindprozess —
    liest nur dist/, assets/item3d.js, die Liste, src/data/item-bild.json und
@@ -54,6 +62,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve, dirname, join, basename, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
+import { oeffentlich3dImArtefakt } from './lib/public3d-switch.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (n) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : null; };
@@ -99,13 +108,18 @@ if (typeof stagingWert !== 'boolean') {
   process.exit(1);
 }
 const vorschau = stagingWert;
+let oeffentlich;
+try { oeffentlich = oeffentlich3dImArtefakt(DIST); } catch (e) {
+  console.error(`verify-item3d: ${e.message}`);
+  process.exit(1);
+}
 const liste = JSON.parse(readFileSync(LISTE, 'utf8'));
 // Ein Probebau darf die Ablage umlenken (ITEM3D_BASE, src/lib/item3d.ts);
 // dann muss das Tor mit demselben Wert laufen.
 const basisRoh = process.env.ITEM3D_BASE || liste.base;
 const BASIS = basisRoh.endsWith('/') ? basisRoh : `${basisRoh}/`;
 const eintraege = Object.entries(liste.items ?? {});
-console.log(`verify-item3d: ${vorschau ? 'Vorschau-Bau' : 'Live-Bau'} — 3D-Knopf, wo es ein Modell gibt, ${eintraege.length} Modelle in der Liste, Ablage ${BASIS}`);
+console.log(`verify-item3d: ${vorschau ? 'Vorschau-Bau' : 'Live-Bau'} ${oeffentlich ? 'mit 3D — 3D-Knopf, wo es ein Modell gibt' : 'ohne 3D (VB_3D leer) — kein 3D-Knopf, Liste und Vorschaubilder bleiben'}, ${eintraege.length} Modelle in der Liste, Ablage ${BASIS}`);
 
 const DIALOG = /<dialog\b[^>]*\bdata-i3d\b[^>]*>/g;
 const MODELL = /\sdata-i3d-model="([^"]*)"/;
@@ -140,7 +154,8 @@ const alle = (dir, out = []) => {
 // und keine Seite nennt die alten Hangar-Adressen (assets/hangar-item3d.js,
 // hangar-item3d.json): assets/hangar-*.js raeumt der Live-Bau weg
 // (scripts/lib/hangar-switch.mjs), der Knopf bliebe dort tot.
-{
+if (existsSync(join(DIST, 'hangar-item3d.json'))) fail('[1] dist/hangar-item3d.json: alte Modell-Liste im Bau (heute /item3d.json)');
+if (oeffentlich) {
   const BETRACHTER = 'assets/item3d.js';
   let betrachterKennung = null;
   try { betrachterKennung = createHash('sha1').update(readFileSync(join(ROOT, BETRACHTER))).digest('hex').slice(0, 8); } catch { fail(`[1] ${BETRACHTER} fehlt im Projekt`); }
@@ -172,7 +187,6 @@ const alle = (dir, out = []) => {
   if (falsch.length > 5) fail(`[1] … und ${falsch.length - 5} weitere Seiten mit falschem Betrachter`);
   for (const s of anderswo.slice(0, 5)) fail(`[1] ${s}: 3D-Dialog ausserhalb der Item-, Blueprint- und Werkbank-Seiten`);
   if (anderswo.length > 5) fail(`[1] … und ${anderswo.length - 5} weitere Seiten mit Dialog am falschen Ort`);
-  if (existsSync(join(DIST, 'hangar-item3d.json'))) fail('[1] dist/hangar-item3d.json: alte Modell-Liste im Bau (heute /item3d.json)');
   console.log(`  [1] ${gelesen} Seiten gelesen (${vorschau ? 'Vorschau' : 'live'}): ${mitDialogen} mit 3D-Dialog, ${anderswo.length} davon ausserhalb der Item-, Blueprint- und Werkbank-Seiten, ${falsch.length} mit anderem Betrachter als ${sollSrc}, ${alt.length} mit alter Hangar-Adresse`);
 }
 
@@ -213,6 +227,20 @@ const alle = (dir, out = []) => {
   }
   console.log(`  [2] ${eintraege.length} Eintraege geprueft, davon ${unterFrueheremNamen} unter einer frueheren Adresse des Items (Umzug in nginx/umzuege.conf)`);
 
+  if (!oeffentlich) {
+    // [8] Ohne 3D nennt die Werkbank keine Modell-Liste; ihr Skript zeigt
+    // dann keinen Knopf (C.i3dListe, assets/items-werkbank.js).
+    let ohneListe = 0;
+    for (const s of WERKBANK_SEITEN) {
+      const p = join(DIST, s);
+      if (!existsSync(p)) { fail(`[8] dist/${s} fehlt — Werkbank nicht gebaut?`); continue; }
+      const cfg = /"i3dListe":("[^"]*"|null)/.exec(readFileSync(p, 'utf8'))?.[1];
+      if (cfg === 'null') ohneListe++;
+      else fail(`[8] ${s}: Seiten-Einstellung i3dListe=${cfg ?? '(fehlt)'}, erwartet null in einem Bau ohne VB_3D=1`);
+    }
+    console.log(`  [1] [3] [4] [5] [6] entfallen (Bau ohne VB_3D=1, Abwesenheit prueft verify:3d-schalter)`);
+    console.log(`  [8] ${WERKBANK_SEITEN.length} Werkbank-Seiten gelesen: ${ohneListe} ohne Modell-Liste (Soll ${WERKBANK_SEITEN.length})`);
+  } else {
   // [3]
   let ohneSeite = 0;
   for (const s of itemSeiten) {
@@ -332,6 +360,7 @@ const alle = (dir, out = []) => {
   if (fremd.length > 5) fail(`[6] … und ${fremd.length - 5} weitere Seiten mit Modell-Liste`);
   if (durchsucht < MIN_SEITEN) fail(`[6] nur ${durchsucht} andere Seiten durchsucht, Klinke ${MIN_SEITEN} — dist/ unvollstaendig?`);
   console.log(`  [6] ${WERKBANK_SEITEN.length} Werkbank-Seiten gelesen: ${werkbankMitDialog} mit 3D-Dialog und Modell-Liste, ${werkbankMitWahl} mit Auswahl (Soll je ${WERKBANK_SEITEN.length}), Liste ${listeKennung ? `?v=${listeKennung}` : 'fehlt'}; ${durchsucht} andere Seiten durchsucht, ${fremd.length} davon mit Liste`);
+  }
 
   if (eintraege.length < MIN_MODELLE) fail(`Liste: ${eintraege.length} Modelle, Klinke ${MIN_MODELLE}`);
 }

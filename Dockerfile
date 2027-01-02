@@ -15,6 +15,13 @@ COPY . .
 # Leer beim normalen Live-Build — dort aendert sich dadurch nichts.
 ARG STAGING=""
 ENV STAGING=$STAGING
+# Oeffentliche 3D-Modelle (Items in 3D, Schiffs-Hologramm) nur mit
+# VB_3D=1 (scripts/lib/public3d-switch.mjs, Krisz 22.12.2026). Kein
+# Workflow setzt das Argument: leer heisst aus, live wie in der Vorschau.
+# Zurueckholen nur mit Absicht: --build-arg VB_3D=1 und die Einstellung
+# des Speichers (docs/entwicklung.md, „Oeffentliche 3D-Modelle“).
+ARG VB_3D=""
+ENV VB_3D=$VB_3D
 # Die Commit-Kennung kommt als ARG herein und landet ueber
 # scripts/_write-build-stamp.mjs in dist/build.json. NICHT aus git: hier gibt
 # es weder das Programm noch ein Repository (der Quelltext ist eine COPY) —

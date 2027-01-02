@@ -101,7 +101,13 @@ const NACHWEIS = resolve(ROOT, 'src', 'data', 'item-geschwister.json');
 // 65 -> 64 gleich grosse und 315 -> 314 im Katalog. „Body“ war keine Gruppe
 // gleichnamiger Items, sondern zehn Koerperteile der Medizin-Ansicht unter der
 // Aufschrift eines Steckplatzes (@itemport_body_itemport); sie sind keine Items.
-const MIN_GRUPPEN = 315;
+// 22.12.2026 (5.0-Datenlauf, 5.0.0-live.13468618): 315 -> 293 und 314 -> 292
+// im Katalog. 37 Gruppen entfallen: 21 Schiffspanzerungen („350r Ship Armor“
+// u. a.), weil das Spiel jede Panzerung „Hull Armor“ nennt (eine Gruppe), und
+// 16 andere, deren Records nur noch einmal vorkommen oder entfallen sind (u. a.
+// Amaris Shirt, Aves Core/Legs, EE16, FirmWear Hard Hat, Walesko). 15 kommen
+// dazu (u. a. Hull Armor, Attrition-1/-3 Repeater, Carrion Maniac, FOS-M8 Turret).
+const MIN_GRUPPEN = 293;
 // 29.11.2026 (Hersteller-Regel, scripts/lib/hersteller-ordnung.mjs): 56 -> 54
 // und 27 -> 25. „MSD-442 Missile Rack“ und „MSD-582 Missile Rack“ standen als
 // gleich grosse Ausfuehrungen verschiedener Schiffshersteller (CNOU, GAMA,
@@ -114,7 +120,7 @@ const MIN_GRUPPEN = 315;
 const MIN_MEHRERE = 87;
 const MIN_GLEICH_GROSS = 64;
 const MIN_SEITEN = 40;
-const MIN_VERGLICHEN = 314; // Namen der Gruppen, die im Katalog stehen (29.11.2026: 315 von 316, „TEST STRING NAME“ ist Platzhalter; 03.12.2026: 314 von 315, ohne „Body“)
+const MIN_VERGLICHEN = 292; // 22.12.2026 (5.0): 314 -> 292, s. MIN_GRUPPEN. Namen der Gruppen, die im Katalog stehen (29.11.2026: 315 von 316, „TEST STRING NAME“ ist Platzhalter; 03.12.2026: 314 von 315, ohne „Body“)
 // Ausfuehrungen, die nur ihre Werte von einer anderen trennen (03.12.2026: 221)
 const MIN_NACH_WERTEN = 221;
 // Seiten mit Varianten-Tabelle, EN + DE (03.12.2026: Interner Tank, Fernturm,
@@ -128,9 +134,14 @@ const MIN_MIT_SCHIFF = 334;
 // mit den Tuerkanonen von Asgard, Valkyrie, Cutlass Steel und Starlancer TAC 1038)
 const MIN_BAUTEILE = 1038;
 // [7] Knochen mit Quantentank im Namen (03.12.2026: 190) und Hologramm-Marker
-// an Teilen mehrerer Kategorien, EN + DE (03.12.2026: 946)
+// an Teilen mehrerer Kategorien, EN + DE (03.12.2026: 946).
+// 946 -> 930 am 22.12.2026 (Alpha 5.0, gemessen 930): die Holo-Dateien sind
+// unveraendert; 600i BIS2951, Reclaimer Showdown und die Ballista Dunestalker
+// und Snowblind haben keinen Fahrzeug-Record mehr. Die sieben neuen Fahrzeuge
+// haben (noch) kein Spielmesh und zeigen darum keine Marker; mit Spielmesh
+// waren es 948 (18 Marker der neuen, EN + DE).
 const MIN_TANK_KNOCHEN = 190;
-const MIN_HOLO_TEILE = 946;
+const MIN_HOLO_TEILE = 930;
 // Kategorien des Nachweises, die ship-loadouts.json als Bauteil fuehrt
 // (REAL in scripts/datamine-ship-loadouts.mjs). Traeger und Einbauten
 // (Tuerme, Halter, Panzerung, Lebenserhaltung, Werkzeugarme, Module) stehen
@@ -299,10 +310,14 @@ zeuge('PyroBurst Scattergun: die Fassung der Sabre Comet (70 Schuss/min) als eig
 const bulldog = ausfMit('CF-117 Bulldog Repeater', 'klwe_laserrepeater_s1_atls');
 zeuge('CF-117 Bulldog Repeater: die Fassung der ATLS IKTI als eigene Ausfuehrung',
   (v('CF-117 Bulldog Repeater')?.variants?.length ?? 0) >= 2 && !!bulldog?.schiffe?.some((s) => /ATLS/.test(s)));
-const panzerung = (cls) => ausfMit('350r Ship Armor', cls)?.schiffe ?? [];
-zeuge('350r Ship Armor: drei Panzerungen, jede mit ihrem Schiff ab Werk (600i, 890 Jump, 350r; src/data/ship-klassen.json)',
-  (v('350r Ship Armor')?.variants?.length ?? 0) === 3 && panzerung('armr_orig_600i').includes('600i')
-  && panzerung('armr_orig_890j').join() === '890 Jump' && panzerung('armr_orig_350r').join() === '350r');
+// 5.0 (22.12.2026): Das Spiel nennt jede Schiffspanzerung „Hull Armor“; die
+// frueheren Namen wie „350r Ship Armor“ gibt es nicht mehr. Gleiche Werte
+// teilen eine Ausfuehrung: die 350r steht bei armr_orig_325a mit der ganzen
+// 300er-Reihe.
+const panzerung = (cls) => ausfMit('Hull Armor', cls)?.schiffe ?? [];
+zeuge('Hull Armor: jede Panzerung mit ihren Schiffen ab Werk (600i, 890 Jump, 350r bei der 325a; src/data/ship-klassen.json)',
+  (v('Hull Armor')?.variants?.length ?? 0) >= 100 && panzerung('armr_orig_600i').includes('600i')
+  && panzerung('armr_orig_890j').join() === '890 Jump' && panzerung('armr_orig_325a').includes('350r'));
 // Tuerkanonen (03.12.2026): die Lafette unter scitem/weaponmounts/ ist ein
 // Traeger, ihre Kanone kommt aus der eigenen Standardbelegung und steht als
 // bemannter Turm in der Belegung (itemCat, turretKind in
@@ -337,7 +352,11 @@ if (hangarImArtefakt(DIST)) {
   const zeilenWert = (html, name) => [...html.matchAll(/<li class="hgx-slot"[^>]*>[\s\S]*?<span class="hgx-nm">(?:\d+× )?([^<]+)<small>[\s\S]*?<span class="hgx-v">([^<]*)/g)]
     .filter((m) => m[1].trim() === name).map((m) => m[2].trim());
   const comet = zeilenWert(bucht('aegs-sabre-comet'), 'PyroBurst Scattergun');
-  zeuge('Hangar, Sabre Comet: die PyroBurst zeigt die Werte ihrer Fassung (462 DPS; joinItem in src/lib/hangar/bay.ts)', comet.length === 1 && comet[0] === '462');
+  // 5.0 (22.12.2026): 462 -> 1.132 DPS. Die Fassung amrs_scattergun_s3 macht
+  // jetzt 970,24 Energie je Schuss bei weiter 70/min (vorher ~396); die
+  // Grundfassung 1.019,2 bei 40/min = 679 DPS. Der Zeuge bleibt scharf:
+  // zeigte der Hangar die Grundfassung, stuende dort 679.
+  zeuge('Hangar, Sabre Comet: die PyroBurst zeigt die Werte ihrer Fassung (1,132 DPS; joinItem in src/lib/hangar/bay.ts)', comet.length === 1 && comet[0] === '1,132');
   const werfer = zeilenWert(bucht('orig-100i'), 'Origin Jumpworks Noise Launcher');
   zeuge('Hangar, 100i: zwei gleichnamige Werfer verschiedener Ausfuehrung in zwei Zeilen mit eigenen Werten (Zeilenschluessel in src/lib/hangar/bay.ts)', werfer.length === 2 && new Set(werfer).size === 2);
 }
@@ -488,13 +507,21 @@ console.log('\n[7] Hologramm: Art und Kategorie je Ausfuehrung');
   const HOLO = /<script type="application\/json" id="holodata">([\s\S]*?)<\/script>/;
   let teile = 0, seitenMitHolo = 0;
   const abw = [];
+  // Ohne Spielmesh (kein Eintrag in src/data/holo-meshes.json) gibt holoDaten
+  // null zurueck, und die Seite zeigt den Rueckfall ohne Marker (mesh null,
+  // ports leer). Dort gibt es nichts zu vergleichen; gezaehlt und genannt.
+  // Traegt eine solche Seite doch Marker, wird sie wie jede andere geprueft.
+  const holoMeshes = JSON.parse(readFileSync(resolve(ROOT, 'src', 'data', 'holo-meshes.json'), 'utf8')).meshes ?? {};
+  const ohneMesh = new Set();
   for (const p of ['', 'de/']) for (const id of Object.keys(knochen)) {
     const f = resolve(DIST, `${p}schiffe`, `${id}.html`);
     if (!existsSync(f)) continue;
     const m = HOLO.exec(readFileSync(f, 'utf8'));
     if (!m) continue;
+    const daten = JSON.parse(m[1]);
+    if (!holoMeshes[id] && daten.mesh === null && !daten.ports.length) { ohneMesh.add(id); continue; }
     seitenMitHolo++;
-    const ist = JSON.parse(m[1]).ports.filter((x) => mehrKat.has(x.iid)).map((x) => `${x.iid}: ${x.k}: ${x.cat}`).sort();
+    const ist = daten.ports.filter((x) => mehrKat.has(x.iid)).map((x) => `${x.iid}: ${x.k}: ${x.cat}`).sort();
     const soll = [];
     for (const h of knochen[id].hp ?? []) {
       const teil = belegung[id]?.[String(h.n).toLowerCase()];
@@ -507,6 +534,7 @@ console.log('\n[7] Hologramm: Art und Kategorie je Ausfuehrung');
     if (JSON.stringify(ist) !== JSON.stringify(soll)) abw.push(`/${p}schiffe/${id}.html zeigt [${ist.join(', ')}] statt [${soll.join(', ')}]`);
   }
   console.log(`    Seiten mit Hologramm (EN + DE): ${seitenMitHolo}, Marker an Teilen mehrerer Kategorien: ${teile} (Klinke ${MIN_HOLO_TEILE})   andere Art oder Kategorie — Soll: 0   Ist: ${abw.length}`);
+  console.log(`    Schiffe ohne Spielmesh (Rueckfall ohne Marker, nicht verglichen): ${ohneMesh.size}${ohneMesh.size ? ` (${[...ohneMesh].join(', ')})` : ''}`);
   if (existsSync(resolve(DIST, 'schiffe')) && teile < MIN_HOLO_TEILE) fehler.push(`[7] nur ${teile} Hologramm-Marker an Teilen mehrerer Kategorien (Klinke ${MIN_HOLO_TEILE}) — Hologramm-Daten (id="holodata") umbenannt oder weggefallen?`);
   if (!existsSync(resolve(DIST, 'schiffe'))) fehler.push('[7] dist/schiffe fehlt — erst bauen (npm run build), dann pruefen');
   if (abw.length) fehler.push(`[7] ${abw.length} Hologramm(e) zeigen eine andere Art als der Knochen oder eine andere Kategorie als die Ausfuehrung des Teils — Art: holoDaten in src/lib/holoDaten.ts und ship-hardpoints.json; Kategorie: itemInfo(name, cls) in src/lib/holoItems.ts: ${liste(abw, 4)}`);

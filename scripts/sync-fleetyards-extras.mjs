@@ -172,6 +172,24 @@ for (const [id, baseId] of Object.entries(PAINT_BASE)) {
   inherited++;
 }
 
+// Zurueckgehalten: der 5.0-Datenlauf bringt keine neuen oeffentlichen 3D-Modelle
+// (Krisz, Dezember 2026). FY fuehrt fuer diese acht ein Holo, die Seite zeigt es
+// nicht, bis Krisz 3D dafuer freigibt; dann die Eintraege hier streichen.
+const HOLO_ZURUECK = [
+  'anvl-auxilia',
+  'argo-atls-geo-ikti-ntls',
+  'drak-marauder',
+  'gama-hyun',
+  'grin-mfc',
+  'misc-raptor',
+  'misc-raptor-cargo',
+  'orig-m60',
+];
+for (const id of HOLO_ZURUECK) {
+  if (extras[id]?.holo) extras[id].holo = null;
+  else console.warn(`  warn HOLO_ZURUECK: "${id}" hat kein Holo mehr — Eintrag entfernen?`);
+}
+
 const holoCount = Object.values(extras).filter((e) => e.holo).length;
 const withPaints = Object.values(extras).filter((e) => e.paints.length).length;
 const withVariants = Object.values(extras).filter((e) => e.variants.length).length;

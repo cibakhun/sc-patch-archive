@@ -39,7 +39,7 @@
         paarweise UEBEREINSTIMMEN.
      7  Genau 46 gebaute Patch-Seiten (23 je Sprache, unter einem
         patches/-Ordner mit Dateinamen sc-*.html) enthalten den
-        Ereignisnamen; im Live-Bau je Patch vor der Abnahme zwei weniger.
+        Ereignisnamen; im Vorschau-Bau je Patch vor der Abnahme zwei mehr.
 
        node scripts/verify-fx.mjs
    ============================================================ */
@@ -211,9 +211,13 @@ console.log('\n[6] Sprachparitaet EN<->DE (Umschalter-Klasse, data-fx, Ereignisn
   }
 }
 
-// Live fehlen die Patch-Seiten vor der Abnahme (scripts/lib/vorschau-patches.mjs).
+// 46 = die abgenommenen Patch-Seiten (live). Die Vorschau traegt dazu je Patch
+// vor der Abnahme zwei (scripts/lib/vorschau-patches.mjs). Bis 22.12.2026 stand
+// hier 46 minus die Vorschau-Patches im Live-Bau: das galt, solange 4.10.3 in
+// der Zahl steckte; mit 5.0 als erstem Vorschau-Patch danach zaehlt die
+// Vorschau 48 und live 46.
 const LIVE = JSON.parse(readFileSync('dist/build.json', 'utf8')).staging === false;
-const SOLL_PATCHSEITEN = 46 - (LIVE ? 2 * VORSCHAU_PATCHES.length : 0);
+const SOLL_PATCHSEITEN = 46 + (LIVE ? 0 : 2 * VORSCHAU_PATCHES.length);
 console.log(`\n[7] Genau ${SOLL_PATCHSEITEN} gebaute Patch-Seiten (${SOLL_PATCHSEITEN / 2} je Sprache) enthalten den Ereignisnamen`);
 {
   const patchFiles = htmlFiles.filter((f) => /\/patches\/sc-[^/]+\.html$/.test(f));

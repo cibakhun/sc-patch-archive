@@ -1,0 +1,193 @@
+{
+  "version": "5.0.0",
+  "codename": "Katalog-Stand 5.0",
+  "date": "2026-12-22",
+  "dateDisplay": "22. Dezember 2026",
+  "notesUrl": "https://robertsspaceindustries.com/en/comm-link/Patch-Notes/21486-Star-Citizen-Alpha-50",
+  "era": "Frontier",
+  "type": "major",
+  "tagline": "Was sich in unserem Katalog mit Alpha 5.0.0 LIVE geändert hat, gezählt gegen 4.10.3. Was CIG ändert, steht in den offiziellen Patch Notes.",
+  "heroImage": "/assets/img-nyx.jpg",
+  "summary": "Diese Seite ist eine eigene Übersicht, keine Wiedergabe der offiziellen Patch Notes. Sie zählt, was sich in den VerseBase-Katalogen mit der Spielversion Alpha 5.0.0 LIVE (Build 13468618) gegenüber Alpha 4.10.3 geändert hat. Sieben Fahrzeuge sind neu im Katalog, vier frühere Sondereditionen stehen nicht mehr als eigene Fahrzeuge im Spiel. Der Missionskatalog wächst von 1.366 auf 1.544 Missionsfamilien, der Bauplankatalog von 1.634 auf 1.721. Alle Schiffspanzerungen heißen im Spiel jetzt „Hull Armor“. Mehrere Schiffswaffen machen deutlich mehr Schaden. Bergbau und Raffinerie sind gegenüber 4.10.3 unverändert. Ob die neuen Fahrzeuge im Spiel für aUEC kaufbar sind, ist nicht belegt. Ob Rüstungsteile weiter an Schrottplätzen, in Höhlen und an Außenposten zu finden sind, ist offen. Was CIG geändert hat, steht in den offiziellen Patch Notes und im Release-Thread.",
+  "palette": {
+    "bg": "#15181b",
+    "accent": "#36c5d6",
+    "accent2": "#ffb627",
+    "warm": false
+  },
+  "keyFacts": [
+    {
+      "label": "Spielversion",
+      "value": "Alpha 5.0.0 LIVE · Build 13468618"
+    },
+    {
+      "label": "Fahrzeuge im Katalog",
+      "value": "235 → 238 · 7 neu, 4 nicht mehr als eigenes Fahrzeug"
+    },
+    {
+      "label": "Missionsfamilien",
+      "value": "1.366 → 1.544 · 207 neu, 29 entfallen"
+    },
+    {
+      "label": "Baupläne",
+      "value": "1.634 → 1.721 · 87 neu"
+    },
+    {
+      "label": "Gegenstände",
+      "value": "8.595 → 8.989"
+    },
+    {
+      "label": "Lackierungen",
+      "value": "2.121 → 2.178"
+    },
+    {
+      "label": "Bergbau und Raffinerie",
+      "value": "Keine Wertänderung gegenüber 4.10.3"
+    }
+  ],
+  "features": [
+    {
+      "name": "Neue Fahrzeuge im Katalog",
+      "system": "Schiffe & Fahrzeuge",
+      "kind": "ship-system",
+      "desc": "Sieben Fahrzeuge stehen neu im Spielkatalog: Drake Marauder, Origin M60, Gatac Hyun, Greycat MFC, MISC RAPTOR, MISC PELICAN und Anvil HM6 Auxilia. Ein Eintrag im Katalog heißt nicht, dass ein Fahrzeug im Spiel für aUEC zu kaufen ist. Für keins der sieben ist eine Kaufstelle im Spiel belegt. HM6 Ballista Dunestalker, HM6 Ballista Snowblind, 600i 2951 Best In Show und Reclaimer 2949 Best In Show stehen nicht mehr als eigene Fahrzeuge im Spiel. Ihre alten Adressen führen zum jeweiligen Grundfahrzeug.",
+      "facts": [
+        {
+          "label": "Neu im Katalog",
+          "value": "7"
+        },
+        {
+          "label": "Nicht mehr eigenes Fahrzeug",
+          "value": "4"
+        },
+        {
+          "label": "Kaufbar für aUEC",
+          "value": "nicht belegt",
+          "unverified": true
+        }
+      ],
+      "links": [
+        { "label": "Drake Marauder", "href": "/schiffe/drak-marauder.html" },
+        { "label": "Origin M60", "href": "/schiffe/orig-m60.html" },
+        { "label": "Gatac Hyun", "href": "/schiffe/gama-hyun.html" },
+        { "label": "Greycat MFC", "href": "/schiffe/grin-mfc.html" },
+        { "label": "MISC RAPTOR", "href": "/schiffe/misc-raptor.html" },
+        { "label": "MISC PELICAN", "href": "/schiffe/misc-raptor-cargo.html" },
+        { "label": "Anvil HM6 Auxilia", "href": "/schiffe/anvl-auxilia.html" }
+      ]
+    },
+    {
+      "name": "Missionen",
+      "system": "Missionen & Aktivitäten",
+      "kind": "gameplay",
+      "desc": "Der Missionskatalog zählt 1.544 Missionsfamilien statt 1.366. 207 sind neu, 29 stehen nicht mehr im Spiel. Mehr Missionen können einen Bauplan als Belohnung vergeben: 344 statt 326, aus 221 statt 176 Bauplan-Sammlungen.",
+      "facts": [
+        {
+          "label": "Missionsfamilien",
+          "value": "1.366 → 1.544"
+        },
+        {
+          "label": "Missionen mit Bauplan",
+          "value": "326 → 344"
+        },
+        {
+          "label": "Bauplan-Sammlungen",
+          "value": "176 → 221"
+        }
+      ]
+    },
+    {
+      "name": "Crafting",
+      "system": "Crafting",
+      "kind": "gameplay",
+      "desc": "87 Baupläne sind neu, keiner ist entfallen. Die Zahl der Crafting-Ressourcen steigt von 207 auf 213. Baupläne nennen jetzt auch die Waffenklassen Energie, Plasma, Nahkampf und Gadget.",
+      "facts": [
+        {
+          "label": "Baupläne",
+          "value": "1.634 → 1.721"
+        },
+        {
+          "label": "Ressourcen",
+          "value": "207 → 213"
+        }
+      ],
+      "links": [
+        { "label": "Crafting", "href": "/topics/crafting.html" }
+      ]
+    },
+    {
+      "name": "Schiffspanzerung heißt „Hull Armor“",
+      "system": "Schiffe & Fahrzeuge",
+      "kind": "balance",
+      "desc": "Bis 4.10.3 trug jede Schiffspanzerung den Namen ihres Schiffs, etwa „350r Ship Armor“. In 5.0 heißen alle Schiffspanzerungen im Spiel „Hull Armor“. VerseBase führt sie deshalb als einen Gegenstand mit einer Ausführung je Schiff. Die alten Adressen führen dorthin.",
+      "links": [
+        { "label": "Hull Armor", "href": "/items/hull-armor.html" }
+      ]
+    },
+    {
+      "name": "Schiffswaffen",
+      "system": "Kampf",
+      "kind": "balance",
+      "desc": "Mehrere Schiffswaffen machen deutlich mehr Schaden je Schuss. Beispiele: Der CF-337 Panther Repeater macht 117,64 statt 43,65 Energieschaden je Schuss. Die PyroBurst Scattergun der Sabre Comet kommt auf 1.132 Schaden pro Sekunde.",
+      "facts": [
+        {
+          "label": "CF-337 Panther, Schaden je Schuss",
+          "value": "43,65 → 117,64"
+        },
+        {
+          "label": "PyroBurst der Sabre Comet",
+          "value": "1.132 Schaden/s"
+        }
+      ],
+      "links": [
+        { "label": "CF-337 Panther Repeater", "href": "/items/cf-337-panther-repeater.html" },
+        { "label": "PyroBurst Scattergun", "href": "/items/pyroburst-scattergun.html" }
+      ]
+    },
+    {
+      "name": "Fundorte",
+      "system": "Loot",
+      "kind": "location",
+      "desc": "VerseBase nennt für 3.491 Gegenstände einen bestätigten Fundort, vorher 3.120. Neu ist eine Ortsart auf Nyx I: Camps, Sicherheitsposten, Baustellen und Verstecke. Offen ist eine Frage zur Rüstung. An Schrottplätzen, in Höhlen, an Außenposten, in Drogenlaboren, in Security Post Kareah und auf geenterten Schiffen führt VerseBase seit 5.0 kaum noch Rüstungsteile als Fundort. Ob sie dort im Spiel nicht mehr liegen, ist nicht geklärt.",
+      "facts": [
+        {
+          "label": "Gegenstände mit bestätigtem Fundort",
+          "value": "3.120 → 3.491"
+        },
+        {
+          "label": "Rüstung an Schrottplätzen, Höhlen, Außenposten",
+          "value": "ungeklärt",
+          "unverified": true
+        }
+      ]
+    },
+    {
+      "name": "Wikelo",
+      "system": "Handel",
+      "kind": "gameplay",
+      "desc": "Wikelo bietet 76 Tauschgeschäfte statt 71.",
+      "facts": [
+        {
+          "label": "Tauschgeschäfte",
+          "value": "71 → 76"
+        }
+      ],
+      "links": [
+        { "label": "Wikelo's Emporium", "href": "/topics/wikelo-emporium.html" }
+      ]
+    },
+    {
+      "name": "Offizielle Quellen",
+      "system": "Quellen",
+      "kind": "qol",
+      "desc": "Die Liste aller Änderungen veröffentlicht CIG selbst. Die Patch Notes und der Release-Thread sind unten verlinkt.",
+      "links": [
+        { "label": "Patch Notes Alpha 5.0 (RSI)", "href": "https://robertsspaceindustries.com/en/comm-link/Patch-Notes/21486-Star-Citizen-Alpha-50" },
+        { "label": "Alpha 5.0 LIVE Release Notes (Spectrum)", "href": "https://robertsspaceindustries.com/spectrum/community/SC/forum/190048/thread/star-citizen-alpha-5-0-live-release-notes/9313430" }
+      ]
+    }
+  ],
+  "ships": [],
+  "events": [],
+  "topics": []
+}
