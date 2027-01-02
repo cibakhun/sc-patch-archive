@@ -28,6 +28,7 @@ import { fileURLToPath } from 'node:url';
 import { openP4k, DEFAULT_P4K } from './lib/p4k.mjs';
 import { openDataCore } from './lib/datacore.mjs';
 import { parseGlobalIni } from './lib/global-ini.mjs';
+import { preferGoldStandard } from './lib/vehicle-records.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const argv = process.argv.slice(2);
@@ -48,7 +49,6 @@ const RULES = [
   { id: 'pyam-exec', why: 'PYAM-Exec-Ausführung einer Katalog-Basis', test: (n) => /\bPYAM Exec\b/i.test(n) },
   { id: 'teach', why: "Teach's-Special-Ausführung einer Katalog-Basis", test: (n) => /Teach's Special/i.test(n) },
   { id: 'alliance', why: 'Alliance-Ausführung (BTALA) einer Katalog-Basis', test: (n) => /\bAlliance$/i.test(n) },
-  { id: 'best-in-show', why: 'Best-in-Show-Lackierung', test: (n) => /Best In Show Edition/i.test(n) },
   { id: 'missionsobjekt', why: 'Wrack oder Missionsobjekt, kein Spielerfahrzeug', test: (n, ctx) => n === 'Wreckage' || /^(eaobjectivedestructable|probe-comms|orbital-sentry)-/.test(ctx.id) },
 ];
 // Einzelne Ids mit Anlass. `offen: true` = Einordnung nicht belegt, nur
@@ -59,7 +59,8 @@ const NAMED = {
   'drak-dragonfly-pink': { why: 'Sonderedition der Dragonfly (Star Kitten)' },
   'orig-600i-executive-edition': { why: 'Sonderedition der 600i (Executive Edition)' },
   'drak-command-module': { why: 'Drake Command Module — kein Katalog-Pendant, Einordnung nicht belegt', offen: true },
-  'drak-command-module-boarded': { why: 'Entern-Variante des Drake Command Module', offen: true },
+  // 5.0: Sammler-Fassung wie die Wikelo-Schiffe (…_Collector_…), traegt den Namen des Command Module
+  'drak-command-module-collector-industrial': { why: 'Sammler-Fassung des Drake Command Module', offen: true },
   'vncl-mauler': { why: 'Vanduul Mauler Destroyer — als Spielerschiff nicht belegt', offen: true },
   'vncl-mauler-ai': { why: 'KI-Variante des Vanduul Mauler', offen: true },
 };
@@ -118,8 +119,16 @@ for (const r of recs) {
 
 const catalog = new Set(JSON.parse(readFileSync(KATALOG, 'utf8')).vehicles.map((v) => v.id));
 const flyable = [...byId.values()].filter((r) => r.flyable);
-const catalogNames = new Set(flyable.filter((r) => catalog.has(r.id)).map((r) => r.name));
-const gap = flyable.filter((r) => !catalog.has(r.id));
+// Derselbe Record-Tausch wie in den Erzeugern (scripts/lib/vehicle-records.mjs):
+// ein "<id>-gs"-Record steht fuer die Katalog-Id <id>. Seit 5.0 fehlt der alte
+// Record von Constellation Andromeda/Aquila und Hammerhead ganz, nur der
+// GS-Record ist da — ohne diese Regel hiesse er hier „fehlt im Katalog".
+const recordFuer = new Map([...byId.keys()].map((id) => [id, id])); // Katalog-Id -> Record-Id
+preferGoldStandard(recordFuer);
+const katalogIdVon = new Map([...recordFuer].filter(([kat, rec]) => kat !== rec).map(([kat, rec]) => [rec, kat]));
+const imKatalog = (r) => catalog.has(r.id) || catalog.has(katalogIdVon.get(r.id));
+const catalogNames = new Set(flyable.filter(imKatalog).map((r) => r.name));
+const gap = flyable.filter((r) => !imKatalog(r));
 
 /* ---------- urteilen ---------- */
 const ruleHits = new Map(RULES.map((r) => [r.id, 0]));

@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-11-29",
+  "generatedAt": "2026-12-22",
   "source": "Implementation-XML + DataCore (Steuerkette Sitz -> Waffen-Controller -> Turm)",
-  "gameVersion": "sc-alpha-4.10.3@13220821",
+  "gameVersion": "sc-alpha-5.0.0@13468618",
   "ships": {
     "orig-315p": {
       "hardpoint_tractor": {"by":[["hardpoint_seat_pilot","pilot",10]],"cam":false}
@@ -31,15 +31,7 @@
     },
     "anvl-ballista": {
       "hardpoint_turret": {"by":[["hardpoint_seat_driver","pilot",15]],"cam":false},
-      "hardpoint_torpedo_turret": {"by":[["hardpoint_seat_gunner","crew",15]],"cam":true}
-    },
-    "anvl-ballista-dunestalker": {
-      "hardpoint_turret": {"by":[["hardpoint_seat_driver","pilot",15]],"cam":false},
-      "hardpoint_torpedo_turret": {"by":[["hardpoint_seat_gunner","crew",15]],"cam":true}
-    },
-    "anvl-ballista-snowblind": {
-      "hardpoint_turret": {"by":[["hardpoint_seat_driver","pilot",15]],"cam":false},
-      "hardpoint_torpedo_turret": {"by":[["hardpoint_seat_gunner","crew",15]],"cam":true}
+      "hardpoint_remote_turret": {"by":[["hardpoint_seat_gunner","crew",253]],"cam":true}
     },
     "crus-spirit-c1": {
       "hardpoint_turret_rear": {"by":[["hardpoint_copilot_seat","crew",253],["hardpoint_pilot_seat","pilot",10]],"cam":true}
@@ -187,16 +179,6 @@
       "hardpoint_remote_turret_salvage_left": {"by":[["hardpoint_seat_tractorbeam_left","crew",253]],"cam":true},
       "hardpoint_remote_turret_salvage_right": {"by":[["hardpoint_seat_tractorbeam_right","crew",253]],"cam":true}
     },
-    "aegs-reclaimer-showdown": {
-      "hardpoint_remote_turret_top": {"by":[["hardpoint_seat_pilot","pilot",253],["hardpoint_turret_console_01","crew",253]],"cam":true},
-      "hardpoint_remote_turret_bottom": {"by":[["hardpoint_turret_console_02","crew",253]],"cam":true},
-      "hardpoint_remote_turret_front_left": {"by":[["hardpoint_seat_pilot","pilot",253],["hardpoint_turret_console_01","crew",253]],"cam":false},
-      "hardpoint_remote_turret_front_right": {"by":[["hardpoint_seat_pilot","pilot",253],["hardpoint_turret_console_01","crew",253]],"cam":false},
-      "hardpoint_remote_turret_rear_left": {"by":[["hardpoint_turret_console_02","crew",253]],"cam":true},
-      "hardpoint_remote_turret_rear_right": {"by":[["hardpoint_turret_console_02","crew",253]],"cam":true},
-      "hardpoint_remote_turret_salvage_left": {"by":[["hardpoint_seat_tractorbeam_left","crew",253]],"cam":true},
-      "hardpoint_remote_turret_salvage_right": {"by":[["hardpoint_seat_tractorbeam_right","crew",253]],"cam":true}
-    },
     "aegs-redeemer": {
       "hardpoint_turret_remote_front": {"by":[["hardpoint_turret_remote_front_seat","crew",11],["hardpoint_seat_pilot","pilot",10]],"cam":false},
       "hardpoint_turret_remote_rear": {"by":[["hardpoint_turret_remote_rear_seat","crew",253],["hardpoint_seat_pilot","pilot",10]],"cam":true}
@@ -244,6 +226,12 @@
     "anvl-liberator": {
       "hardpoint_remote_turret_top": {"by":[["hardpoint_seat_gunner","crew",10],["hardpoint_seat_pilot","pilot",2]],"cam":false},
       "hardpoint_remote_turret_bottom": {"by":[["hardpoint_seat_gunner","crew",10]],"cam":false}
+    },
+    "grin-mfc": {
+      "hardpoint_grin_mtc_turret": {"by":[["hardpoint_seat_driver","pilot",10]],"cam":false}
+    },
+    "anvl-auxilia": {
+      "hardpoint_turret": {"by":[["hardpoint_seat_driver","pilot",15]],"cam":false}
     },
     "rsi-hermes": {
       "hardpoint_turret": {"by":[["hardpoint_seat_co_pilot","crew",100],["hardpoint_seat_pilot","pilot",10]],"cam":false}

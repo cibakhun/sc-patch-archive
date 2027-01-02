@@ -269,9 +269,10 @@ const shipCode = d.manufacturer ?? d.makerCode ?? t('ship.code.ship');
 // Auslesung) stehen, aber ohne Modell-Adresse und ohne Modellkasten (mesh),
 // und der Betrachter laedt nie.
 const holoAvail = HAS_PUBLIC_3D && !!(holoData || holoUrl);
-const holoCfg = HAS_PUBLIC_3D
+const holoCfg = (HAS_PUBLIC_3D
   ? holoData ?? (holoUrl ? { url: holoUrl, mesh: null, ax: null, ports: [], groups: [], defaultOn: [], kinds: {}, grpLabels: {}, icons: {}, masse: null, loc, finder: L('/items.html') } : null)
-  : holoData && { ...holoData, url: null, mesh: null };
+  : holoData && { ...holoData, url: null, mesh: null })
+  ?? { url: null, mesh: null, ax: null, ports: [], groups: [], defaultOn: [], kinds: {}, grpLabels: {}, icons: {}, masse: null, loc, finder: L('/items.html') };
 const hasGallery = gallery.length > 0;
 const stageModeCount = (hasVideo ? 1 : 0) + (hasGallery ? 1 : 0) + (holoAvail ? 1 : 0);
 // 16-04-PLAN.md Task 3, AENDERUNG 2 (16-UI-SPEC.md Detailvertrag Punkt 7/8):
@@ -2756,7 +2757,7 @@ span.sd__ref{color:var(--muted)}
       // Dieselbe Rangfolge wie #holodata unten: das eigene Modell vor FleetYards.
       huelle: !holoAvail ? null : holoData ? 'eigen' : holoUrl ? 'fleetyards' : null,
       wiki: zeigtWiki,
-      bild: hero?.api ? (d.image?.source ?? 'starcitizen.tools') : null,
+      bild: hero?.api ? (d.image?.source ?? 'starcitizen.tools') : gallery[0]?.src.includes('fleetyards.net') ? 'FleetYards' : null,
     })} />
   </div>
 </main>
@@ -3192,7 +3193,7 @@ span.sd__ref{color:var(--muted)}
     else if (ytPlayer && ytReady) { try { ytPlayer.mute(); ytPlayer.playVideo(); } catch (e) {} }
   });
 
-  // ---------- Holo (nur wenn Holodaten vorhanden) ----------
+  // ---------- Konsole und Holo (3D nur, wenn cfg.url ein Modell nennt) ----------
   var dataEl = document.getElementById('holodata');
   if (dataEl) {
     var cfg = JSON.parse(dataEl.textContent);

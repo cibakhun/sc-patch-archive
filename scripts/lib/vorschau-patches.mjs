@@ -24,7 +24,9 @@
    ============================================================ */
 
 /** Patches, deren Seite nur der Vorschau-Bau traegt (ids wie in src/data/patches/). */
-export const VORSCHAU_PATCHES = [];
+// 5-0-0 (22.12.2026): eigene Übersicht zum Katalog-Stand Alpha 5.0.0 LIVE,
+// bis Krisz sie abnimmt nur in der Vorschau (Präzedenz 4.10.3).
+export const VORSCHAU_PATCHES = ['5-0-0'];
 
 /** Die Patch-Dateien unter src/data/patches/, die der Live-Bau nicht einliest. */
 export const VORSCHAU_PATCH_DATEIEN = VORSCHAU_PATCHES.map((id) => `${id}.json`);

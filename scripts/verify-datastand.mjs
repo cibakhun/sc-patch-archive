@@ -127,20 +127,22 @@ const HANDPFLEGE = [];
 // 12913470): Loot-Fundorte neu aufgenommen, Klinke auf diesem Stand.
 // 24.11.2026, Datenlauf auf den Hotfix 4.10.3 (Client CL 13220821): alle
 // dreizehn Staende gemeinsam von CL 13165946 auf 13220821 gehoben.
+// 22.12.2026, Datenlauf auf 5.0.0 LIVE (Client CL 13468618, Build 5.0.205.33738):
+// alle dreizehn Staende gemeinsam von CL 13220821 auf 13468618 gehoben.
 const KLINKEN = {
-  'Loot-Fundorte': 13220821,
-  'Aaron-Halo': 13220821,
-  'Stanton-Anker': 13220821,
-  Missionen: 13220821,
-  Mining: 13220821,
-  Crafting: 13220821,
-  'Item-Katalog': 13220821,
-  Refinery: 13220821,
-  Zerlegung: 13220821,
-  Wikelo: 13220821,
-  Ausbeute: 13220821,
-  Fahrzeuge: 13220821,
-  Methoden: 13220821,
+  'Loot-Fundorte': 13468618,
+  'Aaron-Halo': 13468618,
+  'Stanton-Anker': 13468618,
+  Missionen: 13468618,
+  Mining: 13468618,
+  Crafting: 13468618,
+  'Item-Katalog': 13468618,
+  Refinery: 13468618,
+  Zerlegung: 13468618,
+  Wikelo: 13468618,
+  Ausbeute: 13468618,
+  Fahrzeuge: 13468618,
+  Methoden: 13468618,
 };
 
 // Toleranz des Kreuzvergleichs (Zusicherung 5) — anders als eine Klinke eine
@@ -361,6 +363,10 @@ console.log('\n[10] Dichtebaender: Erzeugung im Spiel geprueft');
     console.log(`    Ring ${ring.gameVersion}: Fingerabdruck ${ist} — Baender: ${erz.fingerabdruck}, geprueft ${erz.geprueft}`);
     if (ring.fingerabdruck !== ist) fail.push(`[10] assets/aaron-halo-gamefiles.json ring.fingerabdruck ${ring.fingerabdruck} passt nicht zu seinen Werten (${ist})`);
     if (erz.fingerabdruck !== ist) fail.push(`[10] Erzeugung der Dichtebaender geaendert (Baender ${erz.fingerabdruck}, Spiel ${ist}) — Baender neu vermessen, dann datamine-aaron-halo --erzeugung-uebernehmen`);
+    // Alpha 5.0 lieferte die Container-Grenzen als 0,0,0: mit Halbdicke 0
+    // bewertete Precision Jump gut ein Drittel der Wege falsch, und kein Tor sah es.
+    if (!(g.json.verticalHalfThicknessKm > 0) || g.json.verticalHalfThicknessKm !== ring.depthKm / 2) fail.push(`[10] verticalHalfThicknessKm ${g.json.verticalHalfThicknessKm} ist nicht die halbe Ringtiefe (${ring.depthKm} / 2) — node scripts/datamine-aaron-halo.mjs`);
+    if (!(g.json.outerRadiusKm > 0) || g.json.outerRadiusKm !== ring.outerRadiusKm) fail.push(`[10] outerRadiusKm ${g.json.outerRadiusKm} ist nicht der Aussenradius des Rings (${ring.outerRadiusKm}) — node scripts/datamine-aaron-halo.mjs`);
     if (erz.geprueft !== ring.gameVersion || erz.geprueft !== g.json.gameVersion) fail.push(`[10] erzeugung.geprueft ${erz.geprueft} ist nicht die Spielfassung des Rings (${ring.gameVersion}) bzw. der Datei (${g.json.gameVersion})`);
   }
 }

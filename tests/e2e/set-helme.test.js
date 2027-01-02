@@ -150,9 +150,14 @@ test('Im Datenstand stehen die bekannten Helme bei ihrem Set, kein Helm-Set einz
   // und keines der Helm-Sets von vorher steht noch einzeln da.
   const db = JSON.parse(readFileSync('assets/universal-items.json', 'utf8'));
   const ids = new Set(db.sets.map((s) => s.id));
-  for (const alt of ['balor-hch', 'cbh-3', 'g-2', 'fortifier', 'oracle', 'morningstar', 'horizon', 'argus'])
+  for (const alt of ['balor-hch', 'cbh-3', 'g-2', 'fortifier', 'oracle', 'morningstar', 'horizon'])
     assert.ok(!ids.has(alt), `Helm-Set ${alt} steht noch einzeln da`);
   const helmIn = (setId) => db.items.filter((i) => i.game?.setId === setId && i.game?.gameType === 'Char_Armor_Helmet').map((i) => i.name);
+  // 5.0 (22.12.2026): „argus" ist wieder eine Set-Id, aber fuer eine neue Helm-Reihe
+  // ohne Ruestung im eigenen Stamm (vgl_armor_light_helmet_04_*: Deepwell, Shubin II-A,
+  // Stratum, Suresteel). Die alten Argus-Helme (Stamm 01_01) stehen weiter bei TrueDef-Pro.
+  assert.deepEqual([...helmIn('argus')].sort(), ['Argus Helmet Deepwell', 'Argus Helmet Shubin II-A', 'Argus Helmet Stratum', 'Argus Helmet Suresteel'],
+    `Helm-Set argus traegt alte Argus-Helme: ${helmIn('argus').join(', ')}`);
   for (const [set, helm] of [['adp', 'Balor HCH Helmet Aqua'], ['pab-1', 'CBH-3 Helmet'], ['orc-mkv', 'G-2 Helmet'], ['citadel', 'Fortifier Helmet'],
     ['citadel-se', 'Fortifier Helmet'], ['lynx', 'Oracle Helmet'], ['inquisitor', 'Morningstar Helmet'], ['macflex', 'Horizon Helmet'], ['truedef-pro', 'Argus Helmet'],
     ['stitcher', 'The Butcher Helmet']]) {

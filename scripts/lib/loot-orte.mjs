@@ -47,8 +47,10 @@ export const ORTSARTEN = [
   },
   {
     key: 'bunker', de: 'Bunker', en: 'Bunkers',
-    // unterirdische Anlagen (ugf) auf den Planeten und Monden von Stanton
-    belegungen: ['V3SlotPreset_Loot_Military'],
+    // unterirdische Anlagen (ugf) auf den Planeten und Monden von Stanton.
+    // Seit 5.0 heisst die Belegung Loot_Security (vorher Loot_Military), gleiche
+    // 14 Himmelskoerper und Container.
+    belegungen: ['V3SlotPreset_Loot_Security'],
   },
   {
     key: 'kareah', de: 'Security Post Kareah', en: 'Security Post Kareah',
@@ -93,7 +95,15 @@ export const ORTSARTEN = [
     belegungen: [
       'AsteroidBase_Dungeon_001', 'AsteroidBase_Encounter_001', 'LootGeneration_SlotPreset_AsteroidBase_Pyro_Encounter',
       'V3SlotPreset_RockCracker', 'V3SlotPreset_RockCracker_Sandbox', 'V3SlotPreset_TSG',
+      // 5.0: Vanduul-Anlage in einer Asteroidenbasis in Nyx (pu/loc/mod/nyx/asteroid_base)
+      'V3SlotPreset_VanduulInc',
     ],
+  },
+  {
+    key: 'nyx-posten', de: 'Camps und Posten (Nyx I)', en: 'Camps and posts (Nyx I)',
+    // 5.0: kleine Orte auf der Oberflaeche von Nyx I — Camps, Sicherheitsposten,
+    // Baustellen, Forschungs- und Vermessungsstellen, Funkstationen, Verstecke
+    belegungen: ['V3SlotPreset_Loot_Generic_HCD'],
   },
   {
     key: 'raststationen', de: 'Raststationen', en: 'Rest stops',
@@ -133,8 +143,10 @@ export const ORTSARTEN = [
 export const VERSTECKT = {
   // Steht im Siege-of-Orison-Container und in einem Kampf-Overlay ohne
   // Himmelskoerper; ihre Items fuehrt V3SlotPreset_SOO vollstaendig mit. Als
-  // eigene Zeile hiesse sie nur „Stanton (im All)" ohne Ort.
-  V3SlotPreset_Loot_Generic: 'Ersatzbelegung des Siege-of-Orison-Inhalts, Items stecken schon in V3SlotPreset_SOO',
+  // eigene Zeile hiesse sie nur „Stanton (im All)" ohne Ort. Seit 5.0 heisst sie
+  // Loot_Generic_NonHCD (vorher Loot_Generic), gleiche Container; alle ihre
+  // Items stehen auch unter V3SlotPreset_SOO (gemessen: 0 ausserhalb).
+  V3SlotPreset_Loot_Generic_NonHCD: 'Ersatzbelegung des Siege-of-Orison-Inhalts, Items stecken schon in V3SlotPreset_SOO',
 };
 
 /** Sternsysteme: Wurzel-Praefix -> Anzeigename (Eigenname, beide Sprachen). */
@@ -157,6 +169,7 @@ export const KOERPER = {
   'pyro/pyro5a': 'Pyro V-a (Ignis)', 'pyro/pyro5b': 'Pyro V-b (Vatra)', 'pyro/pyro5c': 'Pyro V-c (Adir)', 'pyro/pyro5d': 'Pyro V-d (Fairo)',
   'pyro/pyro5e': 'Pyro V-e (Fuego)', 'pyro/pyro5f': 'Pyro V-f (Vuur)', 'pyro/pyro6': 'Pyro VI (Terminus)',
   'pyro/pyrosystem': '*',
+  'nyx/nyx1': 'Nyx I',
   'nyx/nyxsystem': '*',
 };
 const KOERPER_REIHE = new Map(Object.keys(KOERPER).map((k, i) => [k, i]));
