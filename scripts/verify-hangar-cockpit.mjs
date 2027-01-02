@@ -53,6 +53,7 @@
    per Commit, dessen Botschaft die Ursache nennt). Danach das Tor ohne
    Schalter laufen lassen.
    ============================================================ */
+import { lackabgang50 } from './lib/hangar-5-0-bestand.mjs';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { availableParallelism } from 'node:os';
@@ -81,7 +82,7 @@ async function main() {
   const KLINKE_FILE = join(ROOT, 'scripts', 'lib', 'hangar-cockpit-klinke.json');
   // 29.10.2026, erster Stand nach dem Neubau (pc/hangar-cockpit): alle 231
   // Schiffe der Seite mit Werkslack (Freelancer und Andromeda frei seit #246)
-  const KLINKE_SCHIFFE = 231;
+  // KLINKE_SCHIFFE folgt unten nach dem Stage-Abgleich.
   // Spiel einer Neuberechnung: 3 von 160 Strahlen (2 %). Mehr ist ein
   // Rueckfall, kein Rauschen (Gladius vor dem Fix: 10, Wolf: 76).
   const TOL = 3;
@@ -117,6 +118,8 @@ async function main() {
   }
   // Was der Viewer nicht zeichnet, zaehlt nicht: isDamageMesh aus dem
   // ausgelieferten Viewer (Schadensnetze, PR #246), dieselbe Regel wie dort
+  const lackabgang = lackabgang50(JSON.parse(readFileSync(join(ROOT, 'src/data/vehicles.json'), 'utf8')), models);
+  const KLINKE_SCHIFFE = 231 - lackabgang.length;
   const viewer = stage.viewer ? join(DIST, pathOf(stage.viewer).replace(/^\//, '')) : null;
   let damage = null;
   try { damage = viewer && existsSync(viewer) ? (await import(pathToFileURL(viewer).href)).isDamageMesh : null; } catch (e) { fail(`der Viewer ${stage.viewer} laedt nicht als Modul (${e.message})`); }
@@ -169,7 +172,7 @@ async function main() {
     else if (r.durch > k.durch) soft.push({ ...s, r, k });
     else if (r.durch < k.durch) sinkt.push(s.id);
   }
-  const zombies = Object.keys(K).filter((id) => !here.some((s) => s.id === id));
+  const zombies = Object.keys(K).filter((id) => !lackabgang.includes(id) && !here.some((s) => s.id === id));
   const glas = here.filter((s) => res.get(s.id)?.rays);
   const mittel = glas.length ? glas.reduce((a, s) => a + pct(res.get(s.id)), 0) / glas.length : 0;
   const ausn = here.filter((s) => K[s.id]?.ausnahme);

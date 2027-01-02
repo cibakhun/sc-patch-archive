@@ -102,7 +102,12 @@ const KLINKE = {
   werkzeuge: 130, // Blaetter mit Wegen in die Werkzeuge (139)
   fahrzeug: 170, // Fahrzeug-Items mit Datenblatt (178)
   spanne: 1450, // Blaetter mit Preisspanne (1.499)
-  systemZeilen: 56000, // verglichene Bezugszeilen mit System (57.976)
+  // 56.000 -> 54.000 am 22.12.2026 (Alpha 5.0, gemessen 55.989): in 5.0 traegt
+  // nur noch 1 Item den Eltern-Tag Armor.FPS, den LootTable.Armor der aelteren
+  // Belegungen (Schrottplaetze, Hoehlen, Aussenposten, Kareah …) exakt verlangt;
+  // ~1.690 Ruestungsteile verlieren dort ihre Fundort-Zeile. Fundort-Zeilen mit
+  // System gesamt 33.982 -> 31.929.
+  systemZeilen: 54000, // verglichene Bezugszeilen mit System (55.989)
   werte: 3650, // Blaetter mit technischen Daten (3.773)
   werteZeilen: 11000, // verglichene Wertezeilen (11.285)
   sets: 135, // Sets der Werkbank, auf Blatt-Links geprueft (143)

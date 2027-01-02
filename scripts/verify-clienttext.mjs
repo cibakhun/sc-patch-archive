@@ -418,7 +418,12 @@ for (const seite of stichprobe) {
   };
   await p.settle(5000);
   pruefe(p.ernte(), { art: 'beim Laden' });
-  const z = await erkunde(p, { beiErnte: pruefe });
+  // 5.0: Der Crafting-Rechner braucht mit groesserem Katalog auf langsamen
+  // Testrechnern mehr Zeit. Dieselben Bedienschritte und Textklinken bleiben;
+  // ein abgebrochenes Crafting-Erkunden ist weiterhin ein Fehler.
+  const istCrafting = seite === 'topics/crafting.html' || seite === 'de/topics/crafting.html';
+  const z = await erkunde(p, { beiErnte: pruefe, ...(istCrafting ? { budgetMs: 180_000 } : {}) });
+  if (istCrafting && z.abgebrochen) fehler.push(`/${seite}: Zeitbudget fuer Crafting-Pruefung erschoepft`);
   for (const f of new Set(p.fehler)) funde.abbruch.push(`/${seite}: ${f.slice(0, 300)}`);
   bilanz.push({ seite, texte, arten: z.arten, aktionen: z.aktionen, abgebrochen: z.abgebrochen, ms: Date.now() - tS });
   p.schliesse();

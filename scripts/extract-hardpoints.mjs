@@ -156,6 +156,10 @@ const SLUG_ALIAS = {
   // Greycat MDC/MTC teilen die MXC-Plattform
   'grin-mdc': 'grin-mxc',
   'grin-mtc': 'grin-mxc',
+  // 5.0: MFC (Record nennt GRIN_MXC.xml als Implementierung) und HM6 Auxilia
+  // (ANVL_Spartan.xml) haben keine eigene Rumpf-cga
+  'grin-mfc': 'grin-mxc',
+  'anvl-auxilia': 'anvl-spartan',
   // Hornet Mk2: ANVL_Hornet_F7A.cga IST das Mk2-Airframe (Mk1 liegt separat
   // als ANVL_Hornet_F7A_MK1.cga); zivile Mk2 ohne eigene Hull -> F7A-Mk2-Hull
   'anvl-hornet-f7c-mk2': 'anvl-hornet-f7a',

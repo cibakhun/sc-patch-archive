@@ -46,6 +46,9 @@ const ALIAS = {
   '85x': '85x limited',
   'm50': 'm50 interceptor',
   'nova tank': 'nova',
+  // 5.0: der Record argo_mpuv_1t heisst im Spiel jetzt "MPUV" (Modulplattform),
+  // UEX fuehrt ihn weiter als "MPUV Tractor"
+  'mpuv tractor': 'mpuv',
   // 4.10.2: das Spiel nennt die Gold-Standard-Constellations "Mk IV", UEX
   // fuehrt sie (noch) unter dem alten Namen
   'constellation andromeda': 'constellation mk iv andromeda',

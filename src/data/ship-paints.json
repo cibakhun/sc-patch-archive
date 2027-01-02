@@ -1472,213 +1472,6 @@
         }
       ]
     },
-    "orig-600i-bis2951": {
-      "base": {
-        "a": "#03070c",
-        "b": "#252526",
-        "c": "#252526",
-        "finish": {
-          "a": {
-            "specular": "#3166a7",
-            "gloss": 113
-          },
-          "b": {
-            "specular": "#3b3b3b",
-            "gloss": 132
-          },
-          "c": {
-            "specular": "#3b3b3b",
-            "gloss": 250
-          }
-        }
-      },
-      "paints": [
-        {
-          "id": "7446be8487edca039c41fafc4a8c09ad",
-          "name": "600i 2951 Best in Show Livery",
-          "tag": "Paint_600i_BIS2951",
-          "a": "#03070c",
-          "b": "#252526",
-          "c": "#252526",
-          "finish": {
-            "a": {
-              "specular": "#3166a7",
-              "gloss": 113
-            },
-            "b": {
-              "specular": "#3b3b3b",
-              "gloss": 132
-            },
-            "c": {
-              "specular": "#3b3b3b",
-              "gloss": 250
-            }
-          },
-          "pattern": false
-        },
-        {
-          "id": "6b418d1943b5c0168a40e14f08cb9faf",
-          "name": "600i 2953 Best in Show Livery",
-          "tag": "Paint_600i_BIS2953_Purple_Blue_Cyan",
-          "a": "#000000",
-          "b": "#000000",
-          "c": "#000000",
-          "finish": {
-            "a": {
-              "specular": "#3b3b3b",
-              "gloss": 225
-            },
-            "b": {
-              "specular": "#3b3b3b",
-              "gloss": 237
-            },
-            "c": {
-              "specular": "#00f2ff",
-              "gloss": 255
-            }
-          },
-          "pattern": true
-        },
-        {
-          "id": "6e4f3931d6c266fe2eeccc5aa205bd94",
-          "name": "600i 2954 Auspicious Red Dog Livery",
-          "tag": "Paint_600i_LunarNewYears2954_Red_Gold_Dog",
-          "a": "#68221a",
-          "b": "#68221a",
-          "c": "#000000",
-          "finish": {
-            "a": {
-              "specular": "#3b3b3b",
-              "gloss": 150
-            },
-            "b": {
-              "specular": "#3b3b3b",
-              "gloss": 150
-            },
-            "c": {
-              "specular": "#ac8f61",
-              "gloss": 190
-            }
-          },
-          "pattern": false
-        },
-        {
-          "id": "5c473d4517a29542688ee9f686f4b6b7",
-          "name": "600i 2954 Auspicious Red Dragon Livery",
-          "tag": "Paint_600i_LunarNewYears2954_Red_Gold_Dragon",
-          "a": "#68221a",
-          "b": "#68221a",
-          "c": "#000000",
-          "finish": {
-            "a": {
-              "specular": "#3b3b3b",
-              "gloss": 150
-            },
-            "b": {
-              "specular": "#3b3b3b",
-              "gloss": 150
-            },
-            "c": {
-              "specular": "#ac8f61",
-              "gloss": 190
-            }
-          },
-          "pattern": false
-        },
-        {
-          "id": "c7425b92b175f52ca669a088b85f0a9e",
-          "name": "600i Cold Forge Livery",
-          "tag": "Paint_600i_IAE_2952_Black_Red",
-          "a": "#2f2f2f",
-          "b": "#881c1e",
-          "c": "#881c1e",
-          "finish": {
-            "a": {
-              "specular": "#3b3b3b",
-              "gloss": 248
-            },
-            "b": {
-              "specular": "#313131",
-              "gloss": 212
-            },
-            "c": {
-              "specular": "#3b3b3b",
-              "gloss": 209
-            }
-          },
-          "pattern": false
-        },
-        {
-          "id": "1d41ce388a690cb479a6422053bd51b1",
-          "name": "600i Fortuna Livery",
-          "tag": "Paint_600i_StellaFortuna2952_Green",
-          "a": "#101010",
-          "b": "#2a2a2a",
-          "c": "#2a2a2a",
-          "finish": {
-            "a": {
-              "specular": "#273628",
-              "gloss": 245
-            },
-            "b": {
-              "specular": "#3b3b3b",
-              "gloss": 183
-            },
-            "c": {
-              "specular": "#3b3b3b",
-              "gloss": 230
-            }
-          },
-          "pattern": false
-        },
-        {
-          "id": "444256a749c78217ebab812c3626f996",
-          "name": "600i Foundation Guide Livery",
-          "tag": "Paint_600i_Touring_Blue_Turquoise",
-          "a": "#000000",
-          "b": "#126764",
-          "c": "#d2d2d2",
-          "finish": {
-            "a": {
-              "specular": "#a0a0a0",
-              "gloss": 255
-            },
-            "b": {
-              "specular": "#373737",
-              "gloss": 255
-            },
-            "c": {
-              "specular": "#373737",
-              "gloss": 255
-            }
-          },
-          "pattern": false
-        },
-        {
-          "id": "cd4759416a4287b78d4c21e61e1a3791",
-          "name": "600i Sterling Livery",
-          "tag": "Paint_600i_IAE_2952_Metal",
-          "a": "#000000",
-          "b": "#000000",
-          "c": "#000000",
-          "finish": {
-            "a": {
-              "specular": "#909090",
-              "gloss": 209
-            },
-            "b": {
-              "specular": "#909090",
-              "gloss": 210
-            },
-            "c": {
-              "specular": "#909090",
-              "gloss": 210
-            }
-          },
-          "pattern": true
-        }
-      ]
-    },
     "orig-600i-touring": {
       "base": {
         "a": "#acacac",
@@ -8136,6 +7929,305 @@
             "c": {
               "specular": "#3b3b3b",
               "gloss": 255
+            }
+          },
+          "pattern": true
+        }
+      ]
+    },
+    "anvl-ballista": {
+      "base": {
+        "a": "#474d3e",
+        "b": "#272a22",
+        "c": "#717171",
+        "finish": {
+          "a": {
+            "specular": "#3b3b3b",
+            "gloss": 255
+          },
+          "b": {
+            "specular": "#3b3b3b",
+            "gloss": 200
+          },
+          "c": {
+            "specular": "#3b3b3b",
+            "gloss": 191
+          }
+        }
+      },
+      "paints": [
+        {
+          "id": "f046a77ce315d103feecf384f29210a2",
+          "name": "Anvil HM6 Ballista Dunestalker",
+          "tag": "Paint_Ballista_Black_Sand_Stripe",
+          "a": "#6b6359",
+          "b": "#5a5148",
+          "c": "#827560",
+          "finish": {
+            "a": {
+              "specular": "#3b3b3b",
+              "gloss": 255
+            },
+            "b": {
+              "specular": "#3b3b3b",
+              "gloss": 227
+            },
+            "c": {
+              "specular": "#3b3b3b",
+              "gloss": 169
+            }
+          },
+          "pattern": true
+        },
+        {
+          "id": "0e4ca3d9d7a13464b80bf9f88a42b58c",
+          "name": "Anvil HM6 Ballista Snowblind",
+          "tag": "Paint_Ballista_Camo_01",
+          "a": "#484848",
+          "b": "#1d2123",
+          "c": "#2c2c2c",
+          "finish": {
+            "a": {
+              "specular": "#3b3b3b",
+              "gloss": 160
+            },
+            "b": {
+              "specular": "#3b3b3b",
+              "gloss": 90
+            },
+            "c": {
+              "specular": "#3b3b3b",
+              "gloss": 210
+            }
+          },
+          "pattern": true
+        },
+        {
+          "id": "b4473d3c8016eca7f61def40d11ef6a9",
+          "name": "HM6 Arbor Camo Livery",
+          "tag": "Paint_Atlas_Black_Green_Brown_Camo",
+          "a": "#222222",
+          "b": "#333e2c",
+          "c": "#4d3224",
+          "finish": {
+            "a": {
+              "specular": "#3b3b3b",
+              "gloss": 228
+            },
+            "b": {
+              "specular": "#3b3b3b",
+              "gloss": 208
+            },
+            "c": {
+              "specular": "#3b3b3b",
+              "gloss": 208
+            }
+          },
+          "pattern": true
+        },
+        {
+          "id": "9949ca87014c35b3f06765cf03f98e9a",
+          "name": "HM6 Beachhead Camo Livery",
+          "tag": "Paint_Atlas_Sand_Camo",
+          "a": "#9f8e81",
+          "b": "#917f74",
+          "c": "#665e5c",
+          "finish": {
+            "a": {
+              "specular": "#3b3b3b",
+              "gloss": 255
+            },
+            "b": {
+              "specular": "#3b3b3b",
+              "gloss": 227
+            },
+            "c": {
+              "specular": "#3b3b3b",
+              "gloss": 169
+            }
+          },
+          "pattern": true
+        },
+        {
+          "id": "e643956aee1bf1ce73e2a12fbe42c1b8",
+          "name": "HM6 Firefront Livery",
+          "tag": "Paint_Atlas_Black_Red_White",
+          "a": "#282828",
+          "b": "#862a2a",
+          "c": "#bebebe",
+          "finish": {
+            "a": {
+              "specular": "#3e3e3e",
+              "gloss": 255
+            },
+            "b": {
+              "specular": "#3b3b3b",
+              "gloss": 255
+            },
+            "c": {
+              "specular": "#3b3b3b",
+              "gloss": 255
+            }
+          },
+          "pattern": true
+        },
+        {
+          "id": "d44ce2bfa23a252888ec19cd3bb80c87",
+          "name": "HM6 Ice Storm Camo Livery",
+          "tag": "Paint_Atlas_White_Grey_Camo",
+          "a": "#747c7f",
+          "b": "#1d2123",
+          "c": "#61676a",
+          "finish": {
+            "a": {
+              "specular": "#3b3b3b",
+              "gloss": 160
+            },
+            "b": {
+              "specular": "#3b3b3b",
+              "gloss": 90
+            },
+            "c": {
+              "specular": "#3b3b3b",
+              "gloss": 210
+            }
+          },
+          "pattern": true
+        },
+        {
+          "id": "9749421174b4aad02bbc646300a25db7",
+          "name": "HM6 Jade Storm Livery",
+          "tag": "Paint_Atlas_Metal",
+          "a": "#000000",
+          "b": "#000000",
+          "c": "#000000",
+          "finish": {
+            "a": {
+              "specular": "#777f87",
+              "gloss": 158
+            },
+            "b": {
+              "specular": "#777f87",
+              "gloss": 161
+            },
+            "c": {
+              "specular": "#777f87",
+              "gloss": 181
+            }
+          },
+          "pattern": true
+        },
+        {
+          "id": "ff4794b2710b46b02aef601c38c5d7b8",
+          "name": "HM6 Polar Camo Livery",
+          "tag": "Paint_Spartan_IAE2951_Grey_White_Camo",
+          "a": "#e6e6e6",
+          "b": "#727e87",
+          "c": "#50575d",
+          "finish": {
+            "a": {
+              "specular": "#3b3b3b",
+              "gloss": 195
+            },
+            "b": {
+              "specular": "#3b3b3b",
+              "gloss": 193
+            },
+            "c": {
+              "specular": "#3b3b3b",
+              "gloss": 192
+            }
+          },
+          "pattern": true
+        },
+        {
+          "id": "15422431b6c1e48dfa75f2505215a881",
+          "name": "HM6 Ranger Livery",
+          "tag": "Paint_Spartan_Ranger_GreenCamo",
+          "a": "#565c4e",
+          "b": "#474c40",
+          "c": "#393430",
+          "finish": {
+            "a": {
+              "specular": "#3b3b3b",
+              "gloss": 255
+            },
+            "b": {
+              "specular": "#3b3b3b",
+              "gloss": 200
+            },
+            "c": {
+              "specular": "#3b3b3b",
+              "gloss": 191
+            }
+          },
+          "pattern": true
+        },
+        {
+          "id": "ac49d4ea3ee883d8c77c7ddb634e34a9",
+          "name": "HM6 Sandstorm Camo Livery",
+          "tag": "Paint_Atlas_Orange_Green_Camo",
+          "a": "#94684e",
+          "b": "#4c4e3f",
+          "c": "#423e35",
+          "finish": {
+            "a": {
+              "specular": "#3b3b3b",
+              "gloss": 255
+            },
+            "b": {
+              "specular": "#3b3b3b",
+              "gloss": 226
+            },
+            "c": {
+              "specular": "#3b3b3b",
+              "gloss": 179
+            }
+          },
+          "pattern": true
+        },
+        {
+          "id": "6b433a3877d4550bd294ea7263748ab7",
+          "name": "HM6 Sidewinder Livery",
+          "tag": "Paint_Spartan_Sidewinder_Brown",
+          "a": "#6d635f",
+          "b": "#3d3d3d",
+          "c": "#a89589",
+          "finish": {
+            "a": {
+              "specular": "#3b3b3b",
+              "gloss": 255
+            },
+            "b": {
+              "specular": "#3b3b3b",
+              "gloss": 227
+            },
+            "c": {
+              "specular": "#3b3b3b",
+              "gloss": 185
+            }
+          },
+          "pattern": false
+        },
+        {
+          "id": "4d448924cb7a7456e757b95647255fb0",
+          "name": "HM6 Stonefall Livery",
+          "tag": "Paint_Atlas_Grey",
+          "a": "#313131",
+          "b": "#434343",
+          "c": "#525252",
+          "finish": {
+            "a": {
+              "specular": "#3b3b3b",
+              "gloss": 228
+            },
+            "b": {
+              "specular": "#3b3b3b",
+              "gloss": 208
+            },
+            "c": {
+              "specular": "#3b3b3b",
+              "gloss": 169
             }
           },
           "pattern": true
@@ -26610,6 +26702,29 @@
       },
       "paints": [
         {
+          "id": "1346f323a5b59213faf46af5d8978686",
+          "name": "Hammerhead 2949 Best In Show Livery",
+          "tag": "Paint_Hammerhead_Showdown",
+          "a": "#3f3f3f",
+          "b": "#7d7d7d",
+          "c": "#6b2d5a",
+          "finish": {
+            "a": {
+              "specular": "#343419",
+              "gloss": 236
+            },
+            "b": {
+              "specular": "#4a4a4a",
+              "gloss": 255
+            },
+            "c": {
+              "specular": "#3b3b3b",
+              "gloss": 255
+            }
+          },
+          "pattern": false
+        },
+        {
           "id": "3c4a63785287125344054b32a66c8a85",
           "name": "Hammerhead Fortuna Livery",
           "tag": "Paint_Hammerhead_StellaFortuna_Green",
@@ -30129,8 +30244,31 @@
       },
       "paints": [
         {
+          "id": "03403bb41fd898fb2dd48b1323bcfabe",
+          "name": "MXC Backwoods Camo Livery",
+          "tag": "Paint_MTC_green_brown_green",
+          "a": "#2b3226",
+          "b": "#4e3824",
+          "c": "#2b3226",
+          "finish": {
+            "a": {
+              "specular": "#3b3b3b",
+              "gloss": 255
+            },
+            "b": {
+              "specular": "#3b3b3b",
+              "gloss": 255
+            },
+            "c": {
+              "specular": "#3b3b3b",
+              "gloss": 255
+            }
+          },
+          "pattern": true
+        },
+        {
           "id": "cc4e53036321139760fb4b4731b4d686",
-          "name": "MTC Baracus Livery",
+          "name": "MXC Baracus Livery",
           "tag": "Paint_MTC_Grey_Black_Red_Solid",
           "a": "#505050",
           "b": "#3c3c3c",
@@ -30153,7 +30291,7 @@
         },
         {
           "id": "374ce8aa57d0b85a202d84843314b191",
-          "name": "MTC Boreal Livery",
+          "name": "MXC Boreal Livery",
           "tag": "Paint_MTC_Grey_Lightgrey_Orange_Solid",
           "a": "#6e6f71",
           "b": "#bcbdbf",
@@ -30176,7 +30314,7 @@
         },
         {
           "id": "024cf12f1b41ad4b1f507ccb6170a981",
-          "name": "MTC Brushwood Camo Livery",
+          "name": "MXC Brushwood Camo Livery",
           "tag": "Paint_MTC_Black_Grey_Red_Camo",
           "a": "#0f0f0f",
           "b": "#3c3c3c",
@@ -30198,8 +30336,31 @@
           "pattern": true
         },
         {
+          "id": "b0458c2e78fa442e72be8ffdde9215b0",
+          "name": "MXC Cadet Livery",
+          "tag": "Paint_MTC_Lightgrey_Lightgrey_Red_Solid",
+          "a": "#606060",
+          "b": "#6b6b6b",
+          "c": "#77392b",
+          "finish": {
+            "a": {
+              "specular": "#878787",
+              "gloss": 100
+            },
+            "b": {
+              "specular": "#535353",
+              "gloss": 100
+            },
+            "c": {
+              "specular": "#3b3b3b",
+              "gloss": 255
+            }
+          },
+          "pattern": true
+        },
+        {
           "id": "d74828db59a322d7bd5befe1f4bad79e",
-          "name": "MTC Citizens for Prosperity Liberation Livery",
+          "name": "MXC Citizens for Prosperity Liberation Livery",
           "tag": "Paint_MTC_Green_Black_Grey_cfp",
           "a": "#35342d",
           "b": "#222122",
@@ -30222,7 +30383,7 @@
         },
         {
           "id": "854e04e737b6616022b8500dec7392bf",
-          "name": "MTC Filament Livery",
+          "name": "MXC Filament Livery",
           "tag": "Paint_MTC_Grey_Black_Yellow_Solid",
           "a": "#6e6f71",
           "b": "#373737",
@@ -30244,8 +30405,31 @@
           "pattern": true
         },
         {
+          "id": "de4a4b37124660a4a41ae41a425415b0",
+          "name": "MXC Goldstrike Livery",
+          "tag": "Paint_MTC_gold_grey_grey",
+          "a": "#7d4b11",
+          "b": "#444444",
+          "c": "#3d4042",
+          "finish": {
+            "a": {
+              "specular": "#c88218",
+              "gloss": 255
+            },
+            "b": {
+              "specular": "#383838",
+              "gloss": 255
+            },
+            "c": {
+              "specular": "#383838",
+              "gloss": 255
+            }
+          },
+          "pattern": true
+        },
+        {
           "id": "ac48d5e67b2ce65ed84a9a67beb63b96",
-          "name": "MTC Headhunters Reaper Livery",
+          "name": "MXC Headhunters Reaper Livery",
           "tag": "Paint_MTC_Beige_Grey_Red_Headhunters",
           "a": "#4d4b47",
           "b": "#828588",
@@ -30258,52 +30442,6 @@
             "b": {
               "specular": "#3b3b3b",
               "gloss": 255
-            },
-            "c": {
-              "specular": "#3b3b3b",
-              "gloss": 255
-            }
-          },
-          "pattern": true
-        },
-        {
-          "id": "724d22d622e67a040d60d9b78a008294",
-          "name": "MTC Moonstone Livery",
-          "tag": "Paint_MTC_Black_Grey_Blue_Solid",
-          "a": "#0f0f0f",
-          "b": "#676767",
-          "c": "#434d5a",
-          "finish": {
-            "a": {
-              "specular": "#434d5a",
-              "gloss": 255
-            },
-            "b": {
-              "specular": "#434d5a",
-              "gloss": 215
-            },
-            "c": {
-              "specular": "#9c9c9c",
-              "gloss": 255
-            }
-          },
-          "pattern": true
-        },
-        {
-          "id": "b0458c2e78fa442e72be8ffdde9215b0",
-          "name": "MXC Cadet Livery",
-          "tag": "Paint_MTC_Lightgrey_Lightgrey_Red_Solid",
-          "a": "#606060",
-          "b": "#6b6b6b",
-          "c": "#77392b",
-          "finish": {
-            "a": {
-              "specular": "#878787",
-              "gloss": 100
-            },
-            "b": {
-              "specular": "#535353",
-              "gloss": 100
             },
             "c": {
               "specular": "#3b3b3b",
@@ -30336,6 +30474,29 @@
           "pattern": true
         },
         {
+          "id": "724d22d622e67a040d60d9b78a008294",
+          "name": "MXC Moonstone Livery",
+          "tag": "Paint_MTC_Black_Grey_Blue_Solid",
+          "a": "#0f0f0f",
+          "b": "#676767",
+          "c": "#434d5a",
+          "finish": {
+            "a": {
+              "specular": "#434d5a",
+              "gloss": 255
+            },
+            "b": {
+              "specular": "#434d5a",
+              "gloss": 215
+            },
+            "c": {
+              "specular": "#9c9c9c",
+              "gloss": 255
+            }
+          },
+          "pattern": true
+        },
+        {
           "id": "4245c27ea93f5e335ed5d5b8670980bf",
           "name": "MXC Perdition Livery",
           "tag": "Paint_MTC_Black_Black_Gold_Solid",
@@ -30354,6 +30515,52 @@
             "c": {
               "specular": "#c08538",
               "gloss": 241
+            }
+          },
+          "pattern": true
+        },
+        {
+          "id": "1248ca9bfeff00295e36cd3855c319aa",
+          "name": "MXC Purslane Livery",
+          "tag": "Paint_MTC_green_green_yellow",
+          "a": "#595b52",
+          "b": "#4c5045",
+          "c": "#9b7124",
+          "finish": {
+            "a": {
+              "specular": "#3b3b3b",
+              "gloss": 255
+            },
+            "b": {
+              "specular": "#3b3b3b",
+              "gloss": 255
+            },
+            "c": {
+              "specular": "#3b3b3b",
+              "gloss": 255
+            }
+          },
+          "pattern": true
+        },
+        {
+          "id": "1343a9be1d1a8b39387c35ce1be5d9a4",
+          "name": "MXC Steelheart Livery",
+          "tag": "Paint_MTC_blue_grey_red",
+          "a": "#505762",
+          "b": "#575a5d",
+          "c": "#781f1f",
+          "finish": {
+            "a": {
+              "specular": "#3b3b3b",
+              "gloss": 255
+            },
+            "b": {
+              "specular": "#3b3b3b",
+              "gloss": 255
+            },
+            "c": {
+              "specular": "#383839",
+              "gloss": 190
             }
           },
           "pattern": true
@@ -35396,6 +35603,29 @@
           "pattern": false
         },
         {
+          "id": "2247c7a316ca59a314a569a0ed4a2a93",
+          "name": "MPUV Firebrand Livery",
+          "tag": "Paint_MPUV_1T_Red_Black_Metallic",
+          "a": "#242424",
+          "b": "#000000",
+          "c": "#000000",
+          "finish": {
+            "a": {
+              "specular": "#ff0000",
+              "gloss": 255
+            },
+            "b": {
+              "specular": "#505050",
+              "gloss": 211
+            },
+            "c": {
+              "specular": "#3b3b3b",
+              "gloss": 255
+            }
+          },
+          "pattern": false
+        },
+        {
           "id": "9942a4397dbde2c0419367015301fea7",
           "name": "MPUV Lovestruck Livery",
           "tag": "Paint_MPUV_Lovestruck_Pink_Black",
@@ -35442,31 +35672,8 @@
           "pattern": true
         },
         {
-          "id": "2247c7a316ca59a314a569a0ed4a2a93",
-          "name": "MPUV-1T Firebrand Livery",
-          "tag": "Paint_MPUV_1T_Red_Black_Metallic",
-          "a": "#242424",
-          "b": "#000000",
-          "c": "#000000",
-          "finish": {
-            "a": {
-              "specular": "#ff0000",
-              "gloss": 255
-            },
-            "b": {
-              "specular": "#505050",
-              "gloss": 211
-            },
-            "c": {
-              "specular": "#3b3b3b",
-              "gloss": 255
-            }
-          },
-          "pattern": false
-        },
-        {
           "id": "c04de33a2ea684e8b81076890883a48f",
-          "name": "MPUV-1T Storm Grey Livery",
+          "name": "MPUV Storm Grey Livery",
           "tag": "Paint_MPUV_1T_Lightgrey_grey",
           "a": "#514c48",
           "b": "#413d3a",
@@ -35489,7 +35696,7 @@
         },
         {
           "id": "944396cae0478562fb2366750fd33abc",
-          "name": "MPUV-1T Sunlight Livery",
+          "name": "MPUV Sunlight Livery",
           "tag": "Paint_MPUV_1T_Yellow_Black",
           "a": "#f4a209",
           "b": "#262626",
@@ -35557,6 +35764,29 @@
           "pattern": false
         },
         {
+          "id": "2247c7a316ca59a314a569a0ed4a2a93",
+          "name": "MPUV Firebrand Livery",
+          "tag": "Paint_MPUV_1T_Red_Black_Metallic",
+          "a": "#242424",
+          "b": "#000000",
+          "c": "#000000",
+          "finish": {
+            "a": {
+              "specular": "#ff0000",
+              "gloss": 255
+            },
+            "b": {
+              "specular": "#505050",
+              "gloss": 211
+            },
+            "c": {
+              "specular": "#3b3b3b",
+              "gloss": 255
+            }
+          },
+          "pattern": false
+        },
+        {
           "id": "9942a4397dbde2c0419367015301fea7",
           "name": "MPUV Lovestruck Livery",
           "tag": "Paint_MPUV_Lovestruck_Pink_Black",
@@ -35603,31 +35833,8 @@
           "pattern": true
         },
         {
-          "id": "2247c7a316ca59a314a569a0ed4a2a93",
-          "name": "MPUV-1T Firebrand Livery",
-          "tag": "Paint_MPUV_1T_Red_Black_Metallic",
-          "a": "#242424",
-          "b": "#000000",
-          "c": "#000000",
-          "finish": {
-            "a": {
-              "specular": "#ff0000",
-              "gloss": 255
-            },
-            "b": {
-              "specular": "#505050",
-              "gloss": 211
-            },
-            "c": {
-              "specular": "#3b3b3b",
-              "gloss": 255
-            }
-          },
-          "pattern": false
-        },
-        {
           "id": "c04de33a2ea684e8b81076890883a48f",
-          "name": "MPUV-1T Storm Grey Livery",
+          "name": "MPUV Storm Grey Livery",
           "tag": "Paint_MPUV_1T_Lightgrey_grey",
           "a": "#514c48",
           "b": "#413d3a",
@@ -35650,7 +35857,7 @@
         },
         {
           "id": "944396cae0478562fb2366750fd33abc",
-          "name": "MPUV-1T Sunlight Livery",
+          "name": "MPUV Sunlight Livery",
           "tag": "Paint_MPUV_1T_Yellow_Black",
           "a": "#f4a209",
           "b": "#262626",
@@ -35718,6 +35925,29 @@
           "pattern": false
         },
         {
+          "id": "2247c7a316ca59a314a569a0ed4a2a93",
+          "name": "MPUV Firebrand Livery",
+          "tag": "Paint_MPUV_1T_Red_Black_Metallic",
+          "a": "#242424",
+          "b": "#000000",
+          "c": "#000000",
+          "finish": {
+            "a": {
+              "specular": "#ff0000",
+              "gloss": 255
+            },
+            "b": {
+              "specular": "#505050",
+              "gloss": 211
+            },
+            "c": {
+              "specular": "#3b3b3b",
+              "gloss": 255
+            }
+          },
+          "pattern": true
+        },
+        {
           "id": "9942a4397dbde2c0419367015301fea7",
           "name": "MPUV Lovestruck Livery",
           "tag": "Paint_MPUV_Lovestruck_Pink_Black",
@@ -35764,31 +35994,8 @@
           "pattern": true
         },
         {
-          "id": "2247c7a316ca59a314a569a0ed4a2a93",
-          "name": "MPUV-1T Firebrand Livery",
-          "tag": "Paint_MPUV_1T_Red_Black_Metallic",
-          "a": "#242424",
-          "b": "#000000",
-          "c": "#000000",
-          "finish": {
-            "a": {
-              "specular": "#ff0000",
-              "gloss": 255
-            },
-            "b": {
-              "specular": "#505050",
-              "gloss": 211
-            },
-            "c": {
-              "specular": "#3b3b3b",
-              "gloss": 255
-            }
-          },
-          "pattern": true
-        },
-        {
           "id": "c04de33a2ea684e8b81076890883a48f",
-          "name": "MPUV-1T Storm Grey Livery",
+          "name": "MPUV Storm Grey Livery",
           "tag": "Paint_MPUV_1T_Lightgrey_grey",
           "a": "#514c48",
           "b": "#413d3a",
@@ -35811,7 +36018,7 @@
         },
         {
           "id": "944396cae0478562fb2366750fd33abc",
-          "name": "MPUV-1T Sunlight Livery",
+          "name": "MPUV Sunlight Livery",
           "tag": "Paint_MPUV_1T_Yellow_Black",
           "a": "#f4a209",
           "b": "#262626",
@@ -35857,7 +36064,7 @@
       "paints": [
         {
           "id": "cc4e53036321139760fb4b4731b4d686",
-          "name": "MTC Baracus Livery",
+          "name": "MXC Baracus Livery",
           "tag": "Paint_MTC_Grey_Black_Red_Solid",
           "a": "#505050",
           "b": "#3c3c3c",
@@ -35880,7 +36087,7 @@
         },
         {
           "id": "374ce8aa57d0b85a202d84843314b191",
-          "name": "MTC Boreal Livery",
+          "name": "MXC Boreal Livery",
           "tag": "Paint_MTC_Grey_Lightgrey_Orange_Solid",
           "a": "#6e6f71",
           "b": "#bcbdbf",
@@ -35903,7 +36110,7 @@
         },
         {
           "id": "024cf12f1b41ad4b1f507ccb6170a981",
-          "name": "MTC Brushwood Camo Livery",
+          "name": "MXC Brushwood Camo Livery",
           "tag": "Paint_MTC_Black_Grey_Red_Camo",
           "a": "#0f0f0f",
           "b": "#3c3c3c",
@@ -35919,98 +36126,6 @@
             },
             "c": {
               "specular": "#3c3c3c",
-              "gloss": 255
-            }
-          },
-          "pattern": true
-        },
-        {
-          "id": "d74828db59a322d7bd5befe1f4bad79e",
-          "name": "MTC Citizens for Prosperity Liberation Livery",
-          "tag": "Paint_MTC_Green_Black_Grey_cfp",
-          "a": "#35342d",
-          "b": "#222122",
-          "c": "#444145",
-          "finish": {
-            "a": {
-              "specular": "#3b3b3b",
-              "gloss": 116
-            },
-            "b": {
-              "specular": "#3b3b3b",
-              "gloss": 75
-            },
-            "c": {
-              "specular": "#3b3b3b",
-              "gloss": 255
-            }
-          },
-          "pattern": true
-        },
-        {
-          "id": "854e04e737b6616022b8500dec7392bf",
-          "name": "MTC Filament Livery",
-          "tag": "Paint_MTC_Grey_Black_Yellow_Solid",
-          "a": "#6e6f71",
-          "b": "#373737",
-          "c": "#ffa72c",
-          "finish": {
-            "a": {
-              "specular": "#3b3b3b",
-              "gloss": 255
-            },
-            "b": {
-              "specular": "#3c3c3c",
-              "gloss": 255
-            },
-            "c": {
-              "specular": "#ac6f13",
-              "gloss": 255
-            }
-          },
-          "pattern": true
-        },
-        {
-          "id": "ac48d5e67b2ce65ed84a9a67beb63b96",
-          "name": "MTC Headhunters Reaper Livery",
-          "tag": "Paint_MTC_Beige_Grey_Red_Headhunters",
-          "a": "#4d4b47",
-          "b": "#828588",
-          "c": "#e26969",
-          "finish": {
-            "a": {
-              "specular": "#3b3b3b",
-              "gloss": 255
-            },
-            "b": {
-              "specular": "#3b3b3b",
-              "gloss": 255
-            },
-            "c": {
-              "specular": "#3b3b3b",
-              "gloss": 255
-            }
-          },
-          "pattern": true
-        },
-        {
-          "id": "724d22d622e67a040d60d9b78a008294",
-          "name": "MTC Moonstone Livery",
-          "tag": "Paint_MTC_Black_Grey_Blue_Solid",
-          "a": "#0f0f0f",
-          "b": "#676767",
-          "c": "#434d5a",
-          "finish": {
-            "a": {
-              "specular": "#434d5a",
-              "gloss": 255
-            },
-            "b": {
-              "specular": "#434d5a",
-              "gloss": 215
-            },
-            "c": {
-              "specular": "#9c9c9c",
               "gloss": 255
             }
           },
@@ -36040,6 +36155,75 @@
           "pattern": true
         },
         {
+          "id": "d74828db59a322d7bd5befe1f4bad79e",
+          "name": "MXC Citizens for Prosperity Liberation Livery",
+          "tag": "Paint_MTC_Green_Black_Grey_cfp",
+          "a": "#35342d",
+          "b": "#222122",
+          "c": "#444145",
+          "finish": {
+            "a": {
+              "specular": "#3b3b3b",
+              "gloss": 116
+            },
+            "b": {
+              "specular": "#3b3b3b",
+              "gloss": 75
+            },
+            "c": {
+              "specular": "#3b3b3b",
+              "gloss": 255
+            }
+          },
+          "pattern": true
+        },
+        {
+          "id": "854e04e737b6616022b8500dec7392bf",
+          "name": "MXC Filament Livery",
+          "tag": "Paint_MTC_Grey_Black_Yellow_Solid",
+          "a": "#6e6f71",
+          "b": "#373737",
+          "c": "#ffa72c",
+          "finish": {
+            "a": {
+              "specular": "#3b3b3b",
+              "gloss": 255
+            },
+            "b": {
+              "specular": "#3c3c3c",
+              "gloss": 255
+            },
+            "c": {
+              "specular": "#ac6f13",
+              "gloss": 255
+            }
+          },
+          "pattern": true
+        },
+        {
+          "id": "ac48d5e67b2ce65ed84a9a67beb63b96",
+          "name": "MXC Headhunters Reaper Livery",
+          "tag": "Paint_MTC_Beige_Grey_Red_Headhunters",
+          "a": "#4d4b47",
+          "b": "#828588",
+          "c": "#e26969",
+          "finish": {
+            "a": {
+              "specular": "#3b3b3b",
+              "gloss": 255
+            },
+            "b": {
+              "specular": "#3b3b3b",
+              "gloss": 255
+            },
+            "c": {
+              "specular": "#3b3b3b",
+              "gloss": 255
+            }
+          },
+          "pattern": true
+        },
+        {
           "id": "7c48664a3a20be4f742ab20ef376f2b6",
           "name": "MXC Icefront Camo Livery",
           "tag": "Paint_MTC_Grey_Grey_Red_Camo_a",
@@ -36057,6 +36241,29 @@
             },
             "c": {
               "specular": "#3b3b3b",
+              "gloss": 255
+            }
+          },
+          "pattern": true
+        },
+        {
+          "id": "724d22d622e67a040d60d9b78a008294",
+          "name": "MXC Moonstone Livery",
+          "tag": "Paint_MTC_Black_Grey_Blue_Solid",
+          "a": "#0f0f0f",
+          "b": "#676767",
+          "c": "#434d5a",
+          "finish": {
+            "a": {
+              "specular": "#434d5a",
+              "gloss": 255
+            },
+            "b": {
+              "specular": "#434d5a",
+              "gloss": 215
+            },
+            "c": {
+              "specular": "#9c9c9c",
               "gloss": 255
             }
           },
@@ -41837,144 +42044,6 @@
         }
       ]
     },
-    "aegs-reclaimer-showdown": {
-      "base": {
-        "a": "#979a9a",
-        "b": "#682b5e",
-        "c": "#979a9a",
-        "finish": {
-          "a": {
-            "specular": "#3b3b3b",
-            "gloss": 255
-          },
-          "b": {
-            "specular": "#3b3b3b",
-            "gloss": 255
-          },
-          "c": {
-            "specular": "#3b3b3b",
-            "gloss": 255
-          }
-        }
-      },
-      "paints": [
-        {
-          "id": "5e45ad5498e656e26ace50a1bdd25caf",
-          "name": "Reclaimer 2949 Best In Show Livery",
-          "tag": "Paint_Reclaimer_Showdown",
-          "a": "#979a9a",
-          "b": "#682b5e",
-          "c": "#979a9a",
-          "finish": {
-            "a": {
-              "specular": "#3b3b3b",
-              "gloss": 255
-            },
-            "b": {
-              "specular": "#3b3b3b",
-              "gloss": 255
-            },
-            "c": {
-              "specular": "#3b3b3b",
-              "gloss": 255
-            }
-          },
-          "pattern": false
-        },
-        {
-          "id": "ea4acffef2454a5369625be9d15941b1",
-          "name": "Reclaimer 2954 Best in Show Livery",
-          "tag": "Paint_Reclaimer_BIS2954",
-          "a": "#1e0146",
-          "b": "#d3d3d3",
-          "c": "#d3d3d3",
-          "finish": {
-            "a": {
-              "specular": "#6e588c",
-              "gloss": 158
-            },
-            "b": {
-              "specular": "#a288c6",
-              "gloss": 200
-            },
-            "c": {
-              "specular": "#a288c6",
-              "gloss": 221
-            }
-          },
-          "pattern": true
-        },
-        {
-          "id": "ff4494c7d292ed8691e42a6ce18ff388",
-          "name": "Reclaimer Aphorite Livery",
-          "tag": "Reclaimer_Aphorite_Purple",
-          "a": "#2d2730",
-          "b": "#17202b",
-          "c": "#17202b",
-          "finish": {
-            "a": {
-              "specular": "#2f2f2f",
-              "gloss": 143
-            },
-            "b": {
-              "specular": "#3b3b3b",
-              "gloss": 115
-            },
-            "c": {
-              "specular": "#3b3b3b",
-              "gloss": 115
-            }
-          },
-          "pattern": false
-        },
-        {
-          "id": "97456f8e65940da00dab240d0d1ad09b",
-          "name": "Reclaimer Dolivine Livery",
-          "tag": "Reclaimer_Dolivine_Green",
-          "a": "#767676",
-          "b": "#343730",
-          "c": "#343730",
-          "finish": {
-            "a": {
-              "specular": "#343434",
-              "gloss": 140
-            },
-            "b": {
-              "specular": "#343434",
-              "gloss": 129
-            },
-            "c": {
-              "specular": "#343434",
-              "gloss": 126
-            }
-          },
-          "pattern": false
-        },
-        {
-          "id": "6f490c387c853212006eca97b0fcf882",
-          "name": "Reclaimer Hadanite Livery",
-          "tag": "Reclaimer_Hadinite_Pink",
-          "a": "#544141",
-          "b": "#252625",
-          "c": "#252625",
-          "finish": {
-            "a": {
-              "specular": "#3b3b3b",
-              "gloss": 152
-            },
-            "b": {
-              "specular": "#3b3b3b",
-              "gloss": 153
-            },
-            "c": {
-              "specular": "#303030",
-              "gloss": 200
-            }
-          },
-          "pattern": false
-        }
-      ]
-    },
     "aegs-redeemer": {
       "base": {
         "a": "#3d3b3b",
@@ -42756,6 +42825,29 @@
       },
       "paints": [
         {
+          "id": "4e43ee59d75b4825a61f2e57883cd6bf",
+          "name": "Sabre \"Derivation\" Livery",
+          "tag": "Paint_Sabre_Khaki_Grey_Khaki",
+          "a": "#000000",
+          "b": "#2a271d",
+          "c": "#151410",
+          "finish": {
+            "a": {
+              "specular": "#464334",
+              "gloss": 185
+            },
+            "b": {
+              "specular": "#323232",
+              "gloss": 179
+            },
+            "c": {
+              "specular": "#434134",
+              "gloss": 187
+            }
+          },
+          "pattern": true
+        },
+        {
           "id": "b14aa3a4977a3d968c72905fe1cd498e",
           "name": "Sabre 2952 Auspicious Red Monkey Livery",
           "tag": "Paint_Sabre_Luna2952_Red",
@@ -43123,6 +43215,29 @@
         }
       },
       "paints": [
+        {
+          "id": "4e43ee59d75b4825a61f2e57883cd6bf",
+          "name": "Sabre \"Derivation\" Livery",
+          "tag": "Paint_Sabre_Khaki_Grey_Khaki",
+          "a": "#000000",
+          "b": "#2a271d",
+          "c": "#151410",
+          "finish": {
+            "a": {
+              "specular": "#464334",
+              "gloss": 185
+            },
+            "b": {
+              "specular": "#323232",
+              "gloss": 179
+            },
+            "c": {
+              "specular": "#434134",
+              "gloss": 187
+            }
+          },
+          "pattern": true
+        },
         {
           "id": "b14aa3a4977a3d968c72905fe1cd498e",
           "name": "Sabre 2952 Auspicious Red Monkey Livery",
@@ -43492,6 +43607,29 @@
       },
       "paints": [
         {
+          "id": "4e43ee59d75b4825a61f2e57883cd6bf",
+          "name": "Sabre \"Derivation\" Livery",
+          "tag": "Paint_Sabre_Khaki_Grey_Khaki",
+          "a": "#000000",
+          "b": "#2a271d",
+          "c": "#151410",
+          "finish": {
+            "a": {
+              "specular": "#464334",
+              "gloss": 185
+            },
+            "b": {
+              "specular": "#323232",
+              "gloss": 179
+            },
+            "c": {
+              "specular": "#434134",
+              "gloss": 187
+            }
+          },
+          "pattern": true
+        },
+        {
           "id": "b14aa3a4977a3d968c72905fe1cd498e",
           "name": "Sabre 2952 Auspicious Red Monkey Livery",
           "tag": "Paint_Sabre_Luna2952_Red",
@@ -43859,6 +43997,29 @@
         }
       },
       "paints": [
+        {
+          "id": "4e43ee59d75b4825a61f2e57883cd6bf",
+          "name": "Sabre \"Derivation\" Livery",
+          "tag": "Paint_Sabre_Khaki_Grey_Khaki",
+          "a": "#000000",
+          "b": "#2a271d",
+          "c": "#151410",
+          "finish": {
+            "a": {
+              "specular": "#464334",
+              "gloss": 185
+            },
+            "b": {
+              "specular": "#323232",
+              "gloss": 179
+            },
+            "c": {
+              "specular": "#434134",
+              "gloss": 187
+            }
+          },
+          "pattern": true
+        },
         {
           "id": "b14aa3a4977a3d968c72905fe1cd498e",
           "name": "Sabre 2952 Auspicious Red Monkey Livery",
@@ -45470,8 +45631,169 @@
       },
       "paints": [
         {
+          "id": "f046a77ce315d103feecf384f29210a2",
+          "name": "Anvil HM6 Ballista Dunestalker",
+          "tag": "Paint_Ballista_Black_Sand_Stripe",
+          "a": "#6b6359",
+          "b": "#5a5148",
+          "c": "#827560",
+          "finish": {
+            "a": {
+              "specular": "#3b3b3b",
+              "gloss": 255
+            },
+            "b": {
+              "specular": "#3b3b3b",
+              "gloss": 227
+            },
+            "c": {
+              "specular": "#3b3b3b",
+              "gloss": 169
+            }
+          },
+          "pattern": true
+        },
+        {
+          "id": "0e4ca3d9d7a13464b80bf9f88a42b58c",
+          "name": "Anvil HM6 Ballista Snowblind",
+          "tag": "Paint_Ballista_Camo_01",
+          "a": "#484848",
+          "b": "#1d2123",
+          "c": "#2c2c2c",
+          "finish": {
+            "a": {
+              "specular": "#3b3b3b",
+              "gloss": 160
+            },
+            "b": {
+              "specular": "#3b3b3b",
+              "gloss": 90
+            },
+            "c": {
+              "specular": "#3b3b3b",
+              "gloss": 210
+            }
+          },
+          "pattern": true
+        },
+        {
+          "id": "b4473d3c8016eca7f61def40d11ef6a9",
+          "name": "HM6 Arbor Camo Livery",
+          "tag": "Paint_Atlas_Black_Green_Brown_Camo",
+          "a": "#222222",
+          "b": "#333e2c",
+          "c": "#4d3224",
+          "finish": {
+            "a": {
+              "specular": "#3b3b3b",
+              "gloss": 228
+            },
+            "b": {
+              "specular": "#3b3b3b",
+              "gloss": 208
+            },
+            "c": {
+              "specular": "#3b3b3b",
+              "gloss": 208
+            }
+          },
+          "pattern": true
+        },
+        {
+          "id": "9949ca87014c35b3f06765cf03f98e9a",
+          "name": "HM6 Beachhead Camo Livery",
+          "tag": "Paint_Atlas_Sand_Camo",
+          "a": "#9f8e81",
+          "b": "#917f74",
+          "c": "#665e5c",
+          "finish": {
+            "a": {
+              "specular": "#3b3b3b",
+              "gloss": 255
+            },
+            "b": {
+              "specular": "#3b3b3b",
+              "gloss": 227
+            },
+            "c": {
+              "specular": "#3b3b3b",
+              "gloss": 169
+            }
+          },
+          "pattern": true
+        },
+        {
+          "id": "e643956aee1bf1ce73e2a12fbe42c1b8",
+          "name": "HM6 Firefront Livery",
+          "tag": "Paint_Atlas_Black_Red_White",
+          "a": "#282828",
+          "b": "#862a2a",
+          "c": "#bebebe",
+          "finish": {
+            "a": {
+              "specular": "#3e3e3e",
+              "gloss": 255
+            },
+            "b": {
+              "specular": "#3b3b3b",
+              "gloss": 255
+            },
+            "c": {
+              "specular": "#3b3b3b",
+              "gloss": 255
+            }
+          },
+          "pattern": true
+        },
+        {
+          "id": "d44ce2bfa23a252888ec19cd3bb80c87",
+          "name": "HM6 Ice Storm Camo Livery",
+          "tag": "Paint_Atlas_White_Grey_Camo",
+          "a": "#747c7f",
+          "b": "#1d2123",
+          "c": "#61676a",
+          "finish": {
+            "a": {
+              "specular": "#3b3b3b",
+              "gloss": 160
+            },
+            "b": {
+              "specular": "#3b3b3b",
+              "gloss": 90
+            },
+            "c": {
+              "specular": "#3b3b3b",
+              "gloss": 210
+            }
+          },
+          "pattern": true
+        },
+        {
+          "id": "9749421174b4aad02bbc646300a25db7",
+          "name": "HM6 Jade Storm Livery",
+          "tag": "Paint_Atlas_Metal",
+          "a": "#000000",
+          "b": "#000000",
+          "c": "#000000",
+          "finish": {
+            "a": {
+              "specular": "#777f87",
+              "gloss": 158
+            },
+            "b": {
+              "specular": "#777f87",
+              "gloss": 161
+            },
+            "c": {
+              "specular": "#777f87",
+              "gloss": 181
+            }
+          },
+          "pattern": true
+        },
+        {
           "id": "ff4794b2710b46b02aef601c38c5d7b8",
-          "name": "Spartan Polar Camo Livery",
+          "name": "HM6 Polar Camo Livery",
           "tag": "Paint_Spartan_IAE2951_Grey_White_Camo",
           "a": "#e6e6e6",
           "b": "#727e87",
@@ -45494,7 +45816,7 @@
         },
         {
           "id": "15422431b6c1e48dfa75f2505215a881",
-          "name": "Spartan Ranger Livery",
+          "name": "HM6 Ranger Livery",
           "tag": "Paint_Spartan_Ranger_GreenCamo",
           "a": "#565c4e",
           "b": "#474c40",
@@ -45516,8 +45838,31 @@
           "pattern": true
         },
         {
+          "id": "ac49d4ea3ee883d8c77c7ddb634e34a9",
+          "name": "HM6 Sandstorm Camo Livery",
+          "tag": "Paint_Atlas_Orange_Green_Camo",
+          "a": "#94684e",
+          "b": "#4c4e3f",
+          "c": "#423e35",
+          "finish": {
+            "a": {
+              "specular": "#3b3b3b",
+              "gloss": 255
+            },
+            "b": {
+              "specular": "#3b3b3b",
+              "gloss": 226
+            },
+            "c": {
+              "specular": "#3b3b3b",
+              "gloss": 179
+            }
+          },
+          "pattern": true
+        },
+        {
           "id": "6b433a3877d4550bd294ea7263748ab7",
-          "name": "Spartan Sidewinder Livery",
+          "name": "HM6 Sidewinder Livery",
           "tag": "Paint_Spartan_Sidewinder_Brown",
           "a": "#6d635f",
           "b": "#3d3d3d",
@@ -45537,6 +45882,29 @@
             }
           },
           "pattern": false
+        },
+        {
+          "id": "4d448924cb7a7456e757b95647255fb0",
+          "name": "HM6 Stonefall Livery",
+          "tag": "Paint_Atlas_Grey",
+          "a": "#313131",
+          "b": "#434343",
+          "c": "#525252",
+          "finish": {
+            "a": {
+              "specular": "#3b3b3b",
+              "gloss": 228
+            },
+            "b": {
+              "specular": "#3b3b3b",
+              "gloss": 208
+            },
+            "c": {
+              "specular": "#3b3b3b",
+              "gloss": 169
+            }
+          },
+          "pattern": true
         }
       ]
     },
@@ -50897,6 +51265,29 @@
         }
       },
       "paints": [
+        {
+          "id": "4e43ee59d75b4825a61f2e57883cd6bf",
+          "name": "Sabre \"Derivation\" Livery",
+          "tag": "Paint_Sabre_Khaki_Grey_Khaki",
+          "a": "#000000",
+          "b": "#2a271d",
+          "c": "#151410",
+          "finish": {
+            "a": {
+              "specular": "#464334",
+              "gloss": 185
+            },
+            "b": {
+              "specular": "#323232",
+              "gloss": 179
+            },
+            "c": {
+              "specular": "#434134",
+              "gloss": 187
+            }
+          },
+          "pattern": true
+        },
         {
           "id": "b14aa3a4977a3d968c72905fe1cd498e",
           "name": "Sabre 2952 Auspicious Red Monkey Livery",

@@ -121,9 +121,13 @@ const DIST = resolve(ROOT, 'dist');
 const KLINKEN = {
   itemBlaetter: 11500, mitMission: 1350, bauplanSeiten: 3200, fahrzeugBlaetter: 350, katalogItems: 8500,
   poolTabellen: 1350, materialSeiten: 3200, schiffsteile: 48, bezugsTabellen: 10850,
-  waffenBlaetter: 700, missionsNamen: 10700,
+  // missionsNamen 10700 -> 10600 (22.12.2026, 5.0-Datenlauf): die Bauplan-Pools
+  // der Missionen sind neu verteilt — 3.798 -> 3.702 Verweise Bauplan -> Mission
+  // (assets/crafting-db.json), obwohl mehr Bauplaene eine Mission nennen (694 -> 762);
+  // auf den Seiten 10.834 -> 10.670 Links.
+  waffenBlaetter: 700, missionsNamen: 10600,
   // [16] IA C8 26.11.2026: Flugblaetter (PHB/TSB) mit Flugwerten, beide
-  // Sprachen. Steigt mit dem Datenlauf, der den Typ FlightController liest.
+  // Sprachen, inkl. exakt belegter Kategorienwege bei Wegfall des Angebots.
   flugblaetter: 128,
   // [17] 27.11.2026: Rezepte ohne Mission, deren Item einen Weg hat (846).
   werkbankOhneMission: 820,
@@ -137,7 +141,12 @@ const KLINKEN = {
 // (vor dem Datenlauf mit Flugblaettern und Identitaet 232 = 116 je Sprache) und
 // Blaetter mit dem Hinweis „nicht im Spiel" (erwartet nach dem Datenlauf:
 // 11 Items, die kein Record im Spiel traegt, je Sprache).
-const DECKEN = { ohneWeg: 144, ohneTechDaten: 0, nichtImSpiel: 22 };
+// nichtImSpiel 22 -> 28 (22.12.2026, 5.0-Datenlauf 5.0.0-live.13468618): drei
+// Items tragen in 5.0 keinen Record mehr, Bezugsquellen nennen sie aber noch —
+// ORC-mkX Helmet (XenoThreat v2), ORC-mkX Legs (XenoThreat v2), Hyun MiningSack.
+// Umbenennungen sind ueber scripts/lib/item-namen-aliase.mjs zusammengelegt
+// (Schiffspanzerungen -> „Hull Armor“, MPUV-Flight-Blades), nicht hier geduldet.
+const DECKEN = { ohneWeg: 144, ohneTechDaten: 0, nichtImSpiel: 28 };
 
 const fail = [];
 const need = (cond, msg) => { if (!cond) fail.push(msg); };
@@ -705,7 +714,60 @@ need(ohneTechDaten.length <= DECKEN.ohneTechDaten, `${ohneTechDaten.length} Item
 need(!techLeer.length, `${techLeer.length} Item-Blatt/-Blaetter mit leerem Abschnitt „Technische Daten" — ${liste(techLeer)}`);
 need(!techMarkeFalsch.length, `${techMarkeFalsch.length} Item-Blatt/-Blaetter: Hinweis in „Technische Daten" passt nicht zum Katalog oder zu src/i18n/itemText.ts — ${liste(techMarkeFalsch)}`);
 need(techArten.nichtImSpiel <= DECKEN.nichtImSpiel, `${techArten.nichtImSpiel} Item-Blaetter „nicht im Spiel", Decke ${DECKEN.nichtImSpiel} — fehlt im Datenlauf die Identitaetsliste, oder hat ein Patch Items umbenannt? Paare in scripts/lib/item-namen-aliase.mjs pruefen, Decke nicht heben`);
-need(flugblaetter >= KLINKEN.flugblaetter, `nur ${flugblaetter} Flugblatt-Seiten, Klinke ${KLINKEN.flugblaetter} — liest datamine-items.mjs den Typ FlightController noch? Ursache klaeren, nicht die Klinke senken`);
+// 01.01.2027: UEX hat fuer genau sechs MPUV-Flugblaetter die Kaufangebote
+// gestrichen. isIndexable baut bewusst keine Seite ohne Bezugsweg. Die
+// bisherige 128er-Klinke bleibt: ein belegter Kategorien-Eintrag ersetzt
+// eine Seite nur, wenn beide Kataloge alle sechs Flugwerte und wirklich
+// keinen Bezugsweg haben, die alte URL direkt zur Sprachkategorie fuehrt
+// und diese das Item namentlich zeigt. Neue Ausfaelle werden nicht toleriert.
+const mpuvOhneBezugsweg = [
+  'mpuv-phb-flight-blade', 'mpuv-tsb-flight-blade',
+  'mpuv-1c-phb-flight-blade', 'mpuv-1c-tsb-flight-blade',
+  'mpuv-1p-phb-flight-blade', 'mpuv-1p-tsb-flight-blade',
+];
+const distItems = new Map(JSON.parse(readFileSync(resolve(DIST, 'assets/universal-items.json'), 'utf8')).items.map(it => [it.id, it]));
+const umzugFlug = new Map(readFileSync(resolve(ROOT, 'nginx/umzuege.conf'), 'utf8').split(/\r?\n/).flatMap(line => {
+  const match = /^(\S+) (\S+);$/.exec(line.trim());
+  return match && !line.trim().startsWith('#') ? [[match[1], match[2]]] : [];
+}));
+// Pruefe die Abdeckung je ID und Sprache: ein zurueckgekehrtes MPUV-Blatt
+// darf keinen neuen Ausfall eines anderen Flugblatts verdecken.
+for (const item of itemNachId.values()) {
+  if (item.game?.gameType !== 'FlightController' || mpuvOhneBezugsweg.includes(item.id)) continue;
+  for (const p of ['', '/de']) {
+    const pfad = `${p}/items/${item.id}.html`;
+    need(existsSync(resolve(DIST, pfad.slice(1))), `[16] ${pfad}: nicht freigegebener Flugblatt-Ausfall`);
+  }
+}
+let flugKategorie = 0;
+const flugWertKeys = ['scmSpeed','maxSpeed','boostForward','pitch','yaw','roll'];
+for (const id of mpuvOhneBezugsweg) {
+  const item = itemNachId.get(id);
+  const gebaut = distItems.get(id);
+  const werteOk = it => it?.game?.gameType === 'FlightController' &&
+    it.category === 'Vehiclegear / Flight Blade' &&
+    flugWertKeys.every(key => typeof it.game.stats?.[key] === 'number' && Number.isFinite(it.game.stats[key]));
+  if (!werteOk(item) || !werteOk(gebaut) || JSON.stringify(item) !== JSON.stringify(gebaut)) {
+    fail.push(`[16] ${id}: Flugwerte fehlen oder Katalog und Artefakt weichen ab`);
+    continue;
+  }
+  for (const p of ['', '/de']) {
+    const alt = `${p}/items/${id}.html`;
+    const detail = resolve(DIST, alt.slice(1));
+    if (item.obtain?.length || item.guide) {
+      need(existsSync(detail), `[16] ${alt}: Bezugsweg wieder da, Detailseite fehlt`);
+      continue;
+    }
+    const ziel = `${p}/items/category/vehiclegear-flight-blade.html`;
+    const kat = resolve(DIST, ziel.slice(1));
+    if (Array.isArray(item.obtain) && item.obtain.length === 0 && !existsSync(detail) &&
+        umzugFlug.get(alt) === ziel && existsSync(kat) &&
+        readFileSync(kat, 'utf8').includes(`>${item.name}</span>`)) flugKategorie++;
+    else fail.push(`[16] ${id}: kein vollstaendig belegter Kategorienweg (${p || 'en'})`);
+  }
+}
+console.log(`    Flugblatt-Detailseiten + belegte Kategorienwege (128er-Klinke unveraendert): ${flugblaetter} + ${flugKategorie}`);
+need(flugblaetter + flugKategorie >= KLINKEN.flugblaetter, `nur ${flugblaetter + flugKategorie} belegte Flugblatt-Eintraege, Klinke ${KLINKEN.flugblaetter} — liest datamine-items.mjs den Typ FlightController noch? Ursache klaeren, nicht die Klinke senken`);
 need(!flugblattOhneWerte.length, `${flugblattOhneWerte.length} Flugblatt-Seite(n) ohne Flugwerte — ${liste(flugblattOhneWerte)}`);
 
 console.log('\n[7] D4 Missionstabelle eines Bauplans nennt den Pool statt „100 %"');

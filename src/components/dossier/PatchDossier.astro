@@ -17,8 +17,10 @@ interface Props {
   patch: CollectionEntry<'patches'>['data'];
   num?: string;
   lang: Locale;
+  /** Eigene Quellenzeile, wo die Vorgabe (Wiki, Comm-Links, Patch Notes) nicht stimmt (5.0: Katalog-Stand) */
+  sources?: string;
 }
-const { patch, num } = Astro.props;
+const { patch, num, sources } = Astro.props;
 // Sprache ohne Vorgabe (assertLocale, Anlass in src/i18n/ui.ts).
 const lang = assertLocale(Astro.props.lang, 'PatchDossier');
 const t = useTranslations(lang);
@@ -211,7 +213,7 @@ const archivHref = `${L('/archiv.html')}#p-${patch.version.replace(/\./g, '-')}`
     </p>
 
     <p class="do__note">
-      {hasUnverified && <span>{t('do.unvNote')}</span>}{t('do.sources')}
+      {hasUnverified && <span>{t('do.unvNote')}</span>}{sources ?? t('do.sources')}
     </p>
   </div>
 </section>
